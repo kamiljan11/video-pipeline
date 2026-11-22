@@ -65,6 +65,19 @@ def concat_list(files: list[str], seconds: list[float | None]) -> str:
 
 
 
+def snap_to(t: float, frames) -> float:
+    """snap_in on the recording's real frame times (sorted), for a recording whose frames are not v0 + k / FPS.
+
+    A phone records VFR (podcast Dworak 2026-11-22: 60 fps with dropped frames to 300 s, then 30 fps on another phase):
+    the k / FPS grid put the seek 7-12 ms after a real frame, the first frame of the piece came ~25 ms late and the
+    picture ran ahead of the voice (lip_check: -50 ms picture on 541 / 1096 / 1857 s, 608 s with the seek 3.6 ms before
+    a frame was +3 ms). Seeking to the nearest real frame's own time works for CFR and VFR alike."""
+    import bisect
+    i = bisect.bisect_left(frames, t)
+    near = min((f for f in frames[max(i - 1, 0):i + 1]), key=lambda f: abs(f - t))
+    return max(near - 0.0005, 0.0)
+
+
 def snap_in(t: float, v0: float) -> float:
     """the seek time for a piece starting at source time t: just before the source video frame nearest to t.
 

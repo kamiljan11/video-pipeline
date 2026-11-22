@@ -79,7 +79,14 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(r.headers["Content-Range"], "bytes 256-259/1024")
             self.assertEqual(r.read(), bytes([0, 1, 2, 3]))
         with urllib.request.urlopen(self.url + "/") as r:
-            self.assertIn("Spacja = pauza", r.read().decode())
+            page = r.read().decode()
+        self.assertIn("Spacja = pauza", page)
+        # Kamil 2026-11-22: after a click on the player Space went to the <video> controls, only one note could be left;
+        # the page takes the key first (capture on window) and never leaves the focus on the video
+        self.assertIn("window.addEventListener('keydown'", page)
+        self.assertIn("}},true);".replace("}}", "}"), page)
+        self.assertIn("v.addEventListener('focus',()=>v.blur())", page)
+        self.assertIn("NIE ZAPISANE", page)  # a failed save is said, not lost
 
 
 if __name__ == "__main__":

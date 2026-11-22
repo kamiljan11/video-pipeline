@@ -42,15 +42,19 @@ function draw(){{list.innerHTML='';notes.forEach((n,i)=>{{const li=document.crea
  li.innerHTML='<span>'+mmss(n.t)+'</span> '+n.text.replace(/</g,'&lt;')+' <a href="#" data-i="'+i+'">usuń</a>';
  li.onclick=e=>{{if(e.target.dataset.i!==undefined){{e.preventDefault();del(+e.target.dataset.i)}}else{{v.currentTime=n.t}}}};
  list.appendChild(li)}})}}
-async function post(u,b){{const r=await fetch(u,{{method:'POST',body:JSON.stringify(b)}});notes=(await r.json()).notes;draw()}}
+async function post(u,b){{try{{const r=await fetch(u,{{method:'POST',body:JSON.stringify(b)}});if(!r.ok)throw new Error(r.status+' '+await r.text());
+ notes=(await r.json()).notes;draw();st.textContent=''}}catch(e){{st.textContent='NIE ZAPISANE: '+e.message}}}}
 function del(i){{post('/delete',{{i}})}}
 function open_(){{v.pause();box.style.display='block';at.textContent='notatka w '+mmss(v.currentTime);tx.value='';tx.focus()}}
-document.addEventListener('keydown',e=>{{if(document.activeElement===tx){{
+// capture on window: a click on the player leaves the focus on <video>, whose own controls take Space before the
+// page sees it (Kamil 2026-11-22: "nie da sie zostawiac wiecej niz jedna notatki jak klikam spacje")
+v.addEventListener('focus',()=>v.blur());
+window.addEventListener('keydown',e=>{{if(document.activeElement===tx){{
   if(e.key==='Enter'&&!e.shiftKey){{e.preventDefault();if(tx.value.trim())post('/note',{{t:v.currentTime,text:tx.value.trim()}});
    box.style.display='none';tx.blur()}}
   if(e.key==='Escape'){{box.style.display='none';tx.blur()}}return}}
  if(e.code==='Space'){{e.preventDefault();if(v.paused&&box.style.display==='block'){{box.style.display='none';v.play()}}
-  else if(v.paused)v.play();else open_()}}}});
+  else if(v.paused)v.play();else open_()}}}},true);
 document.getElementById('done').onclick=async()=>{{await post('/done',{{}});st.textContent='zapisane: '+notes.length+' notatek'}};
 load();
 </script>"""

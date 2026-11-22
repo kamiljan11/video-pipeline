@@ -28,7 +28,7 @@ import sys
 import numpy as np
 
 import timeline
-from av_latency import video_start
+from av_latency import frame_times, video_start
 from sync_check import envelope
 
 FPS = timeline.FPS
@@ -101,7 +101,9 @@ def measure(edl: dict, film: str) -> list[dict]:
         ref, want = s["in"] + 0.2, t0 + 0.2 - SEARCH  # want < 0 on the film's first piece: the window starts at 0
         # frame differences cannot see where inside a frame a window starts: both windows start ON a frame and the
         # offsets of those frames from the asked times are added back (film 2026-11-04: frames at 0.033 + k/30)
-        rs, fs = timeline.snap_in(ref, video_start(src)), timeline.snap_in(max(want, 0.0), fv0)
+        sfr = frame_times(src)  # the recording may be VFR: its real frames, as assemble.py seeks them
+        rs = timeline.snap_to(ref, sfr) if sfr else timeline.snap_in(ref, video_start(src))
+        fs = timeline.snap_in(max(want, 0.0), fv0)
         pl, pr = lag(motion(src, rs, L), motion(film, fs, L + 2 * SEARCH), int(SEARCH * FPS), FPS)
         if pr < R_MIN:  # the whole frames do not match: the face part alone, the better match of the two is kept
             cs, cf = crops.setdefault(src, face_crops(size(src), size(film)))

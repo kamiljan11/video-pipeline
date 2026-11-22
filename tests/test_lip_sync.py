@@ -36,6 +36,21 @@ class SnapInTest(unittest.TestCase):
         self.assertAlmostEqual(timeline.snap_in(0.01, v0), v0 - 0.0005)  # before the first frame: the first frame
 
 
+class SnapToTest(unittest.TestCase):
+    def test_seek_lands_just_before_the_nearest_real_frame_of_a_vfr_recording(self):
+        # 60 fps, then 30 fps on a phase off the k/30 grid (podcast Dworak 2026-11-22)
+        fr = [k / 60 for k in range(600)] + [10.0 + 0.0313 + k / 30 for k in range(300)]
+        s = timeline.snap_to(557.1662 - 547.0, fr)  # 10.1662: the k/30 grid seek; the real frames are 10.1313 and 10.1646
+        self.assertAlmostEqual(s, 10.0313 + 4 / 30 - 0.0005, places=6)
+        self.assertEqual(timeline.snap_to(0.0, fr), 0.0)
+        self.assertAlmostEqual(timeline.snap_to(5.0083, fr), 5.0 - 0.0005)  # 60 fps part: nearest of 5.0 / 5.0167
+
+    def test_a_cfr_recording_gives_the_same_seek_as_the_grid(self):
+        v0 = 0.033008; fr = [v0 + k / 30 for k in range(400)]
+        for t in (5.333, 5.35, 5.37, 0.04, 0.01):
+            self.assertAlmostEqual(timeline.snap_to(t, fr), timeline.snap_in(t, v0), places=6)
+
+
 @unittest.skipUnless(shutil.which("ffmpeg"), "no ffmpeg")
 class ChainLatencyTest(unittest.TestCase):
     def test_measured_delay(self):

@@ -124,7 +124,9 @@ def zkey(z):
 def seek(s) -> tuple[float, str]:
     """(-ss time on the recording's frame grid, cache-name tag): the tag only where the seek moved, so pieces that were
     already on the grid keep their cached names (timeline.snap_in)"""
-    t = timeline.snap_in(s["in"], av_latency.video_start(edl["sources"][s["src"]]))
+    src = edl["sources"][s["src"]]
+    fr = av_latency.frame_times(src)  # real frame times: a phone's VFR recording is not on the v0 + k/30 grid
+    t = timeline.snap_to(s["in"], fr) if fr else timeline.snap_in(s["in"], av_latency.video_start(src))
     return t, (f"_g{t:.4f}" if abs(t + 0.0005 - s["in"]) > 0.001 else "")
 
 
