@@ -121,6 +121,14 @@ def commands(g: dict, t_in: float, dur: float) -> tuple[list[float], str]:
     return first, "\n".join(lines) + "\n"
 
 
+def chain(first: list[float], cmds: str, cmd_file: str | None) -> str:
+    """the filter text before a piece's own chain: the gains at its first frame, moved by sendcmd when the piece is long
+    enough to have steps (a piece under STEP_S has none, and sendcmd with an empty file stops ffmpeg: dry5 2026-11-22,
+    a 0.133 s piece at 1448.77 s)"""
+    mix = f"colorchannelmixer=rr={first[0]:.4f}:gg={first[1]:.4f}:bb={first[2]:.4f},"
+    return f"sendcmd=f='{cmd_file}',{mix}" if cmds.strip() and cmd_file else mix
+
+
 def measure(src: Path, cfg: dict) -> dict:
     r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(src), "-an", "-vf",
                         f"fps={cfg['sample']},scale={W}:{H}:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],

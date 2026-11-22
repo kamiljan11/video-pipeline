@@ -45,6 +45,18 @@ class Gains(unittest.TestCase):
         with self.assertRaises(SystemExit): cr.load_cfg(d)
         self.assertEqual(cr.load_cfg()["box"][1], 0.0)
 
+    def test_a_piece_shorter_than_a_step_gets_no_sendcmd(self):  # dry5 2026-11-22: 0.133 s piece, empty sendcmd file
+        g = {"t": [0.0, 10.0], "gain": [[1.0, 1.0, 1.0], [1.1, 1.0, 0.9]]}
+        first, text = cr.commands(g, 5.0, 0.133)
+        self.assertEqual(text.strip(), "")
+        vf = cr.chain(first, text, None)
+        self.assertNotIn("sendcmd", vf)
+        src = Path(tempfile.mkdtemp()) / "c.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=gray:s=64x36:r=30:d=1", str(src)], check=True)
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-t", "0.133", "-vf", vf + "setsar=1", "-f", "null", "-"], capture_output=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("sendcmd=f='x.cmd'", cr.chain(first, "0.20 colorchannelmixer rr 1;\n", "x.cmd"))
+
 
 class OnAClip(unittest.TestCase):
     def test_a_clip_whose_exposure_climbs_comes_out_even(self):

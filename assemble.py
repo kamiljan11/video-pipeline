@@ -147,10 +147,9 @@ def colour(s: dict, ss: float, d: float, name: str) -> tuple[str, str]:
         return "", ""
     first, cmds = color_ref.commands(gains, ss + 0.0005, d)
     tag = "_cr" + hashlib.md5((json.dumps(first) + cmds).encode()).hexdigest()[:8]
-    cmd_file = os.path.join(os.path.dirname(name), f"cr{tag}.cmd")
-    if not os.path.exists(cmd_file): Path(cmd_file + ".part").write_text(cmds); os.replace(cmd_file + ".part", cmd_file)
-    red, green, blue = first
-    return f"sendcmd=f='{cmd_file}',colorchannelmixer=rr={red:.4f}:gg={green:.4f}:bb={blue:.4f},", tag
+    cmd_file = os.path.join(os.path.dirname(name), f"cr{tag}.cmd") if cmds.strip() else None
+    if cmd_file and not os.path.exists(cmd_file): Path(cmd_file + ".part").write_text(cmds); os.replace(cmd_file + ".part", cmd_file)
+    return color_ref.chain(first, cmds, cmd_file), tag
 
 
 def cut(i_s):
