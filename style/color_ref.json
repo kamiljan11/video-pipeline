@@ -1,0 +1,7 @@
+{
+  "_doc": "color_ref.py: the wall behind the people holds the colour still while the phone changes exposure and white balance (Kamil 2026-11-22). box = [x0, y0, x1, y1] fractions of the recording's frame where nobody stands (Dworak podcast: the wall above both heads); sample = reads per second; smooth_s = how long a change must last to count; max_gain = the largest correction per channel (1 +- it).",
+  "box": [0.05, 0.0, 0.95, 0.12],
+  "sample": 5,
+  "smooth_s": 1.0,
+  "max_gain": 0.12
+}

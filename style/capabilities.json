@@ -1018,6 +1018,18 @@
    "why": "form switch like vertical: two people in one wide shot (ADR-0031); face_track.py hands the EDL to podcast.py (speakers from mouth motion, wide/L/R shots, 9:16 stack), build_edl validates, style/podcast.json holds the shot rules"
   },
   {
+   "id": "plan.color_ref",
+   "kind": "plan",
+   "name": "color_ref",
+   "owner": "operator",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "false turns off color_ref.py (the wall behind the people holds exposure and white balance still, Kamil 2026-11-22 'paleta barw sie zmienia'); on by default when <work>/color_ref.json measured the recording"
+  },
+  {
    "id": "plan.voice_clean",
    "kind": "plan",
    "name": "voice_clean",

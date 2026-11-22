@@ -15,6 +15,7 @@ from pathlib import Path
 
 import av_latency  # next to this script: the voice chain's own delay, taken back
 import chunks  # next to this script: stage 2 in time windows (memory flat in the number of cards)
+import color_ref  # next to this script: the wall held still (exposure, white balance)
 import edl_guard  # next to this script: what an EDL may carry into an ffmpeg command line
 import gfx_types  # next to this script: where a 9:16 split card puts the face box
 import themes  # next to this script (sys.path[0])
@@ -130,6 +131,25 @@ def seek(s) -> tuple[float, str]:
     return t, (f"_g{t:.4f}" if abs(t + 0.0005 - s["in"]) > 0.001 else "")
 
 
+COLOR = None  # color_ref.py gains per recording second (the wall held still); None = the picture as recorded
+if edl.get("color_ref"):
+    if not os.path.isfile(edl["color_ref"]): sys.exit(f"assemble: color_ref {edl['color_ref']} missing (run color_ref.py)")
+    COLOR = json.loads(Path(edl["color_ref"]).read_text())["sources"]
+
+
+def colour(s: dict, ss: float, d: float, name: str) -> tuple[str, str]:
+    """(filter text before the piece's own chain, cache-name tag): colorchannelmixer at the piece's first gains and a
+    sendcmd file that moves them every color_ref.STEP_S (the file sits next to the piece, named by its content)"""
+    g = (COLOR or {}).get(edl["sources"][s["src"]])  # color_ref.json is keyed by the plan's "src", the EDL's source path
+    if not g: return "", ""
+    first, cmds = color_ref.commands(g, ss + 0.0005, d)
+    tag = "_cr" + __import__("hashlib").md5((json.dumps(first) + cmds).encode()).hexdigest()[:8]
+    f = os.path.join(os.path.dirname(name), f"cr{tag}.cmd")
+    if not os.path.exists(f): Path(f + ".part").write_text(cmds); os.replace(f + ".part", f)
+    r, gg, b = first
+    return f"sendcmd=f='{f}',colorchannelmixer=rr={r:.4f}:gg={gg:.4f}:bb={b:.4f},", tag
+
+
 def cut(i_s):
     i, s = i_s
     ss, gtag = seek(s)
@@ -143,8 +163,14 @@ def cut(i_s):
     if os.path.exists(dst): return dst
     d = s["out"] - s["in"]
     vf, extra = (stack_vf(s["stack"]) if vertical and s.get("stack") else vf_for(s.get("zoom", 1.0), s.get("face"), s.get("track"))), []
-    if EXACT:  # n whole frames from 0 and exactly n/30 s of sound, so the concat below has no gaps for the sound to drift by
-        n = max(1, round(d * 30)); d = n / 30
+    n = max(1, round(d * 30))
+    if EXACT: d = n / 30  # n whole frames from 0 and exactly n/30 s of sound, so the concat below has no gaps for the sound to drift by
+    cpre, ctag = colour(s, ss, d, dst)
+    if ctag:
+        dst = dst[:-4] + ctag + ".mkv"
+        if os.path.exists(dst): return dst
+        vf = cpre + vf
+    if EXACT:
         vf, extra = "setpts=PTS-STARTPTS," + vf, ["-frames:v", str(n)]
     f = min(0.012, d / 4)
     af = f"afade=t=in:d={f},afade=t=out:st={d - f:.3f}:d={f},aresample=48000"
@@ -245,8 +271,10 @@ def head_track(name, wins, size, fill):
                 x = int(min(max(fx * SW - side / 2, 0), SW - side)); y = int(min(max(fy * SH - side * 0.42, 0), SH - side))
             ss, gtag = seek(s)
             dst = os.path.join(seg_dir, f"{i:04d}_{s['in']:.3f}_{s['out']:.3f}_{x}-{y}-{side}_{size}{'_x' if EXACT else ''}{gtag}.mkv")
+            cpre, ctag = colour(s, ss, d, dst)  # the window has the colour of the full picture around it
+            if ctag: dst = dst[:-4] + ctag + ".mkv"
             src = ["-ss", f"{ss:.4f}", "-i", edl["sources"][s["src"]]]
-            vf = ("setpts=PTS-STARTPTS," if EXACT else "") + f"crop={side}:{side}:{x}:{y},scale={size}:{size}:flags=lanczos,setsar=1,fps=30"
+            vf = ("setpts=PTS-STARTPTS," if EXACT else "") + cpre + f"crop={side}:{side}:{x}:{y},scale={size}:{size}:flags=lanczos,setsar=1,fps=30"
         if not os.path.exists(dst):
             subprocess.run(["ffmpeg", "-v", "error", "-y", *src, "-vf", vf + set_tags, *frames, "-an", "-c:v", "libx264",
                             *SEG_ENC, "-pix_fmt", "yuv420p", dst + ".part.mkv"], check=True)
