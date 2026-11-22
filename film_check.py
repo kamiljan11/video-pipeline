@@ -33,6 +33,7 @@ import hook_check  # the 6 hook killers
 import ig_check  # the Instagram carousels and Reel captions (round 2 IG1-IG6)
 import kind as content_kind  # one person or two: which rule set (content_kind.py)
 import manifest  # which pipeline commit made each film and material
+import meme_ledger  # which meme templates the last films showed
 import post_check  # the LinkedIn post graphic alone (OCR) and the text habits
 import research_gate  # research for thumbnails must be in them
 import retakes  # the same words said twice: a retake the cut kept (also retake_check.py on the cut itself)
@@ -531,6 +532,11 @@ class Film:
         last = max(others, key=lambda v: v.get("at", ""))
         same = (last.get("name"), last.get("key", 0)) == (pal.get("name"), pal.get("key", 0))
         return not same, f"same palette and key as the last film ({last.get('work')}, {last.get('film')})" if same else ""
+
+    def meme_fresh(self):
+        """no meme template twice in the film or in the last meme_ledger.RECENT other films (Kamil 2026-11-22: "te same memy ciagle")"""
+        bad = meme_ledger.problems(meme_ledger.used(self.plan.get("gfx") or [], self.specs), meme_ledger.recent(self.work))
+        return not bad, "; ".join(bad)
 
     def music_moods(self): return len(self.plan.get("music_moods") or [])
     def sfx_style_v2(self): return self.plan.get("sfx_style") == "v2"

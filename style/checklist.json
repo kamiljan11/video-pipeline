@@ -210,6 +210,22 @@
    "why": "Kamil 4.11: 'co filmik nowa muzyczka'; palette and key differ from the last film (render/music_ledger.json)"
   },
   {
+   "id": "long.meme_fresh",
+   "whole_film": true,
+   "fmt": "long",
+   "metric": "meme_fresh",
+   "op": "true",
+   "why": "Kamil 2026-11-22: 'te same memy ciagle': no meme template twice in a film or in the last 3 other films (render/meme_ledger.json, meme_ledger.py)"
+  },
+  {
+   "id": "short.meme_fresh",
+   "whole_film": true,
+   "fmt": "short",
+   "metric": "meme_fresh",
+   "op": "true",
+   "why": "Kamil 2026-11-22: 'te same memy ciagle': no meme template twice in a film or in the last 3 other films (render/meme_ledger.json, meme_ledger.py)"
+  },
+  {
    "id": "long.music_moods",
    "fmt": "long",
    "metric": "music_moods",

@@ -445,6 +445,15 @@ class BuildEdl(unittest.TestCase):
         c0, c1 = E["punch_off"][0]; self.assertAlmostEqual(c1 - c0, 0.5, places=3)
         self.assertFalse(any(isinstance(s.get("zoom"), dict) for s in E["segments"]))  # podcast.py puts the punch on its piece
 
+    def test_a_talk_puts_the_corner_window_on_the_speaking_head(self):  # dry4 2026-11-22: Arek cut at the window's edge
+        r = self.build(podcast=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIs(json.loads((self.d / "edl.json").read_text()).get("head_track"), True)
+        r = self.build(podcast=True, head_track=False)  # the plan decides when it says so
+        self.assertIs(json.loads((self.d / "edl.json").read_text()).get("head_track"), False)
+        r = self.build()
+        self.assertNotIn("head_track", json.loads((self.d / "edl.json").read_text()))  # one person: as before
+
     def test_without_podcast_no_word_punches(self):
         r = self.build(emph=[{"word": 1, "amt": 0.11, "speed": 0.3}])
         self.assertEqual(r.returncode, 0, r.stderr)

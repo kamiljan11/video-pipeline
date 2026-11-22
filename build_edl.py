@@ -19,6 +19,7 @@ import edl_guard
 import framing
 import gfx_events
 import kind
+import meme_ledger
 import themes
 import timeline
 import title_check  # its STOP words: the caption key word (S9) is never one of them
@@ -453,6 +454,9 @@ if "podcast" in P and not isinstance(P["podcast"], (bool, dict)):
     sys.exit(f'podcast: true, false or an object of style/podcast.json keys, got {P["podcast"]!r}')
 if P.get("podcast", False) is not False:
     edl["words"] = P["words"]
+    # the corner window follows the speaking head of each piece: the film-wide face point sits between two people
+    # (dry4 2026-11-22, 16:04: Arek cut at the window's left edge). A plan may still say "head_track": false
+    if "head_track" not in P: edl["head_track"] = True
     pc = P["podcast"]
     if isinstance(pc, dict) and "stack_zoom" in pc: edl["stack_zoom"] = pc["stack_zoom"]  # assemble.py stack_vf reads the EDL
 if "punch_headroom" in P:
@@ -629,3 +633,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 if OPTIONS: edl["options_used"] = OPTIONS
 
 Path(P["edl_out"]).write_text(json.dumps(edl, indent=1, ensure_ascii=False))
+# the meme templates this film shows: the next films pick others (meme_ledger.py, film_check meme_fresh)
+if (_memes := meme_ledger.used(P.get("gfx") or [], specs)):
+    if (_bad := meme_ledger.problems(_memes, meme_ledger.recent(Path(P["edl_out"]).resolve().parent))):
+        print("WARN memes: " + "; ".join(_bad) + " (style/memes.json has others; film_check meme_fresh)", file=sys.stderr)
+    meme_ledger.record(Path(P["edl_out"]), str(P.get("name") or Path(P["edl_out"]).stem), _memes)
