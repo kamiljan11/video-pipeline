@@ -104,11 +104,14 @@ def head(box):
 def frame_piece(p, shot, spk, faces, cfg, vertical):
     """the assemble.py fields of one piece; faces {"L": box, "R": box}. One face only: its single shot (a stack would show
     the same person twice). No face: the piece stays as build_edl made it and the report counts it."""
-    for k in ("track", "stack", "shot", "spk"): p.pop(k, None)  # a re-run on the same EDL must not keep an old stack
+    for k in ("track", "stack", "shot", "spk", "pip_head"): p.pop(k, None)  # a re-run on the same EDL must not keep an old stack
     if not faces: return p
     if len(faces) == 1 and shot in ("stack", "wide", "L", "R"):
         shot = next(iter(faces))
     p["shot"], p["spk"] = shot, spk
+    # the corner window over a full-screen card shows who explains (Kamil 2026-11-22: "w prawym dolnym powinna byc osoba
+    # ktora akurat tlumaczy"): the speaker's head, not "head" (a wide shot's head is both people's box: the window sat between them)
+    if spk in faces: p["pip_head"] = head(faces[spk])
     if shot == "stack":
         p["stack"] = [centre(faces["L"]), centre(faces["R"])]; p["zoom"] = 1.0
         p["face"], p["head"] = centre(faces[spk]), head(faces[spk]); return p

@@ -300,6 +300,16 @@ class ReviewFixes(unittest.TestCase):
                                 {"L": [0.2, 0.3, 0.1, 0.1], "R": [0.7, 0.3, 0.1, 0.1]}, CFG, True)
         self.assertNotIn("stack", p); self.assertEqual(p["shot"], "L")
 
+    def test_the_corner_window_shows_who_talks(self):  # Kamil 2026-11-22: "osoba ktora akurat tlumaczy" in the corner
+        F = {"L": [0.2, 0.3, 0.1, 0.1], "R": [0.7, 0.3, 0.1, 0.1]}
+        wide = podcast.frame_piece({"in": 0, "out": 1}, "wide", "R", F, CFG, False)
+        self.assertLess(wide["head"][0], 0.3)  # the wide's head box holds both people ...
+        self.assertEqual(wide["pip_head"], podcast.head(F["R"]))  # ... the window takes the speaker
+        x, _, side = __import__("gfx_types").pip_window(wide["pip_head"], 3840, 2160, 0.45, 0.62)
+        self.assertLess(abs(x + side / 2 - 0.75 * 3840), 0.02 * 3840)  # centred on R's face (box centre 0.75)
+        react = podcast.frame_piece({"in": 0, "out": 1}, "L", "R", F, CFG, False)
+        self.assertEqual(react["pip_head"], podcast.head(F["R"]))  # a reaction shot of L: the window still shows R talking
+
     def test_one_face_never_stacks_the_same_person_twice(self):
         p = podcast.frame_piece({"in": 0, "out": 1}, "stack", "L", {"R": [0.7, 0.3, 0.1, 0.1]}, CFG, True)
         self.assertEqual(p["shot"], "R"); self.assertNotIn("stack", p)

@@ -266,7 +266,8 @@ def head_track(name, wins, size, fill):
             src = ["-ss", f"{t0:.3f}", "-i", rough]
             vf = ("setpts=PTS-STARTPTS," if EXACT else "") + f"crop={side}:{side}:{x}:{y},scale={size}:{size}:flags=lanczos,setsar=1,fps=30"
         else:
-            if s.get("head"): x, y, side = gfx_types.pip_window(s["head"], SW, SH, HAIR, fill)
+            hd = s.get("pip_head") or s.get("head")  # podcast.py: the speaker's head (a wide shot's "head" holds both people)
+            if hd: x, y, side = gfx_types.pip_window(hd, SW, SH, HAIR, fill)
             else:  # no face found in this piece: the film-wide face point, as before (said, so a wall in the window has a reason)
                 print(f"assemble: piece {i} ({s['in']:.1f}-{s['out']:.1f} s) has no head box, {name} on the film face point", file=sys.stderr)
                 # the window of the old crop (fill 0.62 of the frame height for a PiP), scaled to this window's fill
