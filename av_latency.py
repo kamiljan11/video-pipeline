@@ -8,6 +8,7 @@ signal (tone bursts of two pitches, 48 kHz) instead of a table that goes stale.
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -61,11 +62,17 @@ def video_start(path: str) -> float:
 
 
 _FRAMES: dict[str, list[float]] = {}
+_FRAMES_LOCK = threading.Lock()  # assemble.py seeks from 6 threads: one ffprobe per recording, not six
 
 
 def frame_times(path: str) -> "list[float] | None":
     """sorted start times of every video frame (packet pts, no decode: ~3 s for a 30 min 4K recording); None for a
     missing file (the caller falls back to the v0 + k / FPS grid)"""
+    with _FRAMES_LOCK:
+        return _frame_times(path)
+
+
+def _frame_times(path: str) -> "list[float] | None":
     if path not in _FRAMES:
         if not Path(path).exists(): return None
         r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",

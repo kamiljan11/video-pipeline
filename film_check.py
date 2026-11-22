@@ -535,7 +535,9 @@ class Film:
 
     def meme_fresh(self):
         """no meme template twice in the film or in the last meme_ledger.RECENT other films (Kamil 2026-11-22: "te same memy ciagle")"""
-        bad = meme_ledger.problems(meme_ledger.used(self.plan.get("gfx") or [], self.specs), meme_ledger.recent(self.work))
+        try: seen = meme_ledger.recent(self.work)
+        except (ValueError, TypeError) as e: bad_input(str(e))
+        bad = meme_ledger.problems(meme_ledger.used(self.plan.get("gfx") or [], self.specs), seen)
         return not bad, "; ".join(bad)
 
     def music_moods(self): return len(self.plan.get("music_moods") or [])

@@ -66,5 +66,37 @@ class OnAClip(unittest.TestCase):
         self.assertLess(a.max() - a.min(), 0.4 * (b.max() - b.min()))  # held: most of the climb taken back
 
 
+class Guards(unittest.TestCase):
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp()); (self.d / "rec.mp4").write_bytes(b"x")
+        self.plan = {"src": "rec.mp4"}
+
+    def test_a_plan_naming_an_ffmpeg_protocol_is_refused(self):  # ADR-0006, security review 2026-11-22
+        (self.d / "p.json").write_text(json.dumps({"src": "concat:/etc/hostname|/etc/hostname"}))
+        with self.assertRaises(SystemExit) as c: cr.main([str(self.d), "p.json"])
+        self.assertIn("work folder", str(c.exception))
+
+    def test_a_box_people_walk_through_is_not_held(self):
+        rng = np.random.default_rng(1)
+        moving = rng.uniform(0, 255, (20, cr.H, cr.W, 3)).astype(np.float32)
+        wall = np.full((20, cr.H, cr.W, 3), 150.0, np.float32); wall += np.arange(20)[:, None, None, None]  # exposure step only
+        self.assertGreater(cr.still_change(moving, [0, 0, 1, 0.2]), cr.STILL_MAX)
+        self.assertLess(cr.still_change(wall, [0, 0, 1, 0.2]), 0.01)
+
+    def test_the_plan_may_move_the_box_only(self):
+        self.assertEqual(cr.settings({"color_ref": {"box": [0.1, 0.5, 0.3, 0.6]}})["box"], [0.1, 0.5, 0.3, 0.6])
+        for bad in ({"color_ref": {"box": [0.1, 0.5, 0.3, 0.6], "max_gain": 0.4}}, {"color_ref": "yes"}, {"color_ref": {"box": [1, 0, 0, 1]}}):
+            with self.assertRaises(SystemExit): cr.settings(bad)
+
+    def test_a_new_box_measures_again(self):
+        e = {"gain": [[1, 1, 1]], "t": [0], "key": cr.cache_key(self.d, self.plan, cr.settings(self.plan))}
+        (self.d / "color_ref.json").write_text(json.dumps({"sources": {"rec.mp4": e}}))
+        self.assertIsNotNone(cr.current(self.d, self.plan))
+        self.assertIsNone(cr.current(self.d, {**self.plan, "color_ref": {"box": [0.1, 0.5, 0.3, 0.6]}}))
+        self.assertIsNone(cr.current(self.d, {**self.plan, "color_ref": False}))
+        (self.d / "color_ref.json").write_text(json.dumps({"sources": {"rec.mp4": {"off": "x", "key": e["key"]}}}))
+        self.assertIsNone(cr.current(self.d, self.plan))  # a box that was not still: no correction
+
+
 if __name__ == "__main__":
     unittest.main()

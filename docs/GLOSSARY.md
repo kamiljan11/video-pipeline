@@ -118,6 +118,10 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **gramatyka obrazu** — reguła „rodzaj myśli -> rysunek”: proces = `flow`, ilość = `grid`, porównanie = `bars`, czas = `timeline`, wybór = `quiz`, rzecz/stan = `form` (style/REF-shorts-arjay.md).
 - **scene_visual** — bramka (warn): najwyżej połowa własnych elementów sceny tylko pisze (`chip`, `text`, `say`, `big`, `stat`, `steps`).
 
+## Kolor i memy (ADR-0034)
+- **ściana wzorcowa** — pudełko kadru bez ludzi (`style/color_ref.json` `box`), którego kolor `color_ref.py` trzyma stały mimo auto-ekspozycji telefonu; `off` = w pudełku coś się rusza, obraz bez korekty.
+- **rejestr memów** — `render/meme_ledger.json`: szablony memów każdego filmu; `meme_fresh` nie pozwala na powtórkę w filmie ani z 3 ostatnich filmów.
+
 ## Płynność (`smooth_check.py`)
 - **puls klatki kluczowej** — skok obrazu na klatce kluczowej x264 (domyślnie co 250 klatek = 8,33 s) względem klatek obok; przy słabym kodowaniu widać go jako „klatkowanie co parę sekund”. Limit 1,8x.
 - **podwojona klatka** — klatka równa poprzedniej, gdy obraz wokół się rusza (zgubiony ruch).

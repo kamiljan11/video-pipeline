@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 LEDGER = Path(__file__).resolve().parent / "render" / "meme_ledger.json"
-RECENT = 3  # films back whose templates a new film may not repeat
+RECENT = 3  # films (work folders) back whose templates a new film may not repeat: 19 templates, ~3 a film -> ~10 left
 MEME_TYPES = ("meme", "sticker")  # a sticker is a meme template cut beside the speaker (screen_grammar.py)
 
 
@@ -53,12 +53,18 @@ def recent(work: Path, ledger: Path = LEDGER, n: int = RECENT) -> dict[str, str]
     """template -> the film that showed it, over the n latest entries of OTHER work folders (a film's own long and
     shorts share a folder and a recording: they may share a template)"""
     if not ledger.exists(): return {}
-    led = json.loads(ledger.read_text())
-    if not isinstance(led, dict): raise SystemExit(f"meme_ledger: {ledger}: an object of entries, got {type(led).__name__}")
+    try: led = json.loads(ledger.read_text())
+    except ValueError as e: raise ValueError(f"meme_ledger: {ledger} is not JSON ({e}): move it to ~/Dane/_to_delete, the next film starts a new one") from None
+    if not isinstance(led, dict): raise TypeError(f"meme_ledger: {ledger}: an object of entries, got {type(led).__name__}")
     others = [v for v in led.values() if isinstance(v, dict) and v.get("work") != str(work.resolve())
               and not (Path(str(v.get("work") or "/nowhere")) / "FRAGMENT.json").exists()]
+    # a film = a work folder (its long and its shorts are several entries): the n latest folders
+    last: dict[str, str] = {}
+    for v in others: last[str(v.get("work"))] = max(last.get(str(v.get("work")), ""), v.get("at", ""))
+    keep = set(sorted(last, key=lambda w: last[w], reverse=True)[:n])
     seen: dict[str, str] = {}
-    for v in sorted(others, key=lambda v: v.get("at", ""), reverse=True)[:n]:
+    for v in sorted(others, key=lambda v: v.get("at", ""), reverse=True):
+        if str(v.get("work")) not in keep: continue
         for m in v.get("memes") or []: seen.setdefault(m, f"{v.get('film')} ({v.get('at', '')[:10]})")
     return seen
 

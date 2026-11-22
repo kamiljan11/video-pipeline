@@ -12,6 +12,7 @@ import re
 import sys
 from pathlib import Path
 
+import color_ref
 import cut_fix
 import cuts
 import edges
@@ -453,8 +454,8 @@ if P.get("hook_show"):  # beats.py --gfx --write leaves its report in the plan: 
 if "podcast" in P and not isinstance(P["podcast"], (bool, dict)):
     sys.exit(f'podcast: true, false or an object of style/podcast.json keys, got {P["podcast"]!r}')
 # color_ref.py measured the wall of this recording: assemble.py holds its colour still (a plan's "color_ref": false = off)
-if P.get("color_ref") is not False and (_cr := Path("color_ref.json")).is_file() and P["src"] in (json.loads(_cr.read_text()).get("sources") or {}):
-    edl["color_ref"] = str(_cr.resolve())
+if color_ref.current(Path.cwd(), P) is not None: edl["color_ref"] = str(Path("color_ref.json").resolve())
+elif P.get("color_ref") is not False: print("color_ref: no gains measured with today's settings (color_ref.py) -> picture as recorded", file=sys.stderr)
 if P.get("podcast", False) is not False:
     edl["words"] = P["words"]
     # the corner window follows the speaking head of each piece: the film-wide face point sits between two people
@@ -638,6 +639,7 @@ if OPTIONS: edl["options_used"] = OPTIONS
 Path(P["edl_out"]).write_text(json.dumps(edl, indent=1, ensure_ascii=False))
 # the meme templates this film shows: the next films pick others (meme_ledger.py, film_check meme_fresh)
 if (_memes := meme_ledger.used(P.get("gfx") or [], specs)):
-    if (_bad := meme_ledger.problems(_memes, meme_ledger.recent(Path(P["edl_out"]).resolve().parent))):
-        print("WARN memes: " + "; ".join(_bad) + " (style/memes.json has others; film_check meme_fresh)", file=sys.stderr)
+    try: _bad = meme_ledger.problems(_memes, meme_ledger.recent(Path(P["edl_out"]).resolve().parent))
+    except (ValueError, TypeError) as _e: _bad = [str(_e)]
+    if _bad: print("WARN memes: " + "; ".join(_bad) + " (pick another template from style/memes.json or no meme; film_check meme_fresh)", file=sys.stderr)
     meme_ledger.record(Path(P["edl_out"]), str(P.get("name") or Path(P["edl_out"]).stem), _memes)

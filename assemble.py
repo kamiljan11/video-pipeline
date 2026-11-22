@@ -5,6 +5,7 @@ edl.json: {"sources": {"A": "/path.mp4"}, "segments": [{"src":"A","in":1.2,"out"
            "face": [0.53, 0.42], "out_name": "final.mp4", "vertical": false}
 Stage 1: each segment -> intermediate (accurate cut, zoom/crop, 12ms audio fades)
 Stage 2: concat + overlays + audio master + grade -> final."""
+import hashlib
 import json
 import os
 import subprocess
@@ -140,14 +141,16 @@ if edl.get("color_ref"):
 def colour(s: dict, ss: float, d: float, name: str) -> tuple[str, str]:
     """(filter text before the piece's own chain, cache-name tag): colorchannelmixer at the piece's first gains and a
     sendcmd file that moves them every color_ref.STEP_S (the file sits next to the piece, named by its content)"""
-    g = (COLOR or {}).get(edl["sources"][s["src"]])  # color_ref.json is keyed by the plan's "src", the EDL's source path
-    if not g: return "", ""
-    first, cmds = color_ref.commands(g, ss + 0.0005, d)
-    tag = "_cr" + __import__("hashlib").md5((json.dumps(first) + cmds).encode()).hexdigest()[:8]
-    f = os.path.join(os.path.dirname(name), f"cr{tag}.cmd")
-    if not os.path.exists(f): Path(f + ".part").write_text(cmds); os.replace(f + ".part", f)
-    r, gg, b = first
-    return f"sendcmd=f='{f}',colorchannelmixer=rr={r:.4f}:gg={gg:.4f}:bb={b:.4f},", tag
+    gains = (COLOR or {}).get(edl["sources"][s["src"]])  # color_ref.json is keyed by the plan's "src", the EDL's source path
+    if not gains:
+        if COLOR: print(f"assemble: {edl['sources'][s['src']]} has no color_ref gains, piece as recorded", file=sys.stderr)
+        return "", ""
+    first, cmds = color_ref.commands(gains, ss + 0.0005, d)
+    tag = "_cr" + hashlib.md5((json.dumps(first) + cmds).encode()).hexdigest()[:8]
+    cmd_file = os.path.join(os.path.dirname(name), f"cr{tag}.cmd")
+    if not os.path.exists(cmd_file): Path(cmd_file + ".part").write_text(cmds); os.replace(cmd_file + ".part", cmd_file)
+    red, green, blue = first
+    return f"sendcmd=f='{cmd_file}',colorchannelmixer=rr={red:.4f}:gg={green:.4f}:bb={blue:.4f},", tag
 
 
 def cut(i_s):

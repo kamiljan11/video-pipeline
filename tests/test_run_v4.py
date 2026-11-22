@@ -229,6 +229,10 @@ class RunV4GateTest(unittest.TestCase):
         render, calls = self.run_v4(rc=1, FAIL_content_kind="1")
         self.assertIn("FAILED content_kind x", render)
         self.assertNotIn("build_edl.py", calls)
+        (self.tmp / "calls.log").unlink(); (self.vp / "render" / "render.log").unlink()
+        render, calls = self.run_v4(rc=1, FAIL_color_ref="1")
+        self.assertIn("FAILED color_ref x", render)
+        self.assertNotIn("build_edl.py", calls)
 
     def test_a_film_that_stutters_stays_out_of_out(self):  # U12 2026-11-22: "klatkowanie co pare sekund"
         render, calls = self.run_v4(rc=1, FAIL_smooth_check="1")

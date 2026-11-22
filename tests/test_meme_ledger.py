@@ -57,6 +57,21 @@ class Ledger(unittest.TestCase):
         led = json.loads(self.led.read_text())
         self.assertEqual([v["memes"] for v in led.values()], [["always_has_been"]])
 
+    def test_a_film_is_its_folder_not_its_entries(self):  # data review: a long + 5 shorts must not push films out
+        import time
+        self.film("old", ["drake"]); time.sleep(1.01)
+        w = self.d / "busy"; w.mkdir()
+        for i in range(5): ml.record(w / f"edl_s{i}.json", "busy", [f"b{i}"], self.led)
+        seen = ml.recent(self.d / "new", self.led, n=2)
+        self.assertIn("drake", seen); self.assertIn("b4", seen)
+
+    def test_a_broken_ledger_is_named(self):
+        self.led.write_text("{not json")
+        with self.assertRaises(ValueError) as c: ml.recent(self.d / "x", self.led)
+        self.assertIn("_to_delete", str(c.exception))
+        self.led.write_text("[]")
+        with self.assertRaises(TypeError): ml.recent(self.d / "x", self.led)
+
 
 if __name__ == "__main__":
     unittest.main()
