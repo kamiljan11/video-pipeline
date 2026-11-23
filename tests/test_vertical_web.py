@@ -67,7 +67,7 @@ class BuildEdlSplitTest(unittest.TestCase):
         self.assertNotIn("split", self.overlay({"canvas": "v", "layout": "full"}))
 
     def test_a_16_9_web_card_keeps_its_pip(self):  # as before this change
-        r = self.build({}, vertical=False)
+        r = self.build({}, vertical=False, ass_out=None)  # a long burns no captions (build_edl ass_out rule)
         self.assertEqual(r.returncode, 0, r.stderr)
         (o,) = json.loads((self.d / "edl.json").read_text())["overlays"]
         self.assertTrue(o["pip"])

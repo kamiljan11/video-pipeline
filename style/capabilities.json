@@ -2151,6 +2151,18 @@
    "why": "Kamil note 19: long.meme_review / short.meme_review (fail level) demand it for every meme on screen; no meme, nothing to review"
   },
   {
+   "id": "plan.memes",
+   "kind": "plan",
+   "name": "memes",
+   "owner": "montazysta",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "off unless the plan says true (Kamil 2026-11-23: no memes until the meme base and matching are real); build_edl drops meme cards and prints how many"
+  },
+  {
    "id": "plan.retakes_ok",
    "kind": "plan",
    "name": "retakes_ok",

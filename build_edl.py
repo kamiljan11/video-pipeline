@@ -203,6 +203,15 @@ def card_variant(sp):
     return None
 
 
+# memes are off unless the plan says "memes": true (Kamil 2026-11-23 on the Dworak podcast: "nie uzywaj memow bo nie
+# umiesz ... w innych filmach"): the picking repeated templates and missed the joke; a meme card in the plan is left out, said
+if not isinstance(P.get("memes", False), bool): sys.exit(f"memes: true or false, got {P['memes']!r}")
+if not P.get("memes", False):
+    _off = [g.get("id") for g in P.get("gfx", []) if specs.get(g.get("id"), {}).get("type") in meme_ledger.MEME_TYPES
+            and specs.get(g.get("id"), {}).get("toon") is None]
+    if _off:
+        print(f"memes: off (plan \"memes\" is not true): {len(_off)} meme card(s) left out: {', '.join(map(str, _off))}", file=sys.stderr)
+        P["gfx"] = [g for g in P["gfx"] if g.get("id") not in _off]
 for g in P.get("gfx", []):
     if g.get("id") not in specs: sys.exit(f"gfx {g.get('id')!r}: no such card in {P['gfx_specs']}")
     if "find" in g:
@@ -526,6 +535,10 @@ if P.get("srt_out"):
             e = max(l[-1][1] + 0.05, l[0][0] + 0.85)
             if n < len(out_l): e = min(e, out_l[n][0][0] - 0.02)
             f.write(f"{n}\n{ts(l[0][0])} --> {ts(e)}\n{wrap(l)}\n\n")
+# a long (16:9) burns no captions: they run under the whole film and cover the people (Kamil 2026-11-23 on a bake-off:
+# "napisy ciagle na longu nikt tak nie robi"); the long gets the .srt for YouTube (srt_out), the burned ASS is a short's
+if P.get("ass_out") and not P.get("vertical"):
+    sys.exit("ass_out: burned captions are for a short (\"vertical\": true); a long uploads its captions as srt_out")
 if P.get("ass_out"):
     hdr = """[Script Info]
 ScriptType: v4.00+
