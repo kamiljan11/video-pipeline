@@ -30,6 +30,7 @@ video{{width:960px;max-width:65vw;background:#000}}#side{{flex:1;min-width:300px
 #box{{display:none;margin:8px 0}}#box textarea{{width:100%;height:70px;font:16px system-ui}}
 li{{margin:6px 0;cursor:pointer}}li span{{color:#8cf}}button{{font:16px system-ui;padding:6px 12px}}</style>
 <div><video id="v" src="/video" controls preload="auto"></video>
+<p id="speed">Tempo: <button data-r="1">1x</button> <button data-r="1.25">1.25x</button> <button data-r="1.5">1.5x</button> <button data-r="1.75">1.75x</button> <button data-r="2">2x</button></p>
 <p>Spacja = pauza i notatka w tym miejscu. Enter zapisuje, Esc anuluje. Klik notatki = skok.</p></div>
 <div id="side"><div id="box"><b id="at"></b><textarea id="tx" placeholder="co poprawić w tym miejscu"></textarea></div>
 <ol id="list"></ol><button id="done">Gotowe: obejrzane, popraw i renderuj</button> <span id="st"></span></div>
@@ -43,14 +44,15 @@ function draw(){{list.innerHTML='';notes.forEach((n,i)=>{{const li=document.crea
  li.onclick=e=>{{if(e.target.dataset.i!==undefined){{e.preventDefault();del(+e.target.dataset.i)}}else{{v.currentTime=n.t}}}};
  list.appendChild(li)}})}}
 async function post(u,b){{try{{const r=await fetch(u,{{method:'POST',body:JSON.stringify(b)}});if(!r.ok)throw new Error(r.status+' '+await r.text());
- notes=(await r.json()).notes;draw();st.textContent=''}}catch(e){{st.textContent='NIE ZAPISANE: '+e.message}}}}
+ notes=(await r.json()).notes;draw();st.textContent='';return true}}catch(e){{st.textContent='NIE ZAPISANE: '+e.message;return false}}}}
 function del(i){{post('/delete',{{i}})}}
 let at_t=0;
 function open_(){{v.pause();at_t=v.currentTime;box.style.display='block';at.textContent='notatka w '+mmss(at_t);tx.value='';tx.focus()}}
 // leaving the box any way but Esc saves what is typed: a click on the player left it open and the next Space cleared it,
 // so only the last note was ever seen and none saved (Kamil 2026-11-23: "powinno byc widac wszystkie notatki")
 function commit(){{if(box.style.display!=='block')return;const s=tx.value.trim();box.style.display='none';tx.value='';tx.blur();
- if(s)post('/note',{{t:at_t,text:s}})}}
+ // a failed save puts the text back in the box (ops review 2026-11-23): the note is not lost, Enter tries again
+ const t=at_t;if(s)post('/note',{{t,text:s}}).then(ok=>{{if(!ok){{at_t=t;box.style.display='block';at.textContent='NIE ZAPISANE '+mmss(t);tx.value=s}}}})}}
 function cancel(){{box.style.display='none';tx.value='';tx.blur()}}
 tx.addEventListener('blur',commit);v.addEventListener('play',commit);
 // capture on window: a click on the player leaves the focus on <video>, whose own controls take Space before the
@@ -60,6 +62,12 @@ window.addEventListener('keydown',e=>{{if(document.activeElement===tx){{
   if(e.key==='Enter'&&!e.shiftKey){{e.preventDefault();commit()}}
   if(e.key==='Escape')cancel();return}}
  if(e.code==='Space'){{e.preventDefault();if(v.paused)v.play();else open_()}}}},true);
+// speed buttons: the player's own menu needs the focus on <video>, which the page takes away for Space
+// (Kamil 2026-11-23: "nie moge kliknac zeby szybciej sluchac"); the choice survives a reload
+function rate(r){{v.playbackRate=r;v.defaultPlaybackRate=r;localStorage.setItem('rate',r);
+ document.querySelectorAll('#speed button').forEach(b=>b.style.outline=(+b.dataset.r===r)?'2px solid #8cf':'')}}
+document.querySelectorAll('#speed button').forEach(b=>b.onclick=()=>{{rate(+b.dataset.r);b.blur()}});
+rate(+(localStorage.getItem('rate')||1));
 document.getElementById('done').onclick=async()=>{{await post('/done',{{}});st.textContent='zapisane: '+notes.length+' notatek'}};
 load();
 </script>"""
