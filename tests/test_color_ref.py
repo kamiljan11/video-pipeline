@@ -94,6 +94,35 @@ class Faces(unittest.TestCase):  # Kamil 2026-11-23 2:01: the face greyer before
         s = cr.face_series(np.array([5.0, 12.0, 25.0]), [fr, fr, fr], w)  # outside the window: filled from the neighbour
         self.assertTrue(np.allclose(s, s[1]))
 
+    def test_a_clip_whose_faces_brighten_is_read_and_the_key_follows_the_boxes(self):  # code review 2026-11-23
+        d = Path(tempfile.mkdtemp()); src = d / "rec.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x606060:s=320x180:r=30:d=6",
+                        "-vf", "drawbox=x=150:y=60:w=40:h=60:color=0xa0a0a0:t=fill,eq=brightness='0.06*gte(t,3)':eval=frame",
+                        "-c:v", "libx264", "-crf", "12", "-pix_fmt", "yuv420p", str(src)], check=True)
+        wins = [(0.0, 10.0, [[150 / 320, 60 / 180, 40 / 320, 60 / 180]])]
+        cfg = {"box": [0.0, 0.0, 1.0, 0.2], "sample": 5, "smooth_s": 0.6, "max_gain": 0.3, "max_wb": 0.04, "ref_s": 0, "expo": "faces"}
+        e = cr.measure(src, cfg, wins)
+        self.assertEqual(len(e["face"]), len(e["t"]))
+        self.assertGreater(np.mean(e["face"][-5:]) - np.mean(e["face"][:5]), 8)  # the brightening is read on the face
+        late, early = np.mean(e["gain"][-5:]), np.mean(e["gain"][:5])
+        self.assertLess(late, early)  # and taken back
+        e2 = cr.measure(src, cfg, [(50.0, 60.0, wins[0][2])])  # boxes that cover no read: the wall, no traceback
+        self.assertNotIn("face", e2)
+        plan = {"src": "rec.mp4"}; c = {**cr.load_cfg(), "expo": "faces"}
+        (d / "podcast_spk.json").write_text(json.dumps({"faces": {"0.0-10.0": {"L": wins[0][2]}}}))
+        k1 = cr.cache_key(d, plan, c)
+        (d / "podcast_spk.json").write_text(json.dumps({"faces": {"0.0-10.0": {"L": [0.1, 0.1, 0.1, 0.1]}}}))
+        self.assertNotEqual(k1, cr.cache_key(d, plan, c))  # new face boxes: measured again
+
+    def test_no_face_boxes_still_gets_the_wall_correction(self):  # ops review 2026-11-23: keyed "wall", asked "faces"
+        d = Path(tempfile.mkdtemp())
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x808080:s=160x90:r=30:d=3",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", str(d / "rec.mp4")], check=True)
+        (d / "p.json").write_text(json.dumps({"src": "rec.mp4"}))
+        self.assertEqual(cr.load_cfg()["expo"], "faces")  # the style asks for faces, this folder has none
+        self.assertEqual(cr.main([str(d), "p.json"]), 0)
+        self.assertIsNotNone(cr.current(d, {"src": "rec.mp4"}))
+
     def test_expo_is_checked_and_faces_need_boxes(self):
         with self.assertRaises(SystemExit): cr.load_cfg_from({**cr.load_cfg(), "expo": "sky"})
         self.assertEqual(cr.load_cfg_from({k: v for k, v in cr.load_cfg().items() if k != "expo"})["expo"], "wall")
@@ -142,7 +171,7 @@ class Guards(unittest.TestCase):
             with self.assertRaises(SystemExit): cr.settings(bad)
 
     def test_a_new_box_measures_again(self):
-        e = {"gain": [[1, 1, 1]], "t": [0], "key": cr.cache_key(self.d, self.plan, cr.settings(self.plan))}
+        e = {"gain": [[1, 1, 1]], "t": [0], "key": cr.cache_key(self.d, self.plan, cr.resolved(self.d, cr.settings(self.plan)))}  # as main() keys it
         (self.d / "color_ref.json").write_text(json.dumps({"sources": {"rec.mp4": e}}))
         self.assertIsNotNone(cr.current(self.d, self.plan))
         self.assertIsNone(cr.current(self.d, {**self.plan, "color_ref": {"box": [0.1, 0.5, 0.3, 0.6]}}))

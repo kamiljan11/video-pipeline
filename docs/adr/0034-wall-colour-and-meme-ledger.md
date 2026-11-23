@@ -33,3 +33,12 @@ nagrywania). Pełna baza memów (memegen, ~200 szablonów, wybór przez opis + s
 
 **Rollback:** plan `"color_ref": false` albo krok `color_ref.py` w `run_v4.sh` (jedna linia; bez `color_ref.json`
 `assemble.py` renderuje jak dotąd); `meme_fresh` w checklist.
+
+## Update 2026-11-23: exposure from the faces
+
+Kamil at 2:01 of dry6: "moja twarz teraz jest bardziej naturalna a wczesniej ... szara". Measured on the source: the phone
+(HLG) brightened the faces +16.8 grey for 25 s while the wall moved +8 %; held by the wall, +9.7 stayed on the face.
+Decision: `style/color_ref.json` `"expo": "faces"` takes the exposure factor from the middle of both faces (boxes from
+`podcast_spk.json`, a second decode at 256x144 read frame by frame), the white balance stays on the wall. Result on the
+same 25 s: +4.8. The face boxes are part of the cache key. No boxes (not a podcast) or boxes that cover no read: the wall,
+with a WARN; `resolved()` keys that the same way in `main()` and `current()`.

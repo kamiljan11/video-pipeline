@@ -18,10 +18,13 @@ still from the wall. No face boxes next to the plan: the wall, said.
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -57,8 +60,12 @@ STILL_MAX = 4.0  # median grey change of the box between two reads: above it som
 
 
 def cache_key(work: Path, plan: dict, cfg: dict) -> dict:
-    """the recording (kind.key) and every setting the gains depend on: a new box or smoothing measures again"""
-    return {**kind.key(work, plan), "cfg": {k: cfg[k] for k in ("box", "sample", "smooth_s", "max_gain", "max_wb", "ref_s", "expo")}}
+    """the recording (kind.key) and every setting the gains depend on: a new box or smoothing measures again; with
+    "expo": "faces" also the face boxes (podcast_spk.json measured again = other face regions: read the faces again)"""
+    k = {**kind.key(work, plan), "cfg": {c: cfg.get(c, "wall") if c == "expo" else cfg[c] for c in ("box", "sample", "smooth_s", "max_gain", "max_wb", "ref_s", "expo")}}
+    if cfg.get("expo") == "faces":
+        k["faces"] = hashlib.sha1(json.dumps(face_windows(work)).encode()).hexdigest()[:16]
+    return k
 
 
 def settings(plan: dict, path: Path = CFG) -> dict:
@@ -72,12 +79,21 @@ def settings(plan: dict, path: Path = CFG) -> dict:
     return cfg
 
 
+def resolved(work: Path, cfg: dict, say: bool = False) -> dict:
+    """"expo": "faces" without face boxes next to the plan is the wall: main() and current() must key it alike (ops review
+    2026-11-23: main keyed "wall", current asked for "faces", the film went out uncorrected)"""
+    if cfg.get("expo") == "faces" and not face_windows(work):
+        if say: print(f"WARN color_ref: \"expo\": \"faces\" but no face boxes in {work / 'podcast_spk.json'} -> exposure from the wall")
+        return {**cfg, "expo": "wall"}
+    return cfg
+
+
 def current(work: Path, plan: dict) -> dict | None:
     """the gains of this recording measured with today's settings, else None (stale, off or never measured)"""
     f = work / "color_ref.json"
     if plan.get("color_ref") is False or not f.is_file(): return None
     e = (json.loads(f.read_text()).get("sources") or {}).get(plan["src"])
-    return e if e and e.get("gain") and e.get("key") == cache_key(work, plan, settings(plan)) else None
+    return e if e and e.get("gain") and e.get("key") == cache_key(work, plan, resolved(work, settings(plan))) else None
 
 
 def box_means(frames: np.ndarray, box: list[float]) -> np.ndarray:
@@ -195,14 +211,20 @@ def face_series(times: np.ndarray, frames, wins: list) -> np.ndarray:
 
 def read_faces(src: Path, cfg: dict, wins: list) -> np.ndarray:
     """a second decode at FW x FH, frame by frame (32 min at 5/s would be 2 GB as one array)"""
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-i", str(src), "-an", "-vf",
-                          f"fps={cfg['sample']},scale={FW}:{FH}:flags=area,format=gray", "-f", "rawvideo", "-"],
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    n = FW * FH; frames = []
-    assert p.stdout is not None
-    while (b := p.stdout.read(n)) and len(b) == n: frames.append(np.frombuffer(b, np.uint8).reshape(FH, FW).astype(np.float32))
-    err = p.stderr.read().decode(errors="replace") if p.stderr else ""
-    if p.wait() != 0: raise SystemExit(f"color_ref: ffmpeg could not read {src} for the faces: {err[-200:]}")
+    # stderr to a file (a pipe read after stdout can fill and stall ffmpeg); a hung decode is killed after 4 h like measure()'s
+    with tempfile.TemporaryFile() as errf:
+        p = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-i", str(src), "-an", "-vf",
+                              f"fps={cfg['sample']},scale={FW}:{FH}:flags=area,format=gray", "-f", "rawvideo", "-"],
+                             stdout=subprocess.PIPE, stderr=errf)
+        killer = threading.Timer(4 * 3600, p.kill); killer.start()
+        n = FW * FH; frames = []
+        try:
+            assert p.stdout is not None
+            while (b := p.stdout.read(n)) and len(b) == n: frames.append(np.frombuffer(b, np.uint8).reshape(FH, FW).astype(np.float32))
+            rc = p.wait()
+        finally: killer.cancel()
+        errf.seek(0); err = errf.read().decode(errors="replace")
+    if rc != 0: raise SystemExit(f"color_ref: ffmpeg could not read {src} for the faces (exit {rc}, killed after 4 h if -9): {err[-200:]}")
     return face_series(np.arange(len(frames)) / cfg["sample"], frames, wins)
 
 
@@ -219,8 +241,11 @@ def measure(src: Path, cfg: dict, wins: list | None = None) -> dict:
         return {"off": f"box {cfg['box']} is not still (median change {move:.1f} > {STILL_MAX}): set the plan's \"color_ref\": {{\"box\": ...}} on a bare wall", "box": cfg["box"]}
     face = None
     if cfg.get("expo") == "faces" and wins:
-        face = read_faces(src, cfg, wins)
-        if len(face) != len(m): face = np.interp(np.linspace(0, len(face) - 1, len(m)), np.arange(len(face)), face)  # one frame off
+        try: face = read_faces(src, cfg, wins)
+        except ValueError as e:  # boxes that cover no read (another recording's boxes): the wall, said
+            print(f"WARN color_ref: faces not read ({e}) -> exposure from the wall", file=sys.stderr); face = None
+    if face is not None and len(face) != len(m):  # one frame off between the two decodes
+        face = np.interp(np.linspace(0, len(face) - 1, len(m)), np.arange(len(face)), face)
     g = gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"], face)
     return {"t": [round(i / cfg["sample"], 3) for i in range(len(m))], "gain": np.round(g, 4).tolist(),
             **({"face": np.round(face, 2).tolist()} if face is not None else {}),
@@ -235,11 +260,8 @@ def main(argv: list[str]) -> int:
     if plan.get("color_ref") is False: print("color_ref: off (plan)"); return 0
     if not isinstance(plan.get("src"), str) or edl_guard.PROTOCOL.match(plan["src"]):  # ADR-0006: a plan never names an ffmpeg protocol
         raise SystemExit(f"color_ref: plan src must be a file in the work folder, got {plan.get('src')!r}")
-    cfg = settings(plan)
+    cfg = resolved(work, settings(plan), say=True)
     wins = face_windows(work) if cfg["expo"] == "faces" else []
-    if cfg["expo"] == "faces" and not wins:
-        print(f"WARN color_ref: \"expo\": \"faces\" but no face boxes in {work / 'podcast_spk.json'} -> exposure from the wall")
-        cfg = {**cfg, "expo": "wall"}
     out, key = work / "color_ref.json", cache_key(work, plan, cfg)
     old = json.loads(out.read_text()) if out.is_file() else {}
     prev = (old.get("sources") or {}).get(plan["src"], {})
