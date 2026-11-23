@@ -11,8 +11,9 @@ Data: 2026-11-22 | Status: przyjęte | Drzwi: dwukierunkowe | Przegląd: po peł
 
 **Decyzja:**
 1. `color_ref.py` (w `run_v4.sh` po `content_kind`, przed `build_edl`): pudełko ściany (`style/color_ref.json` `box`,
-   ułamki kadru, domyślnie górne 12 %) czytane 5x/s przez całe nagranie, mediana 1 s + średnia, mnożniki R/G/B do mediany
-   nagrania, obcięte do ±12 %. `assemble.py` nakłada je kawałek po kawałku (`sendcmd` + `colorchannelmixer` co 0,2 s).
+   ułamki kadru, domyślnie górne 12 %) czytane 5x/s przez całe nagranie, mediana 1 s + średnia; wzorzec = mediana ściany
+   w oknie 60 s (`ref_s`: powolne światło dnia zostaje, skoki telefonu znikają); jeden mnożnik ekspozycji (±12 %) razy
+   balans bieli na kanał (±4 %). Poprawka po dry5: obcinanie na kanał przesuwało barwę na 2:02 (G, B na -12 %, R nie). `assemble.py` nakłada je kawałek po kawałku (`sendcmd` + `colorchannelmixer` co 0,2 s).
    Wynik w `<work>/color_ref.json`, klucz = nagranie (rozmiar, mtime) + ustawienia.
 2. Zabezpieczenia: pudełko, w którym coś się rusza (mediana zmiany > 4 szarości po odjęciu średniej), daje `off` i obraz
    bez korekty; plan może ustawić własne `"color_ref": {"box": [...]}` (inny pokój) albo `false`; `plan.src` z protokołem

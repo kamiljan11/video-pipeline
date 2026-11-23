@@ -5,8 +5,8 @@ Measured on the Dworak podcast: the phone moves its exposure (wall 151 -> 156 gr
 -> 1.035 -> 1.041) while nothing in the room changes; a cut from the wide shot to a single then jumps and drifts.
 
 How: the wall behind the people (style/color_ref.json "box", fractions of the frame: nobody stands there) is the reference.
-Its mean R, G, B is read SAMPLE times a second over the whole recording, smoothed over SMOOTH_S, and every channel gets a
-gain that brings it back to the wall's median over the recording (clamped to 1 +- "max_gain"). assemble.py applies the
+Its mean R, G, B is read SAMPLE times a second over the whole recording, smoothed over SMOOTH_S, and brought back to the
+wall's median over "ref_s" around it: one exposure factor (1 +- "max_gain") times a white balance per channel (1 +- "max_wb"). assemble.py applies the
 gains piece by piece with a colorchannelmixer that sendcmd updates every STEP_S seconds (changes of < 0.3 % per step).
 The answer is kept in <work>/color_ref.json per recording (kind.key: size + mtime), so a second run reads it.
 A plan with "color_ref": false is not measured (a recording with no still background: the box would follow people).
@@ -41,8 +41,9 @@ def load_cfg_from(raw: dict, where: str = "plan") -> dict:
     b = c.get("box")
     if not (isinstance(b, list) and len(b) == 4 and 0 <= b[0] < b[2] <= 1 and 0 <= b[1] < b[3] <= 1):
         raise SystemExit(f"color_ref: {path} \"box\" = [x0, y0, x1, y1] fractions of the frame, got {b!r}")
-    if not (0 < c.get("max_gain", 0) < 0.5 and c.get("sample", 0) > 0 and c.get("smooth_s", 0) > 0):
-        raise SystemExit(f"color_ref: {path} needs 0 < max_gain < 0.5, sample > 0, smooth_s > 0, got {c}")
+    if not (0 < c.get("max_gain", 0) < 0.5 and c.get("sample", 0) > 0 and c.get("smooth_s", 0) > 0
+            and 0 < c.get("max_wb", 0) < 0.2 and c.get("ref_s", 0) >= c.get("smooth_s", 0) * 4):
+        raise SystemExit(f"color_ref: {path} needs 0 < max_gain < 0.5, 0 < max_wb < 0.2, sample > 0, smooth_s > 0, ref_s >= 4 x smooth_s, got {c}")
     return c
 
 
@@ -51,7 +52,7 @@ STILL_MAX = 4.0  # median grey change of the box between two reads: above it som
 
 def cache_key(work: Path, plan: dict, cfg: dict) -> dict:
     """the recording (kind.key) and every setting the gains depend on: a new box or smoothing measures again"""
-    return {**kind.key(work, plan), "cfg": {k: cfg[k] for k in ("box", "sample", "smooth_s", "max_gain")}}
+    return {**kind.key(work, plan), "cfg": {k: cfg[k] for k in ("box", "sample", "smooth_s", "max_gain", "max_wb", "ref_s")}}
 
 
 def settings(plan: dict, path: Path = CFG) -> dict:
@@ -99,11 +100,26 @@ def smooth(x: np.ndarray, n: int) -> np.ndarray:
     return np.stack([np.convolve(pad[:, c], k, mode="valid")[:len(x)] for c in range(3)], axis=1)
 
 
-def gains(means: np.ndarray, sample: float, smooth_s: float, max_gain: float) -> np.ndarray:
-    """[n, 3] box means -> [n, 3] gains that bring the smoothed box to its median over the recording"""
+def local_ref(means: np.ndarray, n: int) -> np.ndarray:
+    """[k, 3] the running median of the box over n samples (centred), on a grid of n/10 and interpolated between: the wall
+    as the slow light of the room leaves it (daylight over 30 min: +17 % on the Dworak recording), the reference a jump is
+    taken back to"""
+    if len(means) <= n: return np.repeat(np.median(means, axis=0)[None], len(means), axis=0)
+    step = max(1, n // 10); h = n // 2; idx = np.arange(0, len(means), step)
+    med = np.stack([np.median(means[max(0, i - h):i + h + 1], axis=0) for i in idx])
+    return np.stack([np.interp(np.arange(len(means)), idx, med[:, c]) for c in range(3)], axis=1)
+
+
+def gains(means: np.ndarray, sample: float, smooth_s: float, max_gain: float, max_wb: float = 0.04, ref_s: float = 0.0) -> np.ndarray:
+    """[n, 3] box means -> [n, 3] gains that bring the smoothed box to its reference: the median over ref_s around it (0 =
+    the whole recording). Exposure (one factor, the mean of the three) and white balance (each channel over it) are
+    clamped apart: a clamp per channel broke the ratio when the exposure reached it (G and B at -12 %, R not: dry5 2:02)."""
     s = smooth(means, max(1, round(smooth_s * sample)))
-    ref = np.median(means, axis=0)
-    return np.clip(ref / np.maximum(s, 1e-3), 1 - max_gain, 1 + max_gain)
+    ref = local_ref(means, max(3, round(ref_s * sample))) if ref_s > 0 else np.median(means, axis=0)[None]
+    g = ref / np.maximum(s, 1e-3)
+    expo = g.mean(axis=1, keepdims=True)
+    wb = np.clip(g / expo, 1 - max_wb, 1 + max_wb)
+    return np.clip(expo, 1 - max_gain, 1 + max_gain) * wb
 
 
 def at(g: dict, t: float) -> list[float]:
@@ -140,8 +156,9 @@ def measure(src: Path, cfg: dict) -> dict:
     move = still_change(fr, cfg["box"])
     if move > STILL_MAX:  # people in the box: holding it still would pump the picture with every move
         return {"off": f"box {cfg['box']} is not still (median change {move:.1f} > {STILL_MAX}): set the plan's \"color_ref\": {{\"box\": ...}} on a bare wall", "box": cfg["box"]}
-    g = gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"])
+    g = gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"])
     return {"t": [round(i / cfg["sample"], 3) for i in range(len(m))], "gain": np.round(g, 4).tolist(),
+            "means": np.round(m, 2).tolist(),  # the readings: a change of the settings recomputes without a new 20 min decode
             "box_rgb_median": np.round(np.median(m, axis=0), 2).tolist(), "box": cfg["box"],
             "spread": {"luma_sd": round(float(m.mean(axis=1).std()), 2), "rb_sd": round(float((m[:, 0] / np.maximum(m[:, 2], 1e-3)).std()), 4)}}
 
@@ -155,8 +172,16 @@ def main(argv: list[str]) -> int:
     cfg = settings(plan)
     out, key = work / "color_ref.json", cache_key(work, plan, cfg)
     old = json.loads(out.read_text()) if out.is_file() else {}
-    if (old.get("sources") or {}).get(plan["src"], {}).get("key") == key: print(f"color_ref: cached ({out.name})"); return 0
-    e = {**measure(work / plan["src"], cfg), "key": key}
+    prev = (old.get("sources") or {}).get(plan["src"], {})
+    if prev.get("key") == key: print(f"color_ref: cached ({out.name})"); return 0
+    pk = prev.get("key") or {}
+    if prev.get("means") and {k: v for k, v in pk.items() if k != "cfg"} == {k: v for k, v in key.items() if k != "cfg"} \
+            and all((pk.get("cfg") or {}).get(k) == cfg[k] for k in ("box", "sample")):  # same readings: new settings only
+        m = np.asarray(prev["means"], np.float32)
+        e = {**prev, "gain": np.round(gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"]), 4).tolist(), "key": key}
+        print("color_ref: gains recomputed from the stored readings (no decode)")
+    else:
+        e = {**measure(work / plan["src"], cfg), "key": key}
     with open(out.with_name(out.name + ".lock"), "w") as lock:  # the long and a short of one folder at once
         fcntl.flock(lock, fcntl.LOCK_EX)
         m = json.loads(out.read_text()) if out.is_file() else {}

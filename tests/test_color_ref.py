@@ -27,6 +27,20 @@ class Gains(unittest.TestCase):
         g = cr.gains(m, sample=5, smooth_s=1.0, max_gain=0.12)
         self.assertTrue(np.allclose(g, 1.0, atol=0.01))
 
+    def test_an_exposure_past_the_clamp_keeps_the_colour_balance(self):  # dry5 2:02: G, B clamped at -12 %, R not
+        m = np.array([[150.0, 150.0, 150.0]] * 30 + [[200.0, 200.0, 200.0]] * 10)  # +33 % light (median 150), grey stays grey
+        late = cr.gains(m, 5, 1.0, 0.12, 0.04)[-5:].mean(axis=0)
+        self.assertAlmostEqual(float(late.mean()), 0.88, delta=0.005)  # the exposure clamp
+        self.assertAlmostEqual(float(late[0] / late[2]), 1.0, delta=0.002)  # one factor for all: grey is not tinted
+
+    def test_slow_daylight_stays_a_jump_goes(self):
+        t = np.arange(3000)  # 10 min at 5 a second
+        slow = 150 + 20 * t / 3000  # the room brightens slowly
+        m = np.stack([slow, slow, slow * 0.93], axis=1); m[1500:1510] *= 1.06  # the phone jumps for 2 s
+        g = cr.gains(m, 5, 1.0, 0.12, 0.04, ref_s=60)
+        self.assertLess(abs(g[100].mean() - 1), 0.01)  # the slow drift is not corrected
+        self.assertLess(g[1505].mean(), 0.97)  # the jump is
+
     def test_gains_are_clamped(self):
         m = np.array([[150.0] * 3] * 10 + [[50.0] * 3] * 30)
         self.assertLessEqual(cr.gains(m, 5, 1.0, 0.12).max(), 1.12 + 1e-9)
@@ -41,7 +55,7 @@ class Gains(unittest.TestCase):
 
     def test_the_config_is_checked(self):
         d = Path(tempfile.mkdtemp()) / "c.json"
-        d.write_text(json.dumps({"box": [0.5, 0, 0.4, 0.1], "sample": 5, "smooth_s": 1, "max_gain": 0.1}))
+        d.write_text(json.dumps({"box": [0.5, 0, 0.4, 0.1], "sample": 5, "smooth_s": 1, "max_gain": 0.1, "max_wb": 0.04, "ref_s": 60}))
         with self.assertRaises(SystemExit): cr.load_cfg(d)
         self.assertEqual(cr.load_cfg()["box"][1], 0.0)
 
@@ -64,7 +78,7 @@ class OnAClip(unittest.TestCase):
         d = Path(tempfile.mkdtemp()); src = d / "ramp.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x808080:s=160x90:r=30:d=6",
                         "-vf", "eq=brightness='0.08*min(max(t-1,0),4)/4':eval=frame", "-c:v", "libx264", "-crf", "12", "-pix_fmt", "yuv420p", str(src)], check=True)
-        g = cr.measure(src, {"box": [0.0, 0.0, 1.0, 0.2], "sample": 5, "smooth_s": 0.6, "max_gain": 0.3})
+        g = cr.measure(src, {"box": [0.0, 0.0, 1.0, 0.2], "sample": 5, "smooth_s": 0.6, "max_gain": 0.3, "max_wb": 0.04, "ref_s": 0})
         first, text = cr.commands(g, 0.0, 6.0)
         (d / "c.cmd").write_text(text)
         out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-vf",
