@@ -99,7 +99,7 @@ class BuildEdlSplitTest(unittest.TestCase):
                 r = self.build(spec)
                 self.assertNotEqual(r.returncode, 0)
                 self.assertIn("layout", r.stderr)
-        r = self.build({"layout": "full"}, vertical=False)  # layout on a 16:9 card
+        r = self.build({"layout": "full"}, vertical=False, ass_out=None)  # layout on a 16:9 card
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("layout", r.stderr)
 

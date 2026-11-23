@@ -1384,6 +1384,10 @@ def judge(obj, item: dict) -> tuple[str, str]:
     pod = item.get("podcast") if talk(obj) else None
     if isinstance(pod, dict) and isinstance(pod.get("off"), str): return "SKIP", f"podcast: {pod['off']}"
     if isinstance(pod, dict) and "value" in pod: item = {**item, "value": pod["value"]}
+    # "plan_on": {"key": k, "off": why} = the item is asked only when the plan sets k to true (memes are off unless the
+    # plan asks, build_edl drops the cards: Kamil 2026-11-23 "nie uzywaj memow")
+    gate = item.get("plan_on")
+    if isinstance(gate, dict) and obj.plan.get(gate.get("key")) is not True: return "SKIP", f'plan "{gate.get("key")}" off: {gate.get("off")}'
     fn = getattr(obj, item["metric"], None)
     if fn is None: raise SystemExit(f"film_check: style/checklist.json {item['id']}: unknown metric {item['metric']!r}")
     args = item.get("args", {})  # "args": the metric's own parameters, data like the value

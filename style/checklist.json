@@ -181,7 +181,11 @@
    "metric": "meme_cards",
    "op": ">=",
    "value": 3,
-   "why": "Kamil 4.11: 'miały być też memy, memów nie ma'; the meme card existed since 10-31 and no film used it (film 2 v2: 9 in the long)"
+   "why": "Kamil 4.11: 'miały być też memy, memów nie ma'; the meme card existed since 10-31 and no film used it (film 2 v2: 9 in the long)",
+   "plan_on": {
+    "key": "memes",
+    "off": "build_edl drops meme cards unless the plan sets \"memes\": true (Kamil 2026-11-23: no memes until the base and matching are real)"
+   }
   },
   {
    "id": "long.meme_review",
@@ -555,7 +559,11 @@
    "metric": "meme_cards",
    "op": ">=",
    "value": 1,
-   "why": "Kamil 4.11: 'miały być też memy'; a short whose scenes leave no face gap of 3 s skips it with that reason"
+   "why": "Kamil 4.11: 'miały być też memy'; a short whose scenes leave no face gap of 3 s skips it with that reason",
+   "plan_on": {
+    "key": "memes",
+    "off": "build_edl drops meme cards unless the plan sets \"memes\": true (Kamil 2026-11-23: no memes until the base and matching are real)"
+   }
   },
   {
    "id": "short.meme_review",

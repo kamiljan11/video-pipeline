@@ -423,7 +423,7 @@ class FilmCheckTest(unittest.TestCase):
         ovs, specs, segs = self.full_long()
         ovs = [o for o in ovs if not o["id"].startswith("m")]
         self.project(ovs, specs, segs, sfx_style="v2", music_palette={"name": "lofi", "key": 2},
-                     music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]])
+                     music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]], memes=True)
         r, rep = self.run_check("long")
         self.assertEqual(r.returncode, 1)
         self.assertEqual(rep["long.memes"]["status"], "FAIL")
@@ -437,9 +437,26 @@ class FilmCheckTest(unittest.TestCase):
                                                              "vertical": True, **plan}))
             return self.run_check("s1")[1]["short.meme"]
         meme = ([{"id": "m", "at": 5, "dur": 3}], [{"id": "m", "type": "meme", "canvas": "v", "meme": "drake"}])
-        self.assertEqual(short(*meme)["status"], "OK")
-        self.assertEqual(short([], [])["status"], "FAIL")
-        self.assertEqual(short([], [], skip={"short.meme": "no face gap of 3.5 s"})["status"], "SKIP")
+        self.assertEqual(short(*meme, memes=True)["status"], "OK")
+        self.assertEqual(short([], [], memes=True)["status"], "FAIL")
+        self.assertEqual(short([], [], memes=True, skip={"short.meme": "no face gap of 3.5 s"})["status"], "SKIP")
+
+    def test_memes_are_asked_only_when_the_plan_turns_them_on(self):  # Kamil 2026-11-23 "nie uzywaj memow"; build_edl drops them
+        sys.path.insert(0, str(ROOT))
+        import film_check
+
+        work = self.d  # a whole film's work folder, not a fragment (long.memes is whole_film)
+
+        class Obj:
+            def __init__(self, plan): self.plan, self.work = plan, work
+            def meme_cards(self): return 0
+        items = {x["id"]: x for x in json.loads((ROOT / "style/checklist.json").read_text())["items"]}
+        for iid in ("long.memes", "short.meme"):
+            with self.subTest(item=iid):
+                for plan in ({}, {"memes": False}, {"memes": "yes"}):
+                    st, why = film_check.judge(Obj(plan), items[iid])
+                    self.assertEqual(st, "SKIP"); self.assertIn('plan "memes" off', why)
+                self.assertEqual(film_check.judge(Obj({"memes": True}), items[iid])[0], "FAIL")
 
     def test_a_short_hook_is_checked_against_the_six_killers(self):  # hook_check.py, short.hook_lint
         def lint(**plan):
