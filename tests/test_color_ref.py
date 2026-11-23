@@ -72,6 +72,33 @@ class Gains(unittest.TestCase):
         self.assertIn("sendcmd=f='x.cmd'", cr.chain(first, "0.20 colorchannelmixer rr 1;\n", "x.cmd"))
 
 
+class Faces(unittest.TestCase):  # Kamil 2026-11-23 2:01: the face greyer before, natural after; the wall moved less than the face
+    def test_the_exposure_follows_the_faces_the_balance_the_wall(self):
+        n = 3000; wall = np.array([[160.0, 158.0, 148.0]] * n); face = np.full(n, 110.0)
+        wall[1500:1625] *= 1.08; face[1500:1625] *= 1.13  # the phone: wall +8 %, faces +13 % for 25 s
+        wall[1500:1625, 2] *= 0.98  # and a white-balance step on the wall
+        g_wall = cr.gains(wall, 5, 1.0, 0.12, 0.04, ref_s=60)
+        g_face = cr.gains(wall, 5, 1.0, 0.12, 0.04, ref_s=60, face=face)
+        mid = slice(1530, 1600)
+        self.assertGreater(abs((face[mid] * g_wall[mid].mean(axis=1)).mean() - 110), 4)  # by the wall: the face stays brighter
+        self.assertLess(abs((face[mid] * g_face[mid].mean(axis=1)).mean() - 110), 1.0)  # by the faces: held
+        self.assertAlmostEqual(float((g_face[mid, 2] / g_face[mid, 0]).mean()), float((g_wall[mid, 2] / g_wall[mid, 0]).mean()), delta=0.002)  # same balance
+
+    def test_face_windows_and_grey(self):
+        d = Path(tempfile.mkdtemp())
+        self.assertEqual(cr.face_windows(d), [])
+        (d / "podcast_spk.json").write_text(json.dumps({"faces": {"10.0-20.0": {"L": [0.1, 0.2, 0.2, 0.4]}, "0.0-10.0": {}}}))
+        w = cr.face_windows(d); self.assertEqual(w, [(10.0, 20.0, [[0.1, 0.2, 0.2, 0.4]])])
+        fr = np.zeros((100, 100), np.float32); fr[34:38, 15:25] = 200  # the middle of the face box: x 15-25, y 34-50
+        self.assertGreater(cr.face_grey(fr, w[0][2]), 40)
+        s = cr.face_series(np.array([5.0, 12.0, 25.0]), [fr, fr, fr], w)  # outside the window: filled from the neighbour
+        self.assertTrue(np.allclose(s, s[1]))
+
+    def test_expo_is_checked_and_faces_need_boxes(self):
+        with self.assertRaises(SystemExit): cr.load_cfg_from({**cr.load_cfg(), "expo": "sky"})
+        self.assertEqual(cr.load_cfg_from({k: v for k, v in cr.load_cfg().items() if k != "expo"})["expo"], "wall")
+
+
 class OnAClip(unittest.TestCase):
     def test_a_clip_whose_exposure_climbs_comes_out_even(self):
         """a grey frame that brightens 20 % over 4 s: measured, then played through the piece's sendcmd + colorchannelmixer"""

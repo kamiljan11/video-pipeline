@@ -10,6 +10,10 @@ wall's median over "ref_s" around it: one exposure factor (1 +- "max_gain") time
 gains piece by piece with a colorchannelmixer that sendcmd updates every STEP_S seconds (changes of < 0.3 % per step).
 The answer is kept in <work>/color_ref.json per recording (kind.key: size + mtime), so a second run reads it.
 A plan with "color_ref": false is not measured (a recording with no still background: the box would follow people).
+"expo": "faces" (2026-11-23, Kamil at 2:01: "moja twarz teraz jest bardziej naturalna a wczesniej ... szara"): the phone
+(HLG) brightened the faces +14.5 grey while the wall moved +8 %, so a wall-held exposure left +8.6 on the face. The
+exposure factor is then read from the middle of both faces (podcast_spk.json boxes, a finer decode), the white balance
+still from the wall. No face boxes next to the plan: the wall, said.
 """
 from __future__ import annotations
 
@@ -44,6 +48,8 @@ def load_cfg_from(raw: dict, where: str = "plan") -> dict:
     if not (0 < c.get("max_gain", 0) < 0.5 and c.get("sample", 0) > 0 and c.get("smooth_s", 0) > 0
             and 0 < c.get("max_wb", 0) < 0.2 and c.get("ref_s", 0) >= c.get("smooth_s", 0) * 4):
         raise SystemExit(f"color_ref: {path} needs 0 < max_gain < 0.5, 0 < max_wb < 0.2, sample > 0, smooth_s > 0, ref_s >= 4 x smooth_s, got {c}")
+    c.setdefault("expo", "wall")
+    if c["expo"] not in ("wall", "faces"): raise SystemExit(f"color_ref: {path} \"expo\" = \"wall\" or \"faces\", got {c['expo']!r}")
     return c
 
 
@@ -52,7 +58,7 @@ STILL_MAX = 4.0  # median grey change of the box between two reads: above it som
 
 def cache_key(work: Path, plan: dict, cfg: dict) -> dict:
     """the recording (kind.key) and every setting the gains depend on: a new box or smoothing measures again"""
-    return {**kind.key(work, plan), "cfg": {k: cfg[k] for k in ("box", "sample", "smooth_s", "max_gain", "max_wb", "ref_s")}}
+    return {**kind.key(work, plan), "cfg": {k: cfg[k] for k in ("box", "sample", "smooth_s", "max_gain", "max_wb", "ref_s", "expo")}}
 
 
 def settings(plan: dict, path: Path = CFG) -> dict:
@@ -110,7 +116,8 @@ def local_ref(means: np.ndarray, n: int) -> np.ndarray:
     return np.stack([np.interp(np.arange(len(means)), idx, med[:, c]) for c in range(3)], axis=1)
 
 
-def gains(means: np.ndarray, sample: float, smooth_s: float, max_gain: float, max_wb: float = 0.04, ref_s: float = 0.0) -> np.ndarray:
+def gains(means: np.ndarray, sample: float, smooth_s: float, max_gain: float, max_wb: float = 0.04, ref_s: float = 0.0,
+          face: np.ndarray | None = None) -> np.ndarray:
     """[n, 3] box means -> [n, 3] gains that bring the smoothed box to its reference: the median over ref_s around it (0 =
     the whole recording). Exposure (one factor, the mean of the three) and white balance (each channel over it) are
     clamped apart: a clamp per channel broke the ratio when the exposure reached it (G and B at -12 %, R not: dry5 2:02)."""
@@ -119,6 +126,11 @@ def gains(means: np.ndarray, sample: float, smooth_s: float, max_gain: float, ma
     g = ref / np.maximum(s, 1e-3)
     expo = g.mean(axis=1, keepdims=True)
     wb = np.clip(g / expo, 1 - max_wb, 1 + max_wb)
+    if face is not None:  # "expo": "faces": the exposure the faces got, held the same way (a [n] grey of both faces)
+        f3 = np.repeat(np.asarray(face, np.float64)[:, None], 3, axis=1)
+        fs = smooth(f3, max(1, round(smooth_s * sample)))
+        fref = local_ref(f3, max(3, round(ref_s * sample))) if ref_s > 0 else np.median(f3, axis=0)[None]
+        expo = (fref / np.maximum(fs, 1e-3))[:, :1]
     return np.clip(expo, 1 - max_gain, 1 + max_gain) * wb
 
 
@@ -145,7 +157,56 @@ def chain(first: list[float], cmds: str, cmd_file: str | None) -> str:
     return f"sendcmd=f='{cmd_file}',{mix}" if cmds.strip() and cmd_file else mix
 
 
-def measure(src: Path, cfg: dict) -> dict:
+FW, FH = 256, 144  # the face read: a face is ~9 % of the width, 5 px at W; here 23 px, its middle 11 px
+
+
+def face_windows(work: Path) -> list[tuple[float, float, list[list[float]]]]:
+    """podcast.py's face boxes (podcast_spk.json "faces": "t0-t1" -> {"L": [x, y, w, h], ...}, recording seconds), sorted"""
+    f = work / "podcast_spk.json"
+    if not f.is_file(): return []
+    faces = json.loads(f.read_text()).get("faces") or {}
+    out = []
+    for k, v in faces.items():
+        t0, t1 = (float(x) for x in k.split("-"))
+        if isinstance(v, dict) and v: out.append((t0, t1, [b for b in v.values() if isinstance(b, list) and len(b) == 4]))
+    return sorted(out)
+
+
+def face_grey(frame: np.ndarray, boxes: list[list[float]]) -> float:
+    """mean grey of the middle of each face (cheeks and nose: a quarter in from the sides, 35-75 % down), averaged"""
+    h, w = frame.shape[:2]; vals = []
+    for x, y, bw, bh in boxes:
+        x0, x1 = int((x + bw * 0.25) * w), max(int((x + bw * 0.75) * w), int((x + bw * 0.25) * w) + 1)
+        y0, y1 = int((y + bh * 0.35) * h), max(int((y + bh * 0.75) * h), int((y + bh * 0.35) * h) + 1)
+        vals.append(float(frame[y0:y1, x0:x1].mean()))
+    return float(np.mean(vals)) if vals else float("nan")
+
+
+def face_series(times: np.ndarray, frames, wins: list) -> np.ndarray:
+    """[n] face grey at each read; a read outside every window (no faces found there) is filled from its neighbours"""
+    starts = [w[0] for w in wins]; out = np.full(len(times), np.nan)
+    for i, (t, fr) in enumerate(zip(times, frames)):
+        j = int(np.searchsorted(starts, t, side="right")) - 1
+        if 0 <= j < len(wins) and t < wins[j][1] + 1e-6: out[i] = face_grey(fr, wins[j][2])
+    ok = ~np.isnan(out)
+    if not ok.any(): raise ValueError("no read falls in a face window")
+    return np.interp(np.arange(len(out)), np.flatnonzero(ok), out[ok])
+
+
+def read_faces(src: Path, cfg: dict, wins: list) -> np.ndarray:
+    """a second decode at FW x FH, frame by frame (32 min at 5/s would be 2 GB as one array)"""
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-i", str(src), "-an", "-vf",
+                          f"fps={cfg['sample']},scale={FW}:{FH}:flags=area,format=gray", "-f", "rawvideo", "-"],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    n = FW * FH; frames = []
+    assert p.stdout is not None
+    while (b := p.stdout.read(n)) and len(b) == n: frames.append(np.frombuffer(b, np.uint8).reshape(FH, FW).astype(np.float32))
+    err = p.stderr.read().decode(errors="replace") if p.stderr else ""
+    if p.wait() != 0: raise SystemExit(f"color_ref: ffmpeg could not read {src} for the faces: {err[-200:]}")
+    return face_series(np.arange(len(frames)) / cfg["sample"], frames, wins)
+
+
+def measure(src: Path, cfg: dict, wins: list | None = None) -> dict:
     r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(src), "-an", "-vf",
                         f"fps={cfg['sample']},scale={W}:{H}:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                        capture_output=True, check=False, timeout=4 * 3600)
@@ -156,8 +217,13 @@ def measure(src: Path, cfg: dict) -> dict:
     move = still_change(fr, cfg["box"])
     if move > STILL_MAX:  # people in the box: holding it still would pump the picture with every move
         return {"off": f"box {cfg['box']} is not still (median change {move:.1f} > {STILL_MAX}): set the plan's \"color_ref\": {{\"box\": ...}} on a bare wall", "box": cfg["box"]}
-    g = gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"])
+    face = None
+    if cfg.get("expo") == "faces" and wins:
+        face = read_faces(src, cfg, wins)
+        if len(face) != len(m): face = np.interp(np.linspace(0, len(face) - 1, len(m)), np.arange(len(face)), face)  # one frame off
+    g = gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"], face)
     return {"t": [round(i / cfg["sample"], 3) for i in range(len(m))], "gain": np.round(g, 4).tolist(),
+            **({"face": np.round(face, 2).tolist()} if face is not None else {}),
             "means": np.round(m, 2).tolist(),  # the readings: a change of the settings recomputes without a new 20 min decode
             "box_rgb_median": np.round(np.median(m, axis=0), 2).tolist(), "box": cfg["box"],
             "spread": {"luma_sd": round(float(m.mean(axis=1).std()), 2), "rb_sd": round(float((m[:, 0] / np.maximum(m[:, 2], 1e-3)).std()), 4)}}
@@ -170,18 +236,24 @@ def main(argv: list[str]) -> int:
     if not isinstance(plan.get("src"), str) or edl_guard.PROTOCOL.match(plan["src"]):  # ADR-0006: a plan never names an ffmpeg protocol
         raise SystemExit(f"color_ref: plan src must be a file in the work folder, got {plan.get('src')!r}")
     cfg = settings(plan)
+    wins = face_windows(work) if cfg["expo"] == "faces" else []
+    if cfg["expo"] == "faces" and not wins:
+        print(f"WARN color_ref: \"expo\": \"faces\" but no face boxes in {work / 'podcast_spk.json'} -> exposure from the wall")
+        cfg = {**cfg, "expo": "wall"}
     out, key = work / "color_ref.json", cache_key(work, plan, cfg)
     old = json.loads(out.read_text()) if out.is_file() else {}
     prev = (old.get("sources") or {}).get(plan["src"], {})
     if prev.get("key") == key: print(f"color_ref: cached ({out.name})"); return 0
     pk = prev.get("key") or {}
     if prev.get("means") and {k: v for k, v in pk.items() if k != "cfg"} == {k: v for k, v in key.items() if k != "cfg"} \
-            and all((pk.get("cfg") or {}).get(k) == cfg[k] for k in ("box", "sample")):  # same readings: new settings only
+            and all((pk.get("cfg") or {}).get(k) == cfg[k] for k in ("box", "sample")) \
+            and (cfg["expo"] == "wall" or prev.get("face")):  # same readings (faces read too, when asked): new settings only
         m = np.asarray(prev["means"], np.float32)
-        e = {**prev, "gain": np.round(gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"]), 4).tolist(), "key": key}
+        face = np.asarray(prev["face"], np.float32) if cfg["expo"] == "faces" else None
+        e = {**prev, "gain": np.round(gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"], face), 4).tolist(), "key": key}
         print("color_ref: gains recomputed from the stored readings (no decode)")
     else:
-        e = {**measure(work / plan["src"], cfg), "key": key}
+        e = {**measure(work / plan["src"], cfg, wins), "key": key}
     with open(out.with_name(out.name + ".lock"), "w") as lock:  # the long and a short of one folder at once
         fcntl.flock(lock, fcntl.LOCK_EX)
         m = json.loads(out.read_text()) if out.is_file() else {}
