@@ -1,0 +1,19 @@
+// review_player.py page in a real browser: every note left is saved, the way Kamil leaves them (tests/test_review_player.py)
+import { chromium } from 'playwright-core';
+
+const url = process.argv[2];
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
+try {
+  const page = await browser.newPage();
+  await page.goto(url);
+  const notes = async () => (await (await fetch(url + '/notes')).json()).notes.map(n => n.text);
+  const settle = () => page.waitForTimeout(300);
+  // 1: type, click the player instead of Enter (the box used to stay open and the next Space cleared it)
+  await page.evaluate(() => open_()); await page.keyboard.type('pierwsza'); await page.click('#v'); await settle();
+  // 2: Enter
+  await page.evaluate(() => open_()); await page.keyboard.type('druga'); await page.keyboard.press('Enter'); await settle();
+  // 3: Esc drops the note
+  await page.evaluate(() => open_()); await page.keyboard.type('porzucona'); await page.keyboard.press('Escape'); await settle();
+  const shown = await page.$$eval('#list li', lis => lis.map(li => li.textContent));
+  console.log(JSON.stringify({ saved: await notes(), shown }));
+} finally { await browser.close(); }

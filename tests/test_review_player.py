@@ -1,5 +1,7 @@
 """review_player.py: Kamil watches the dry film and leaves notes at the pause (2026-11-15)."""
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -87,6 +89,17 @@ class ServerTest(unittest.TestCase):
         self.assertIn("}},true);".replace("}}", "}"), page)
         self.assertIn("v.addEventListener('focus',()=>v.blur())", page)
         self.assertIn("NIE ZAPISANE", page)  # a failed save is said, not lost
+
+    def test_every_note_left_in_the_browser_is_saved_and_listed(self):
+        """Kamil 2026-11-23 "powinno byc widac wszystkie notatki jakie zostawilem a nie tylko ostatnia": a click on the
+        player instead of Enter left the box open, the next Space cleared it, nothing was saved"""
+        if shutil.which("node") is None or not Path("/usr/bin/google-chrome").exists(): self.skipTest("no node or chrome")
+        r = subprocess.run(["node", str(ROOT / "tests" / "review_player_ui.mjs"), self.url], capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(sorted(got["saved"]), ["druga", "pierwsza"])  # Esc dropped "porzucona"
+        self.assertEqual(len(got["shown"]), 2)
+        self.assertEqual(sorted(n["text"] for n in json.loads((self.d / "review_notes_long.json").read_text())["notes"]), ["druga", "pierwsza"])
 
 
 if __name__ == "__main__":

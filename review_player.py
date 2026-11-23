@@ -45,16 +45,21 @@ function draw(){{list.innerHTML='';notes.forEach((n,i)=>{{const li=document.crea
 async function post(u,b){{try{{const r=await fetch(u,{{method:'POST',body:JSON.stringify(b)}});if(!r.ok)throw new Error(r.status+' '+await r.text());
  notes=(await r.json()).notes;draw();st.textContent=''}}catch(e){{st.textContent='NIE ZAPISANE: '+e.message}}}}
 function del(i){{post('/delete',{{i}})}}
-function open_(){{v.pause();box.style.display='block';at.textContent='notatka w '+mmss(v.currentTime);tx.value='';tx.focus()}}
+let at_t=0;
+function open_(){{v.pause();at_t=v.currentTime;box.style.display='block';at.textContent='notatka w '+mmss(at_t);tx.value='';tx.focus()}}
+// leaving the box any way but Esc saves what is typed: a click on the player left it open and the next Space cleared it,
+// so only the last note was ever seen and none saved (Kamil 2026-11-23: "powinno byc widac wszystkie notatki")
+function commit(){{if(box.style.display!=='block')return;const s=tx.value.trim();box.style.display='none';tx.value='';tx.blur();
+ if(s)post('/note',{{t:at_t,text:s}})}}
+function cancel(){{box.style.display='none';tx.value='';tx.blur()}}
+tx.addEventListener('blur',commit);v.addEventListener('play',commit);
 // capture on window: a click on the player leaves the focus on <video>, whose own controls take Space before the
 // page sees it (Kamil 2026-11-22: "nie da sie zostawiac wiecej niz jedna notatki jak klikam spacje")
 v.addEventListener('focus',()=>v.blur());
 window.addEventListener('keydown',e=>{{if(document.activeElement===tx){{
-  if(e.key==='Enter'&&!e.shiftKey){{e.preventDefault();if(tx.value.trim())post('/note',{{t:v.currentTime,text:tx.value.trim()}});
-   box.style.display='none';tx.blur()}}
-  if(e.key==='Escape'){{box.style.display='none';tx.blur()}}return}}
- if(e.code==='Space'){{e.preventDefault();if(v.paused&&box.style.display==='block'){{box.style.display='none';v.play()}}
-  else if(v.paused)v.play();else open_()}}}},true);
+  if(e.key==='Enter'&&!e.shiftKey){{e.preventDefault();commit()}}
+  if(e.key==='Escape')cancel();return}}
+ if(e.code==='Space'){{e.preventDefault();if(v.paused)v.play();else open_()}}}},true);
 document.getElementById('done').onclick=async()=>{{await post('/done',{{}});st.textContent='zapisane: '+notes.length+' notatek'}};
 load();
 </script>"""
