@@ -396,7 +396,14 @@ if pips:
         fc.append(f"[{i_pip}:v]{grade},format=yuva444p[pf]")  # the same grade as the full picture
     fc.append(f"[{i_mask}:v]format=gray,scale={PS}:{PS}[pm]")
     fc.append("[pf][pm]alphamerge[pip]")
-    fc.append(f"[{last}][{i_frame}:v]overlay={pip_x - 40}:{pip_y - 40}:enable={pip_en}:shortest=1[vpf]")
+    # the frame asset is made for a 600 px window (gfx/pip_assets.mjs: 40 px of room around it); another pip_size scales the frame
+    # with the window. A 680 px frame behind a 450 px window showed as an accent slab right of and under the person (Kamil
+    # 2026-11-23 "jak dajesz kogos w rogu to musi wypelniac cala przestrzen"). 600 px stays byte for byte as before.
+    fpad = round(PS * 40 / 600); fsize = PS + 2 * fpad
+    frame_in = f"{i_frame}:v"
+    if fsize != 680:
+        fc.append(f"[{frame_in}]scale={fsize}:{fsize}:flags=lanczos[pfr]"); frame_in = "pfr"
+    fc.append(f"[{last}][{frame_in}]overlay={pip_x - fpad}:{pip_y - fpad}:enable={pip_en}:shortest=1[vpf]")
     fc.append(f"[vpf][pip]overlay={pip_x}:{pip_y}:enable={pip_en}:" + ("eof_action=pass" if HT else "shortest=1") + "[vpp]"); last = "vpp"
 for b in BROLL:
     # a downloaded file: only the MP4 demuxer and local reads (an HLS playlist named .mp4 could open other files/URLs)

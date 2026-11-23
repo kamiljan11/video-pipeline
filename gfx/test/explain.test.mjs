@@ -84,6 +84,15 @@ test('look paper: a class and its CSS; text drawn in ink, not white', () => {
   assert.ok(checkScene(sc([{ k: 'text', x: 0, y: 0, t: 'a' }], { look: 'neon' })).some(b => b.includes('"look"')));
 });
 
+test('look glow: a class and its CSS, flow discs coloured per step, the old look untouched', () => {
+  const flow = { k: 'flow', id: 'f', x: 0, y: 0, steps: [{ text: 'a', icon: 'map' }, { text: 'b', icon: 'box' }] };
+  const h = scene(sc([flow], { look: 'glow' }), esc, icon);
+  assert.ok(h.includes('class="scene glow"') && h.includes('.scene.glow{') && h.includes('glowmarch'));
+  const plain = scene(sc([flow], {}), esc, icon);
+  assert.ok(!plain.includes('.scene.glow{') && !plain.includes('glowmarch'), 'a scene without the key carries none of it');
+  assert.deepEqual(checkScene(sc([flow], { look: 'glow' })), []);
+});
+
 test('cam grow: one stop per entrance group, each framing only what is on screen, the first piece filling the area', () => {
   const pieces = [{ id: 'a', x: 0, y: 0, w: 400, h: 200, at: 0.5 }, { id: 'b', x: 0, y: 400, w: 400, h: 200, at: 3 },
     { id: 'c', x: 0, y: 800, w: 400, h: 200, at: 3.3 }, { id: 'l', x: 0, y: 0, w: 10, h: 900, ln: true }, { id: 'd', x: 600, y: 0, w: 400, h: 200, at: 6, gone: 8 }];

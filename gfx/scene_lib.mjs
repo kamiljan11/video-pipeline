@@ -37,7 +37,7 @@ export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', '
 // pieces whose shown value can change while the scene is on ("set": [[s, "new value"], ...]): the old value leaves, the
 // new one lands with a lime flash behind it (arjay: "version 5" -> "6" on the word, the same box, not a new card)
 export const SETTABLE = ['chip', 'text', 'big', 'stat'];
-export const LOOKS = ['paper'];
+export const LOOKS = ['paper', 'glow'];
 // "cam": "grow": the camera frames only what is on screen at each moment, so the first piece fills the free area and the
 // framing widens as pieces come in (the drawing is always whole: NOTES_LOG 50), instead of the whole final drawing small
 // from second 0 (2026-11-16: our s_gotowe window filled ~15 % of the frame for 10 s); zoom capped at GROW_ZMAX
@@ -799,16 +799,16 @@ export function scene(sp, esc, icon) {
   if (bad.length) throw new Error(`"${sp.id}": scene: ${bad.join('; ')}`);
   const safeIcon = n => { try { return icon(n); } catch { throw new Error(`"${sp.id}": no icon "${n}" in lucide-static`); } };
   const cam = sp.cam === 'none' ? null : sp.cam ?? [{ t: 0, on: '*' }];
-  const side = sp.layout === 'side' && sp.canvas !== 'v', { els, col } = drawnEls(sp), pp = sp.look === 'paper';
+  const side = sp.layout === 'side' && sp.canvas !== 'v', { els, col } = drawnEls(sp), pp = sp.look === 'paper', gl = sp.look === 'glow';
   const world = els.map(e => piece(e, esc, safeIcon, MOTION[sp.motion ?? 'legacy'], pp)).join('');
   // extra CSS only for a scene that uses it: every scene without these keys stays byte for byte as before (motion.test golden)
-  const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '');
+  const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '') + (gl ? GLOW_CSS : '');
   const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"` : '';
   const bg = side ? `<div class="board" style="left:${SIDE.x}px;top:${SIDE.y}px;width:${SIDE.w}px;height:${SIDE.h}px"></div>`
     : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : '';
   const zoom = sp.canvas_zoom ? ` data-zoom="${esc(JSON.stringify(sp.canvas_zoom.map(z => ({ t: z.t, on: z.on, k: num(z.k, CANVAS_ZOOM.k), d: num(z.d, CANVAS_ZOOM.d) }))))
     .replace(/"/g, '&quot;')}"` : '';
-  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}"${side ? ` style="clip-path:inset(${SIDE.y}px ${W - SIDE.x - SIDE.w}px ${H - SIDE.y - SIDE.h}px ${SIDE.x}px round 48px)"` : ''}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
+  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}${gl ? ' glow' : ''}"${side ? ` style="clip-path:inset(${SIDE.y}px ${W - SIDE.x - SIDE.w}px ${H - SIDE.y - SIDE.h}px ${SIDE.x}px round 48px)"` : ''}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
 }
 
 // a side column follows the newest pieces: each stop frames what came in since the stop before (cumulative "on" lists
@@ -1209,4 +1209,28 @@ const PAPER_CSS = `<style>
 .scene.paper .form .pi{background:#fff;border-color:#e2e0d8;box-shadow:0 14px 40px rgba(40,36,20,.08)}.scene.paper .ffh{border-bottom-color:#ecebe4;color:#16181d}
 .scene.paper .ffl{color:#6b6f76}.scene.paper .ffv{border-color:#e2e0d8;color:#16181d}
 .scene.paper .term .pi{box-shadow:0 14px 40px rgba(40,36,20,.18)}
+</style>`;
+
+// "look": "glow" (Kamil 2026-11-23, drawing engines A + B merged): our underline-lit flow and big labels on a navy gradient with a
+// faint grid; every node a round glowing disc in its own colour (blue, coral, green, violet), arrows dashed and marching in the
+// colour of the node they point to, packets with a halo. A table gets a glass panel. Only in a scene with the key.
+const GLOW_CSS = `<style>
+.scene.glow{background:radial-gradient(120% 90% at 20% 0%,#16306b 0%,#0e1c44 48%,#09122c 100%);background-size:auto}
+.scene.glow::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(140,180,255,.07) 2px,transparent 2px),linear-gradient(90deg,rgba(140,180,255,.07) 2px,transparent 2px);background-size:96px 96px}
+.scene.glow .flow .fst:nth-child(1){--gc:#6ea8fe}.scene.glow .flow .fst:nth-child(3){--gc:#ff8a6b}.scene.glow .flow .fst:nth-child(5){--gc:#3ecf8e}.scene.glow .flow .fst:nth-child(7){--gc:#b58cff}.scene.glow .flow .fst:nth-child(9){--gc:#6ea8fe}
+.scene.glow .flow .fc:nth-child(2){--gc:#ff8a6b}.scene.glow .flow .fc:nth-child(4){--gc:#3ecf8e}.scene.glow .flow .fc:nth-child(6){--gc:#b58cff}.scene.glow .flow .fc:nth-child(8){--gc:#6ea8fe}
+.scene.glow .fsi{color:var(--gc,#6ea8fe)!important;border-radius:50%;border-width:6px;width:168px;height:168px;background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--gc,#6ea8fe) 55%,#0b1633),color-mix(in srgb,var(--gc,#6ea8fe) 22%,#0b1633));box-shadow:0 0 0 16px color-mix(in srgb,var(--gc,#6ea8fe) 14%,transparent),0 0 80px color-mix(in srgb,var(--gc,#6ea8fe) 50%,transparent)}
+.scene.glow .fsi svg{stroke:#fff;stroke-width:2.2}
+.scene.glow .fsn{background:var(--gc,#6ea8fe);color:#0b1633}
+.scene.glow .fsx{text-shadow:0 4px 24px rgba(0,0,0,.45)}
+.scene.glow .fsl{background:var(--gc,#6ea8fe);box-shadow:0 0 22px var(--gc,#6ea8fe)}
+.scene.glow .fcl{height:8px;border-radius:4px;background:repeating-linear-gradient(90deg,var(--gc,#6ea8fe) 0 26px,transparent 26px 46px);background-size:46px 100%;animation-name:scgrow,glowmarch;animation-duration:.3s,.9s;animation-timing-function:cubic-bezier(.215,.61,.355,1),linear;animation-iteration-count:1,infinite;filter:drop-shadow(0 0 10px var(--gc,#6ea8fe))}
+.scene.glow .fcl::after{border-left-color:var(--gc,#6ea8fe);top:-12px;border-width:16px 0 16px 24px;right:-14px}
+.scene.glow .flow .col .fcl{background:repeating-linear-gradient(180deg,var(--gc,#6ea8fe) 0 26px,transparent 26px 46px);background-size:100% 46px}
+.scene.glow .flow .col .fcl::after{border-top-color:var(--gc,#6ea8fe);border-left-color:transparent}
+.scene.glow .fcp{background:#fff;box-shadow:0 0 0 8px color-mix(in srgb,var(--gc,#6ea8fe) 45%,transparent),0 0 34px var(--gc,#6ea8fe)}
+@keyframes glowmarch{to{background-position:46px 0}}
+.scene.glow .tbx,.scene.glow .win .pi,.scene.glow .chip .pi,.scene.glow .steps .pi{background:rgba(14,28,68,.72);border:2px solid rgba(110,168,254,.4);box-shadow:0 0 60px rgba(110,168,254,.16),0 30px 80px rgba(0,0,0,.4)}
+.scene.glow .trw{border-top-color:rgba(110,168,254,.18)}.scene.glow .trw.th{background:rgba(110,168,254,.12)}
+.scene.glow .stamp .pi{background:rgba(9,18,44,.9)}
 </style>`;

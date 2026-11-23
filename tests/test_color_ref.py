@@ -84,6 +84,23 @@ class Faces(unittest.TestCase):  # Kamil 2026-11-23 2:01: the face greyer before
         self.assertLess(abs((face[mid] * g_face[mid].mean(axis=1)).mean() - 110), 1.0)  # by the faces: held
         self.assertAlmostEqual(float((g_face[mid, 2] / g_face[mid, 0]).mean()), float((g_wall[mid, 2] / g_wall[mid, 0]).mean()), delta=0.002)  # same balance
 
+    def test_face_w_blends_the_faces_and_the_wall_and_one_is_as_before(self):  # Kamil 2026-11-23 1:40-2:30: wall pumped +-4 %
+        n = 3000; wall = np.array([[160.0, 158.0, 148.0]] * n); face = np.full(n, 110.0)
+        wall[1500:1625] *= 1.08; face[1500:1625] *= 1.16
+        mid = slice(1530, 1600)
+        def held(w):
+            g = cr.gains(wall, 5, 1.0, 0.12, 0.04, ref_s=60, face=face, face_w=w).mean(axis=1)
+            return abs((wall[mid, 1] * g[mid]).mean() - 158), abs((face[mid] * g[mid]).mean() - 110)
+        w0, f0 = held(0.0); w5, f5 = held(0.5); w1, f1 = held(1.0)
+        self.assertLess(w0, 1.0); self.assertLess(f1, 3.0)  # (the 12 % clamp leaves the faces 2 grey)  # wall alone holds the wall, faces alone the faces
+        self.assertTrue(w0 < w5 < w1 and f1 < f5 < f0, (w0, w5, w1, f0, f5, f1))  # half and half is between, on both
+        self.assertTrue(np.allclose(cr.gains(wall, 5, 1.0, 0.12, 0.04, ref_s=60, face=face),
+                                    cr.gains(wall, 5, 1.0, 0.12, 0.04, ref_s=60, face=face, face_w=1.0)))  # the default is "faces"
+        with self.assertRaises(SystemExit): cr.load_cfg_from({**cr.load_cfg(), "face_w": 1.5})
+        with self.assertRaises(SystemExit): cr.load_cfg_from({**cr.load_cfg(), "face_w": True})  # a bool is not a weight
+        for w in (0.0, 0.5, 1.0):  # a lost face (grey 0) must not make nan gains (ops review 2026-11-23)
+            self.assertTrue(np.isfinite(cr.gains(np.full((300, 3), 150.0), 5, 1.0, 0.12, 0.04, ref_s=10, face=np.zeros(300), face_w=w)).all())
+
     def test_face_windows_and_grey(self):
         d = Path(tempfile.mkdtemp())
         self.assertEqual(cr.face_windows(d), [])

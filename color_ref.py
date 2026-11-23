@@ -52,6 +52,8 @@ def load_cfg_from(raw: dict, where: str = "plan") -> dict:
             and 0 < c.get("max_wb", 0) < 0.2 and c.get("ref_s", 0) >= c.get("smooth_s", 0) * 4):
         raise SystemExit(f"color_ref: {path} needs 0 < max_gain < 0.5, 0 < max_wb < 0.2, sample > 0, smooth_s > 0, ref_s >= 4 x smooth_s, got {c}")
     c.setdefault("expo", "wall")
+    c.setdefault("face_w", 1.0)
+    if not (isinstance(c["face_w"], (int, float)) and not isinstance(c["face_w"], bool) and 0 <= c["face_w"] <= 1): raise SystemExit(f"color_ref: {path} \"face_w\" is 0..1, got {c['face_w']!r}")
     if c["expo"] not in ("wall", "faces"): raise SystemExit(f"color_ref: {path} \"expo\" = \"wall\" or \"faces\", got {c['expo']!r}")
     return c
 
@@ -63,6 +65,7 @@ def cache_key(work: Path, plan: dict, cfg: dict) -> dict:
     """the recording (kind.key) and every setting the gains depend on: a new box or smoothing measures again; with
     "expo": "faces" also the face boxes (podcast_spk.json measured again = other face regions: read the faces again)"""
     k = {**kind.key(work, plan), "cfg": {c: cfg.get(c, "wall") if c == "expo" else cfg[c] for c in ("box", "sample", "smooth_s", "max_gain", "max_wb", "ref_s", "expo")}}
+    if cfg.get("expo") == "faces" and cfg.get("face_w", 1.0) != 1.0: k["cfg"]["face_w"] = cfg["face_w"]  # 1 = as before: old caches stay valid
     if cfg.get("expo") == "faces":
         k["faces"] = hashlib.sha1(json.dumps(face_windows(work)).encode()).hexdigest()[:16]
     return k
@@ -133,7 +136,7 @@ def local_ref(means: np.ndarray, n: int) -> np.ndarray:
 
 
 def gains(means: np.ndarray, sample: float, smooth_s: float, max_gain: float, max_wb: float = 0.04, ref_s: float = 0.0,
-          face: np.ndarray | None = None) -> np.ndarray:
+          face: np.ndarray | None = None, face_w: float = 1.0) -> np.ndarray:
     """[n, 3] box means -> [n, 3] gains that bring the smoothed box to its reference: the median over ref_s around it (0 =
     the whole recording). Exposure (one factor, the mean of the three) and white balance (each channel over it) are
     clamped apart: a clamp per channel broke the ratio when the exposure reached it (G and B at -12 %, R not: dry5 2:02)."""
@@ -146,7 +149,11 @@ def gains(means: np.ndarray, sample: float, smooth_s: float, max_gain: float, ma
         f3 = np.repeat(np.asarray(face, np.float64)[:, None], 3, axis=1)
         fs = smooth(f3, max(1, round(smooth_s * sample)))
         fref = local_ref(f3, max(3, round(ref_s * sample))) if ref_s > 0 else np.median(f3, axis=0)[None]
-        expo = (fref / np.maximum(fs, 1e-3))[:, :1]
+        # face_w 1 = the faces alone, 0 = the wall alone, between = both, in log (exposure steps add): the phone brightens faces
+        # and wall by different amounts for a stretch (Dworak 1:40-2:30: faces +16 %, wall +7 %); faces alone held the faces and
+        # let the wall pump +-4 % (Kamil 2026-11-23 "przejscie barw kolo 1:40 - 2:30"), half and half halves the wall pump
+        ef = np.maximum((fref / np.maximum(fs, 1e-3))[:, :1], 1e-3)  # a black face reading (lost face) must not make 0 * log(0) = nan
+        expo = np.exp(face_w * np.log(ef) + (1 - face_w) * np.log(np.maximum(expo, 1e-3)))
     return np.clip(expo, 1 - max_gain, 1 + max_gain) * wb
 
 
@@ -246,7 +253,7 @@ def measure(src: Path, cfg: dict, wins: list | None = None) -> dict:
             print(f"WARN color_ref: faces not read ({e}) -> exposure from the wall", file=sys.stderr); face = None
     if face is not None and len(face) != len(m):  # one frame off between the two decodes
         face = np.interp(np.linspace(0, len(face) - 1, len(m)), np.arange(len(face)), face)
-    g = gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"], face)
+    g = gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"], face, cfg.get("face_w", 1.0))
     return {"t": [round(i / cfg["sample"], 3) for i in range(len(m))], "gain": np.round(g, 4).tolist(),
             **({"face": np.round(face, 2).tolist()} if face is not None else {}),
             "means": np.round(m, 2).tolist(),  # the readings: a change of the settings recomputes without a new 20 min decode
@@ -272,7 +279,7 @@ def main(argv: list[str]) -> int:
             and (cfg["expo"] == "wall" or prev.get("face")):  # same readings (faces read too, when asked): new settings only
         m = np.asarray(prev["means"], np.float32)
         face = np.asarray(prev["face"], np.float32) if cfg["expo"] == "faces" else None
-        e = {**prev, "gain": np.round(gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"], face), 4).tolist(), "key": key}
+        e = {**prev, "gain": np.round(gains(m, cfg["sample"], cfg["smooth_s"], cfg["max_gain"], cfg["max_wb"], cfg["ref_s"], face, cfg.get("face_w", 1.0)), 4).tolist(), "key": key}
         print("color_ref: gains recomputed from the stored readings (no decode)")
     else:
         e = {**measure(work / plan["src"], cfg, wins), "key": key}
