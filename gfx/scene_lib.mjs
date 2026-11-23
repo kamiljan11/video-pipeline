@@ -1113,7 +1113,9 @@ const EXPLAIN_CSS = `<style>
 .scene :is(.flow,.grid,.bars,.timeline,.quiz,.form) .pi{width:auto;height:auto}
 .scene .flow .bd{display:flex;align-items:flex-start;padding:0}.scene .flow .bd.col{flex-direction:column;align-items:center}
 .scene .fst{position:relative;display:flex;flex-direction:column;align-items:center;width:300px;padding:10px 6px 14px;border-radius:22px}
-.scene .fsl{position:absolute;inset:0;border-radius:22px;background:rgba(198,241,53,.5)}
+/* the lit step: a lime line under it, no tile behind it (Kamil 2026-11-23 "tlo zolte jest kompletnie bez sensu napisy wychodza
+   z poza niego": a 50 % lime tile on the dark scene read as olive and the label ran past its sides) */
+.scene .fsl{position:absolute;left:28%;right:28%;bottom:0;height:6px;border-radius:3px;background:#c6f135}
 .scene .fsi{position:relative;display:flex;align-items:center;justify-content:center;width:150px;height:150px;border:4px solid currentColor;border-radius:30%;background:#16181c}
 .scene .fsi svg{width:78px;height:78px;stroke:currentColor;stroke-width:2}
 .scene .fsn{position:absolute;left:-16px;top:-16px;display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:#c6f135;color:#111;font-weight:800;font-size:34px}

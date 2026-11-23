@@ -319,8 +319,9 @@ TAIL_PAD = f",settb=1/{chunks.FPS},tpad=stop_mode=clone:stop_duration={tail}" if
 fc.append(f"[0:v]{grade}" + TAIL_PAD + pbar + "[v0]")
 last = "v0"
 if edl.get("progress") == "fill":  # overlay evaluates x on every frame
-    fc.append(f"color=c=0x{themes.bar_hex(THEME)}@0.85:s={W}x8:r=30,format=rgba[pbar]")
-    fc.append(f"[v0][pbar]overlay=x='-w+w*min(t/{body:.3f},1)':y=H-8:shortest=1:enable='lt(t,{body:.3f})'[vbar]"); last = "vbar"
+    # barely there: 6 px at half strength (Kamil 2026-11-23 "na dole taki pasek leciutko widoczny od poczatku video")
+    fc.append(f"color=c=0x{themes.bar_hex(THEME)}@0.5:s={W}x6:r=30,format=rgba[pbar]")
+    fc.append(f"[v0][pbar]overlay=x='-w+w*min(t/{body:.3f},1)':y=H-6:shortest=1:enable='lt(t,{body:.3f})'[vbar]"); last = "vbar"
 # stock b-roll (build_edl "broll"): full-frame cutaway under graphics and captions, picture only (the voice goes on);
 # its inputs come after the graphics and the pip images, so their input numbers stay as they were
 BROLL = edl.get("broll", [])
