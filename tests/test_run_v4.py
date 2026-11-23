@@ -50,7 +50,7 @@ class RunV4GateTest(unittest.TestCase):
         for rel in ("build_edl.py", "face_track.py", "critic.py", "assemble.py", "music/make_beds.py", "to_otio.py",
                     "beatfx.py", "behind.py", "edl_guard.py", "film_check.py", "av_check.py", "sync_check.py", "lip_check.py", "words_check.py",
                     "research_gate.py", "retake_check.py", "music_check.py", "manifest.py", "capabilities.py", "design_ledger.py", "waivers.py", "dry_run.py", "accept.py", "sound_seen.py",
-                    "review_player.py", "content_kind.py", "color_ref.py", "smooth_check.py"):
+                    "review_player.py", "content_kind.py", "color_ref.py", "smooth_check.py", "disk_room.py"):
             (vp / rel).parent.mkdir(parents=True, exist_ok=True)
             (vp / rel).write_text(STUB)
         (vp / "gfx").mkdir()
@@ -158,6 +158,17 @@ class RunV4GateTest(unittest.TestCase):
         self.assertIn("FAILED film_check x", render)
         self.assertNotIn("make_beds.py", calls)
         self.assertNotIn("assemble.py", calls)
+
+    def test_no_disk_room_stops_the_film_before_assemble(self):  # 2026-11-23: dry7 died on "No space left on device"
+        render, calls = self.run_v4(rc=1, FAIL_disk_room="1")
+        self.assertIn("FAILED disk_room x", render)
+        self.assertNotIn("assemble.py", calls)
+        self.assertFalse((self.out / "film.mp4").exists())
+
+    def test_disk_room_is_checked_before_assemble_and_pruned_after_the_film(self):
+        _, calls = self.run_v4()
+        self.assertEqual(calls[calls.index("assemble.py") - 1], "disk_room.py")
+        self.assertEqual(calls.count("disk_room.py"), 2)  # need before, prune after DONE
 
     def test_dropped_voice_keeps_the_film_out_of_out(self):  # av_check after assemble (film 2026-11-04: 0.65 s of voice lost)
         render, calls = self.run_v4(rc=1, FAIL_av_check="1")

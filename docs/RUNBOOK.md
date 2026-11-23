@@ -29,3 +29,15 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 | `kind: ... is not valid JSON` | przenieś `<work>/content_kind.json` do `~/Dane/_to_delete/<data>/`, potem `content_kind.py` jak wyżej |
 | `FAILED content_kind <film>` | przyczyna w `render.log` (ffmpeg bez klatki, zawieszony > 60 s, brak `src`); popraw plik albo wpisz `"podcast"` ręcznie (krok wtedy się pomija) |
 | Co system uznał | `content_kind.json` -> `sources[<src>].kind`, `faces` (twarze na klatkę), `clear` |
+
+## Miejsce na dysku przed renderem (`disk_room.py`, 2026-11-23)
+
+- `run_v4.sh` przed `assemble.py` woła `disk_room.py need edl_<film>.json render/<film>`: szacunek = długość cięcia x bitrate
+  segmentów ostatniego cięcia (brak pomiaru = 5 MB/s) x 2,2 + 5 GB. Za mało wolnego = `FAILED disk_room <film>` w
+  `render/render.log` z obiema liczbami; film nie startuje. Co zrobić: zwolnić miejsce na dysku `render/` albo `prune` niżej.
+- Po `DRY_OK` / `DONE` `disk_room.py prune render/<film>` przenosi z `render/<film>/segs` segmenty spoza dwóch ostatnich
+  list cięcia (`concat.txt`, `concat.prev.txt`) do `VP_TRASH` (domyślnie `~/_to_delete/<data>-render-cache/<film>/`, z
+  `LISTA.txt`). `VP_TRASH` musi być na innym dysku niż `render/` (na tym samym nic nie zwalnia) i mieć miejsce, inaczej
+  `WARN disk_room prune` i nic nie przenosi; film zostaje dobry. Segmenty da się odtworzyć: `assemble.py` tnie brakujące.
+- Nie obejmuje `render/<film>/pipsegs` ani `chunks` (2026-11-23: 0,3 i 0,8 GB). Przebieg dry ma inne segmenty niż pełny
+  render, więc po dwóch dry-runach pełny render tnie swoje od nowa.

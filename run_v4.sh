@@ -178,6 +178,9 @@ for n in "$@"; do
   # lip_check: the finished film's voice vs its lips, against the recording (Kamil 2026-11-09 "dalej long ma opoznienie":
   # voice 46 ms after the lips, max 65 ms, no other gate compared picture with sound)
   dry=(); [ "${DRY:-}" = 1 ] && dry=(--dry)
+  # disk_room: free space for the cut before assemble; after a good run the segments of older runs leave the disk
+  # (2026-11-23: dry7 of the long died on "No space left on device", render/long/segs = 40 GB of seven dry runs)
+  python3 $VP/disk_room.py need edl_$n.json "$R/$n" >> "$R/render.log" 2>&1 || { echo "FAILED disk_room $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   tl assemble "$n"
   if nice -n 15 python3 $VP/assemble.py edl_$n.json "$R/$n" "${dry[@]}" >> "$R/render.log" 2>&1 && tl checks "$n" && preview "$n" "$f" \
     && { tl "check av $n"; python3 $VP/av_check.py "$R/$n/$f" --ref "$R/$n/rough.mkv" >> "$R/render.log" 2>&1 || { echo "FAILED av_check $n" >> "$R/render.log"; false; }; } \
@@ -190,10 +193,12 @@ for n in "$@"; do
     if [ "${DRY:-}" = 1 ]; then  # the small film is not a film: nothing goes to OUT, no stamp; the record opens the full render
       rm -f "$R/$n/$f"
       if python3 $VP/dry_run.py pass . "$n" "$START_HEAD" >> "$R/render.log" 2>&1; then echo "DRY_OK $n" >> "$R/render.log"
+        python3 $VP/disk_room.py prune "$R/$n" >> "$R/render.log" 2>&1 || echo "WARN disk_room prune $n" >> "$R/render.log"
       else echo "FAILED dry_run pass $n" >> "$R/render.log"; failed="$failed $n"; fi
       continue
     fi
     echo "DONE $n" >> "$R/render.log"
+    python3 $VP/disk_room.py prune "$R/$n" >> "$R/render.log" 2>&1 || echo "WARN disk_room prune $n" >> "$R/render.log"
     # manifest: the film names the pipeline commit that made it (film_check --out: out.manifest; Kamil 2026-11-08
     # "inne materialy tez nowe logiki robiles czy wszystko po starych poszlo??")
     python3 $VP/manifest.py stamp "$OUT" "$f" >> "$R/render.log" 2>&1 || { echo "FAILED manifest $n" >> "$R/render.log"; failed="$failed $n"; }
