@@ -48,15 +48,33 @@ def transcribe(media: str) -> list[str]:
         head, _, body = cache.read_text(encoding="utf-8").partition("\n")
         if head == key: return body.split()
     words = _whisper(media)
+    rep = looped(words)
+    if rep:  # whisper fed its own text back and repeated one phrase (dry7 2026-11-23: one 6-word phrase 1382 times,
+        # 9434 words heard of 4367, seven passages swallowed): hear it again without the text context
+        print(f"WARN words_check: whisper looped on {media} ({rep}); heard again with -mc 0", file=sys.stderr)
+        words = _whisper(media, context=False)
+        if looped(words): print(f"WARN words_check: whisper still loops on {media} with -mc 0 ({looped(words)})", file=sys.stderr)
     try: cache.write_text(key + "\n" + " ".join(words), encoding="utf-8")
     except OSError as e: print(f"words_check: no cache for {media}: {e}", file=sys.stderr)
     return words
 
 
+LOOP_N, LOOP_MAX = 6, 20  # a 6-word phrase heard more than 20 times = a whisper loop, not speech (real repeats stay under 5)
+
+
+def looped(words: list[str]) -> str:
+    """the phrase whisper repeats with its count, "" when no 6-word phrase is heard over LOOP_MAX times"""
+    seen: dict[tuple[str, ...], int] = {}
+    for i in range(len(words) - LOOP_N + 1):
+        k = tuple(words[i:i + LOOP_N]); seen[k] = seen.get(k, 0) + 1
+    top = max(seen.items(), key=lambda kv: kv[1], default=None)
+    return f"{' '.join(top[0])!r} x{top[1]}" if top and top[1] > LOOP_MAX else ""
+
+
 REHEAR_MAX = 24  # short-window re-hearings a check (2-4 whisper passes each, ~10 s a pass: the 2026-11-14 long had 12 flags, 24 passes in 3:47); a run with more flags fails, it does not stall
 
 
-def _whisper(media: str, timeout: int = 7200) -> list[str]:
+def _whisper(media: str, timeout: int = 7200, context: bool = True) -> list[str]:
     with tempfile.TemporaryDirectory() as tmp:
         wav = os.path.join(tmp, "a.wav")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", media, "-vn", "-ac", "1", "-ar", "16000", wav], check=True, timeout=1800)
@@ -71,7 +89,7 @@ def _whisper(media: str, timeout: int = 7200) -> list[str]:
             pf = None
         try:
             subprocess.run([f"{W}/whisper.cpp/build/bin/whisper-cli", "-m", f"{W}/models/ggml-large-v3-q5_0.bin", "-l", "pl",
-                            "-t", str(heavy_threads()), "-pp", "-otxt", "-of", os.path.join(tmp, "a"), wav],
+                            "-t", str(heavy_threads()), "-pp", "-otxt", "-of", os.path.join(tmp, "a"), *([] if context else ["-mc", "0"]), wav],
                            stdout=subprocess.DEVNULL, stderr=pf or subprocess.DEVNULL, check=True, preexec_fn=low_priority, timeout=timeout)
         finally:
             if pf is not None:

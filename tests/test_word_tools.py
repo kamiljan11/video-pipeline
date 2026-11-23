@@ -316,3 +316,28 @@ class ChunkJsonTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WhisperLoopTest(unittest.TestCase):  # dry7 2026-11-23: "także to jest bardzo ważna kwestia" x1382, 7 passages swallowed
+    def test_a_looped_phrase_is_named_and_real_repeats_are_not(self):
+        loop = ["także", "to", "jest", "bardzo", "ważna", "kwestia"] * 30
+        self.assertIn("x", C.looped(["a", "b"] + loop + ["c"]))
+        self.assertEqual(C.looped(["tak", "tak", "tak", "no", "i", "tak", "tak", "tak"] * 3), "")
+
+    def test_a_loop_is_heard_again_without_the_text_context(self):
+        calls: list[bool] = []
+
+        def fake(media, timeout=7200, context=True):
+            calls.append(context)
+            return ["także", "to", "jest", "bardzo", "ważna", "kwestia"] * 30 if context else ["dobre", "słowa"]
+        real = C._whisper
+        try:
+            C._whisper = fake
+            with tempfile.TemporaryDirectory() as d:
+                m = Path(d) / "f.mp4"; m.write_bytes(b"x")
+                self.assertEqual(C.transcribe(str(m)), ["dobre", "słowa"])
+                self.assertEqual(calls, [True, False])
+                self.assertEqual(C.transcribe(str(m)), ["dobre", "słowa"])  # the cache keeps the clean hearing
+                self.assertEqual(calls, [True, False])
+        finally:
+            C._whisper = real
