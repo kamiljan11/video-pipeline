@@ -99,7 +99,8 @@ class ServerTest(unittest.TestCase):
         got = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(sorted(got["saved"]), ["druga", "pierwsza"])  # Esc dropped "porzucona"
         self.assertEqual(len(got["shown"]), 2)
-        self.assertEqual(got["kept"], ["block", "nie doszla"])  # a failed save keeps the text (ops review 2026-11-23)
+        self.assertEqual(got["kept"], ["block", "nie doszla", "tx"])  # focused: Enter retries  # a failed save keeps the text (ops review 2026-11-23)
+        self.assertEqual(got["badRate"], [1, 2])  # a broken stored speed: 1x, notes still listed (code review 2026-11-23)
         self.assertEqual(got["speed"], [1.5, "BODY"])  # Kamil 2026-11-23 "nie moge kliknac zeby szybciej sluchac"; button not focused
         self.assertEqual(sorted(n["text"] for n in json.loads((self.d / "review_notes_long.json").read_text())["notes"]), ["druga", "pierwsza"])
 

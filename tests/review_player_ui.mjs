@@ -20,8 +20,11 @@ try {
   // a failed save keeps the text in the box
   await page.route('**/note', r => r.fulfill({ status: 500, body: 'down' }));
   await page.evaluate(() => open_()); await page.keyboard.type('nie doszla'); await page.keyboard.press('Enter'); await settle();
-  const kept = await page.evaluate(() => [document.getElementById('box').style.display, document.getElementById('tx').value]);
+  const kept = await page.evaluate(() => [document.getElementById('box').style.display, document.getElementById('tx').value, document.activeElement.id]);
   await page.unroute('**/note');
+  // a broken speed in memory gives 1x and a working page
+  await page.evaluate(() => localStorage.setItem('rate', 'abc')); await page.reload();
+  const badRate = await page.evaluate(() => [document.getElementById('v').playbackRate, document.querySelectorAll('#list li').length]);
   const shown = await page.$$eval('#list li', lis => lis.map(li => li.textContent));
-  console.log(JSON.stringify({ saved: await notes(), shown, speed, kept }));
+  console.log(JSON.stringify({ saved: await notes(), shown, speed, kept, badRate }));
 } finally { await browser.close(); }

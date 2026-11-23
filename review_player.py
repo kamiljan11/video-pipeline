@@ -52,7 +52,10 @@ function open_(){{v.pause();at_t=v.currentTime;box.style.display='block';at.text
 // so only the last note was ever seen and none saved (Kamil 2026-11-23: "powinno byc widac wszystkie notatki")
 function commit(){{if(box.style.display!=='block')return;const s=tx.value.trim();box.style.display='none';tx.value='';tx.blur();
  // a failed save puts the text back in the box (ops review 2026-11-23): the note is not lost, Enter tries again
- const t=at_t;if(s)post('/note',{{t,text:s}}).then(ok=>{{if(!ok){{at_t=t;box.style.display='block';at.textContent='NIE ZAPISANE '+mmss(t);tx.value=s}}}})}}
+ // (a note opened meanwhile is not overwritten: the failed text then stays in the status line)
+ const t=at_t;if(s)post('/note',{{t,text:s}}).then(ok=>{{if(ok)return;
+  if(box.style.display==='block'){{st.textContent+=' | '+mmss(t)+' '+s;return}}
+  at_t=t;box.style.display='block';at.textContent='NIE ZAPISANE '+mmss(t)+' (Enter = jeszcze raz)';tx.value=s;tx.focus()}})}}
 function cancel(){{box.style.display='none';tx.value='';tx.blur()}}
 tx.addEventListener('blur',commit);v.addEventListener('play',commit);
 // capture on window: a click on the player leaves the focus on <video>, whose own controls take Space before the
@@ -64,10 +67,11 @@ window.addEventListener('keydown',e=>{{if(document.activeElement===tx){{
  if(e.code==='Space'){{e.preventDefault();if(v.paused)v.play();else open_()}}}},true);
 // speed buttons: the player's own menu needs the focus on <video>, which the page takes away for Space
 // (Kamil 2026-11-23: "nie moge kliknac zeby szybciej sluchac"); the choice survives a reload
-function rate(r){{v.playbackRate=r;v.defaultPlaybackRate=r;localStorage.setItem('rate',r);
+const RATES=[1,1.25,1.5,1.75,2];
+function rate(r){{if(!RATES.includes(r))r=1;v.playbackRate=r;v.defaultPlaybackRate=r;try{{localStorage.setItem('rate',r)}}catch(e){{}}
  document.querySelectorAll('#speed button').forEach(b=>b.style.outline=(+b.dataset.r===r)?'2px solid #8cf':'')}}
 document.querySelectorAll('#speed button').forEach(b=>b.onclick=()=>{{rate(+b.dataset.r);b.blur()}});
-rate(+(localStorage.getItem('rate')||1));
+let saved=1;try{{saved=+localStorage.getItem('rate')||1}}catch(e){{}}rate(saved);  // a bad or blocked memory = 1x, never a dead page
 document.getElementById('done').onclick=async()=>{{await post('/done',{{}});st.textContent='zapisane: '+notes.length+' notatek'}};
 load();
 </script>"""
