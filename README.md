@@ -257,6 +257,11 @@ Skrypty znajdują katalog repo same (od 2026-11-17 bez ścieżki autora w kodzie
 4. whisper.cpp (w katalogu repo): `git clone https://github.com/ggml-org/whisper.cpp && git -C whisper.cpp checkout 231638a &&
    cmake -B whisper.cpp/build -S whisper.cpp && cmake --build whisper.cpp/build -j` (231638a = wersja używana od 2026-10; potrzebne
    `cmake` i `build-essential`).
+   Opcjonalnie GPU (Vulkan, np. Radeon/iGPU): `sudo apt install glslc libvulkan-dev && bash install/build_whisper_gpu.sh`
+   -> `whisper.cpp/build-vulkan`; `whisper_bin.py` bierze go sam (`VP_WHISPER=auto|cpu|gpu`, domyślnie `auto`), a gdy GPU
+   padnie, liczy na CPU. Kodowanie finału na GPU (opcja, domyślnie libx264): `VP_ENCODER=vaapi` (`video_enc.py`, h264_vaapi
+   QP 16, jakość >= libx264 crf 18 przy ~1,9x większym pliku; błąd = cały obraz jeszcze raz na libx264). Pomiary i powód:
+   `docs/gpu-2026-11-28.md`, ADR-0032.
 5. Modele: `bash install/fetch_models.sh` pobiera do `models/` model whispera `ggml-large-v3-q5_0.bin` (Hugging Face
    ggerganov/whisper.cpp), detektor twarzy YuNet (opencv_zoo) i MediaPipe Face Landmarker; każdy plik zostaje tylko z sha256
    z `install/models.sha256` (sumy publikowane przez wydawców).

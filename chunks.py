@@ -36,12 +36,14 @@ def on_screen(at: float, dur: float, t0: float, t1: float | None) -> bool:
 
 
 def window_args(inputs: list[str], cards: list[tuple[int, float, float]], aligned: list[int], fc: list[str],
-                win: tuple[int, int | None], last_label: str, tail_pad: str, encode: list[str], dst: str) -> list[str]:
+                win: tuple[int, int | None], last_label: str, tail_pad: str, encode: list[str], dst: str,
+                pre: list[str] | None = None, tail: str = "") -> list[str]:
     """The ffmpeg command of one window.
     inputs: assemble.py's input arguments; cards: (index in `inputs` of the card's first argument, at, dur), each card
     taking [*CARD_IN, -itsoffset, at, -i, file] (its slot ends at its first -i and file); aligned: indices in `inputs` of the "-i" of inputs cut
     frame for frame with the film (rough.mkv, head tracks), which get the window's seek; fc: the filter graph parts;
-    tail_pad: the tpad text in fc[0] that only the last window keeps; encode: video codec arguments."""
+    tail_pad: the tpad text in fc[0] that only the last window keeps; encode: video codec arguments; pre: global options
+    before the inputs and tail: filter text before the encoder (video_enc.Encoder, the VAAPI device and its upload)."""
     f0, f1 = win
     t0, t1 = f0 / FPS, (f1 / FPS if f1 is not None else None)
     args = list(inputs)
@@ -61,9 +63,9 @@ def window_args(inputs: list[str], cards: list[tuple[int, float, float]], aligne
     graph = list(fc)
     if f1 is not None and tail_pad:
         graph[0] = graph[0].replace(tail_pad, "")
-    graph.append(f"[{last_label}]setpts=PTS-STARTPTS[vwin]")
+    graph.append(f"[{last_label}]setpts=PTS-STARTPTS{',' + tail if tail else ''}[vwin]")
     frames = ["-frames:v", str(f1 - f0)] if f1 is not None else []
-    return ["ffmpeg", "-v", "error", "-y", "-copyts", *args, "-filter_complex", ";".join(graph), "-map", "[vwin]", "-an",
+    return ["ffmpeg", "-v", "error", "-y", *(pre or []), "-copyts", *args, "-filter_complex", ";".join(graph), "-map", "[vwin]", "-an",
             *encode, *frames, dst]
 
 

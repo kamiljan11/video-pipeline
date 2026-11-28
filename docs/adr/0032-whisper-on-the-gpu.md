@@ -1,0 +1,38 @@
+# ADR-0032 — Whisper na GPU (Vulkan), CPU jako zapas
+
+Data: 2026-11-28 | Status: proponowane | Drzwi: dwukierunkowe (`VP_WHISPER=cpu` wraca do starego) | Przegląd: po pierwszym pełnym renderze z GPU
+
+**Kontekst:** Kamil 2026-11-28: „czemu renderowanie nie wykorzystuje GPU mocniej?”. Laptop: AMD Strix Halo, Radeon 8060S
+(RADV), pamięć wspólna (GTT 96 GiB + 16 GiB VRAM). Bramki `words_check` (cut, sound) i `retake_check` puszczają
+whisper.cpp large-v3 na CPU (24 wątki z `cpu_budget`): na filmie 31 min to ~15 + ~15-30 + ~30 min, przez cały ten czas
+CPU jest zajęty i render na nie czeka. Kodowanie wideo i filtry ffmpeg zostały zmierzone osobno
+(`docs/gpu-2026-11-28.md`).
+
+**Pomiar (nie lektura):** whisper.cpp 231638a zbudowany z `-DGGML_VULKAN=ON` w osobnym katalogu, ten sam model, te same
+flagi co w pipeline. Liczby i warunki: `docs/gpu-2026-11-28.md`. W skrócie: GPU 4,4x czasu rzeczywistego przy pół
+rdzenia CPU; 0,44 % słów inaczej niż build CPU (3 z 688), czasy DTW mediana 0 ms.
+
+**Decyzja:**
+1. Jedno miejsce wybiera build: `whisper_bin.py` (`VP_WHISPER=auto|cpu|gpu`, domyślnie `auto` = build GPU w
+   `whisper.cpp/build-vulkan`, gdy jest i jest `/dev/dri/renderD128`). Wołający (`chunked_whisper`, `words_check`,
+   `retake_check`, `verify_cut`, `spot_check`, `run_whisper.sh`) nie znają już ścieżki do binarki.
+2. Zapas: przebieg GPU zakończony błędem, timeoutem albo niemożliwy do uruchomienia idzie jeszcze raz na CPU; od tej
+   chwili cały proces zostaje na CPU (log na stderr).
+3. Jedno porównanie nigdy nie miesza buildów (różnią się o ~0,4 % słów, a `words_check sound` traktuje każde brakujące
+   słowo jako problem): pamięć `<media>.heard.txt` ma build w kluczu, a gdy rough i film wyszły z różnych buildów, oba
+   idą jeszcze raz na CPU.
+4. Kodowanie finału etapu 2: opcja `VP_ENCODER=vaapi` (`video_enc.py`; h264_vaapi CQP 16, jedyny zmierzony wariant
+   VAAPI z SSIM i XPSNR >= libx264 crf 18, plik ~1,9x większy), domyślnie dalej libx264; zapas: błąd enkodera albo zła
+   liczba klatek w oknach = cały obraz jeszcze raz na libx264. Domyślne przełączenie dopiero po pomiarze czasu na
+   prawdziwym grafie etapu 2 (`docs/gpu-2026-11-28.md` sekcja 4).
+5. Build GPU jest opcjonalny (`install/build_whisper_gpu.sh`, `install/check.sh` pokazuje go jako opcję): na maszynie bez
+   Vulkana wszystko działa jak przed tą zmianą.
+
+**Odrzucone:** ROCm/HIP (na systemie jest tylko `libamdhip64` bez SDK; gfx1151 = nowy cel, Vulkan na RADV działa od razu
+z repo Ubuntu, bez sterownika spoza systemu); faster-whisper (`transcribe.py`) na GPU nie mierzony: to zapasowa ścieżka, nie bramki.
+
+**Koszt cykliczny:** jeden build więcej do przebudowania przy zmianie wersji whisper.cpp (`install/build_whisper_gpu.sh`,
+~3,5 min na 6 rdzeniach); nic w chmurze, 0 zł.
+
+**Ryzyka:** inne słowa niż na CPU w pojedynczych miejscach (bramka cut ma już tolerancję na pomyłki whispera); sterownik
+Mesa po aktualizacji może przestać działać -> zapas CPU, w logu `whisper_bin: the GPU build failed`.

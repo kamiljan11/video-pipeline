@@ -22,9 +22,9 @@ import tempfile
 from pathlib import Path
 
 import retakes
-from cpu_budget import heavy_threads, low_priority
+import whisper_bin
+from cpu_budget import low_priority
 
-W = str(Path(__file__).resolve().parent)
 NOISE_DB, PAUSE_S = -35, 0.25   # a pause between utterances: quieter than NOISE_DB for PAUSE_S (measured on the fragment)
 MERGE_S, MIN_S = 3.0, 0.15      # utterances shorter than MERGE_S join the previous one; blips under MIN_S are not speech
 WINDOW = 20.0                   # film seconds between two takes (film_check long.retakes uses the same)
@@ -73,8 +73,7 @@ def hear(media: str) -> list[tuple[float, str]]:
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(0.0, a - 0.1):.3f}", "-to", f"{b + 0.15:.3f}", "-i", wav, f],
                            check=True, timeout=120)
             files += ["-f", f]
-        subprocess.run([f"{W}/whisper.cpp/build/bin/whisper-cli", "-m", f"{W}/models/ggml-large-v3-q5_0.bin", "-l", "pl",
-                        "-t", str(heavy_threads()), "-nt", "-otxt", *files], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        whisper_bin.run(["-nt", "-otxt", *files], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        check=True, preexec_fn=low_priority, timeout=7200)
         texts = [Path(f"{d}/{i:04d}.wav.txt").read_text(encoding="utf-8").replace("\n", " ") for i in range(len(spans))]
     return timed_words(spans, texts)

@@ -26,10 +26,10 @@ from pathlib import Path
 import numpy as np
 
 import timeline
-from cpu_budget import heavy_threads, low_priority
+import whisper_bin
+from cpu_budget import low_priority
 from progress import progress_file
 
-W = str(Path(__file__).resolve().parent)  # whisper.cpp and the models live in the pipeline repo
 SPEECH_DB = -40.0  # mean level of a said word in rough.mkv (speech measured -15..-25 dB, the cut-out pauses -51..-61 dB)
 MASK_DB = 10.0  # voice over music+sfx at a said word; the misheard words of 2026-11-08 s02/s04 sat 25-38 dB above the bed
 SR = 16000
@@ -40,15 +40,22 @@ def norm(text: str) -> list[str]:
     return WORD.findall(text.lower())
 
 
-def transcribe(media: str) -> list[str]:
-    """whisper's words of a film; cached next to it as <media>.heard.txt keyed by size and mtime (cut + sound read the same rough)"""
+USED: dict[str, str] = {}  # media -> the whisper build ('gpu'/'cpu') its words came from in this run
+
+
+def transcribe(media: str, backend: str | None = None) -> list[str]:
+    """whisper's words of a film; cached next to it as <media>.heard.txt keyed by size, mtime and the whisper build
+    (cut + sound read the same rough; the GPU and CPU builds differ in ~0.4 % of the words, whisper_bin)"""
+    want = backend or whisper_bin.choice()
     st = os.stat(media); key = f"{st.st_size}:{int(st.st_mtime)}"
     cache = Path(media + ".heard.txt")
     if cache.exists():
         head, _, body = cache.read_text(encoding="utf-8").partition("\n")
-        if head == key: return body.split()
-    words = _whisper(media)
-    try: cache.write_text(key + "\n" + " ".join(words), encoding="utf-8")
+        if head in (f"{key}:{want}", key if want == "cpu" else None):  # a key without a build: written by the CPU build
+            USED[media] = want; return body.split()
+    words, used = _whisper(media, backend=want)
+    USED[media] = used
+    try: cache.write_text(f"{key}:{used}\n" + " ".join(words), encoding="utf-8")
     except OSError as e: print(f"words_check: no cache for {media}: {e}", file=sys.stderr)
     return words
 
@@ -56,7 +63,7 @@ def transcribe(media: str) -> list[str]:
 REHEAR_MAX = 24  # short-window re-hearings a check (2-4 whisper passes each, ~10 s a pass: the 2026-11-14 long had 12 flags, 24 passes in 3:47); a run with more flags fails, it does not stall
 
 
-def _whisper(media: str, timeout: int = 7200) -> list[str]:
+def _whisper(media: str, timeout: int = 7200, backend: str | None = None) -> tuple[list[str], str]:
     with tempfile.TemporaryDirectory() as tmp:
         wav = os.path.join(tmp, "a.wav")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", media, "-vn", "-ac", "1", "-ar", "16000", wav], check=True, timeout=1800)
@@ -70,13 +77,12 @@ def _whisper(media: str, timeout: int = 7200) -> list[str]:
             print(f"words_check: no progress file {prog}: {e}", file=sys.stderr)
             pf = None
         try:
-            subprocess.run([f"{W}/whisper.cpp/build/bin/whisper-cli", "-m", f"{W}/models/ggml-large-v3-q5_0.bin", "-l", "pl",
-                            "-t", str(heavy_threads()), "-pp", "-otxt", "-of", os.path.join(tmp, "a"), wav],
-                           stdout=subprocess.DEVNULL, stderr=pf or subprocess.DEVNULL, check=True, preexec_fn=low_priority, timeout=timeout)
+            _, used = whisper_bin.run(["-pp", "-otxt", "-of", os.path.join(tmp, "a"), wav], backend=backend,
+                                      stdout=subprocess.DEVNULL, stderr=pf or subprocess.DEVNULL, check=True, preexec_fn=low_priority, timeout=timeout)
         finally:
             if pf is not None:
                 pf.close(); prog.unlink(missing_ok=True)
-        return norm(Path(tmp, "a.txt").read_text(encoding="utf-8"))
+        return norm(Path(tmp, "a.txt").read_text(encoding="utf-8")), used
 
 
 def missing(expected: list[str], heard: list[str]) -> list[tuple[int, list[str], list[str]]]:
@@ -247,7 +253,7 @@ def _whisper_window(media: str, t0: float, d: float) -> list[str] | None:
         try:
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t0:.3f}", "-t", f"{d:.3f}", "-i", media, "-vn", "-ac", "1",
                             "-ar", "16000", clip], check=True, timeout=300)
-            return _whisper(clip, timeout=600)
+            return _whisper(clip, timeout=600)[0]
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
             print(f"words_check: no short-window whisper of {media} at {t0:.2f} s: {e}", file=sys.stderr)
             return None
@@ -361,6 +367,9 @@ def main(argv: list[str]) -> int:
     mode, a, b = argv
     expected = norm(Path(a).read_text(encoding="utf-8")) if mode == "cut" else transcribe(a)
     heard = transcribe(b)
+    if mode == "sound" and USED.get(a) != USED.get(b):  # a GPU run fell back: both sides from the CPU build, never one of each
+        print(f"words_check: {a} heard by the {USED.get(a)} build, {b} by the {USED.get(b)} build; both again on the CPU", file=sys.stderr)
+        expected, heard = transcribe(a, backend="cpu"), transcribe(b, backend="cpu")
     bad, warn = judge(mode, expected, heard)
     if mode == "cut" and bad:  # confirm against the sound: the plan says which source words are kept
         loc = plan_times(Path(a))

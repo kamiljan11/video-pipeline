@@ -39,6 +39,7 @@ if "$VP/.venv/bin/python" -c 'import cv2, numpy' 2>/dev/null; then ok ".venv ($(
 elif command -v python3.12 >/dev/null; then no ".venv with requirements.txt" "cd '$VP' && python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt"
 else no "python3.12 for .venv" "sudo apt install python3.12-venv (CI tests on 3.12)"; fi
 if [ -x "$VP/whisper.cpp/build/bin/whisper-cli" ]; then ok "whisper.cpp"; else no "whisper.cpp/build/bin/whisper-cli" "README: Postawienie od zera, step 4"; fi
+if [ -x "$VP/whisper.cpp/build-vulkan/bin/whisper-cli" ]; then ok "whisper.cpp GPU build (Vulkan)"; else opt "no whisper.cpp GPU build" "faster checks on a Vulkan GPU: bash '$VP/install/build_whisper_gpu.sh'"; fi
 while read -r sum name; do
   f="$VP/models/$name"
   if [ -f "$f" ] && echo "$sum  $f" | sha256sum -c --status -; then ok "models/$name"; else no "models/$name (or wrong sha256)" "bash '$VP/install/fetch_models.sh'"; fi
