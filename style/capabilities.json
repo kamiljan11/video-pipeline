@@ -1006,6 +1006,18 @@
    "why": "the music dips under the voice (sidechain); words_check.py measures the words stay understood"
   },
   {
+   "id": "plan.music_dips",
+   "kind": "plan",
+   "name": "music_dips",
+   "owner": "dzwiekowiec",
+   "check": "gate:words_check.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a local ride on the music over a word the voice leaves quiet; words_check.py sound measures the bed stays 10 dB under it"
+  },
+  {
    "id": "plan.podcast",
    "kind": "plan",
    "name": "podcast",
