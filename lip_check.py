@@ -13,6 +13,13 @@ is found in the film's picture near the planned time, and the recording's voice 
 sound lag - picture lag (> 0: the voice after the lips). Only pieces where both match well (r >= R_MIN) count; a zoom
 or a crop that changes the motion lowers r and the piece is left out, said, never guessed.
 
+An unzoomed piece of a film shaped like the recording (zoom 1.0, no track or stack) has its picture lag measured on the
+pixels themselves (PIX_W x PIX_H gray, each frame minus its mean, least mean difference over the shifts), the motion
+measure kept where the pixels do not decide (no clear minimum, the minimum on the edge of the search, a second one almost
+as low, or more than two frames from a counted motion measure). r_picture is then the pixel correlation at the found shift. 2026-11-28 dry9: a 2.2 s wide piece at
+622.17 s read picture +65.5 ms on motion (little movement, the curve has no sharp peak) and +16.2 ms on pixels against
+sound +14.2 ms: a false 51 ms FAIL; five other pieces read the same on both measures within a frame.
+
 A piece whose whole frame does not match is measured once more on the face part alone (FACE_H of the height from the top;
 of the recording, the centre strip with the film's shape). A 9:16 short is a crop of the recording with captions and cards
 over its lower part, so the whole frames never matched: on 2026-11-15 three shorts (s03, s16, s22) had 0 pieces counted and
@@ -39,6 +46,10 @@ MIN_PIECES = 3  # fewer counted = WARN only: a short has 1-3 pieces without card
 SEARCH = 0.5  # s each side of the planned time
 FACE_H = 0.6  # of the frame height, from the top: the face without the captions and the cards under it
 PIECES_MAX = 24  # spread over the film: enough for a median, a long is checked in minutes
+PIX_W, PIX_H = 160, 90  # pixel match: enough detail for a face and a hand, a 15 s piece is ~6 M floats
+PIX_CLEAR = 0.8  # the best shift's difference under this share of the median over the shifts: a clear minimum
+PIX_FAR, PIX_SECOND = 2, 0.9  # another local minimum > 2 frames away within 0.9 of the best: ambiguous, not used
+PIX_AGREE_MS = 2000 / FPS  # a counted motion measure and the pixels more than two frames apart: the pixels not used
 
 
 def size(path: str) -> tuple[int, int]:
@@ -61,6 +72,43 @@ def motion(path: str, ss: float, t: float, crop: str = "") -> np.ndarray:
                          capture_output=True, check=True, timeout=600).stdout
     f = np.frombuffer(raw, np.uint8)[: len(raw) // (54 * 96) * 54 * 96].reshape(-1, 54, 96).astype(np.float32)
     return np.abs(np.diff(f, axis=0)).mean(axis=(1, 2)) if len(f) > 1 else np.zeros(0)
+
+
+def frames(path: str, ss: float, t: float) -> np.ndarray:
+    """(n, PIX_H, PIX_W) gray frames, each minus its own mean (a grade or a fade does not move the match)"""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(ss, 0):.3f}", "-i", path, "-t", f"{t:.3f}", "-an",
+                          "-vf", f"fps={FPS},scale={PIX_W}:{PIX_H},format=gray", "-f", "rawvideo", "-"],
+                         capture_output=True, check=True, timeout=600).stdout
+    n = PIX_W * PIX_H
+    f = np.frombuffer(raw, np.uint8)[: len(raw) // n * n].reshape(-1, PIX_H, PIX_W).astype(np.float32)
+    return f - f.mean(axis=(1, 2), keepdims=True)
+
+
+def pixel_lag(a: np.ndarray, b: np.ndarray, max_lag: int, rate: float) -> tuple[float, float] | None:
+    """(ms, r) of where the frames a sit in b (b starting max_lag frames early) by the least mean pixel difference,
+    r = correlation of the pixels at that shift (high on a static background, so it does NOT prove the match: the
+    minimum does); None when the minimum decides nothing: flat frames, a still picture, the best shift on the edge of
+    the search (the true one may lie outside), or a second minimum PIX_FAR frames away almost as low (a periodic gesture)"""
+    if len(a) < 3 or len(b) < len(a) or not a.std(): return None
+    errs = np.array([float(np.abs(b[k:k + len(a)] - a).mean()) for k in range(min(2 * max_lag, len(b) - len(a)) + 1)])
+    i = int(errs.argmin())
+    if len(errs) < 3 or i in (0, len(errs) - 1) or errs[i] >= PIX_CLEAR * float(np.median(errs)): return None
+    far = [e for j, e in enumerate(errs) if abs(j - i) > PIX_FAR and 0 < j < len(errs) - 1
+           and e <= errs[j - 1] and e <= errs[j + 1]]  # other local minima
+    if far and errs[i] >= PIX_SECOND * min(far): return None
+    k = float(i)
+    if (d := errs[i - 1] - 2 * errs[i] + errs[i + 1]) > 0:
+        k = i + 0.5 * (errs[i - 1] - errs[i + 1]) / d
+    seg = b[i:i + len(a)]
+    r = float(np.corrcoef(a.ravel(), seg.ravel())[0, 1]) if seg.std() else 0.0
+    return (k - max_lag) / rate * 1000, r
+
+
+def unzoomed(s: dict, src_shape: tuple[int, int], film_shape: tuple[int, int]) -> bool:
+    """the film shows the recording's whole frame in this piece: pixels can be matched as they are"""
+    z = s.get("zoom", 1.0)
+    same_shape = abs(src_shape[0] * film_shape[1] - src_shape[1] * film_shape[0]) <= 0.01 * src_shape[0] * film_shape[1]
+    return isinstance(z, (int, float)) and float(z) == 1.0 and not s.get("track") and not s.get("stack") and same_shape
 
 
 def lag(a: np.ndarray, b: np.ndarray, max_lag: int, rate: float) -> tuple[float, float]:
@@ -95,6 +143,10 @@ def pieces(edl: dict) -> list[tuple[int, float]]:
 def measure(edl: dict, film: str) -> list[dict]:
     """picture_ms / sound_ms: where the recording's moment in + 0.2 s shows up in the film vs the plan (t0 + 0.2 s)"""
     out = []; fv0 = video_start(film); crops: dict[str, tuple[str, str]] = {}
+    shapes: dict[str, tuple[int, int]] = {}
+    def shape(path: str) -> tuple[int, int]:
+        if path not in shapes: shapes[path] = size(path)
+        return shapes[path]
     for i, t0 in pieces(edl):
         s = edl["segments"][i]; src = edl["sources"][s["src"]]
         L = timeline.piece_len(s, bool(edl.get("seg_exact"))) - 0.4
@@ -105,15 +157,20 @@ def measure(edl: dict, film: str) -> list[dict]:
         rs = timeline.snap_to(ref, sfr) if sfr else timeline.snap_in(ref, video_start(src))
         fs = timeline.snap_in(max(want, 0.0), fv0)
         pl, pr = lag(motion(src, rs, L), motion(film, fs, L + 2 * SEARCH), int(SEARCH * FPS), FPS)
+        by = "motion"
+        if unzoomed(s, shape(src), shape(film)):
+            px = pixel_lag(frames(src, rs, L), frames(film, fs, L + 2 * SEARCH), int(SEARCH * FPS), FPS)
+            # pixels refine a good motion measure (within two frames) or stand alone where motion matched weakly
+            if px and px[1] >= R_MIN and (pr < R_MIN or abs(px[0] - pl) <= PIX_AGREE_MS): (pl, pr), by = px, "pixels"
         if pr < R_MIN:  # the whole frames do not match: the face part alone, the better match of the two is kept
-            cs, cf = crops.setdefault(src, face_crops(size(src), size(film)))
+            cs, cf = crops.setdefault(src, face_crops(shape(src), shape(film)))
             pl2, pr2 = lag(motion(src, rs, L, cs), motion(film, fs, L + 2 * SEARCH, cf), int(SEARCH * FPS), FPS)
             if pr2 > pr: pl, pr = pl2, pr2
         pl += ((fs - want) - (rs - ref)) * 1000
         ws = max(want, 0.0)
         sl, sr = lag(envelope(src, ref, L), envelope(film, ws, L + 2 * SEARCH), int(SEARCH * 1000), 1000)
         sl += (ws - want) * 1000
-        out.append({"t": round(t0, 2), "picture_ms": round(float(pl), 1), "r_picture": round(pr, 2), "sound_ms": round(float(sl), 1),
+        out.append({"t": round(t0, 2), "picture_ms": round(float(pl), 1), "r_picture": round(pr, 2), "picture_by": by, "sound_ms": round(float(sl), 1),
                     "r_sound": round(sr, 2), "desync_ms": round(float(sl - pl), 1)})
     return out
 
@@ -147,7 +204,7 @@ def main(argv: list[str]) -> int:
     rows = measure(edl, args[1])
     for r in rows:
         mark = "" if r["r_picture"] >= R_MIN and r["r_sound"] >= R_MIN else "  (not counted: weak match)"
-        print(f"  {r['t']:8.2f} s  picture {r['picture_ms']:+6.1f} ms  sound {r['sound_ms']:+6.1f} ms  desync {r['desync_ms']:+6.1f} ms{mark}")
+        print(f"  {r['t']:8.2f} s  picture {r['picture_ms']:+6.1f} ms  sound {r['sound_ms']:+6.1f} ms  desync {r['desync_ms']:+6.1f} ms  ({r.get('picture_by', 'motion')}){mark}")
     bad = judge(rows, max_ms, median_ms)
     good = [r["desync_ms"] for r in rows if r["r_picture"] >= R_MIN and r["r_sound"] >= R_MIN]
     print(f"lips: {len(good)}/{len(rows)} pieces counted, median {np.median(good) if good else float('nan'):+.1f} ms, "
