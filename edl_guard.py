@@ -78,6 +78,12 @@ def duck_ok(v) -> bool:
             and DUCK_MIN_THRESHOLD <= v.get("threshold", 0.5) <= 1 and 1 <= v.get("ratio", 2) <= 20 and 0 <= v.get("mix", 1) <= 1)
 
 
+def dips_ok(v) -> bool:
+    """music_dips for assemble.py: [[t0, t1, dB], ...], film seconds, a dip of 1 to 30 dB, a window of at least 0.6 s (two 0.25 s ramps)"""
+    return (isinstance(v, list) and all(isinstance(d, list) and len(d) == 3 and all(num(x) for x in d)
+                                        and 0 <= d[0] and d[1] - d[0] >= 0.6 and -30 <= d[2] <= -1 for d in v))
+
+
 def chain_ok(text, allowed: frozenset) -> bool:
     if not isinstance(text, str) or not text:
         return False
@@ -125,6 +131,8 @@ def problems(edl) -> list[str]:
         out.append("head_track: true or false (PiP window and corner circle cut from the recording around the head)")
     if "music_duck" in edl and not duck_ok(edl["music_duck"]):
         out.append("music_duck: {\"threshold\": 0.001 to 1, \"ratio\": 1 to 20, \"mix\": 0 to 1}, all optional, no other keys")
+    if "music_dips" in edl and not dips_ok(edl["music_dips"]):
+        out.append("music_dips: [[t0, t1, dB], ...] in film seconds, t1 - t0 at least 0.6, dB from -30 to -1")
     if "sfx_duck" in edl and not duck_ok(edl["sfx_duck"]):
         out.append("sfx_duck: {\"threshold\": 0.001 to 1, \"ratio\": 1 to 20, \"mix\": 0 to 1}, all optional, no other keys")
     if num(edl.get("tail", 0)) and not 0 <= edl.get("tail", 0) <= MAX_TAIL:

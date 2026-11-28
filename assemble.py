@@ -470,7 +470,11 @@ if edl.get("music"):
     mo = ["-ss", f"{edl['music_offset']:.3f}"] if edl.get("music_offset") else []  # preview of a slice: beds start mid-way
     ainputs += [*mo, "-i", edl["music"], *mo, "-i", edl["sfx"]]
     afc.append(va + ",asplit=3[vm][vsc][vss]")
-    afc.append(f"[1:a]aresample=48000,volume={edl.get('music_db', -13)}dB[mu]")
+    # music_dips [[t0, t1, dB], ...]: a ride on the music over a word the voice leaves quiet (words_check sound: bed within
+    # 10 dB of the voice at "sobie", "nie", "tak"); a 0.25 s ramp each side, the plan's data, not the code's guess
+    dips = "".join(f",volume='1-(1-{10 ** (d / 20):.4f})*clip(min((t-{a:g})/0.25,({b:g}-t)/0.25),0,1)':eval=frame"
+                   for a, b, d in edl.get("music_dips", []))
+    afc.append(f"[1:a]aresample=48000,volume={edl.get('music_db', -13)}dB{dips}[mu]")
     # how far the music dips under the voice (edl_guard checks). mix < 1 = a floor: that share of the ducked music, the rest
     # undipped, so the music stays at one level under loud and quiet words alike (fragment 2026-11-14: threshold 0.04 /
     # ratio 2.5 let it back up to 3 dB under a quiet word at 201 s; 0.004 / 8 / mix 0.8 holds it 12-14 dB under its pause level)
