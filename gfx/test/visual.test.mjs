@@ -113,3 +113,11 @@ test('a scene with only old pieces still gets none of the round 2 CSS', () => {
   const h = scene(sc([{ k: 'chip', x: 0, y: 0, text: 'a' }]), esc, icon);
   assert.ok(!h.includes('.scene .fst{') && !h.includes('@keyframes scrun'));
 });
+
+test('bars without "w" get a width, so the track column is not 0 px (2026-11-28)', () => {
+  const html = scene({ id: 's', type: 'scene', dur: 6, els: [{ k: 'bars', id: 'b', x: 0, y: 0, at: 0, items: [{ label: 'a', v: 0.5 }] }] }, esc, icon);
+  assert.match(html, /width:1500px;/);
+  const own = scene({ id: 's', type: 'scene', dur: 6, els: [{ k: 'bars', id: 'b', x: 0, y: 0, w: 1200, at: 0, items: [{ label: 'a', v: 0.5 }] }] }, esc, icon);
+  const n = h => h.split('width:1500px;').length;  // the CSS may hold the same text: count, the default adds one
+  assert.match(own, /width:1200px;/); assert.equal(n(html), n(own) + 1);
+});

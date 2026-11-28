@@ -38,6 +38,7 @@ export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', '
 // new one lands with a lime flash behind it (arjay: "version 5" -> "6" on the word, the same box, not a new card)
 export const SETTABLE = ['chip', 'text', 'big', 'stat'];
 export const LOOKS = ['paper', 'glow'];
+export const BARS_W = 1500;  // a bars piece without "w": label 340 + track + value 220
 // "cam": "grow": the camera frames only what is on screen at each moment, so the first piece fills the free area and the
 // framing widens as pieces come in (the drawing is always whole: NOTES_LOG 50), instead of the whole final drawing small
 // from second 0 (2026-11-16: our s_gotowe window filled ~15 % of the frame for 10 s); zoom capped at GROW_ZMAX
@@ -652,7 +653,8 @@ const PIECES = {
   // "v" -> "b" (arjay: "asked 61 % -> built 10 %"); "lit": [[s, row]] puts the lime band behind a row on the word
   bars: (e, { esc, at, m }) => {
     const ev = {}; for (const [t, i] of e.lit ?? []) (ev[i] ??= []).push(t);
-    return { inner: `${e.title ? `<div class="gtt">${esc(kt(e.title))}</div>` : ''}<div class="bd">${e.items.map((it, i) => {
+    // without "w" the box shrinks to its labels and the 1fr track column to 0 px: no bar at all (2026-11-28)
+    return { style: e.w ? '' : `width:${BARS_W}px;`, inner: `${e.title ? `<div class="gtt">${esc(kt(e.title))}</div>` : ''}<div class="bd">${e.items.map((it, i) => {
       const a = num(it.at, at + 0.2 + i * num(e.step, 0.35)), tn = tone(it.tone ?? e.tone), pc = x => `${(Math.min(Math.max(x, 0), 1) * 100).toFixed(1)}%`;
       const lits = (ev[i] ?? []).map(t => `<i class="tst hl" style="animation:scfade .25s ${EASE_IN} ${f2(t)}s both"></i>`).join('');
       const track = it.b === undefined
