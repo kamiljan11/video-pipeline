@@ -269,6 +269,8 @@ export function checkScene(sp) {
     if (e.k === 'check' && e.x_at !== undefined && !(e.x_at >= num(e.at, 0) + 0.6)) bad.push(`${n}: "x_at" = after the tick has drawn ("at" + 0.6 s or later)`);
     if (e.out_start !== undefined && e.out_at !== undefined && !(e.out_start < e.out_at)) bad.push(`${n}: "out_start" (the output starts) = before "out_at" (the terminal leaves)`);
     if (e.k === 'toggle' && e.back_at !== undefined && !(e.back_at > num(e.on_at, num(e.at, 0) + 0.8))) bad.push(`${n}: "back_at" = after the switch flips on ("on_at")`);
+    if (e.size !== undefined && !(Number.isFinite(e.size) && e.size >= 24))  // 2026-11-28: a node "size": 1.3 (a scale) drew a 1 px icon, no check caught it
+      bad.push(`${n}: "size" = pixels (>= 24; node 200, text 64, big 220 by default), got ${JSON.stringify(e.size)}: a scale is not a size`);
     if (e.k === 'ring' && !(e.w > 0 && e.h > 0)) bad.push(`${n}: "w" and "h" = the box to circle`);
     if (e.k === 'ring' && e.shape !== undefined && !['circle', 'box', 'underline'].includes(e.shape)) bad.push(`${n}: "shape" = "circle", "box" or "underline", got ${JSON.stringify(e.shape)}`);
     if (e.k === 'say') {

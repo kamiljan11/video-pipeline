@@ -14,6 +14,7 @@ import { icon, ICON_NAME, prose } from './html_lib.mjs';
 export const NOTE = { max_words: 14, max_lines: 3, line_chars: 38, min_dur: 4 };
 export const DEFINE = { max_words: 20, max_lines: 3, line_chars: 40, term_words: 4, min_dur: 6 };
 export const ROADMAP = { min_parts: 2, max_parts: 10, title_chars: 40, one_column: 5 };  // > one_column parts: two columns (1080 px fits 5 rows)
+export const TAG_MAX_PARTS = 12;  // a part tag shows one title at a time: more short question parts than a roadmap fits (Kamil 24.11)
 export const CHAP_STYLES = ['roadmap', 'part_tag'];
 
 export const words = s => String(s ?? '').trim().split(/\s+/).filter(Boolean);
@@ -91,7 +92,7 @@ export function listHtml(sp) {
 // checks it), "current" = the part that starts here (1..N; 0 on the opening roadmap = nothing done yet)
 function checkChap(sp) {
   if (!CHAP_STYLES.includes(sp.chap_style)) fail(sp, `"chap_style" = ${CHAP_STYLES.map(s => `"${s}"`).join(' or ')}, got ${JSON.stringify(sp.chap_style)}`);
-  const p = sp.parts, { min_parts: lo, max_parts: hi, title_chars: tc } = ROADMAP;
+  const p = sp.parts, { min_parts: lo, title_chars: tc } = ROADMAP, hi = sp.chap_style === 'part_tag' ? TAG_MAX_PARTS : ROADMAP.max_parts;
   if (!(Array.isArray(p) && p.length >= lo && p.length <= hi && p.every(t => typeof t === 'string' && t.trim() && [...t].length <= tc)))
     fail(sp, `"parts" = ${lo}..${hi} part titles of at most ${tc} characters, got ${JSON.stringify(p)}`);
   const min = sp.chap_style === 'roadmap' ? 0 : 1;

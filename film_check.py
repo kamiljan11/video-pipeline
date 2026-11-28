@@ -16,8 +16,10 @@ import datetime
 import inspect
 import itertools
 import json
+import math
 import os
 import re
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -222,10 +224,25 @@ def reading_need(sp: dict, per_word=1.2, head_words=4, per_more=0.35, minimum=2.
     rest: Negacz's 1.5 s a word holds for his 3-word cards, a long line is read at about 3 words a second); a picture card
     (scene drawn piece by piece, web shot, slide: narrated, looked at rather than read) scene_min. Reference: Negacz text
     cards 1.5 s a word (n 92), drawn scenes 23 s median (n 101), style/REF-long-negacz.md L3, L4. The plan builder uses it too"""
-    if sp.get("type") in ("scene", "web", "slide") or sp.get("drawn") is True: return scene_min  # "drawn": a card written
-    # word by word on the spoken words (film 2 shorts' paper cards, 2026-11-15), looked at like a scene, not read at once
+    if sp.get("type") in ("scene", "web", "slide") or sp.get("drawn") is True:  # "drawn": a card written word by word on
+        return max(scene_min, typed_need(sp))  # the spoken words (film 2 shorts' paper cards, 2026-11-15), looked at like a scene
     n = read_words(sp)
-    return max(minimum, per_word * min(n, head_words) + per_more * max(n - head_words, 0))
+    return max(minimum, per_word * min(n, head_words) + per_more * max(n - head_words, 0), typed_need(sp))
+
+
+MAXIM_CHAR_MAX = 0.045  # = gfx/maxim_lib.mjs CHAR_MAX (tests/test_maxim_typed_hold.py checks both match)
+TYPED_READ = 1.5  # s the finished sentence stays after its last letter (Kamil 24.11 dry8 23:16: "napis nie dokonczyl sie pisac a juz zniknal")
+
+
+def typed_need(sp: dict) -> float:
+    """a maxim typed on the spoken words ("at" = start of each word): the card must outlive its last letter by TYPED_READ s,
+    else it is gone mid-word (maxim_lib wordTimes squeezes late words into the last 0.3 s). 0 for any other card"""
+    at = sp.get("at")
+    words = [t.replace("*", "") for t in str(sp.get("text", "")).split() if t.strip("*")]  # = maxim_lib maximWords
+    if sp.get("type") != "maxim" or not isinstance(at, list) or not at or len(at) != len(words): return 0.0
+    times = [float(x) for x in at if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)]
+    if len(times) != len(at): return 0.0  # maxim_lib wordTimes then types at an even pace and leaves 40 % of the card to read
+    return round(max(times) + MAXIM_CHAR_MAX * len(words[-1]) + TYPED_READ, 2)
 
 UNTIMED = ("lower", "end", "chap")  # cards held to their own length, not to a reading time (screen_grammar uses the same)
 
@@ -914,6 +931,50 @@ class Film:
             if own and txt / len(own) > max_share: bad.append(f"{o['id']} {txt}/{len(own)} pieces only write")
         if not self.scene_specs(): return True, "no drawn scene on screen (nothing to measure)"
         return not bad, "; ".join(bad[:8]) or "scenes draw the thought, not only write it"
+
+    def scene_variety(self, min_scenes: int = 4, max_share: float = 0.4, min_kinds: int = 3, max_run: int = 2):
+        """Kamil 24.11 dry8 (24:35 "system jest tylko zbudowany na 2 typach ekranow, trzeba to rozbudowac", 28:54 "znowu ten sam
+        nudny styl rysowania"; 11 of 15 scenes were a flow of arrows): the main picture of a scene (its most used own piece
+        kind) varies over the film. With >= min_scenes scenes: >= min_kinds main kinds, none on more than max_share of the
+        scenes (2 always allowed), never more than max_run scenes in a row with the same one. Which kind fits which thought: README "Gramatyka obrazu"
+        """
+        mains = []
+        for o, sp in sorted(self.scene_specs(), key=lambda x: x[0]["at"]):
+            own = [e.get("k") for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
+            if own: mains.append((o["id"], max(dict.fromkeys(own), key=own.count)))
+        if len(mains) < min_scenes: return True, f"{len(mains)} drawn scenes (< {min_scenes}: not judged)"
+        count: dict[str, int] = {}
+        for _, k in mains: count[k] = count.get(k, 0) + 1
+        top, n = max(count.items(), key=lambda kv: kv[1])
+        bad = []
+        if len(count) < min_kinds: bad.append(f"{len(count)} main kinds < {min_kinds}")
+        if n > max(2, max_share * len(mains)): bad.append(f"{top} on {n}/{len(mains)} scenes > {max_share:.0%}")  # 2 of a kind always fine
+        run = 1
+        for (_, a), (bid, b) in itertools.pairwise(mains):
+            run = run + 1 if a == b else 1
+            if run == max_run + 1: bad.append(f"{run}+ {b} scenes in a row up to {bid}")
+        mix = ", ".join(f"{k} {v}" for k, v in sorted(count.items(), key=lambda kv: -kv[1]))
+        return not bad, ("; ".join(bad) + f" (mix: {mix})") if bad else f"scene mix: {mix}"
+
+    def chapters_as_questions(self, max_vs_median: float = 2.0):
+        """Kamil 24.11 dry8 23:17 ("rozdzialy powinny bardziej byc napisane jako pytania na ktore odpowiadamy", the last part
+        "procesy i premie" took the whole last quarter): every part tag reads as a question (story.json "question", cut to
+        40 characters) and no part runs longer than max_vs_median x the median part (an even split of any count passes)"""
+        tags = sorted(((o["at"], self.specs.get(o["id"], {})) for o in self.ovs
+                       if self.specs.get(o["id"], {}).get("type") == "chap" and self.specs.get(o["id"], {}).get("chap_style") == "part_tag"),
+                      key=lambda x: x[0])
+        if len(tags) < 2: return True, f"{len(tags)} part tags (not judged)"
+        bad = []
+        for at, sp in tags:
+            parts, k = sp.get("parts") or [], sp.get("current")
+            label = sp["text"] if sp.get("text") is not None else (parts[k - 1] if isinstance(k, int) and 0 < k <= len(parts) else "")  # = cards_lib
+            if not str(label).rstrip().endswith("?"): bad.append(f"{k}/{len(parts)} \"{label}\" at {at:.0f} s is not a question")
+        ends = [a for a, _ in tags[1:]] + [self.len]
+        spans = [(e - a, a) for (a, _), e in zip(tags, ends)]
+        med = statistics.median(d for d, _ in spans)
+        for d, a in spans:
+            if d > max_vs_median * med: bad.append(f"part at {a:.0f} s runs {d:.0f} s (> {max_vs_median:g} x median part {med:.0f} s)")
+        return not bad, "; ".join(bad[:6]) or f"{len(tags)} parts, all questions, longest {max(d for d, _ in spans):.0f} s"
 
     def scene_concrete(self, max_share: float = 0.34):
         """style/REF-shorts-arjay.md: the panel shows real things (a row "42 Blue mug 5", a named person, a real command),

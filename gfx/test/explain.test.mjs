@@ -128,3 +128,8 @@ test('cam grow in the page: sceneFit builds the stops from the measured pieces',
     assert.match(style.animation, /^cam_fit 10s linear both$/);
   } finally { delete global.document; }
 });
+
+test('a piece "size" is pixels: a scale like 1.3 is refused (it drew a 1 px icon, 2026-11-28)', () => {
+  assert.ok(checkScene(sc([{ k: 'node', x: 0, y: 0, size: 1.3 }])).some(b => b.includes('"size" = pixels')));
+  assert.ok(!checkScene(sc([{ k: 'node', x: 0, y: 0, size: 260 }])).some(b => b.includes('"size"')));
+});

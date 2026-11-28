@@ -438,6 +438,22 @@
    "why": "style/REF-shorts-arjay.md › Gramatyka obrazu 2026-11-16 (Kamil: 'on bardziej wizualizuje wiecej rzeczy a my tylko napisy'): a scene draws the thought (flow, tiles, bars, timeline, quiz, card, table, code); at most half of its own pieces only write"
   },
   {
+   "id": "long.scene_variety",
+   "fmt": "long",
+   "metric": "scene_variety",
+   "op": "true",
+   "level": "warn",
+   "why": "Kamil 24.11 dry8: 'system jest tylko zbudowany na 2 typach ekranow trzeba to rozbudowac sensownie', 'znowu ten sam nudny styl rysowania' (11 of 15 scenes a flow of arrows). With >= 4 scenes: >= 3 main kinds, none on > 40 % of the scenes, <= 2 in a row the same. Kind by thought: README Gramatyka obrazu"
+  },
+  {
+   "id": "long.chapters_as_questions",
+   "fmt": "long",
+   "metric": "chapters_as_questions",
+   "op": "true",
+   "level": "warn",
+   "why": "Kamil 24.11 dry8 23:17: 'te rozdzialy powinny bardziej byc napisane jako pytania na ktore odpowiadamy wiec trzeba przemapowac to na filmie jak i w systemie' and the last part ran the whole last quarter. Part tags end with '?', no part > 2 x the median part"
+  },
+  {
    "id": "short.scene_beat",
    "fmt": "short",
    "metric": "scene_beat",

@@ -488,6 +488,31 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         none = self.film([{"id": "k", "at": 0, "dur": 4}], [{"id": "k", "type": "kw", "text": "a"}])
         self.assertIn("nothing to measure", none.scene_visual()[1])
 
+    def test_scenes_vary_their_main_picture(self):  # Kamil 24.11 dry8: "system jest tylko zbudowany na 2 typach ekranow"
+        def run(kinds):
+            ovs = [{"id": f"s{i}", "at": i * 30, "dur": 9} for i in range(len(kinds))]
+            specs = [{"id": f"s{i}", "type": "scene", "els": [{"k": k}, {"k": "stamp"}]} for i, k in enumerate(kinds)]
+            return self.film(ovs, specs).scene_variety()
+        ok, detail = run(["flow"] * 11 + ["table"] * 4)  # the dry8 mix
+        self.assertFalse(ok); self.assertIn("2 main kinds < 3", detail); self.assertIn("flow on 11/15", detail); self.assertIn("in a row", detail)
+        ok, detail = run(["flow", "bars", "table", "grid", "flow", "timeline", "quiz", "form"])
+        self.assertTrue(ok, detail); self.assertIn("flow 2", detail)  # stamp sits on a piece: not a main kind
+        self.assertFalse(run(["flow", "bars", "grid", "table", "table", "table"])[0])  # 3 in a row
+        self.assertIn("not judged", run(["flow", "flow", "flow"])[1])
+        self.assertTrue(run(["flow", "table", "flow", "bars"])[0])  # 2 of a kind in a short film is fine
+
+    def test_chapters_are_questions_of_even_length(self):  # Kamil 24.11 dry8 23:17
+        def run(labels, starts, end=600):
+            ovs = [{"id": f"c{i}", "at": a, "dur": 3} for i, a in enumerate(starts)] + [{"id": "k", "at": end - 4, "dur": 4}]
+            specs = [{"id": f"c{i}", "type": "chap", "chap_style": "part_tag", "parts": labels, "current": i + 1} for i in range(len(starts))]
+            f = self.film(ovs, specs + [{"id": "k", "type": "kw", "text": "a"}]); f.len = end
+            return f.chapters_as_questions()
+        ok, d = run(["Kto jest kim", "Od czego zacząć?", "Procesy i premie"], [0, 100, 200])
+        self.assertFalse(ok); self.assertIn("\"Kto jest kim\" at 0 s is not a question", d); self.assertIn("part at 200 s runs 400 s", d)
+        ok, d = run(["Kto?", "Od czego zacząć?", "Co dalej?", "I potem?"], [0, 150, 300, 450])
+        self.assertTrue(ok, d)
+        self.assertIn("not judged", run(["Kto?"], [0])[1])
+
     def test_round_2_pieces_change_on_the_word(self):  # a step lit, a dot run, tiles filled, a field set count as changes
         live = [{"k": "flow", "at": 0.2, "steps": [{"text": "a"}, {"text": "b", "at": 2.4}], "lit": [[4.6, 1]]},
                 {"k": "form", "at": 0.3, "fields": [{"label": "v", "value": "5", "set": [[6.8, "6"]]}], "note": {"text": "ok", "at": 8.9}}]

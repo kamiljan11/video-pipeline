@@ -73,7 +73,7 @@ test('L9 part_tag: a small corner tag with the part number and title, not a full
   assert.match(html, /\.ptag\{position:absolute;left:70px;top:60px/, 'top left: the face circle (PiP) is bottom right');
   assert.ok(!html.includes('class="chap'));
   for (const [patch, msg] of [[{ chap_style: 'map' }, /"chap_style" = "roadmap" or "part_tag"/], [{ current: 0 }, /"current" = the part that starts here, 1..2/],
-    [{ parts: ['jedna'] }, /"parts" = 2..10 part titles/], [{ parts: Array.from({ length: 11 }, (_, i) => `p${i}`) }, /"parts" = 2..10/], [{ parts: ['x'.repeat(41), 'b'] }, /at most 40 characters/]])
+    [{ parts: ['jedna'] }, /"parts" = 2..12 part titles/], [{ parts: Array.from({ length: 13 }, (_, i) => `p${i}`) }, /"parts" = 2..12/], [{ parts: ['x'.repeat(41), 'b'] }, /at most 40 characters/]])
     assert.throws(() => checkCard({ id: 't', type: 'chap', chap_style: 'part_tag', parts: ['a', 'b'], current: 1, dur: 3, ...patch }), msg);
 });
 
@@ -125,4 +125,11 @@ test('an icon name that is a path stops (no .svg from elsewhere on the disk inli
   assert.throws(() => checkCard({ id: 'l', type: 'list', text: 'h', items: ['a'], upto: 1, dur: 3, icons: ['../x'] }), /"icons"/);
   assert.doesNotThrow(() => checkCard({ id: 'l', type: 'list', text: 'h', items: ['a', 'b'], dur: 3, icons: [null, 'check'] }));
   assert.match(icon('check'), /<svg/);
+});
+
+test('L9 part_tag takes up to 12 question parts, a roadmap still 10 (Kamil 24.11 dry8: chapters as questions)', () => {
+  const parts = Array.from({ length: 11 }, (_, i) => `Pytanie ${i + 1}?`);
+  checkCard({ id: 't', type: 'chap', chap_style: 'part_tag', parts, current: 11, dur: 3 });
+  assert.throws(() => checkCard({ id: 't', type: 'chap', chap_style: 'roadmap', parts, current: 1, dur: 3 }), /2\.\.10 part titles/);
+  assert.throws(() => checkCard({ id: 't', type: 'chap', chap_style: 'part_tag', parts: [...parts, 'a?', 'b?'], current: 1, dur: 3 }), /2\.\.12 part titles/);
 });

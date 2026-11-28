@@ -199,7 +199,10 @@ export function lonelyPieces(sp, rects) {
   const out = [], solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k));
   if (solid.length < 3) return out;  // one or two pieces: a big statement, not a diagram
   const id = r => sp.els[r.i].id;
-  const joined = new Set(sp.els.filter(e => e.k === 'line').flatMap(e => [e._from ?? e.from, e._to ?? e.to]).filter(x => typeof x === 'string').map(x => x.split('.')[0]));
+  const joined = new Set(sp.els.filter(e => e.k === 'line').flatMap(e => [e._from ?? e.from, e._to ?? e.to])
+    // a callout tag's leader line joins the tag to the piece it names (anchor_lib: "to" = a piece id); the piece is not freed
+    .concat(sp.els.filter(e => e.k === 'tag' && typeof (e._to ?? e.to) === 'string').map(e => e.id))
+    .filter(x => typeof x === 'string').map(x => x.split('.')[0]));
   for (const R of solid) {
     if (joined.has(id(R))) continue;
     const [r0, r1] = window_(sp.els[R.i], sp.dur);

@@ -472,6 +472,19 @@ elementami). U nas to samo, ale z twarzą: karta wypełnia ekran, a `assemble.py
   - `form`: `title`, `icon`, `fields` (`{label, value, set: [[s, "nowa"]]}`), `button: {text, press_at, tone}`, `note: {text, at,
     tone, icon}`. Rzecz tak, jak widzi ją użytkownik (karta produktu, PR).
   - Przekreślenie dowolnego elementu: `strike_at` (było); wiersz każdego z nich jest kotwicą `"<id>.<n>"` dla `tag`.
+  - **Dobór typu ekranu do treści zdania (Kamil 24.11: „strzałkami pokazujesz kolejność przepływu, a to wcale nie o to
+    chodziło”, „system jest tylko zbudowany na 2 typach ekranów”):** najpierw pytanie „jaki kształt ma ta myśl?”, potem typ:
+    kolejność kroków / przyczyna -> `flow` (strzałki TYLKO tu); role, ludzie, relacje wokół jednej rzeczy -> `node` + `line`
+    z `arrow: false` (koło, nie kolejka); etapy lub cechy do wyliczenia -> lista (`steps`, `chip`, `check`); przed/po,
+    porównanie -> `bars`; ile, udział -> `grid` albo `big`; ile coś trwa, co kiedy -> `timeline`; wybór -> `quiz`; rzecz, jak ją
+    widzi użytkownik -> `form`; dane w rzędach -> `table`. Nie spłycaj do 4 kafli ze strzałkami.
+  - **Karta niesie treść, której nie ma w mowie:** scena, która tylko powtarza 3–4 słowa ze zdania (prosty przepływ, który mówca
+    właśnie wypowiada), jest zbędna — wtedy zostaje twarz. Kamil 24.11 usunął tak 4 z 15 scen jednego filmu.
+  - Bramka `scene_variety` (warn): przy >= 4 scenach >= 3 główne typy, żaden na > 40 % scen, najwyżej 2 takie same z rzędu.
+  - **Rozdziały to pytania, na które odpowiadamy** (Kamil 24.11): etykieta `part_tag` = skrócone `question` ze
+    `story.json` (<= 40 znaków, kończy się „?”); żadna część nie dłuższa niż 2 x mediana części. Bramka `chapters_as_questions` (warn).
+  - **Maksyma pisana na słowach (`at`) zostaje >= 1,5 s po ostatniej literze** (Kamil 24.11: „napis nie dokończył się
+    pisać, a już zniknął”): `film_check.typed_need` wchodzi do `reading_need`, więc bramka `long.reading` łapie za krótką kartę.
   - Bramka `scene_visual` (warn): najwyżej połowa własnych elementów sceny tylko pisze (`chip`, `text`, `say`, `big`, `stat`, `steps`;
     `line`, `tag`, `ring`, `stamp`, `check`, `cursor` się nie liczą).
 - **Tło sceny `bg`:** brak = siatka kropek, `"dots"` to samo jawnie, `"blobs"` = trzy rozmyte plamy w kolorach motywu.

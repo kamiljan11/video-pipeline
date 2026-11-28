@@ -216,4 +216,8 @@ test('a piece far from every other piece is lonely unless a line joins it; two p
   const joined = sp([...s.els, { k: 'line', from: 'b', to: 'c.l', at: 0 }]);
   assert.deepEqual(lonelyPieces(joined, rects), []);
   assert.deepEqual(lonelyPieces(sp(s.els.slice(1)), rects.slice(1).map((r, k) => ({ ...r, i: k }))), []);  // b and c alone
+  const tagged = sp([...s.els.slice(0, 2), { k: 'tag', id: 'c', text: 'Mechanik', to: 'a', at: 0 }]);  // its leader line joins it
+  assert.deepEqual(lonelyPieces(tagged, rects), []);
+  const free = sp([...s.els.slice(0, 2), { k: 'tag', id: 'c', text: 'Mechanik', to: [10, 10], at: 0 }]);  // a point is no piece
+  assert.equal(lonelyPieces(free, rects).length, 1);
 });
