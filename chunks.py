@@ -10,11 +10,23 @@ starts again where it stopped, a changed input makes its windows again. Pure fun
 import hashlib
 import json
 import os
+import sys
 
 FPS = 30
 CHUNK_S = 120.0
 # a card outside the window: one transparent frame, nothing to decode or hold (alpha 0 = the overlay leaves the picture)
 PLACEHOLDER = ["-f", "lavfi", "-i", "color=c=black@0.0:s=16x16:r=30:d=0.034,format=rgba"]
+
+
+def jobs(value: str | None, cap: int = 8) -> int:
+    """VP_WINDOW_JOBS -> windows made at once: 1 (one by one) when unset or not a whole number, at most `cap`
+    (each window holds its own decoders and filter graph in memory)."""
+    try:
+        n = int(value or 1)
+    except ValueError:
+        print(f"chunks: VP_WINDOW_JOBS={value!r} is not a whole number; one window at a time", file=sys.stderr)
+        return 1
+    return max(1, min(n, cap))
 
 
 def windows(frames: int, chunk_s: float = CHUNK_S) -> list[tuple[int, int | None]]:

@@ -476,15 +476,22 @@ def picture_in_windows(enc: video_enc.Encoder):
     wins = chunks.windows(total, CHUNK)
     cdir = os.path.join(out, "chunks"); os.makedirs(cdir, exist_ok=True)
     pad = TAIL_PAD
-    parts = []
+    parts, todo = [], []
     for n, w in enumerate(wins):
         a = chunks.window_args(inputs, card_slots, aligned, fc, w, last, pad, enc.codec, "", pre=enc.pre, tail=enc.tail)
-        dst = os.path.join(cdir, f"{n:03d}_{chunks.key(a)}.mkv"); a[-1] = dst
+        dst = os.path.join(cdir, f"{n:03d}_{chunks.key(a)}.mkv"); a[-1] = dst + ".part.mkv"
+        parts.append(dst)
         if not os.path.exists(dst):
-            print(f"assemble: window {n + 1}/{len(wins)} frames {w[0]}-{w[1] if w[1] is not None else 'end'}", flush=True)
-            a[-1] = dst + ".part.mkv"
-            subprocess.run(a, check=True)
-            os.replace(a[-1], dst)
+            todo.append((n, w, a, dst))
+
+    def make(job):
+        n, w, a, dst = job
+        print(f"assemble: window {n + 1}/{len(wins)} frames {w[0]}-{w[1] if w[1] is not None else 'end'}", flush=True)
+        subprocess.run(a, check=True)
+        os.replace(a[-1], dst)
+    with ThreadPoolExecutor(max(1, min(WINDOW_JOBS, len(todo)))) as ex:  # VP_WINDOW_JOBS windows at once
+        list(ex.map(make, todo))  # the first failed window raises here (CalledProcessError), as in the one-by-one loop
+    for n, (w, dst) in enumerate(zip(wins, parts, strict=True)):
         got = packets(dst)
         if w[1] is not None and got != w[1] - w[0]:
             sys.exit(f"assemble: window {n + 1} has {got} frames, not {w[1] - w[0]} ({dst})")
@@ -492,7 +499,6 @@ def picture_in_windows(enc: video_enc.Encoder):
         want = total - w[0] + round(tail * chunks.FPS) if w[1] is None else got
         if abs(got - want) > 1:
             sys.exit(f"assemble: last window has {got} frames, not {want} (film {total} + tail) ({dst})")
-        parts.append(dst)
     lst = os.path.join(cdir, "concat.txt")
     lens = [(w[1] - w[0]) / chunks.FPS if w[1] is not None else None for w in wins]  # exact: .mkv rounds to whole ms
     Path(lst).write_text(timeline.concat_list([os.path.abspath(p) for p in parts], lens))
@@ -510,6 +516,8 @@ subprocess.run(aargs, check=True)
 # --proxy) goes through the windows too: the card decoders are the same size whatever the output, and the dry long's
 # one run (~100 card inputs) reached 41.7 GB anon and was killed at its 40 GB cap (2026-11-14 21:04)
 CHUNK = float(os.environ.get("VP_CHUNK_S", chunks.CHUNK_S))  # the same window length for the one-run test and the windows
+# VP_WINDOW_JOBS: windows made at once (default 1, one by one as before); docs/gpu-2026-11-28.md section 5 has the measure
+WINDOW_JOBS = chunks.jobs(os.environ.get("VP_WINDOW_JOBS"))
 
 
 def picture(enc: video_enc.Encoder) -> None:
