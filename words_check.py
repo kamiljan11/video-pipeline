@@ -246,14 +246,14 @@ def locate(expected: list[str], i: int, n: int, plan_toks: list[str], times: lis
     return t0, t1 + 0.3
 
 
-def _whisper_window(media: str, t0: float, d: float) -> list[str] | None:
-    """whisper's words of media over [t0, t0+d] alone; None when it could not run"""
+def _whisper_window(media: str, t0: float, d: float, backend: str | None = None) -> tuple[list[str], str] | None:
+    """whisper's words of media over [t0, t0+d] alone and the build that heard them; None when it could not run"""
     with tempfile.TemporaryDirectory() as tmp:
         clip = os.path.join(tmp, "w.wav")
         try:
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t0:.3f}", "-t", f"{d:.3f}", "-i", media, "-vn", "-ac", "1",
                             "-ar", "16000", clip], check=True, timeout=300)
-            return _whisper(clip, timeout=600)[0]
+            return _whisper(clip, timeout=600, backend=backend)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
             print(f"words_check: no short-window whisper of {media} at {t0:.2f} s: {e}", file=sys.stderr)
             return None
@@ -263,7 +263,8 @@ NEAR = 4  # shared words each side of a gap that may place it on the timeline
 LEADS = (1.0, 2.5, 1.5)  # s of film before the gap in each short window; whisper drops a weak word in one window and hears it in the next
 
 
-def reheard(gone: list[str], around: list[str], rough: str, final: str, t0: float, t1: float) -> str | None:
+def reheard(gone: list[str], around: list[str], rough: str, final: str, t0: float, t1: float,
+            backend: str | None = None) -> str | None:
     """the last word on a flag: whisper the same short window of the cut and of the film. The words around the gap
     (around) must be heard in the film's window, so the window sits on the right place; then the same words in both,
     or the missing words heard in the film = whisper misheard the whole film (2026-11-08 long: "to jest to co się
@@ -275,13 +276,20 @@ def reheard(gone: list[str], around: list[str], rough: str, final: str, t0: floa
     as heard when any of the film's windows (LEADS) has it, and the film must hear as many of the missing words as the
     cut's own window does (whisper rewords a long gap: "co ja lubię" / "który lubię"); the words the film's windows do
     not have are named for Kamil's ear (ADR-0021).
+    All windows come from one whisper build: a GPU run that falls back to the CPU midway starts the check again on the CPU
+    (ADR-0032: one comparison never mixes the builds).
     Returns which evidence held, for the WARN line; None = no proof."""
-    a = _whisper_window(rough, max(t0 - LEADS[0], 0.0), t1 - t0 + LEADS[0] + 1.0)
-    if a is None or not around: return None
+    ra = _whisper_window(rough, max(t0 - LEADS[0], 0.0), t1 - t0 + LEADS[0] + 1.0, backend)
+    if ra is None or not around: return None
+    a, used = ra
     heard: set[str] = set(); placed = False
     for lead in LEADS:
-        b = _whisper_window(final, max(t0 - lead, 0.0), t1 - t0 + lead + 1.0)
-        if b is None: return None
+        rb = _whisper_window(final, max(t0 - lead, 0.0), t1 - t0 + lead + 1.0, backend or used)
+        if rb is None: return None
+        b, used_b = rb
+        if used_b != used:
+            print(f"words_check: short windows heard by the {used} and the {used_b} build; again on the CPU", file=sys.stderr)
+            return reheard(gone, around, rough, final, t0, t1, "cpu") if backend != "cpu" else None
         placed = placed or all(w in b for w in around)
         heard |= set(b)
         if placed and all(w in heard for w in gone): return "heard in the film's short window"

@@ -19,3 +19,14 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 | Token wygasa (stop 3 dni przed) | `python3 ~/infisical/infisical_bridge.py run --secrets LINKEDIN_CLIENT_ID,LINKEDIN_CLIENT_SECRET -- python3 linkedin_auth.py` (Kamil klika „Zezwól”) |
 | Pierwszy komentarz nie wyszedł (exit 1, `FAILED`/`UNKNOWN`) | `python3 linkedin.py comment <spec>` (przy `UNKNOWN` najpierw sprawdź pod postem, potem `--checked`) |
 | Repo przeniesione / po merge | popraw ścieżkę w `deploy/vp-linkedin-run-due.service` (`WorkingDirectory`, `ExecStart`), `systemctl --user daemon-reload` |
+
+## GPU: whisper (Vulkan) i enkoder VAAPI (ADR-0032, `docs/gpu-2026-11-28.md`)
+
+| objaw / potrzeba | co zrobić |
+|---|---|
+| bramki whispera wolne, w logu brak `whisper_bin: gpu` | `bash install/build_whisper_gpu.sh` (build w `whisper.cpp/build-vulkan`); test 2 s ciszy musi pokazać `using Vulkan0 backend` |
+| w logu `whisper_bin: the GPU build failed (...)` | GPU padło, przebieg poszedł na CPU (wynik poprawny, wolniej); do końca procesu zostaje CPU. Na stałe: `VP_WHISPER=cpu` |
+| `words_check: ... both again on the CPU` | jedna strona porównania wpadła na CPU: obie liczone ponownie na CPU, nic nie trzeba robić |
+| `run_whisper.sh` kończy `FAILED_FILES ...` i exit 1 | wymienione wavy nie mają `.words.json`; log w `<wav>.whisper.log`; ponowne uruchomienie liczy tylko brakujące |
+| szybszy obraz etapu 2 | `VP_ENCODER=vaapi` (h264_vaapi CQP 16, plik ~2x większy); błąd VAAPI = `assemble: the VAAPI encode failed ...` i cały obraz jeszcze raz na libx264 |
+| inny węzeł GPU | `VP_VAAPI_DEVICE=/dev/dri/renderD129` (enkoder); whisper używa urządzenia Vulkan 0 |
