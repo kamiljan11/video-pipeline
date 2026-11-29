@@ -16,6 +16,14 @@ import word_times as T
 import words_check as C
 
 
+def _heard(f, build: str = "cpu"):
+    """a fake _whisper_window from one that returns words: (words, build) or None"""
+    def window(m, t0, d, backend=None):
+        r = f(m, t0, d)
+        return None if r is None else (r, build)
+    return window
+
+
 def w(text: str, s: int, e: int) -> dict:
     return {"offsets": {"from": s, "to": e}, "text": f" {text}"}
 
@@ -232,7 +240,7 @@ class ConfirmAudibleTest(unittest.TestCase):
             if "rough" in m: return ["a", "x", "b"]
             return ["a", "b"] if len([c for c in calls if "film" in c[0]]) < 3 else ["a", "x", "b"]
         try:
-            C._whisper_window = window
+            C._whisper_window = _heard(window)
             self.assertIn("heard in the film", C.reheard(["x"], ar, "rough.mkv", "film.mp4", 10.0, 12.0) or "")
             self.assertEqual(len({t for m, t in calls if "film" in m}), 3)  # three different starts
         finally:
@@ -242,15 +250,15 @@ class ConfirmAudibleTest(unittest.TestCase):
         # "haczyk co ja lubię ...": the cut's window has 2 of the 3 missing words, the film's the same 2 -> named, listen
         real, ar = C._whisper_window, ["a", "b"]
         try:
-            C._whisper_window = lambda m, t0, d: ["a", "x", "y", "b"] if "rough" in m else ["a", "y", "x", "q", "b"]
+            C._whisper_window = _heard(lambda m, t0, d: ["a", "x", "y", "b"] if "rough" in m else ["a", "y", "x", "q", "b"])
             why = C.reheard(["x", "y", "z"], ar, "rough.mkv", "film.mp4", 10.0, 12.0) or ""
             self.assertIn("2 of the 3 words, the cut's own 2; not in the film's: z", why)
-            C._whisper_window = lambda m, t0, d: ["a", "x", "y", "b"] if "rough" in m else ["a", "x", "q", "b"]
+            C._whisper_window = _heard(lambda m, t0, d: ["a", "x", "y", "b"] if "rough" in m else ["a", "x", "q", "b"])
             self.assertFalse(C.reheard(["x", "y", "z"], ar, "rough.mkv", "film.mp4", 10.0, 12.0))  # the film hears fewer than the cut
             gone = [f"w{k}" for k in range(20)]  # a long gap: 2 of 20 may be misheard in the film, 3 may not
-            C._whisper_window = lambda m, t0, d: ["a", *gone, "b"] if "rough" in m else ["a", *gone[2:], "b"]
+            C._whisper_window = _heard(lambda m, t0, d: ["a", *gone, "b"] if "rough" in m else ["a", *gone[2:], "b"])
             self.assertIn("18 of the 20 words", C.reheard(gone, ar, "rough.mkv", "film.mp4", 10.0, 12.0) or "")
-            C._whisper_window = lambda m, t0, d: ["a", *gone, "b"] if "rough" in m else ["a", *gone[3:], "b"]
+            C._whisper_window = _heard(lambda m, t0, d: ["a", *gone, "b"] if "rough" in m else ["a", *gone[3:], "b"])
             self.assertFalse(C.reheard(gone, ar, "rough.mkv", "film.mp4", 10.0, 12.0))
         finally:
             C._whisper_window = real
@@ -259,20 +267,36 @@ class ConfirmAudibleTest(unittest.TestCase):
         real = C._whisper_window
         ar = ["a", "b"]  # the words around the gap
         try:
-            C._whisper_window = lambda m, t0, d: ["a", "b"]
+            C._whisper_window = _heard(lambda m, t0, d: ["a", "b"])
             self.assertIn("missing in both", C.reheard(["x"], ar, "rough.mkv", "film.mp4", 10.0, 12.0) or "")  # the same: named, Kamil listens
-            C._whisper_window = lambda m, t0, d: ["a", "x", "b"] if "rough" in m else ["a", "b"]
+            C._whisper_window = _heard(lambda m, t0, d: ["a", "x", "b"] if "rough" in m else ["a", "b"])
             self.assertFalse(C.reheard(["x"], ar, "rough.mkv", "film.mp4", 10.0, 12.0))  # gone in the film's window too
-            C._whisper_window = lambda m, t0, d: ["a", "x", "b"] if "rough" in m else ["a", "x", "b", "c"]
+            C._whisper_window = _heard(lambda m, t0, d: ["a", "x", "b"] if "rough" in m else ["a", "x", "b", "c"])
             self.assertIn("heard in the film", C.reheard(["x"], ar, "rough.mkv", "film.mp4", 10.0, 12.0) or "")  # the word is heard in the film
-            C._whisper_window = lambda m, t0, d: ["q", "r"]
+            C._whisper_window = _heard(lambda m, t0, d: ["q", "r"])
             self.assertFalse(C.reheard(["x"], ar, "rough.mkv", "film.mp4", 10.0, 12.0))  # same text, wrong place: no proof
-            C._whisper_window = lambda m, t0, d: ["a", "x", "b"]
+            C._whisper_window = _heard(lambda m, t0, d: ["a", "x", "b"])
             self.assertIn("heard in the film", C.reheard(["x"], ar, "rough.mkv", "film.mp4", 10.0, 12.0) or "")  # the same and the word is there: heard, not "missing in both"
-            C._whisper_window = lambda m, t0, d: ["a", "k", "b"] if "rough" in m else ["a", "q", "b"]
+            C._whisper_window = _heard(lambda m, t0, d: ["a", "k", "b"] if "rough" in m else ["a", "q", "b"])
             self.assertFalse(C.reheard(["x"], ar, "rough.mkv", "film.mp4", 10.0, 12.0))  # neither window has it and they differ: 0 against 0 is no proof
-            C._whisper_window = lambda m, t0, d: None
+            C._whisper_window = _heard(lambda m, t0, d: None)
             self.assertFalse(C.reheard(["x"], ar, "rough.mkv", "film.mp4", 10.0, 12.0))  # no whisper: stays a problem
+        finally:
+            C._whisper_window = real
+
+    def test_reheard_never_mixes_whisper_builds(self):
+        # the GPU falls back to the CPU between the cut's window and the film's: the whole check again on the CPU (ADR-0032)
+        real, ar, asked = C._whisper_window, ["a", "b"], []
+        def window(m, t0, d, backend=None):
+            asked.append((m, backend))
+            if backend == "cpu": return (["a", "x", "b"], "cpu")
+            return (["a", "x", "b"], "gpu") if "rough" in m else (["a", "b"], "cpu")  # the film's window fell back
+        try:
+            C._whisper_window = window
+            self.assertIn("heard in the film", C.reheard(["x"], ar, "rough.mkv", "film.mp4", 10.0, 12.0) or "")
+            self.assertEqual(asked[2:4], [("rough.mkv", "cpu"), ("film.mp4", "cpu")])
+            C._whisper_window = lambda m, t0, d, backend=None: (["a", "x", "b"], "gpu" if "rough" in m else "cpu")
+            self.assertIsNone(C.reheard(["x"], ar, "rough.mkv", "film.mp4", 10.0, 12.0, "cpu"))  # pinned and still mixed: no proof
         finally:
             C._whisper_window = real
 
