@@ -125,3 +125,5 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 ## Płynność (`smooth_check.py`)
 - **puls klatki kluczowej** — skok obrazu na klatce kluczowej x264 (domyślnie co 250 klatek = 8,33 s) względem klatek obok; przy słabym kodowaniu widać go jako „klatkowanie co parę sekund”. Limit 1,8x.
 - **podwojona klatka** — klatka równa poprzedniej, gdy obraz wokół się rusza (zgubiony ruch).
+| kod potwierdzenia (upload) | skrót tego, co `yt_publish.py upload` wyśle (kanał, plik, tytuł, opis, tagi, prywatność, czas, miniatura, playlista); `--send --approve KOD` wysyła dokładnie to, raz. Potwierdza treść polecenia, NIE jest zgodą człowieka (zgodę na film daje Kamil albo Arek przed `--send`); nie mylić z `confirmation` w dzienniku wysyłki |
+| profil kanału | obiekt w `style/youtube_channels.json`: handle, nazwy sekretów w vaulcie, język, kategoria, playlisty; sam nie zawiera sekretu (ADR-0035) |
