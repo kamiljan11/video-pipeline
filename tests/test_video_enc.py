@@ -1,7 +1,10 @@
-"""video_enc.py: libx264 by default, VAAPI on request (full renders only), and VAAPI windows that join like libx264 ones.
+"""video_enc.py: VAAPI by default when the render node is usable, libx264 otherwise or on request (previews always),
+the log line, the JSON for scripts, and VAAPI windows that join like libx264 ones.
 
 Run: cd ~/video-pipeline && python3 -m pytest -q tests/test_video_enc.py
 """
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -25,8 +28,23 @@ class ChooseTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_default_is_the_old_libx264(self):
+    def test_default_is_vaapi_when_the_render_node_is_usable(self):
         e = V.choose(False, {}, self.node)
+        self.assertEqual((e.name, e.pre), ("vaapi", ["-vaapi_device", self.node]))
+
+    def test_default_without_usable_node_is_libx264_and_says_why(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            e = V.choose(False, {}, self.node + ".none")
+        self.assertEqual(e.name, "x264")
+        self.assertIn("no usable render node", err.getvalue())
+
+    def test_node_without_permission_is_not_usable(self):
+        os.chmod(self.node, 0)
+        self.assertEqual(V.usable(self.node), os.geteuid() == 0)  # root opens anything
+
+    def test_x264_asked_is_the_old_libx264(self):
+        e = V.choose(False, {"VP_ENCODER": "x264"}, self.node)
         self.assertEqual(e.name, "x264")
         self.assertEqual(e.codec, ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"])
         self.assertEqual((e.pre, e.tail), ([], ""))
@@ -51,6 +69,17 @@ class ChooseTest(unittest.TestCase):
 
     def test_unknown_encoder_is_libx264(self):
         self.assertEqual(V.choose(False, {"VP_ENCODER": "nvenc"}, self.node).name, "x264")
+
+    def test_describe(self):
+        self.assertEqual(V.describe(V.vaapi(self.node)), f"h264_vaapi QP {V.VAAPI_QP} on the GPU ({self.node})")
+        self.assertEqual(V.describe(V.x264(False)), "libx264 medium -crf 18 on the CPU")
+
+    def test_json_for_scripts(self):
+        env = {**os.environ, "VP_ENCODER": "vaapi", "VP_VAAPI_DEVICE": self.node}
+        r = subprocess.run([sys.executable, str(ROOT / "video_enc.py")], capture_output=True, text=True, check=True, env=env)
+        d = json.loads(r.stdout)
+        self.assertEqual((d["name"], d["pre"], d["tail"]), ("vaapi", ["-vaapi_device", self.node], "format=nv12,hwupload"))
+        self.assertIn("on the GPU", d["describe"])
 
     def test_map_label(self):
         self.assertEqual(V.map_label(["a"], "v9", V.x264(False)), (["a"], "v9"))
@@ -87,6 +116,8 @@ class VaapiFallback(unittest.TestCase):
                                    text=True, check=False, env=env)
                 self.assertEqual(r.returncode, 0, r.stderr[-1500:])
                 self.assertIn("the VAAPI encode failed", r.stderr)
+                self.assertIn("assemble: video encoder h264_vaapi", r.stdout)
+                self.assertIn("assemble: video encoder libx264 medium -crf 18 on the CPU (fallback)", r.stdout)
                 args = json.loads((d / "assemble.args.json").read_text())
                 self.assertIn("libx264", args)
                 self.assertNotIn("-vaapi_device", args)

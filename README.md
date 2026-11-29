@@ -259,9 +259,9 @@ Skrypty znajdują katalog repo same (od 2026-11-17 bez ścieżki autora w kodzie
    `cmake` i `build-essential`).
    Opcjonalnie GPU (Vulkan, np. Radeon/iGPU): `sudo apt install glslc libvulkan-dev && bash install/build_whisper_gpu.sh`
    -> `whisper.cpp/build-vulkan`; `whisper_bin.py` bierze go sam (`VP_WHISPER=auto|cpu|gpu`, domyślnie `auto`), a gdy GPU
-   padnie, liczy na CPU. Kodowanie finału na GPU (opcja, domyślnie libx264): `VP_ENCODER=vaapi` (`video_enc.py`, h264_vaapi
-   QP 16, jakość >= libx264 crf 18 przy ~1,9x większym pliku; błąd = cały obraz jeszcze raz na libx264; na prawdziwym
-   grafie bez zysku czasu). Okna etapu 2 liczą się po 2 naraz (`VP_WINDOW_JOBS`, domyślnie 2, ~10 GB RAM na okno,
+   padnie, liczy na CPU. Kodowanie finału domyślnie na GPU, gdy węzeł GPU jest dostępny (`VP_ENCODER=auto`, `video_enc.py`, h264_vaapi
+   QP 16, jakość >= libx264 crf 18 przy 1,6-2x większym pliku; bez GPU albo przy błędzie libx264, log `assemble: video
+   encoder ...` mówi, co liczyło; `VP_ENCODER=x264` = sam CPU). Okna etapu 2 liczą się po 2 naraz (`VP_WINDOW_JOBS`, domyślnie 2, ~10 GB RAM na okno,
    więc 2 okna = ~20 GB; pod limitem 16G daj 1 = po kolei). Pomiary i powód: `docs/gpu-2026-11-28.md`, ADR-0032.
 5. Modele: `bash install/fetch_models.sh` pobiera do `models/` model whispera `ggml-large-v3-q5_0.bin` (Hugging Face
    ggerganov/whisper.cpp), detektor twarzy YuNet (opencv_zoo) i MediaPipe Face Landmarker; każdy plik zostaje tylko z sha256

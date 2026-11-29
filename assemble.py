@@ -19,7 +19,7 @@ import edl_guard  # next to this script: what an EDL may carry into an ffmpeg co
 import gfx_types  # next to this script: where a 9:16 split card puts the face box
 import themes  # next to this script (sys.path[0])
 import timeline  # next to this script: film length of each piece (seg_exact = whole frames)
-import video_enc  # next to this script: the stage-2 video encoder (libx264, or VAAPI with a libx264 fallback)
+import video_enc  # next to this script: the stage-2 video encoder (VAAPI when the GPU is usable, libx264 fallback)
 import voice_clean  # next to this script: the voice through DeepFilterNet (EDL "voice_clean")
 
 edl = json.loads(Path(sys.argv[1]).read_text()); out = sys.argv[2]
@@ -38,7 +38,7 @@ SEG_ENC = ["-preset", "ultrafast", "-crf", "26"] if PROXY else ["-preset", "very
 # and starts 1 frame late while its sound is exact; the joins add up and the picture drifts up to ~1 s behind the voice
 # (measured on the 2026-10-22 long: 137 sound gaps = 2.3 s in rough.mkv)
 EXACT = bool(edl.get("seg_exact"))
-ENC = video_enc.choose(PROXY)  # VP_ENCODER: libx264 (default) or VAAPI; previews always libx264 ultrafast
+ENC = video_enc.choose(PROXY)  # VP_ENCODER: auto (VAAPI when the GPU is usable, else libx264), vaapi, x264; previews libx264 ultrafast
 # every card is its own ffmpeg input (2560x1440 ProRes 4444 with alpha): with the defaults each one keeps a frame per decoder
 # thread (one per core) and a deep input queue, which grew past 60 GB on the 21-min long and got the session killed
 # (2026-11-04). Two threads and a 4-frame queue: the first 300 s of that long (31 cards) peak 10.2 GB in 2:38, against
@@ -534,6 +534,7 @@ def picture(enc: video_enc.Encoder) -> None:
         picture_in_windows(enc)
 
 
+print(f"assemble: video encoder {video_enc.describe(ENC)}", flush=True)
 try:
     picture(ENC)
 except (subprocess.CalledProcessError, SystemExit) as e:
@@ -544,6 +545,7 @@ except (subprocess.CalledProcessError, SystemExit) as e:
     why = f"exit {e.returncode}" if isinstance(e, subprocess.CalledProcessError) else str(e.code)
     print(f"assemble: the VAAPI encode failed ({why}); the picture again with libx264", file=sys.stderr, flush=True)
     ENC = video_enc.x264(PROXY)
+    print(f"assemble: video encoder {video_enc.describe(ENC)} (fallback)", flush=True)
     Path(out, "assemble.args.json").write_text(json.dumps(picture_args(ENC), ensure_ascii=False, indent=0))
     picture(ENC)
 subprocess.run(margs, check=True)

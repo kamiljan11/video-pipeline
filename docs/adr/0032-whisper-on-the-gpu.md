@@ -21,10 +21,12 @@ rdzenia CPU; 0,44 % słów inaczej niż build CPU (3 z 688), czasy DTW mediana 0
 3. Jedno porównanie nigdy nie miesza buildów (różnią się o ~0,4 % słów, a `words_check sound` traktuje każde brakujące
    słowo jako problem): pamięć `<media>.heard.txt` ma build w kluczu, a gdy rough i film wyszły z różnych buildów, oba
    idą jeszcze raz na CPU.
-4. Kodowanie finału etapu 2: opcja `VP_ENCODER=vaapi` (`video_enc.py`; h264_vaapi CQP 16, jedyny zmierzony wariant
-   VAAPI z SSIM i XPSNR >= libx264 crf 18, plik ~1,9x większy), domyślnie dalej libx264; zapas: błąd enkodera albo zła
-   liczba klatek w oknach = cały obraz jeszcze raz na libx264. Domyślne przełączenie dopiero po pomiarze czasu na
-   prawdziwym grafie etapu 2 (`docs/gpu-2026-11-28.md` sekcja 4).
+4. Kodowanie finału: `video_enc.py`, domyślnie `VP_ENCODER=auto` = h264_vaapi CQP 16 (jedyny zmierzony wariant VAAPI
+   z SSIM i XPSNR >= libx264 crf 18, plik 1,6x większy na longu, 2x na shorcie), gdy węzeł GPU jest dostępny, inaczej libx264 z powodem na
+   stderr; `VP_ENCODER=x264` = jak przed 2026-11-29. Zapas: błąd enkodera albo zła liczba klatek w oknach = cały obraz
+   jeszcze raz na libx264. Log mówi, co naprawdę liczyło (`assemble: video encoder ...`). Powód zmiany (2026-11-29,
+   Kamil: cały sprzęt; `docs/gpu-2026-11-28.md` sekcja 7): sam jeden render jest równie szybki na obu, przy 3 shortach
+   naraz VAAPI 51,6 s wobec 58,0 s na short, a jakość wyższa.
 5. Build GPU jest opcjonalny (`install/build_whisper_gpu.sh`, `install/check.sh` pokazuje go jako opcję): na maszynie bez
    Vulkana wszystko działa jak przed tą zmianą.
 6. (2026-11-29, „wykorzystaj cały sprzęt”) Okna etapu 2 po 2 naraz (`VP_WINDOW_JOBS`, `chunks.DEFAULT_JOBS = 2`, górna
@@ -32,7 +34,7 @@ rdzenia CPU; 0,44 % słów inaczej niż build CPU (3 z 688), czasy DTW mediana 0
    longu (24,9 wobec 27,6 min), na 2 min filmu 72 wobec 87-109 s, przy ~20 GB RAM (~10 GB na okno); obraz klatka w klatkę ten sam.
    Pierwsze nieudane okno przerywa render (okna jeszcze nie zaczęte są odwoływane). Odrzucone: 3-4 okna domyślnie
    (+36 %, ale 32-52 GB przy limicie heavy.slice 64G), dekodowanie `-hwaccel vaapi` (0 %), tmpfs (zapis 3,5 MB/s),
-   `VP_ENCODER=vaapi` domyślnie (na prawdziwym grafie 24,0 s wobec 24,7 s). Cofnięcie: `VP_WINDOW_JOBS=1`.
+   Cofnięcie: `VP_WINDOW_JOBS=1`, `VP_ENCODER=x264`.
 
 **Odrzucone:** ROCm/HIP (na systemie jest tylko `libamdhip64` bez SDK; gfx1151 = nowy cel, Vulkan na RADV działa od razu
 z repo Ubuntu, bez sterownika spoza systemu); faster-whisper (`transcribe.py`) na GPU nie mierzony: to zapasowa ścieżka, nie bramki.
