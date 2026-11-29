@@ -29,5 +29,5 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 | `words_check: ... both again on the CPU` | jedna strona porównania wpadła na CPU: obie liczone ponownie na CPU, nic nie trzeba robić |
 | `run_whisper.sh` kończy `FAILED_FILES ...` i exit 1 | wymienione wavy nie mają `.words.json`; log w `<wav>.whisper.log`; ponowne uruchomienie liczy tylko brakujące |
 | szybszy obraz etapu 2 | `VP_ENCODER=vaapi` (h264_vaapi CQP 16, plik ~2x większy); błąd VAAPI = `assemble: the VAAPI encode failed ...` i cały obraz jeszcze raz na libx264 |
-| render szybciej / mniej RAM | `VP_WINDOW_JOBS=N` okien etapu 2 naraz (domyślnie 2; 1 = po kolei, ~9 GB; 4 = ~50 GB). Szybciej: `powerprofilesctl launch -p performance -r render -- bash run_v4.sh ...` (+15-72 %, profil wraca sam) |
+| render szybciej / mniej RAM | `VP_WINDOW_JOBS=N` okien etapu 2 naraz (domyślnie 2 = ~16 GB; 1 = po kolei, ~9 GB; 4 = ~50 GB; limit pamięci daje tylko unit systemd `vp-*` w heavy.slice, `run_v4.sh` wprost nie ma limitu). Szybciej: `powerprofilesctl launch -p performance -r render -- bash run_v4.sh ...` (+15-72 %, profil wraca sam) |
 | inny węzeł GPU | `VP_VAAPI_DEVICE=/dev/dri/renderD129` (enkoder); whisper używa urządzenia Vulkan 0 |

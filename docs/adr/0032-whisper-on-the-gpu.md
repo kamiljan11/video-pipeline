@@ -27,6 +27,12 @@ rdzenia CPU; 0,44 % słów inaczej niż build CPU (3 z 688), czasy DTW mediana 0
    prawdziwym grafie etapu 2 (`docs/gpu-2026-11-28.md` sekcja 4).
 5. Build GPU jest opcjonalny (`install/build_whisper_gpu.sh`, `install/check.sh` pokazuje go jako opcję): na maszynie bez
    Vulkana wszystko działa jak przed tą zmianą.
+6. (2026-11-29, „wykorzystaj cały sprzęt”) Okna etapu 2 po 2 naraz (`VP_WINDOW_JOBS`, `chunks.DEFAULT_JOBS = 2`, górna
+   granica 4): jedno okno zajmuje ~13 z 32 rdzeni, dwa dają +31 % fps na 900 klatkach i −10 % czasu etapu 2 na całym
+   longu (24,9 wobec 27,6 min), przy ~16 GB RAM; obraz klatka w klatkę ten sam.
+   Pierwsze nieudane okno przerywa render (okna jeszcze nie zaczęte są odwoływane). Odrzucone: 3-4 okna domyślnie
+   (+36 %, ale 32-52 GB przy limicie heavy.slice 64G), dekodowanie `-hwaccel vaapi` (0 %), tmpfs (zapis 3,5 MB/s),
+   `VP_ENCODER=vaapi` domyślnie (na prawdziwym grafie 24,0 s wobec 24,7 s). Cofnięcie: `VP_WINDOW_JOBS=1`.
 
 **Odrzucone:** ROCm/HIP (na systemie jest tylko `libamdhip64` bez SDK; gfx1151 = nowy cel, Vulkan na RADV działa od razu
 z repo Ubuntu, bez sterownika spoza systemu); faster-whisper (`transcribe.py`) na GPU nie mierzony: to zapasowa ścieżka, nie bramki.

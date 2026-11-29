@@ -24,9 +24,9 @@ PLACEHOLDER = ["-f", "lavfi", "-i", "color=c=black@0.0:s=16x16:r=30:d=0.034,form
 DEFAULT_JOBS = 2
 
 
-def jobs(value: str | None, cap: int = 8) -> int:
+def jobs(value: str | None, cap: int = 4) -> int:
     """VP_WINDOW_JOBS -> windows made at once: DEFAULT_JOBS when unset or not a whole number, 1 to `cap`
-    (each window holds its own decoders and filter graph in memory: ~8-14 GB on the long)."""
+    (each window holds its own decoders and filter graph in memory: ~8-14 GB on the long; 4 = ~52 GB, the most measured)."""
     if not value:
         return DEFAULT_JOBS
     try:

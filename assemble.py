@@ -9,7 +9,7 @@ import json
 import os
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import pairwise
 from pathlib import Path
 
@@ -490,7 +490,14 @@ def picture_in_windows(enc: video_enc.Encoder):
         subprocess.run(a, check=True)
         os.replace(a[-1], dst)
     with ThreadPoolExecutor(max(1, min(WINDOW_JOBS, len(todo)))) as ex:  # VP_WINDOW_JOBS windows at once
-        list(ex.map(make, todo))  # the first failed window raises here (CalledProcessError), as in the one-by-one loop
+        futs = [ex.submit(make, j) for j in todo]
+        try:
+            for f in as_completed(futs):
+                f.result()  # the first failed window raises here (CalledProcessError), as in the one-by-one loop
+        except BaseException:
+            for f in futs:
+                f.cancel()  # windows not started yet are dropped; the ones running finish (kept by key for a rerun)
+            raise
     for n, (w, dst) in enumerate(zip(wins, parts, strict=True)):
         got = packets(dst)
         if w[1] is not None and got != w[1] - w[0]:
