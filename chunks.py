@@ -19,9 +19,10 @@ PLACEHOLDER = ["-f", "lavfi", "-i", "color=c=black@0.0:s=16x16:r=30:d=0.034,form
 
 
 # windows made at once: measured 2026-11-29 on the long's stage-2 graph (1440p, 43 overlays, balanced power profile):
-# 1 = 30.5 fps on 13 of 32 cores (9.5 GB), 2 = 39.9 fps (+31 %, ~16 GB), 3 = 41.4 fps (~32 GB), 4 = 41.1 fps (~52 GB);
+# 900 frames: 1 = 30.5 fps on 13 of 32 cores (9.5 GB), 2 = 39.9 fps (+31 %, 2 x 7.7-8.5 GB), 3 = 41.4 fps, 4 = 41.1 fps;
 # the CPU tops out near 21-25 cores (power limit), so past 2 the memory grows and the time does not (docs/gpu-2026-11-28.md).
-# 2-min A/B, performance profile: 1 = 87-109 s, 2 = 72 s; ~10 GB per window, so 2 do not fit one MemoryMax=16G unit (use 1 there)
+# 2-min A/B (3600 frames), performance profile: 1 = 87-109 s, 2 = 72 s; there each window took up to ~10 GB, so plan ~20 GB
+# for 2 windows: they do not fit one MemoryMax=16G unit (use 1 there)
 DEFAULT_JOBS = 2
 
 
