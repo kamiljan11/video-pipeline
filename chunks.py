@@ -18,14 +18,22 @@ CHUNK_S = 120.0
 PLACEHOLDER = ["-f", "lavfi", "-i", "color=c=black@0.0:s=16x16:r=30:d=0.034,format=rgba"]
 
 
+# windows made at once: measured 2026-11-29 on the long's stage-2 graph (1440p, 43 overlays, balanced power profile):
+# 1 = 30.5 fps on 13 of 32 cores (9.5 GB), 2 = 39.9 fps (+31 %, ~16 GB), 3 = 41.4 fps (~32 GB), 4 = 41.1 fps (~52 GB);
+# the CPU tops out near 21-25 cores (power limit), so past 2 the memory grows and the time does not (docs/gpu-2026-11-28.md)
+DEFAULT_JOBS = 2
+
+
 def jobs(value: str | None, cap: int = 8) -> int:
-    """VP_WINDOW_JOBS -> windows made at once: 1 (one by one) when unset or not a whole number, at most `cap`
-    (each window holds its own decoders and filter graph in memory)."""
+    """VP_WINDOW_JOBS -> windows made at once: DEFAULT_JOBS when unset or not a whole number, 1 to `cap`
+    (each window holds its own decoders and filter graph in memory: ~8-14 GB on the long)."""
+    if not value:
+        return DEFAULT_JOBS
     try:
-        n = int(value or 1)
+        n = int(value)
     except ValueError:
-        print(f"chunks: VP_WINDOW_JOBS={value!r} is not a whole number; one window at a time", file=sys.stderr)
-        return 1
+        print(f"chunks: VP_WINDOW_JOBS={value!r} is not a whole number; {DEFAULT_JOBS} windows at a time", file=sys.stderr)
+        return DEFAULT_JOBS
     return max(1, min(n, cap))
 
 

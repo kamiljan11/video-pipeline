@@ -1,6 +1,6 @@
 # ADR-0032 — Whisper na GPU (Vulkan), CPU jako zapas
 
-Data: 2026-11-28 | Status: proponowane | Drzwi: dwukierunkowe (`VP_WHISPER=cpu` wraca do starego) | Przegląd: po pierwszym pełnym renderze z GPU
+Data: 2026-11-28 | Status: przyjęte (2026-11-29: cały film 938 s CPU -> 197 s GPU) | Drzwi: dwukierunkowe (`VP_WHISPER=cpu` wraca do starego) | Przegląd: po pierwszym pełnym renderze z GPU
 
 **Kontekst:** Kamil 2026-11-28: „czemu renderowanie nie wykorzystuje GPU mocniej?”. Laptop: AMD Strix Halo, Radeon 8060S
 (RADV), pamięć wspólna (GTT 96 GiB + 16 GiB VRAM). Bramki `words_check` (cut, sound) i `retake_check` puszczają

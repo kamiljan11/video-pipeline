@@ -516,7 +516,7 @@ subprocess.run(aargs, check=True)
 # --proxy) goes through the windows too: the card decoders are the same size whatever the output, and the dry long's
 # one run (~100 card inputs) reached 41.7 GB anon and was killed at its 40 GB cap (2026-11-14 21:04)
 CHUNK = float(os.environ.get("VP_CHUNK_S", chunks.CHUNK_S))  # the same window length for the one-run test and the windows
-# VP_WINDOW_JOBS: windows made at once (default 1, one by one as before); docs/gpu-2026-11-28.md section 5 has the measure
+# VP_WINDOW_JOBS: windows made at once (chunks.DEFAULT_JOBS; 1 = one by one as before); measure: docs/gpu-2026-11-28.md
 WINDOW_JOBS = chunks.jobs(os.environ.get("VP_WINDOW_JOBS"))
 
 

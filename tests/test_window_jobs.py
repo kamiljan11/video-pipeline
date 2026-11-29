@@ -44,7 +44,8 @@ class WindowJobs(unittest.TestCase):
 
     def test_jobs_value(self):
         import chunks
-        self.assertEqual([chunks.jobs(v) for v in (None, "", "1", "4", "0", "-3", "99", "x")], [1, 1, 1, 4, 1, 1, 8, 1])
+        self.assertEqual([chunks.jobs(v) for v in (None, "", "1", "4", "0", "-3", "99", "x")],
+                         [chunks.DEFAULT_JOBS, chunks.DEFAULT_JOBS, 1, 4, 1, 1, 8, chunks.DEFAULT_JOBS])
 
 
 if __name__ == "__main__":
