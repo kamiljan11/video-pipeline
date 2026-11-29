@@ -471,8 +471,8 @@ if edl.get("music"):
     ainputs += [*mo, "-i", edl["music"], *mo, "-i", edl["sfx"]]
     afc.append(va + ",asplit=3[vm][vsc][vss]")
     # music_dips [[t0, t1, dB], ...]: a ride on the music over a word the voice leaves quiet (words_check sound: bed within
-    # 10 dB of the voice at "sobie", "nie", "tak"); a 0.25 s ramp each side, the plan's data, not the code's guess
-    dips = "".join(f",volume='1-(1-{10 ** (d / 20):.4f})*clip(min((t-{a:g})/0.25,({b:g}-t)/0.25),0,1)':eval=frame"
+    # 10 dB of the voice at "sobie", "nie", "tak"); a 0.1 s ramp each side, the plan's data, not the code's guess
+    dips = "".join(f",volume='1-(1-{10 ** (d / 20):.4f})*clip(min((t-{a:g})/0.1,({b:g}-t)/0.1),0,1)':eval=frame"
                    for a, b, d in edl.get("music_dips", []))
     afc.append(f"[1:a]aresample=48000,volume={edl.get('music_db', -13)}dB{dips}[mu]")
     # how far the music dips under the voice (edl_guard checks). mix < 1 = a floor: that share of the ducked music, the rest
