@@ -114,6 +114,32 @@ class AssembleMixTest(unittest.TestCase):
         for bad in ([[1, 1.2, -8]], [[1, 2, 3]], [[1, 2]], "x", [[-1, 2, -8]]):
             self.assertTrue(any("music_dips" in p for p in edl_guard.problems({**base, "music_dips": bad})), bad)
         self.assertFalse(any("music_dips" in p for p in edl_guard.problems({**base, "music_dips": [[1, 2, -8]]})))
+        # overlapping windows multiply in the chained volume filters, touching ones pump the music up between them
+        for bad in ([[1, 2, -8], [1.5, 2.5, -8]], [[1, 2, -8], [1, 2, -8]], [[3, 4, -8], [1, 2, -8]], [[1, 2, -8], [2.1, 3, -8]]):
+            self.assertTrue(any("music_dips" in p for p in edl_guard.problems({**base, "music_dips": bad})), bad)
+        self.assertFalse(any("music_dips" in p for p in edl_guard.problems({**base, "music_dips": [[1, 2, -8], [2.2, 3, -4]]})))
+
+    def test_merge_dips_joins_overlapping_and_touching_windows_with_the_deeper_db(self):
+        m = edl_guard.merge_dips
+        self.assertEqual(m([[0.01, 0.64, -16]] * 10), [[0.01, 0.64, -16]])               # duplicates: one window, not -160 dB
+        self.assertEqual(m([[1.5, 2.5, -4], [1, 2, -8]]), [[1, 2.5, -8]])                # overlap: union, deepest dip
+        self.assertEqual(m([[1, 2, -6], [2.15, 3, -9]]), [[1, 3, -9]])                    # 0.15 s apart < 2 ramps: joined
+        self.assertEqual(m([[1, 2, -6], [2.2, 3, -9]]), [[1, 2, -6], [2.2, 3, -9]])     # 2 ramps apart: kept apart
+        self.assertEqual(m("x"), "x")                                                      # bad input left for dips_ok
+        merged = m([[0.01, 0.64, -16]] * 3 + [[70.47, 71.15, -6], [71.08, 71.81, -8], [183.66, 184.27, -4], [182.72, 183.65, -6]])
+        self.assertTrue(edl_guard.dips_ok(merged), merged)
+
+    def test_music_dips_follow_music_offset_of_a_preview_slice(self):
+        """a slice reads the bed with -ss music_offset: a dip at film 1.5-2.5 s lands at 0.5-1.5 s of the slice"""
+        def level(t0: float, dips) -> float:
+            v = self.render(music=str(self.tmp / "music.wav"), sfx=str(self.tmp / "sfx.wav"), music_db=-12, music_offset=1.0,
+                            music_duck={"ratio": 1}, **({"music_dips": dips} if dips else {}))
+            r = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-ss", f"{t0}", "-t", "0.4", "-i", str(v), "-af",
+                                "bandpass=f=440:width_type=q:w=8,bandpass=f=440:width_type=q:w=8,astats=measure_overall=RMS_level:measure_perchannel=none",
+                                "-f", "null", "-"], capture_output=True, text=True, check=True)
+            return float(r.stderr.rsplit("RMS level dB:", 1)[1].split()[0])
+        dips = [[1.5, 2.5, -10]]
+        self.assertAlmostEqual(level(0.8, None) - level(0.8, dips), 10, delta=1.5)
 
     def test_guard_refuses_bad_sfx_duck(self):
         base = {"sources": {"A": "a.mp4"}, "segments": [{"src": "A", "in": 0.0, "out": 1.0}]}

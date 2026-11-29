@@ -472,8 +472,10 @@ if edl.get("music"):
     afc.append(va + ",asplit=3[vm][vsc][vss]")
     # music_dips [[t0, t1, dB], ...]: a ride on the music over a word the voice leaves quiet (words_check sound: bed within
     # 10 dB of the voice at "sobie", "nie", "tak"); a 0.1 s ramp each side, the plan's data, not the code's guess
-    dips = "".join(f",volume='1-(1-{10 ** (d / 20):.4f})*clip(min((t-{a:g})/0.1,({b:g}-t)/0.1),0,1)':eval=frame"
-                   for a, b, d in edl.get("music_dips", []))
+    # music t starts at music_offset when a preview slice reads the bed with -ss: the windows move with it (film seconds)
+    _mo, _r = edl.get("music_offset") or 0, edl_guard.DIP_RAMP
+    dips = "".join(f",volume='1-(1-{10 ** (d / 20):.4f})*clip(min((t-{a - _mo:g})/{_r:g},({b - _mo:g}-t)/{_r:g}),0,1)':eval=frame"
+                   for a, b, d in edl.get("music_dips", []) if b > _mo)
     afc.append(f"[1:a]aresample=48000,volume={edl.get('music_db', -13)}dB{dips}[mu]")
     # how far the music dips under the voice (edl_guard checks). mix < 1 = a floor: that share of the ducked music, the rest
     # undipped, so the music stays at one level under loud and quiet words alike (fragment 2026-11-14: threshold 0.04 /

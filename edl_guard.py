@@ -6,6 +6,7 @@ Numbers: finite, |v| < 1e9. Filter chains ("audio", "grade"): only the filters i
 value (no file, no quoting). File names: local paths (nothing but a path before a ":", so no "proto:" and no
 "subfile,,opts,,:" form). out_name: a bare file name (ffmpeg writes it with -y inside the render dir). The subtitles file
 and its style are pasted inside quotes, so their text has no quote, backslash or filtergraph separator."""
+import itertools
 import re
 
 AUDIO = frozenset({"highpass", "lowpass", "bandpass", "equalizer", "afftdn", "anlmdn", "acompressor", "agate", "alimiter",
@@ -78,10 +79,33 @@ def duck_ok(v) -> bool:
             and DUCK_MIN_THRESHOLD <= v.get("threshold", 0.5) <= 1 and 1 <= v.get("ratio", 2) <= 20 and 0 <= v.get("mix", 1) <= 1)
 
 
+DIP_RAMP = 0.1  # s of fade at each edge of a music dip (assemble.py); a window is at least 3 ramps: two fades + a plateau
+
+
 def dips_ok(v) -> bool:
-    """music_dips for assemble.py: [[t0, t1, dB], ...], film seconds, a dip of 1 to 30 dB, a window of at least 0.3 s (two 0.1 s ramps)"""
-    return (isinstance(v, list) and all(isinstance(d, list) and len(d) == 3 and all(num(x) for x in d)
-                                        and 0 <= d[0] and d[1] - d[0] >= 0.3 and -30 <= d[2] <= -1 for d in v))
+    """music_dips for assemble.py: [[t0, t1, dB], ...], film seconds, a dip of 1 to 30 dB, a window of at least 3 ramps,
+    sorted and at least 2 ramps apart: assemble chains one volume filter per window, so overlapping windows multiply
+    (two -8 dB = -16, ten -16 dB = music gone; plan 2026-11-29 had 24 duplicates) and touching ones pop back to full
+    music between their fades. build_edl merges a plan's windows with merge_dips first."""
+    if not (isinstance(v, list) and all(isinstance(d, list) and len(d) == 3 and all(num(x) for x in d)
+                                        and 0 <= d[0] and d[1] - d[0] >= 3 * DIP_RAMP - 1e-9 and -30 <= d[2] <= -1 for d in v)):
+        return False
+    return all(b[0] - a[1] >= 2 * DIP_RAMP - 1e-9 for a, b in itertools.pairwise(v))
+
+
+def merge_dips(v):
+    """a plan's music_dips as assemble wants them: sorted, windows closer than 2 ramps joined into one with the deeper dB
+    (the deepest single dip, never the sum), so no window stacks on another and no gap pumps the music up. Bad input is
+    returned as it is for dips_ok to refuse."""
+    if not (isinstance(v, list) and all(isinstance(d, list) and len(d) == 3 and all(num(x) for x in d) for d in v)):
+        return v
+    out: list = []
+    for a, b, d in sorted(v):
+        if out and a - out[-1][1] < 2 * DIP_RAMP:
+            out[-1] = [out[-1][0], max(out[-1][1], b), min(out[-1][2], d)]
+        else:
+            out.append([a, b, d])
+    return out
 
 
 def chain_ok(text, allowed: frozenset) -> bool:
@@ -132,7 +156,8 @@ def problems(edl) -> list[str]:
     if "music_duck" in edl and not duck_ok(edl["music_duck"]):
         out.append("music_duck: {\"threshold\": 0.001 to 1, \"ratio\": 1 to 20, \"mix\": 0 to 1}, all optional, no other keys")
     if "music_dips" in edl and not dips_ok(edl["music_dips"]):
-        out.append("music_dips: [[t0, t1, dB], ...] in film seconds, t1 - t0 at least 0.3, dB from -30 to -1")
+        out.append("music_dips: [[t0, t1, dB], ...] in film seconds, t1 - t0 at least 0.3, dB from -30 to -1, "
+                   "sorted and at least 0.2 s apart (build_edl merges a plan's windows)")
     if "sfx_duck" in edl and not duck_ok(edl["sfx_duck"]):
         out.append("sfx_duck: {\"threshold\": 0.001 to 1, \"ratio\": 1 to 20, \"mix\": 0 to 1}, all optional, no other keys")
     if num(edl.get("tail", 0)) and not 0 <= edl.get("tail", 0) <= MAX_TAIL:
