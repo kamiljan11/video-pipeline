@@ -1,0 +1,33 @@
+{
+ "_doc": "One profile per YouTube channel the pipeline may upload to (ADR-0035). DATA only: no secret, no token. 'secrets' are NAMES in the Infisical vault (project MAS Group, env dev), injected as environment by `python3 ~/infisical/infisical_bridge.py run --secrets A,B -- ...`. The refresh token is not here and not in the repo: ~/.config/vp-youtube/<id>.token.json (600) or the env var named in 'refresh_token_env'. 'expected_handle' (without @) and, once known, 'expected_channel_id' are what the token's channel must match before anything is sent: a token for the wrong channel is refused. Add a channel = add an object here; no code changes.",
+ "channels": [
+  {
+   "id": "kamiljan",
+   "name": "Kamil Jan",
+   "expected_handle": "kamiljan11",
+   "expected_channel_id": null,
+   "client_id_env": "YT_KAMILJAN_CLIENT_ID",
+   "client_secret_env": "YT_KAMILJAN_CLIENT_SECRET",
+   "refresh_token_env": "YT_KAMILJAN_REFRESH_TOKEN",
+   "language": "pl",
+   "category_id": "28",
+   "made_for_kids": false,
+   "contains_synthetic_media": false,
+   "playlists": {}
+  },
+  {
+   "id": "dylematy",
+   "name": "Dylematy (Arkadiusz Dworak)",
+   "expected_handle": "dylematy",
+   "expected_channel_id": null,
+   "client_id_env": "YT_DYLEMATY_CLIENT_ID",
+   "client_secret_env": "YT_DYLEMATY_CLIENT_SECRET",
+   "refresh_token_env": "YT_DYLEMATY_REFRESH_TOKEN",
+   "language": "pl",
+   "category_id": "28",
+   "made_for_kids": false,
+   "contains_synthetic_media": false,
+   "playlists": {}
+  }
+ ]
+}
