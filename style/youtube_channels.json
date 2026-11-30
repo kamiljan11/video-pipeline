@@ -18,7 +18,7 @@
    "id": "arek",
    "name": "Arek (Dylematy)",
    "expected_handle": "dylematy",
-   "expected_channel_id": null,
+   "expected_channel_id": "UCUXVmutSpvCPvqVlZiaxz2A",
    "client_secret_json_env": "YT_AREK_CLIENT_SECRET_JSON",
    "refresh_token_env": "YT_AREK_REFRESH_TOKEN",
    "language": "pl",
