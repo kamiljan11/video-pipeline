@@ -65,6 +65,10 @@ New split:
 How: per beat (1-2 s of speech) the model reads the words, writes a one-line visual metaphor, then composes the scene
 from primitives (shapes, icons, text, UI parts, drawn props) or writes a bespoke SVG/HTML piece inside the skin
 tokens. Screen types (quote card, counter, checklist, UI replica, drawn world...) stay as a frame, not as the content.
+Refinement from C6 (measured on the_distilledai, 799 frames): near-duplicate layouts across films 0.3 %, inside one film 16 %;
+~90 % of drawn prop families are new per film, and one scene is changed state by state (~40 states in cLg5). So per film:
+a film bible (world, props, metaphors for this topic) -> per beat a new STATE of the scene or a new object, not a full new
+drawing every sentence. Cheapest drawing route: flat geometric SVG pictograms per beat + 3 paper filters (fiber, fuzzy edge, stitch).
 New checks (added to step 4):
 | metric | how | pass |
 |---|---|---|
