@@ -62,3 +62,13 @@ No illustrated world kit, no puppet rig (pivots), no camera through a large scen
   plays in a card top half, face bottom, 2-3 word captions with a cyan keyword.
 
 Cheapest high-impact move found so far: source quote card + word-synced highlighter (we already have word timestamps).
+
+## Three more (Kamil, round 4)
+| short | length | cuts | new detail |
+|---|---|---|---|
+| Nivedan Rathi LdWm86EA7_Y | 47 s | 14 | dark glass cards; rebuilt Claude Code terminal with live progress bars per row (mascot per row), README pages with a blue highlight on the spoken phrase, serif italic word captions, blur cross-dissolves; shows Lemo-Opuscar and anidoodle |
+| morensaraev e2VGcXSizWc | 48 s | 15 | card deck fans out 1-5, big numbered tile "Course Number One" with a 5-step progress bar, quote card with word-synced highlight, counter 261,288 -> 1,000,000+, checklist 3/5, mascot props change per topic |
+| Nick Automates Z9QW-0s9fSA | 33 s | 9 | rebuilt terminal types the prompt, todo list ticks on the words "build", "and", "lighting" while the Blender frame behind gets lit; blur-in word captions; end CTA "Pin Comment" |
+
+Pattern: UI is rebuilt as HTML replicas (terminal, GitHub README, course page), not screen-recorded, so every element can move on a word.
+Lemo-Opuscar (lemomo-ai/lemo-opuscar, MIT per typingmind): Claude Code skill, 43+ film styles, each a short film made in code, tuned for Opus.
