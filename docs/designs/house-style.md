@@ -1,8 +1,7 @@
 # House style for Shorts: fixed frame, content drawn per beat (DRAFT 2026-12-01)
 
 Source: component reports C2, C4, C5, C6, C7 (measured on 8 reference channels, 80 Shorts; bands p10/p50/p90) and
-5 channel profiles. Raw reports live outside git (~/Dane/ref-styles/2026-12-01/components/). Pending: C1 (layout +
-pacing), C3 (word sync), and the drawn channels (kurzgesagt, ExtraHistory, CasuallyExplained) + arjay_the_dev.
+5 channel profiles. Raw reports live outside git (~/Dane/ref-styles/2026-12-01/components/). Pending: C3 (word sync), and the drawn channels (kurzgesagt, ExtraHistory, CasuallyExplained) + arjay_the_dev.
 Plan and checks: docs/designs/2026-12-01-style-clone-plan.md.
 
 ## 1. The rule
@@ -71,7 +70,20 @@ starts 0..+40 ms after the changing frame, on cuts/landings only. gfx has no eve
 3. puppets: most expensive, contradicts per-film uniqueness -> no
 No AI video clips (Kamil 2026-11-07).
 
+## 2b. Layout + pacing (C1, 119 Shorts in 12 channels; measure with style_measure.py)
+| metric | face + cards family (Shorts 1-2) | drawn world (Short 3) | ours now |
+|---|---|---|---|
+| time split full face / split / graphic | 18-27 / 41-52 / 27-37 % (Saraev band) | graphic 79-100 % | layout fixed per card, no switching over time |
+| layout switches / min | 6.4 / 16.8 / 22.8 | 0 / 2.9 / 8.9 | none |
+| scene cuts / min | 15-18 | 5-9 | check |
+| major visual change interval p50 | 1.1 s (band 0.7-2.3) | 1.5-1.9 s | check |
+| longest static hold (major) | <= 5 s | <= 5-10 s | no pacing check in scene_check.mjs |
+| graphic height in split | 0.54 / 0.67 / 0.77 of H | n/a | check |
+| face tile width | 866-1062 px | n/a | 820 px (narrower than all measured) |
+| tile radius | ~20 px or 0 (3 channels measured by hand) | n/a | 40 |
+| opening | already in the working layout (split on frame 0), first overlay move at 0.1 s | graphic | check hook |
+| safe zones | overlay motion stays out of bottom 20 % and right 14 % (7/8) | same | check |
+
 ## 8. Pending sections
-- Layout grid (split ratio, face tile size, safe zones, max hold): C1.
 - Word-sync lag per event type: C3.
 - Drawn styles measured (kurzgesagt, ExtraHistory, CasuallyExplained) and arjay_the_dev ("visualizes what he says", Kamil): top-up agent.
