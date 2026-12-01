@@ -74,8 +74,8 @@ New checks (added to step 4):
 |---|---|---|
 | repeat | perceptual hash + layout signature of every screen vs all screens in this Short and the last 5 Shorts | no pair under the duplicate threshold (set from references) |
 | literalness | judge agent gets the words of the beat + the frame, scores "does the picture show what is said" 0-2 | median 2, no 0 |
-| per-film uniqueness | same signature across our last 10 Shorts (reference channels: template shared, compositions made per film; band from C4) | share of screens unique to one film inside the reference band |
-| type spread | screen types per Short | >= 4, no type > 40 % of screen time |
+| per-film uniqueness | same signature across our last 10 Shorts (reference channels: template shared, compositions made per film; band from C4) | share of screens unique to one film inside the reference band (C4: p10/p50/p90 = 62/87/96 %) -> ours >= 62 % |
+| type spread | screen types per Short | C4 band (44 Shorts): p10/p50/p90 = 2.3/6/8 types, top type 22/35/71 % (card+face channels 21-43 %) -> ours >= 6 types, top type <= 43 %, type run median ~3 s |
 Risk: generated SVG can break the skin or look cheap -> scene_check keeps the token rules (palette dE, fonts, safe zones),
 and a bad piece falls back to a frame type with new content, never to an old screen.
 
