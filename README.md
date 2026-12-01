@@ -473,6 +473,7 @@ elementami). U nas to samo, ale z twarzą: karta wypełnia ekran, a `assemble.py
     tone, icon}`. Rzecz tak, jak widzi ją użytkownik (karta produktu, PR).
   - `quote`: `t` (cytat jak powiedziany, zakreślany fragment w `*gwiazdkach*`), `by` (kto / źródło), `sweep_at` (zakreślenie, domyślnie 0,4 s po wejściu; `hl_at` zapaliłby całą kartę), `size` (64), `w` (860); karta cytatu z house-style (ADR-0035).
   - `head`: `title` (o czym ekran, jak powiedziane), `kicker` (etykieta wersalikami w akcencie, np. „Problem · 1 / 4”), `stat` + `stat_sub` (liczba z prawej, „47%” „z 312”), `sub`, `w` (940), `size` (66); linia akcentu rysuje się pod tytułem (nagłówek ekranu wg Arjaya, house-style 8).
+  - `panel`: biała karta z cieniem (`w`, `h`, `title` = pasek jak w przeglądarce, `img` = zrzut file:/https:/data:image, `edge: true` = ramka w akcencie); elementy podane po niej leżą na niej. Scena `"bg": "grid"` = delikatna kratka 26 px na papierze (house-style 1b).
   - Przekreślenie dowolnego elementu: `strike_at` (było); wiersz każdego z nich jest kotwicą `"<id>.<n>"` dla `tag`.
   - **Dobór typu ekranu do treści zdania (Kamil 24.11: „strzałkami pokazujesz kolejność przepływu, a to wcale nie o to
     chodziło”, „system jest tylko zbudowany na 2 typach ekranów”):** najpierw pytanie „jaki kształt ma ta myśl?”, potem typ:

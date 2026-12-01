@@ -29,11 +29,11 @@ export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '
 // out as drawn, so it cannot be stacked into the column beside the speaker (screen_grammar keeps it full screen)
 export const TIED = ['line', 'cursor', 'ring', 'stamp', 'check', 'tag'];  // pieces placed on another piece (screen_grammar.py TIED, tests/test_screen_grammar.py checks both match)
 export const KINDS = ['win', 'file', 'term', 'chip', 'node', 'chat', 'you', 'line', 'stamp', 'text', 'bar', 'stat', 'check', 'cursor', 'ring', 'say', 'toggle', 'steps',
-  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head'];
+  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel'];
 // explainer pieces (style/REF-shorts-arjay.md, 2026-11-16): a table with real rows whose cells change, code typed line by line
 // with a marker on the phrase being said, a big number, a callout tag with a leader line; their CSS goes into a scene only
 // when one is used, so scenes without them are drawn byte for byte as before
-export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head'];
+export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel'];
 // pieces whose shown value can change while the scene is on ("set": [[s, "new value"], ...]): the old value leaves, the
 // new one lands with a lime flash behind it (arjay: "version 5" -> "6" on the word, the same box, not a new card)
 export const SETTABLE = ['chip', 'text', 'big', 'stat'];
@@ -51,7 +51,7 @@ const ANIMS = { pop: 'scpop .5s cubic-bezier(.2,1.4,.4,1)', up: 'scup .55s cubic
 // motion budget (render/ref/research/motion.md › 9): word blur-in 0.3 s power3.out, phrase out 0.18 s, cursor move 0.7 s,
 // press 0.09 s, ripple 0.5 s, check ring 0.28 s + tick 0.22 s + burst 0.4 s, highlighter 0.4 s, strike 0.25 s
 const EASE_IN = 'cubic-bezier(.215,.61,.355,1)', EASE_MOVE = 'cubic-bezier(.45,0,.55,1)', EASE_POP = 'cubic-bezier(.34,1.56,.64,1)';
-export const BGS = ['dots', 'blobs'];
+export const BGS = ['dots', 'blobs', 'grid'];  // grid: faint 26 px squares on paper (house-style 1b rule 4, nickautomates 25.5 px)
 const MOVE = 0.9;      // default seconds a camera move takes, ending at its stop's "t"
 // L17 (research ledger) "canvas_zoom": a punch-in inside the drawing, the camera closes 1.0 -> 1.25 onto a piece's box in 0.4 s,
 // so a long scene gets the emphasis beat a talking shot gets from a punch-in; build_edl.py lists its times (overlay "zooms")
@@ -180,6 +180,12 @@ const EXPLAIN_CHECKS = {
   },
   big(e, { n, bad }) {
     if (!(typeof e.t === 'string' && e.t)) bad.push(`${n}: "t" = the number or word, as text`);
+  },
+  // card shell (house-style 1b rule 2, C6 G2 6/8): white card, soft shadow, radius ~26, optional accent edge and a real screenshot
+  panel(e, { n, bad }) {
+    if (!(e.w > 0 && e.h > 0)) bad.push(`${n}: "w" and "h" = the card size in px`);
+    if (e.img !== undefined && !(typeof e.img === 'string' && /^(file:|data:image\/|https:)/.test(e.img))) bad.push(`${n}: "img" = a file:, https: or data:image URL of the screenshot`);
+    if (e.title !== undefined && typeof e.title !== 'string') bad.push(`${n}: "title" is text`);
   },
   // screen header (arjay: "GROUP 3 OF 5" kicker in the accent, serif title, accent rule, a stat on the right "17% of 54")
   head(e, { n, bad }) {
@@ -616,6 +622,11 @@ const PIECES = {
     inner: `<div class="bgv" style="font-size:${num(e.size, 220)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
       + `${e.sub ? `<div class="bgs">${esc(kt(e.sub))}</div>` : ''}`,
   }),
+  // the card: pieces listed after it sit on top of it; "img" fills it (object-fit cover, top aligned), "title" = a browser-like bar
+  panel: (e, { esc, tn }) => ({ style: `width:${num(e.w, 940)}px;height:${num(e.h, 600)}px;`,
+    inner: `<div class="pnl"${e.edge ? ` style="box-shadow:0 0 0 6px ${tn},0 24px 60px rgba(20,24,30,.18)"` : ''}>`
+      + `${e.title ? `<div class="pnb"><i></i><i></i><i></i><span>${esc(e.title)}</span></div>` : ''}`
+      + `${e.img ? `<img class="pni" src="${esc(e.img)}" alt="">` : ''}</div>` }),
   // header: kicker (caps, accent), serif title, accent rule drawn left to right, optional stat on the right
   head: (e, { esc, at, tn, m, pp }) => {
     const w = num(e.w, 940), ink = pp ? '#16181d' : '#f1f2f4';
@@ -841,7 +852,7 @@ export function scene(sp, esc, icon) {
     : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : '';
   const zoom = sp.canvas_zoom ? ` data-zoom="${esc(JSON.stringify(sp.canvas_zoom.map(z => ({ t: z.t, on: z.on, k: num(z.k, CANVAS_ZOOM.k), d: num(z.d, CANVAS_ZOOM.d) }))))
     .replace(/"/g, '&quot;')}"` : '';
-  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}${gl ? ' glow' : ''}"${side ? ` style="clip-path:inset(${SIDE.y}px ${W - SIDE.x - SIDE.w}px ${H - SIDE.y - SIDE.h}px ${SIDE.x}px round 48px)"` : ''}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
+  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}${sp.bg === 'grid' ? ' bggrid' : ''}${gl ? ' glow' : ''}"${side ? ` style="clip-path:inset(${SIDE.y}px ${W - SIDE.x - SIDE.w}px ${H - SIDE.y - SIDE.h}px ${SIDE.x}px round 48px)"` : ''}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
 }
 
 // a side column follows the newest pieces: each stop frames what came in since the stop before (cumulative "on" lists
@@ -1113,6 +1124,10 @@ const SCENE_CSS = `<style>
 
 // explainer pieces (table, code, big, tag) and "set" values: only in scenes that use them (scene())
 const EXPLAIN_CSS = `<style>
+.scene .pnl{width:100%;height:100%;display:flex;flex-direction:column;background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 24px 60px rgba(20,24,30,.18),0 2px 6px rgba(20,24,30,.08)}
+.scene .pnb{display:flex;align-items:center;gap:10px;height:58px;padding:0 22px;background:#f1f1ee;border-bottom:1px solid #e4e3dc;font-size:26px;color:#5b616a}
+.scene .pnb i{width:14px;height:14px;border-radius:50%;background:#d6d5cf}.scene .pnb span{margin-left:14px}
+.scene .pni{flex:1;width:100%;min-height:0;object-fit:cover;object-position:top}
 .scene .hdr{display:flex;justify-content:space-between;align-items:flex-end}
 .scene .hdk{font-weight:800;font-size:34px;letter-spacing:3px;text-transform:uppercase}
 .scene .hds{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-size:80px;line-height:.9}
@@ -1224,6 +1239,7 @@ const EXPLAIN_CSS = `<style>
 // marker; a terminal stays dark (it is a real terminal). Only in a scene with the key.
 const PAPER_CSS = `<style>
 .scene.paper{background:#f4f3ee;background-image:none}
+.scene.paper.bggrid{background-image:linear-gradient(#e6e5de 1.5px,transparent 1.5px),linear-gradient(90deg,#e6e5de 1.5px,transparent 1.5px);background-size:26px 26px}
 .scene.paper .win .pi,.scene.paper .file .pi,.scene.paper .code .pi,.scene.paper .tbx{background:#fff;border:2px solid #e2e0d8;border-radius:16px;box-shadow:0 14px 40px rgba(40,36,20,.08)}
 .scene.paper .tb{border-bottom-color:#ecebe4;color:#2a2c31}.scene.paper .tb svg{stroke:#6b6f76}
 .scene.paper .rt{color:#1d1f24}.scene.paper .sk{background:#e6e4dc}

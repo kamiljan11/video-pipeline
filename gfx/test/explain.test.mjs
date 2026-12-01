@@ -160,3 +160,14 @@ test('head: kicker in the accent, serif title, rule drawn, stat on the right; ti
   assert.match(checkScene(sc([{ ...h, title: '' }])).join(';'), /"title" = what this screen is about/);
   assert.match(checkScene(sc([{ ...h, stat: 3 }])).join(';'), /"stat" is text/);
 });
+
+test('panel: white card with shadow, optional browser bar, screenshot and accent edge; bg grid on paper', () => {
+  const p = { k: 'panel', id: 'p', x: 70, y: 170, w: 940, h: 720, at: 0.1, title: 'ksef.podatki.gov.pl', img: 'file:///tmp/shot.png', edge: true };
+  const spec = sc([p], { look: 'paper', bg: 'grid' });
+  assert.deepEqual(checkScene(spec), []);
+  const html = scene(spec, esc, icon);
+  assert.match(html, /class="scene paper bggrid"/);
+  assert.match(html, /<div class="pnl" style="box-shadow:0 0 0 6px [^"]+"><div class="pnb"><i><\/i><i><\/i><i><\/i><span>ksef\.podatki\.gov\.pl<\/span><\/div><img class="pni" src="file:\/\/\/tmp\/shot\.png"/);
+  assert.match(checkScene(sc([{ ...p, w: 0 }])).join(';'), /"w" and "h"/);
+  assert.match(checkScene(sc([{ ...p, img: 'javascript:x' }])).join(';'), /"img" = a file:/);
+});
