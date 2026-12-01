@@ -1,7 +1,7 @@
 # House style for Shorts: fixed frame, content drawn per beat (DRAFT 2026-12-01)
 
 Source: component reports C2, C4, C5, C6, C7 (measured on 8 reference channels, 80 Shorts; bands p10/p50/p90) and
-5 channel profiles. Raw reports live outside git (~/Dane/ref-styles/2026-12-01/components/). Pending: the drawn channels (kurzgesagt, ExtraHistory, CasuallyExplained) + arjay_the_dev.
+5 channel profiles. Raw reports live outside git (~/Dane/ref-styles/2026-12-01/components/). Drawn channels + arjay_the_dev: section 8.
 Plan and checks: docs/designs/2026-12-01-style-clone-plan.md.
 
 ## 1. The rule
@@ -92,5 +92,21 @@ No AI video clips (Kamil 2026-11-07).
 - Entrances build 6-20 frames; the word lands at the START of the build.
 - Ours: piece times are hand-typed or evenly spread (gfx/scene_lib.mjs:278, gfx/maxim_lib.mjs:22-30), no link to the word list.
 
-## 8. Pending sections
-- Drawn styles measured (kurzgesagt, ExtraHistory, CasuallyExplained) and arjay_the_dev ("visualizes what he says", Kamil): top-up agent.
+## 8. Speech visualised (arjay_the_dev) + drawn channels (top-up 2026-12-01, 40 Shorts)
+Kamil: arjay "wizualizuje to co gada" -> the main model for the content slot.
+| item | measured | for us |
+|---|---|---|
+| split | paper square 1080x1080 on top, face band 1080x840 below, hard seam y 1077 (7/7 split films); no rounded tile, no gutter | our vertical `sceneSafe` 960x930/1010 (gfx/scene_lib.mjs:23) is almost that square -> option: full-width face band, radius 0 |
+| sentence -> picture | one new picture per clause, built one step per phrase: number said -> big serif number; noun -> its logo; process -> diagram node by node; "many" -> filling grid; quote -> highlighter sweep; previous step dims, current = ink | covered by scene kinds `table`, `code`, `big`, `flow`, `grid`, `bars`, `quiz`; missing: quote card + sweep, chart curve, gauge, struck-out "vs" pair |
+| decoration | 0 stock / AI / decorative pictures in 459 sheet cells | every picture names the sentence (literalness check) |
+| uniqueness | 96 % (p50) of a film's screens have no layout twin in the other 9 films; ~24 distinct compositions per film | drawn-only Short: 1-3 types but >= 20 distinct compositions |
+| skin | paper + ink fixed, accent chosen per film (6 accents in 10 films); no intro/end template, no mascot | accent per film = option for kamiljan (theme JSON stays the source) |
+| captions | lowercase phrase 2-4 words on top of the face band, swap in 1 frame | matches section 3 (as said) |
+| audio | about -26 LUFS in 7/10 (source level) | keep our -14 gate |
+
+Drawn channels (kurzgesagt, ExtraHistory, CasuallyExplained): camera pans/zooms 4.5-5.5 runs/min; a static graphic up to 9.9 s passes when the caption keeps moving
+(CasuallyExplained); short pauses 7-8/min, never > 0.7 s; ExtraHistory no burned-in captions (3/10 checked). Caption bands widen: keyword accent in 7/11
+captioned channels, whole-phrase swap allowed as a second mode, caption y 44-84 %, words per screen p90 6.
+Code route, cheapest first: UI diagram on paper (arjay) -> flat geometric pictograms -> line drawing on white -> puppets (no).
+Gaps: no ms word sync for these (C3), fonts guessed, CasuallyExplained "30 % unique" is an artefact of its fixed white frame.
+Sources (outside git): PROFILE-arjay_the_dev.md, COMPONENT-C2/C4-C7 "Top-up" sections.
