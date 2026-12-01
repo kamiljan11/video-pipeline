@@ -148,3 +148,15 @@ test('quote: serif card, the *starred* part gets a marker sweep on sweep_at; bad
   assert.match(checkScene(sc([{ ...q, hl_at: 2 }])).join(';'), /lights the whole card/);
   assert.match(checkScene(sc([{ ...q, t: '' }])).join(';'), /"t" = the quote/);
 });
+
+test('head: kicker in the accent, serif title, rule drawn, stat on the right; title required', () => {
+  const h = { k: 'head', id: 'h', x: 70, y: 150, at: 0.1, kicker: 'Problem · 1 / 4', title: 'Faktury zjadały pół dnia', stat: '3 h', stat_sub: '/ mies.' };
+  assert.deepEqual(checkScene(sc([h])), []);
+  const html = scene(sc([h]), esc, icon);
+  assert.ok(html.includes('.scene .hdk{'), 'header CSS in');
+  assert.match(html, /class="hdk" style="color:[^"]+">Problem · 1 \/ 4</);
+  assert.match(html, /class="hds" style="color:[^"]+">3 h<small>\/ mies\.<\/small>/);
+  assert.match(html, /class="hdr-rule" style="background:[^;]+;animation:scgrow \.5s [^"]* 0\.35s both"/);
+  assert.match(checkScene(sc([{ ...h, title: '' }])).join(';'), /"title" = what this screen is about/);
+  assert.match(checkScene(sc([{ ...h, stat: 3 }])).join(';'), /"stat" is text/);
+});

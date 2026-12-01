@@ -29,11 +29,11 @@ export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '
 // out as drawn, so it cannot be stacked into the column beside the speaker (screen_grammar keeps it full screen)
 export const TIED = ['line', 'cursor', 'ring', 'stamp', 'check', 'tag'];  // pieces placed on another piece (screen_grammar.py TIED, tests/test_screen_grammar.py checks both match)
 export const KINDS = ['win', 'file', 'term', 'chip', 'node', 'chat', 'you', 'line', 'stamp', 'text', 'bar', 'stat', 'check', 'cursor', 'ring', 'say', 'toggle', 'steps',
-  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote'];
+  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head'];
 // explainer pieces (style/REF-shorts-arjay.md, 2026-11-16): a table with real rows whose cells change, code typed line by line
 // with a marker on the phrase being said, a big number, a callout tag with a leader line; their CSS goes into a scene only
 // when one is used, so scenes without them are drawn byte for byte as before
-export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote'];
+export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head'];
 // pieces whose shown value can change while the scene is on ("set": [[s, "new value"], ...]): the old value leaves, the
 // new one lands with a lime flash behind it (arjay: "version 5" -> "6" on the word, the same box, not a new card)
 export const SETTABLE = ['chip', 'text', 'big', 'stat'];
@@ -180,6 +180,11 @@ const EXPLAIN_CHECKS = {
   },
   big(e, { n, bad }) {
     if (!(typeof e.t === 'string' && e.t)) bad.push(`${n}: "t" = the number or word, as text`);
+  },
+  // screen header (arjay: "GROUP 3 OF 5" kicker in the accent, serif title, accent rule, a stat on the right "17% of 54")
+  head(e, { n, bad }) {
+    if (!(typeof e.title === 'string' && e.title.trim())) bad.push(`${n}: "title" = what this screen is about, as said`);
+    for (const k of ['kicker', 'sub', 'stat', 'stat_sub']) if (e[k] !== undefined && typeof e[k] !== 'string') bad.push(`${n}: "${k}" is text`);
   },
   // quote card (house-style 4, C4 quote_card 7.7 % of screen time; arjay: a quote gets a highlighter sweep on the word)
   quote(e, { n, bad }) {
@@ -611,6 +616,15 @@ const PIECES = {
     inner: `<div class="bgv" style="font-size:${num(e.size, 220)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
       + `${e.sub ? `<div class="bgs">${esc(kt(e.sub))}</div>` : ''}`,
   }),
+  // header: kicker (caps, accent), serif title, accent rule drawn left to right, optional stat on the right
+  head: (e, { esc, at, tn, m, pp }) => {
+    const w = num(e.w, 940), ink = pp ? '#16181d' : '#f1f2f4';
+    return { style: `width:${w}px;`, inner: `<div class="hdr">${e.kicker ? `<div class="hdk" style="color:${tn}">${esc(e.kicker)}</div>` : ''}`
+      + `${e.stat ? `<div class="hds" style="color:${tn}">${esc(e.stat)}${e.stat_sub ? `<small>${esc(e.stat_sub)}</small>` : ''}</div>` : ''}</div>`
+      + `<div class="hdt" style="font-size:${num(e.size, 66)}px;color:${ink}">${esc(kt(e.title))}</div>`
+      + `<i class="hdr-rule" style="background:${tn};animation:scgrow .5s ${m.draw} ${f2(at + 0.25)}s both"></i>`
+      + `${e.sub ? `<div class="hdsub">${esc(kt(e.sub))}</div>` : ''}` };
+  },
   // the highlighted part (*...*) gets a marker sweep left to right on "sweep_at" (default: 0.4 s after the card lands)
   quote: (e, { esc, at, tn, m, pp }) => {
     const ha = f2(num(e.sweep_at, at + 0.4)), w = num(e.w, 860);
@@ -1099,6 +1113,13 @@ const SCENE_CSS = `<style>
 
 // explainer pieces (table, code, big, tag) and "set" values: only in scenes that use them (scene())
 const EXPLAIN_CSS = `<style>
+.scene .hdr{display:flex;justify-content:space-between;align-items:flex-end}
+.scene .hdk{font-weight:800;font-size:34px;letter-spacing:3px;text-transform:uppercase}
+.scene .hds{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-size:80px;line-height:.9}
+.scene .hds small{font-family:inherit;font-style:normal;font-size:32px;margin-left:8px;opacity:.8}
+.scene .hdt{font-family:Georgia,'DejaVu Serif',serif;line-height:1.1;margin-top:10px;white-space:normal}
+.scene .hdr-rule{display:block;height:5px;margin-top:22px;border-radius:3px;transform-origin:left;width:100%}
+.scene .hdsub{margin-top:18px;font-size:38px;color:#8a9099;white-space:normal}
 .scene .qcm{font-family:Georgia,'DejaVu Serif',serif;font-size:150px;line-height:.6;height:70px}
 .scene .qct{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;line-height:1.18;white-space:normal}
 .scene .qch{background:linear-gradient(var(--qc),var(--qc)) no-repeat 0 88%/0% 38%;padding:0 4px}
