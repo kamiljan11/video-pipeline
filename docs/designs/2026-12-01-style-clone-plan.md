@@ -85,6 +85,17 @@ and a bad piece falls back to a frame type with new content, never to an old scr
 - Short 3: drawn world (paper cut-out pieces + mascot acting on words, Distilled series family).
 Each: style_measure.py report + blind viewer + Kamil's verdict -> NOTES_LOG.
 
+### Ready-to-test checklist (state 2026-12-01, commit c2639cc)
+Ready now:
+- work dir `theme.json` = `{"theme": "kamiljan"}` (style/themes/kamiljan.json); scenes `"canvas": "v", "layout": "split", "look": "paper"`.
+- plan keys for captions: `"caption_case": "as_said"`, `"caption_ahead": "dim"` (house-style 3; the global default stays "upper" for old plans).
+- screen content per beat from the house-style 4 triggers; scene kinds incl. the new `quote` (`sweep_at`); every scene built for its sentence.
+- gates (warn): `scene_beat`, `scene_visual`, `scene_variety`, `scene_concrete`, `scene_unique` (>= 62 % no layout twin, no text twice).
+- after render: `python3 style_measure.py out/<short>.mp4 -o <work>/measure.json`, compare with house-style 2b bands.
+- Kamil watches locally before anything is published.
+Known gaps found on the mock sheet (7 fake scenes, 2026-12-01): `flow` (col) and `bars` draw small in the 9:16 split -> set
+`size`/`w` per scene or scale them; motion F.card token, blur-dip transition, caption keyword accent in ASS, SFX on landings not built yet.
+
 ## Budget
 Step 1 = 7 sonnet agents (Kamil asked for one agent per scope). Steps 2-4 code in the main session. Run step 1 after
 the reset or on the second account; per-channel profiles (3 agents) were already started 2026-12-01.
