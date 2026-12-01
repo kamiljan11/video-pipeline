@@ -125,9 +125,11 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 ## Płynność (`smooth_check.py`)
 - **puls klatki kluczowej** — skok obrazu na klatce kluczowej x264 (domyślnie co 250 klatek = 8,33 s) względem klatek obok; przy słabym kodowaniu widać go jako „klatkowanie co parę sekund”. Limit 1,8x.
 - **podwojona klatka** — klatka równa poprzedniej, gdy obraz wokół się rusza (zgubiony ruch).
-| rama (frame) | stała część stylu marki: siatka, kafel twarzy, akcent, kształt karty, fonty, ruch, napisy (`docs/designs/house-style.md`, ADR-0035); powtarza się w każdym shorcie |
-| skin | rama w kolorach jednej marki (`style/themes/kamiljan.json`, `dworak.json`) |
-| typ ekranu | rama jednego rodzaju ekranu (karta cytatu, licznik, wachlarz kart…, 19 typów z C4); treść w środku nowa za każdym razem |
-| beat | 1-2 s mowy, na które przypada jedna zmiana obrazu (nowy obiekt albo nowy stan sceny) |
-| biblia filmu | świat, rekwizyty i metafory jednego filmu, z których powstają ekrany jego beatów |
-| pasmo (band) p10/p50/p90 | rozrzut miary w shortach referencyjnych; nasz short zalicza, gdy mieści się w paśmie (`style_measure.py`) |
+
+## Klon stylu (ADR-0035, `docs/designs/house-style.md`)
+- **rama (frame)** — stała część stylu marki: siatka, kafel twarzy, akcent, kształt karty, fonty, ruch, napisy (`docs/designs/house-style.md`, ADR-0035); powtarza się w każdym shorcie.
+- **skin** — rama w kolorach jednej marki (`style/themes/kamiljan.json`, `dworak.json`).
+- **typ ekranu** — rama jednego rodzaju ekranu (karta cytatu, licznik, wachlarz kart…, 19 typów z C4); treść w środku nowa za każdym razem.
+- **beat** — 1-2 s mowy, na które przypada jedna zmiana obrazu (nowy obiekt albo nowy stan sceny).
+- **biblia filmu** — świat, rekwizyty i metafory jednego filmu, z których powstają ekrany jego beatów.
+- **pasmo (band) p10/p50/p90** — rozrzut miary w shortach referencyjnych; nasz short zalicza, gdy mieści się w paśmie (`style_measure.py`).

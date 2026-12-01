@@ -40,11 +40,15 @@ YUNET = os.environ.get('YUNET_ONNX', str(Path(__file__).resolve().parent / 'mode
 
 MIN_DUR = 1.0  # s; shorter clips have no 0.5 s layout window and no visual-change steps to measure
 MAX_DUR = 180.0  # s; longest reference Short is 180 s; the whole clip is decoded into RAM (about 2 GB at 10 min)
+RUN_TIMEOUT = 600  # s per ffmpeg/ffprobe call; a 180 s Short decodes in ~10 s
 
 
 def run(cmd, text=False):
     """subprocess.run with check; on failure exit with the command's own stderr instead of a bare traceback"""
-    p = subprocess.run(cmd, capture_output=True, text=text, check=False)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=text, check=False, timeout=RUN_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f'style_measure: {cmd[0]} timed out after {RUN_TIMEOUT} s (broken file?)') from None
     if p.returncode:
         err = p.stderr if text else p.stderr.decode(errors='replace')
         raise SystemExit(f"style_measure: {cmd[cmd.index('-i') + 1] if '-i' in cmd else cmd[-1]}: {cmd[0] if cmd[0] != 'nice' else cmd[3]} failed: {err.strip()[-400:]}")

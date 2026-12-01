@@ -14,7 +14,7 @@ Per film: film bible (world, props, metaphors for this topic) -> per beat a new 
 scene (C6: one scene ~40 states in a Distilled film), not a full new drawing every sentence.
 
 ## 2. Fixed frame (per brand skin)
-| slot | kamiljan (style/themes/kamiljan.json) | dworak (style/themes/dworak.json) | reference basis |
+| slot (values: the theme JSON is the source of truth) | kamiljan (style/themes/kamiljan.json) | dworak (style/themes/dworak.json) | reference basis |
 |---|---|---|---|
 | base | paper #FAFAF8 (light skin) / #06101A (dark skin) | paper #F3F7F9 / #102A43 | light base 80-91 % of graphic px in 6/8 channels (C6 G1) |
 | one accent | teal #0A7D8C on paper, #22D3EE on dark | coral #A9492F on paper, #EF8F76 on dark | accent 2-7 % of px, only on fixed places (C6 G3) |

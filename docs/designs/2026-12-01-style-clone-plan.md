@@ -27,7 +27,7 @@ Each writes COMPONENT-<C>.md with: "general grammar" (in >= 6 of 11 channels), "
 
 ## Step 2: house style spec (one doc)
 docs/designs/house-style.md = general grammar from C1-C7 + 2 skins + our own signature details:
-- skin kamiljan: dark #06101A / teal #0891B2, #22D3EE; paper #FAFAF8 / #0A7D8C, rust #B4442E; Syne, Inter, Newsreader serif accent.
+- skin kamiljan (source of truth: style/themes/kamiljan.json): dark --ink #06101A / --acc #22D3EE (--acc-dim #0891B2); paper --paper #FAFAF8 / --pen #0A7D8C, --alert #B4442E; Syne, Inter, Newsreader serif accent.
 - skin dworak: #102A43 / coral #EF8F76; paper #F3F7F9 / #A9492F; Outfit, Figtree (style/themes/dworak.json).
 - own details instead of copying: our mascot (not the Claude crab), our face-tile shape, our highlighter + tick sound.
 New theme file style/themes/kamiljan.json from the live CSS (values in the rubric).

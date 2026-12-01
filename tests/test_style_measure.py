@@ -25,13 +25,30 @@ def make_short(path: Path) -> None:
                     "-filter_complex", graph, "-map", "[v]", "-c:v", "libx264", "-crf", "18", str(path)], check=True)
 
 
+class NoFaceDetector:
+    """stands in for YuNet on clips without a face, so CI needs no model file (models/ is gitignored)"""
+
+    def detect(self, _frame):
+        return 0, None
+
+
+def analyse_no_face(path: str) -> dict:
+    import numpy as np
+    orig = style_measure.face_frames
+    style_measure.face_frames = lambda _path: (NoFaceDetector(), np.zeros((4, 640, 360, 3), np.uint8))
+    try:
+        return style_measure.analyse(path)
+    finally:
+        style_measure.face_frames = orig
+
+
 class StyleMeasureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.tmp = tempfile.TemporaryDirectory()
         cls.video = Path(cls.tmp.name) / "short.mp4"
         make_short(cls.video)
-        cls.r = style_measure.analyse(str(cls.video))
+        cls.r = analyse_no_face(str(cls.video))
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -74,7 +91,7 @@ class EdgeCaseTest(unittest.TestCase):
         f = self.dir / "av.mp4"
         ffmpeg("-f", "lavfi", "-i", "color=c=gray:s=1080x1920:r=30:d=3", "-f", "lavfi", "-i", "sine=d=6",
                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(f))
-        r = style_measure.analyse(str(f))
+        r = analyse_no_face(str(f))
         self.assertAlmostEqual(r["dur"], 3.0, delta=0.1)
         self.assertEqual(r["frames"], 90)
 
