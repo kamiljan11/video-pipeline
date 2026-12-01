@@ -31,3 +31,13 @@ No source found on how Distilled AI makes its illustrations.
 
 ## Gap vs our pipeline (hypothesis, to test on our scenes)
 Not the renderer. Missing: a per-channel visual kit (world + mascot + card set), a word -> visual metaphor step per 1-2 s, and build-in-steps cards.
+
+## Two more (Kamil, same day)
+| short | length | cuts | look |
+|---|---|---|---|
+| Nick Automates lTeXpOArIAI | 30 s | 11 | light grey grid bg, cards with Figma-style blue selection handles, face tile with the same handles, blue keyword pill in captions |
+| morensaraev VjT3X9sLOI4 | 40 s | 8 | cream/coral skin, pixel mascot with props (hard hat, warning sign), counter 117,861 -> 120,000+, checklist 0/4 -> 4/4 with a "Built" stamp |
+
+Same presenter in 4 of 7 shorts across 4 channel names (morenicksaraev1, nicksaraev.daily1, Nick Automates, morensaraev):
+one template system, several skins (cream/coral, grey grid/blue, dark/serif). Cards are crisp HTML-like UI
+(browser frames, GitHub pages rebuilt, checklists), not AI video: the code-render route (HyperFrames/Remotion/GSAP).
