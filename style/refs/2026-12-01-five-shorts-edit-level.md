@@ -41,3 +41,14 @@ Not the renderer. Missing: a per-channel visual kit (world + mascot + card set),
 Same presenter in 4 of 7 shorts across 4 channel names (morenicksaraev1, nicksaraev.daily1, Nick Automates, morensaraev):
 one template system, several skins (cream/coral, grey grid/blue, dark/serif). Cards are crisp HTML-like UI
 (browser frames, GitHub pages rebuilt, checklists), not AI video: the code-render route (HyperFrames/Remotion/GSAP).
+
+## Motion, frame by frame (10 fps strips)
+- Distilled AI 0-2 s: one big illustrated world, the camera flies from inside a house out to the street and into the hacker's house (continuous zoom/pan, no cut). Teal dotted path draws on.
+- Distilled AI 15-17 s: cut-out puppet: the thief's arm rotates on a shoulder pivot and lifts the key, holds; then the camera pulls back to the whole town.
+- Distilled AI 40-42 s: a paper panel with a stitched red edge slides across the face as a wipe; badges 1-2-3 pop in with stagger, then shrink into a corner list ("GRANDMA").
+- Saraev counter: slot-machine digits with vertical motion blur, eases out on 120,000, then 3 micro-events in a row: "+" pops, star fills yellow, pill turns coral, button turns "Starred".
+- Every visual beat lands on the spoken word (word timestamps), not on the sentence.
+
+## Our side (code check, gfx/scene_lib.mjs)
+Pieces are generic UI widgets (win, file, term, chip, node, chat, bar, stat, check...), one toon (gfx/toons/cat_typing.svg).
+No illustrated world kit, no puppet rig (pivots), no camera through a large scene, no rolling counter, no micro-event chains.
