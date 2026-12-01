@@ -1,0 +1,77 @@
+# House style for Shorts: fixed frame, content drawn per beat (DRAFT 2026-12-01)
+
+Source: component reports C2, C4, C5, C6, C7 (measured on 8 reference channels, 80 Shorts; bands p10/p50/p90) and
+5 channel profiles. Raw reports live outside git (~/Dane/ref-styles/2026-12-01/components/). Pending: C1 (layout +
+pacing), C3 (word sync), and the drawn channels (kurzgesagt, ExtraHistory, CasuallyExplained) + arjay_the_dev.
+Plan and checks: docs/designs/2026-12-01-style-clone-plan.md.
+
+## 1. The rule
+The FRAME is fixed per brand and repeats in every Short. The CONTENT of every screen is new: it shows the literal
+object of the sentence and is made for this film. Measured: 87 % of a Short's non-face screens have no layout twin in
+another Short of the same channel (C4, p10-p90 62-96 %); in the drawn channel 0.3 % of frames repeat across films vs
+16 % inside one film (C6). What repeats across films is the kit (card shell, end card, mascot, highlighter), never the picture.
+
+Per film: film bible (world, props, metaphors for this topic) -> per beat a new object or a new STATE of the current
+scene (C6: one scene ~40 states in a Distilled film), not a full new drawing every sentence.
+
+## 2. Fixed frame (per brand skin)
+| slot | kamiljan (style/themes/kamiljan.json) | dworak (style/themes/dworak.json) | reference basis |
+|---|---|---|---|
+| base | paper #FAFAF8 (light skin) / #06101A (dark skin) | paper #F3F7F9 / #102A43 | light base 80-91 % of graphic px in 6/8 channels (C6 G1) |
+| one accent | teal #0A7D8C on paper, #22D3EE on dark | coral #A9492F on paper, #EF8F76 on dark | accent 2-7 % of px, only on fixed places (C6 G3) |
+| accent places | title plate, card border, badge, mascot, one caption keyword | same | C6 G3 |
+| card | flat white on base, soft shadow, radius ~30 px, border 6 px accent, width ~88 % | same | C6 #7-8 (Saraev, 1 frame) |
+| fonts | Syne head, Inter body, Newsreader italic = keyword voice | Outfit head, Figtree body, serif italic keyword (font TBD) | serif-italic keyword in Saraev family (C2) |
+| background | flat or faint texture; paper fiber only for the drawn look | same | C6 G7 |
+| signature (ours) | own mascot (proposal: simple geometric figure in the accent, prop per topic; NOT the Claude crab), own face-tile shape, own highlighter + tick sound | same kit, other colors | C6 G5: 7/8 channels have one signature element |
+
+## 3. Captions (C2)
+| item | target | our code |
+|---|---|---|
+| words per screen | p50 2-3, max 5 | build_edl caps 3 words / 18 chars (OK, check 5-word cases) |
+| case | as said, never CAPS (0/8 channels) | `caption_case: "as_said"` exists, default is "upper" (build_edl.py:583) -> house default as_said |
+| step | word lands with speech, 0.2-0.4 s per word; upcoming words dim (~0.35 opacity) | `caption_ahead: "dim"` exists (build_edl.py:586) |
+| keyword | 1 word in 40-60 % of screens, accent colour; serif italic variant | missing: one ASS style `Cap` Montserrat only (build_edl.py:552) |
+| position | 45-56 % of H over a card, 66-70 % over full face, never on face, never bottom 15 % | check vs face_track box |
+| hook | 2 lines, <= 5 words each, line 2 serif italic on accent bar/pill | missing in captions (build_edl.py has one caption style `Cap`, line 552) |
+| contrast | >= 7:1 | add check |
+
+## 4. Screen types = frame shells (C4, 19 types; content slot new every time)
+Most used: face 17 %, ui_mock 15 %, clip_card 12.5 %, page_replica 8.7 %, quote_card 7.7 %, deck_grid 6.1 %, counter 4.1 %,
+mascot_scene 4.0 %, compare_rows 3.7 %, chart 3.5 %, checklist 3.2 %, drawn_scene 2.9 %, diagram 2.8 %, terminal 2.6 %,
+headline_chip, cta_follow, social_post, numbered_tile, timeline_map.
+Trigger from speech: list of N -> deck_grid + numbered_tile; ordinal -> numbered_tile; number -> counter (price: compare_rows);
+tool/repo/site named -> page_replica; quote/source -> quote_card or social_post; steps -> ui_mock/terminal; old vs new ->
+compare_rows; verb -> mascot_scene; "show you" -> clip_card; A feeds B -> diagram; end -> cta_follow.
+Targets: >= 6 types per Short (band 2.3/6/8), top type <= 43 % of screen time, type run median ~3 s, ~17 type changes / min.
+Every card builds in steps (rows, ticks, counters).
+
+## 5. Motion (C5, 946 measured entrances; frames at 30 fps)
+| token | target | ours now (gfx/motion_tokens.mjs:9-12) |
+|---|---|---|
+| card entrance t90 | 8 frames (3-16.5), ease-out family >= 55 %, ease-in-out <= 20 % | F.base 12 + land reaches 90 % in ~4 frames -> add F.card 24 |
+| overshoot | > 1.10 in <= 5 % of card entrances; scale-in starts ~0.46 | pop ~8 % overshoot -> stamps/stickers only |
+| marks, caption words | snap 1-4 frames; exits instant (Distilled) | check |
+| scene change | hard cut or 2-12 frame cross-fade, 5-9 / min; blur-dip 100-167 ms (Saraev) | no transition primitive -> build |
+| camera | push-in 4-8 %, whip 19 frames; many channels no camera | 25 % punch, 0.9 s -> reduce |
+| counter | 50 frames ease-out-quad, digit roll with blur | missing -> build |
+| micro chain after a landing | links ~3 frames apart, chain ~10-12 frames | missing -> build |
+| stagger | speech-locked 12-17 frames (follows words); fixed 2-5 frames | check vs C3 |
+| static hold top 42 % | p50 1.1-2.2 s, p90 <= 2.9 s (drawn 4.6 / 6.5) | check |
+
+## 6. Audio (C7, 80 Shorts)
+Loudness -14.5 LUFS (target -14 .. -14.6), LRA <= 4 LU, true peak <= -1.5 dBTP (ours, safer than refs).
+Bed 20-25 dB under voice, steady (moves 2.5-8 dB) -> our ducked bed moves more: flatten.
+Pauses: longest <= 0.6 s, <= 3 per min >= 0.3 s. SFX: optional; when used, short pop (rise >= 21 dB in 20 ms, decay 0.1 s),
+starts 0..+40 ms after the changing frame, on cuts/landings only. gfx has no event -> SFX list: add.
+
+## 7. Drawing route (C6, assessment, to be TESTED on localhost before choosing)
+1. flat geometric SVG pictograms written per beat inside tokens (cheapest; felt look = 3 filters: fiber, fuzzy edge, stitch)
+2. line drawing with draw-on (`scdraw`, `rough_lib.mjs` wobble)
+3. puppets: most expensive, contradicts per-film uniqueness -> no
+No AI video clips (Kamil 2026-11-07).
+
+## 8. Pending sections
+- Layout grid (split ratio, face tile size, safe zones, max hold): C1.
+- Word-sync lag per event type: C3.
+- Drawn styles measured (kurzgesagt, ExtraHistory, CasuallyExplained) and arjay_the_dev ("visualizes what he says", Kamil): top-up agent.
