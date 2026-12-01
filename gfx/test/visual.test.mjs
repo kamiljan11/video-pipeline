@@ -121,3 +121,10 @@ test('bars without "w" get a width, so the track column is not 0 px (2026-11-28)
   const n = h => h.split('width:1500px;').length;  // the CSS may hold the same text: count, the default adds one
   assert.match(own, /width:1200px;/); assert.equal(n(html), n(own) + 1);
 });
+
+test('bars narrower than 1000 px put the label above the track, so the bar keeps the width (v8 still 2026-12-01)', () => {
+  const mk = w => scene({ id: 's', type: 'scene', dur: 6, els: [{ k: 'bars', id: 'b', x: 0, y: 0, w, at: 0, items: [{ label: 'a', v: 0.5 }] }] }, esc, icon);
+  assert.match(mk(760), /<div class="bd nar">/);
+  assert.match(mk(1200), /<div class="bd">/);
+  assert.match(mk(760), /\.bd\.nar \.brw\{grid-template-columns:1fr auto;[^}]*\}\.scene \.bd\.nar \.brl\{grid-column:1\/-1\}/);
+});

@@ -46,6 +46,7 @@ export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', '
 export const SETTABLE = ['chip', 'text', 'big', 'stat'];
 export const LOOKS = ['paper', 'glow'];
 export const BARS_W = 1500;  // a bars piece without "w": label 340 + track + value 220
+export const BARS_NARROW = 1000;  // below it the label sits above its track (house-style 9: a short's band)
 // "cam": "grow": the camera frames only what is on screen at each moment, so the first piece fills the free area and the
 // framing widens as pieces come in (the drawing is always whole: NOTES_LOG 50), instead of the whole final drawing small
 // from second 0 (2026-11-16: our s_gotowe window filled ~15 % of the frame for 10 s); zoom capped at GROW_ZMAX
@@ -733,10 +734,12 @@ const PIECES = {
   },
   // a comparison you see by length: one bar per thing ("v" 0..1, the value written at its end); with "b" two dots on one track,
   // "v" -> "b" (arjay: "asked 61 % -> built 10 %"); "lit": [[s, row]] puts the lime band behind a row on the word
+  // narrower than BARS_NARROW (a short's band, w 760): the label goes above its track, so the track keeps the width (the
+  // 340 + 220 px label and value columns left a 100 px bar, v8 still 2026-12-01)
   bars: (e, { esc, at, m }) => {
     const ev = {}; for (const [t, i] of e.lit ?? []) (ev[i] ??= []).push(t);
     // without "w" the box shrinks to its labels and the 1fr track column to 0 px: no bar at all (2026-11-28)
-    return { style: e.w ? '' : `width:${BARS_W}px;`, inner: `${e.title ? `<div class="gtt">${esc(kt(e.title))}</div>` : ''}<div class="bd">${e.items.map((it, i) => {
+    return { style: e.w ? '' : `width:${BARS_W}px;`, inner: `${e.title ? `<div class="gtt">${esc(kt(e.title))}</div>` : ''}<div class="bd${e.w && e.w < BARS_NARROW ? ' nar' : ''}">${e.items.map((it, i) => {
       const a = num(it.at, at + 0.2 + i * num(e.step, 0.35)), tn = tone(it.tone ?? e.tone), pc = x => `${(Math.min(Math.max(x, 0), 1) * 100).toFixed(1)}%`;
       const lits = (ev[i] ?? []).map(t => `<i class="tst hl" style="animation:scfade .25s ${EASE_IN} ${f2(t)}s both"></i>`).join('');
       const track = it.b === undefined
@@ -1255,6 +1258,7 @@ const EXPLAIN_CSS = `<style>
 .scene .gc b{position:absolute;inset:0}
 .scene .bars .bd,.scene .quiz .bd,.scene .form .bd{padding:0}
 .scene .brw{position:relative;display:grid;grid-template-columns:340px 1fr 220px;align-items:center;column-gap:30px;min-height:104px;padding:0 20px;border-radius:14px}
+.scene .bd.nar .brw{grid-template-columns:1fr auto;row-gap:8px;padding:14px 20px}.scene .bd.nar .brl{grid-column:1/-1}
 .scene .brl{position:relative;font-weight:700;font-size:46px;color:#f1f2f4;white-space:nowrap}
 .scene .brt{position:relative;height:40px;border-radius:20px;background:#2a2d33}
 .scene .brf,.scene .brd{position:absolute;left:0;top:0;bottom:0;border-radius:20px;transform-origin:left}
