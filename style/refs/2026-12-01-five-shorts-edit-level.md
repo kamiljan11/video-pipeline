@@ -52,3 +52,13 @@ one template system, several skins (cream/coral, grey grid/blue, dark/serif). Ca
 ## Our side (code check, gfx/scene_lib.mjs)
 Pieces are generic UI widgets (win, file, term, chip, node, chat, bar, stat, check...), one toon (gfx/toons/cat_typing.svg).
 No illustrated world kit, no puppet rig (pivots), no camera through a large scene, no rolling counter, no micro-event chains.
+
+## Two more (Kamil, round 3)
+- Distilled AI DvDrsEyBm3U (179 s, 15 cuts): no illustrations at all in this one. Pinned paper notes (red pin, slight tilt, source line
+  "darioamodei.com - Nov 2026") holding the real source text; a yellow highlighter sweeps phrase by phrase IN SYNC with the spoken words
+  (6 fps strip 6-9 s: "to alignment" -> "security," -> "monitoring, and" while he says them). Caption box grows word by word.
+  Face full-bleed when there is no card. So the illustrated world is a series format, news = quote cards.
+- Krupinski PSLB0bEeG50 (71 s, 7 cuts): hook = 7 numbered demo thumbnails fly in one by one around the head, then each demo clip
+  plays in a card top half, face bottom, 2-3 word captions with a cyan keyword.
+
+Cheapest high-impact move found so far: source quote card + word-synced highlighter (we already have word timestamps).
