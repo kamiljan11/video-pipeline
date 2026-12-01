@@ -133,3 +133,18 @@ test('a piece "size" is pixels: a scale like 1.3 is refused (it drew a 1 px icon
   assert.ok(checkScene(sc([{ k: 'node', x: 0, y: 0, size: 1.3 }])).some(b => b.includes('"size" = pixels')));
   assert.ok(!checkScene(sc([{ k: 'node', x: 0, y: 0, size: 260 }])).some(b => b.includes('"size"')));
 });
+
+test('quote: serif card, the *starred* part gets a marker sweep on sweep_at; bad specs are named', () => {
+  const q = { k: 'quote', id: 'q', x: 80, y: 300, at: 0.5, t: 'Ship it before it is *perfect*', by: 'Reid Hoffman', sweep_at: 2 };
+  assert.deepEqual(checkScene(sc([q])), []);
+  const h = scene(sc([q]), esc, icon);
+  assert.ok(h.includes('.scene .qch{'), 'quote CSS in');
+  assert.match(h, /<span class="qch" style="--qc:[^;]+;animation:scsweep \.4s [^"]* 2\.00s both">perfect<\/span>/);
+  assert.match(h, /class="qcb">Reid Hoffman</);
+  const plain = scene(sc([{ ...q, sweep_at: undefined }]), esc, icon);
+  assert.match(plain, /scsweep \.4s [^"]* 0\.90s both/, 'default sweep 0.4 s after the card');
+  assert.match(checkScene(sc([{ ...q, t: 'open *half' }])).join(';'), /does not close/);
+  assert.match(checkScene(sc([{ ...q, t: 'no star', sweep_at: 2 }])).join(';'), /"sweep_at" needs/);
+  assert.match(checkScene(sc([{ ...q, hl_at: 2 }])).join(';'), /lights the whole card/);
+  assert.match(checkScene(sc([{ ...q, t: '' }])).join(';'), /"t" = the quote/);
+});

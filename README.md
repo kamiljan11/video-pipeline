@@ -471,6 +471,7 @@ elementami). U nas to samo, ale z twarzą: karta wypełnia ekran, a `assemble.py
     przygasa. Wybór, decyzja.
   - `form`: `title`, `icon`, `fields` (`{label, value, set: [[s, "nowa"]]}`), `button: {text, press_at, tone}`, `note: {text, at,
     tone, icon}`. Rzecz tak, jak widzi ją użytkownik (karta produktu, PR).
+  - `quote`: `t` (cytat jak powiedziany, zakreślany fragment w `*gwiazdkach*`), `by` (kto / źródło), `sweep_at` (zakreślenie, domyślnie 0,4 s po wejściu; `hl_at` zapaliłby całą kartę), `size` (64), `w` (860); karta cytatu z house-style (ADR-0035).
   - Przekreślenie dowolnego elementu: `strike_at` (było); wiersz każdego z nich jest kotwicą `"<id>.<n>"` dla `tag`.
   - **Dobór typu ekranu do treści zdania (Kamil 24.11: „strzałkami pokazujesz kolejność przepływu, a to wcale nie o to
     chodziło”, „system jest tylko zbudowany na 2 typach ekranów”):** najpierw pytanie „jaki kształt ma ta myśl?”, potem typ:
@@ -481,6 +482,7 @@ elementami). U nas to samo, ale z twarzą: karta wypełnia ekran, a `assemble.py
   - **Karta niesie treść, której nie ma w mowie:** scena, która tylko powtarza 3–4 słowa ze zdania (prosty przepływ, który mówca
     właśnie wypowiada), jest zbędna — wtedy zostaje twarz. Kamil 24.11 usunął tak 4 z 15 scen jednego filmu.
   - Bramka `scene_variety` (warn): przy >= 4 scenach >= 3 główne typy, żaden na > 40 % scen, najwyżej 2 takie same z rzędu.
+  - Bramka `scene_unique` (warn, short i long): >= 62 % scen bez bliźniaka układu (rodzaj + miejsce na siatce 120 px) i żaden napis nagłówka dwa razy (ADR-0035, pasmo C4).
   - **Rozdziały to pytania, na które odpowiadamy** (Kamil 24.11): etykieta `part_tag` = skrócone `question` ze
     `story.json` (<= 40 znaków, kończy się „?”); żadna część nie dłuższa niż 2 x mediana części. Bramka `chapters_as_questions` (warn).
   - **Maksyma pisana na słowach (`at`) zostaje >= 1,5 s po ostatniej literze** (Kamil 24.11: „napis nie dokończył się

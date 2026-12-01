@@ -882,7 +882,7 @@ class Film:
         for e in sp.get("els") or []:
             if not isinstance(e, dict):
                 continue
-            for k in ("at", "gone", "dim", "hl_at", "strike_at", "click_at", "on_at", "back_at", "x_at", "out_at", "out_start", "cmd_at", "packet_at", "type_at"):
+            for k in ("at", "gone", "dim", "hl_at", "strike_at", "click_at", "on_at", "back_at", "x_at", "out_at", "out_start", "cmd_at", "packet_at", "type_at", "sweep_at"):
                 if (v := num(e.get(k))) is not None: ts.append(v)
             pulse = e.get("pulse_at")
             ts += [v for v in map(num, pulse if isinstance(pulse, list) else [pulse]) if v is not None]
@@ -991,6 +991,33 @@ class Film:
             if txt and sk / len(txt) > max_share: bad.append(f"{o['id']} {sk}/{len(txt)} placeholder rows")
         if not self.scene_specs(): return True, "no drawn scene on screen (nothing to measure)"
         return not bad, "; ".join(bad[:8]) or "scenes show real rows, not placeholders"
+
+    GRID_PX = 120  # two pieces within one 120 px cell sit in the same place (layout twin, C4)
+
+    def scene_unique(self, min_share: float = 0.62, min_scenes: int = 3):
+        """Kamil 2026-12-01 ("rama jest podobna ... ale calosc jest unikatowo rysowana", ADR-0035): the frame repeats, the picture
+        does not. A scene's composition = its own pieces (kind + place on a 120 px grid); at least min_share of the scenes have
+        no layout twin in this film (C4: 87 % p50, 62 % p10 on 8 reference channels), and no headline text is drawn twice"""
+        sigs: dict[tuple, list[str]] = {}
+        texts: dict[str, list[str]] = {}
+        scenes = sorted(self.scene_specs(), key=lambda x: x[0]["at"])
+        for o, sp in scenes:
+            own = [e for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
+            sig = tuple(sorted((str(e.get("k")), round(float(e.get("x") or 0) / self.GRID_PX), round(float(e.get("y") or 0) / self.GRID_PX)) for e in own))
+            sigs.setdefault(sig, []).append(o["id"])
+            for e in own:
+                t = e.get("t") if isinstance(e.get("t"), str) else e.get("text") if isinstance(e.get("text"), str) else None
+                if t and len(t.strip()) >= 4: texts.setdefault(t.strip().lower(), []).append(o["id"])
+        if len(scenes) < min_scenes: return True, f"{len(scenes)} drawn scenes (< {min_scenes}: not judged)"
+        unique = sum(len(ids) for ids in sigs.values() if len(ids) == 1)
+        share = unique / len(scenes)
+        bad = []
+        if share < min_share:
+            twins = [ids for ids in sigs.values() if len(ids) > 1]
+            bad.append(f"{unique}/{len(scenes)} scenes without a layout twin ({share:.0%} < {min_share:.0%}); twins: " + "; ".join("=".join(t) for t in twins[:4]))
+        dup = [f"\"{t[:30]}\" in {', '.join(ids)}" for t, ids in texts.items() if len(set(ids)) > 1]
+        if dup: bad.append("text drawn twice: " + "; ".join(dup[:4]))
+        return not bad, "; ".join(bad) or f"{unique}/{len(scenes)} scenes unique ({share:.0%}), no text drawn twice"
 
     def list_items(self, min_on: float = 3):
         """round 2 S11: list item cards in a short stay >= 3 s each (build_edl already holds each to <= 0.3 s after its

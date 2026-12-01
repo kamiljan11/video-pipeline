@@ -501,6 +501,21 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         self.assertIn("not judged", run(["flow", "flow", "flow"])[1])
         self.assertTrue(run(["flow", "table", "flow", "bars"])[0])  # 2 of a kind in a short film is fine
 
+    def test_scenes_are_drawn_new_not_repeated(self):  # Kamil 2026-12-01: frame repeats, the picture does not (ADR-0035)
+        def run(els_per_scene):
+            ovs = [{"id": f"s{i}", "at": i * 10, "dur": 9} for i in range(len(els_per_scene))]
+            specs = [{"id": f"s{i}", "type": "scene", "els": els} for i, els in enumerate(els_per_scene)]
+            return self.film(ovs, specs).scene_unique()
+        same = [{"k": "flow", "x": 60, "y": 200}, {"k": "stamp", "x": 500, "y": 900}]
+        ok, d = run([same, same, same, [{"k": "big", "x": 60, "y": 200, "t": "5"}]])
+        self.assertFalse(ok); self.assertIn("1/4 scenes without a layout twin", d); self.assertIn("s0=s1=s2", d)
+        ok, d = run([[{"k": "flow", "x": 60, "y": 200}], [{"k": "flow", "x": 60, "y": 800}], [{"k": "grid", "x": 60, "y": 200}],
+                     [{"k": "quote", "x": 80, "y": 300, "t": "ship it"}]])
+        self.assertTrue(ok, d)  # the same kind in another place is another composition
+        ok, d = run([[{"k": "big", "x": 0, "y": 0, "t": "48 zł"}], [{"k": "quote", "x": 0, "y": 600, "t": "48 zł"}], [{"k": "grid", "x": 0, "y": 0}]])
+        self.assertFalse(ok); self.assertIn("text drawn twice", d)
+        self.assertIn("not judged", run([same, same])[1])
+
     def test_chapters_are_questions_of_even_length(self):  # Kamil 24.11 dry8 23:17
         def run(labels, starts, end=600):
             ovs = [{"id": f"c{i}", "at": a, "dur": 3} for i, a in enumerate(starts)] + [{"id": "k", "at": end - 4, "dur": 4}]
