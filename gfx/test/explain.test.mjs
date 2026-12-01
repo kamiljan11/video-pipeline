@@ -180,3 +180,18 @@ test('panel: white card with shadow, optional browser bar, screenshot and accent
   assert.match(checkScene(sc([{ ...p, crop: [0, 0, 0.3], img: undefined }])).join(';'), /"crop" needs "img"/);
   assert.match(checkScene(sc([{ ...p, crop_at: 1 }])).join(';'), /"crop_at" needs "crop"/);
 });
+
+test('post: social post / pinned comment / follow box with a swept part and a Follow -> Following flip', () => {
+  const p = { k: 'post', id: 'q', x: 90, y: 300, at: 0.2, name: 'Kamil Jan', handle: '@kamiljan', kicker: 'Pinned comment', t: 'the *free repo* is below', likes: '1.2k', follow_at: 2 };
+  const spec = sc([p], { look: 'paper' });
+  assert.deepEqual(checkScene(spec), []);
+  const html = scene(spec, esc, icon);
+  assert.match(html, /<div class="psk">Pinned comment<\/div>/);
+  assert.match(html, /class="psa"[^>]*>K<\/span>/);
+  assert.match(html, /<span class="qch"[^>]*scsweep[^>]*0\.70s both">free repo<\/span>/);
+  assert.match(html, /class="psf"[^>]*scfadeout \.2s 2\.00s forwards">Follow<\/span><span class="psd"[^>]*scfade \.2s 2\.00s both">Following/);
+  assert.match(checkScene(sc([{ ...p, name: '' }])).join(';'), /"name" = who posted it/);
+  assert.match(checkScene(sc([{ ...p, t: undefined, follow_at: undefined }])).join(';'), /needs "t"/);
+  assert.match(checkScene(sc([{ ...p, t: 'open *star' }])).join(';'), /does not close/);
+  assert.match(checkScene(sc([{ ...p, likes: 3 }])).join(';'), /"likes" is text/);
+});

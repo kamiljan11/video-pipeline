@@ -29,7 +29,7 @@ export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '
 // out as drawn, so it cannot be stacked into the column beside the speaker (screen_grammar keeps it full screen)
 export const TIED = ['line', 'cursor', 'ring', 'stamp', 'check', 'tag'];  // pieces placed on another piece (screen_grammar.py TIED, tests/test_screen_grammar.py checks both match)
 export const KINDS = ['win', 'file', 'term', 'chip', 'node', 'chat', 'you', 'line', 'stamp', 'text', 'bar', 'stat', 'check', 'cursor', 'ring', 'say', 'toggle', 'steps',
-  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel'];
+  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post'];
 // explainer pieces (style/REF-shorts-arjay.md, 2026-11-16): a table with real rows whose cells change, code typed line by line
 // with a marker on the phrase being said, a big number, a callout tag with a leader line; their CSS goes into a scene only
 // when one is used, so scenes without them are drawn byte for byte as before
@@ -40,7 +40,7 @@ export const cropStyle = e => {
   const anim = typeof e.crop_at === 'number' ? `;animation:pnzoom .8s cubic-bezier(.65,0,.35,1) ${e.crop_at}s both` : '';
   return ` style="max-width:none;width:${pct(1 / w)};margin-left:-${pct(x / w)};margin-top:-${pct(y / w)}${anim}"`;
 };
-export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel'];
+export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post'];
 // pieces whose shown value can change while the scene is on ("set": [[s, "new value"], ...]): the old value leaves, the
 // new one lands with a lime flash behind it (arjay: "version 5" -> "6" on the word, the same box, not a new card)
 export const SETTABLE = ['chip', 'text', 'big', 'stat'];
@@ -212,6 +212,16 @@ const EXPLAIN_CHECKS = {
     if (e.hl_at !== undefined) bad.push(`${n}: "hl_at" lights the whole card; the marker on the *part* is "sweep_at"`);
     if (e.by !== undefined && !(typeof e.by === 'string' && e.by)) bad.push(`${n}: "by" = who said it or the source`);
   },
+  // a social post / pinned comment / follow box (C4 types L and O: 13 of 44 reference Shorts)
+  post(e, { n, bad }) {
+    if (!(typeof e.name === 'string' && e.name.trim())) bad.push(`${n}: "name" = who posted it`);
+    if (e.t !== undefined && !(typeof e.t === 'string' && e.t.trim())) bad.push(`${n}: "t" = the post text as said, the lit part between *stars*`);
+    else if (((e.t ?? '').match(/\*/g) ?? []).length % 2) bad.push(`${n}: "t" opens a *highlight* it does not close`);
+    if (e.t === undefined && e.follow_at === undefined) bad.push(`${n}: a post needs "t" (the text) or "follow_at" (a follow box)`);
+    if (e.sweep_at !== undefined && !/\*[^*]+\*/.test(e.t ?? '')) bad.push(`${n}: "sweep_at" needs a *highlighted part* in "t"`);
+    if (e.likes !== undefined && !(typeof e.likes === 'string' && e.likes)) bad.push(`${n}: "likes" is text as shown ("3.5k")`);
+    for (const k of ['handle', 'kicker']) if (e[k] !== undefined && typeof e[k] !== 'string') bad.push(`${n}: "${k}" is text`);
+  },
   tag(e, { n, bad }) {
     if (!(typeof e.text === 'string' && e.text)) bad.push(`${n}: "text" = what the tag says`);
     const pt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
@@ -295,7 +305,7 @@ export function checkScene(sp) {
     if (FREE.includes(e.k)) {
       if (!pt(e.from) || !pt(e.to)) bad.push(`${n}: "from" and "to" = [x, y] or a piece id ("e1", a row "md.0"; gfx/anchor_lib.mjs resolveAnchors places it)`);
     } else if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) bad.push(`${n}: "x" and "y" are required${['ring', 'stamp', 'check'].includes(e.k) ? ' (or "on": a piece id, placed by gfx/anchor_lib.mjs resolveAnchors)' : ''}`);
-    for (const key of ['click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'x_at', 'type_at', 'sweep_at', 'crop_at'])
+    for (const key of ['click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'x_at', 'type_at', 'sweep_at', 'crop_at', 'follow_at'])
       if (e[key] !== undefined && !(typeof e[key] === 'number' && e[key] >= 0 && e[key] < dur)) bad.push(`${n}: "${key}" = seconds 0..dur, got ${JSON.stringify(e[key])}`);
     if (e.pulse_at !== undefined && ![].concat(e.pulse_at).every(t => typeof t === 'number' && t >= 0 && t < dur)) bad.push(`${n}: "pulse_at" = seconds 0..dur (one or a list)`);
     if (e.k === 'check' && e.x_at !== undefined && !(e.x_at >= num(e.at, 0) + 0.6)) bad.push(`${n}: "x_at" = after the tick has drawn ("at" + 0.6 s or later)`);
@@ -659,6 +669,21 @@ const PIECES = {
     const body = esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`);
     return { style: `width:${w}px;`, inner: `<div class="qcm" style="color:${tn}">\u201C</div><div class="qct" style="font-size:${num(e.size, 64)}px;color:${pp ? '#16181d' : '#f1f2f4'}">${body}</div>`
       + `${e.by ? `<div class="qcb">${esc(kt(e.by))}</div>` : ''}` };
+  },
+  // avatar (initial in the accent), name + handle, optional kicker ("Pinned comment"), text with a swept *part*, likes,
+  // and a Follow button that flips to "Following" on "follow_at" (the end card of 15 of 15 Saraev-family Shorts)
+  post: (e, { esc, at, tn, m, pp }) => {
+    const ha = f2(num(e.sweep_at, at + 0.5)), w = num(e.w, 900), ink = pp ? '#16181d' : '#f1f2f4';
+    const body = e.t ? esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`) : '';
+    const fa = e.follow_at !== undefined ? f2(num(e.follow_at, at)) : null;
+    const btn = fa === null ? '' : `<span class="psb"><span class="psf" style="background:${tn};animation:scfadeout .2s ${fa}s forwards">Follow</span>`
+      + `<span class="psd" style="animation:scfade .2s ${fa}s both">Following</span></span>`;
+    return { style: `width:${w}px;`, inner: `<div class="pst">`
+      + `${e.kicker ? `<div class="psk">${esc(e.kicker)}</div>` : ''}`
+      + `<div class="psh"><span class="psa" style="background:${tn}">${esc(e.name.trim()[0].toUpperCase())}</span>`
+      + `<span class="psn" style="color:${ink}">${esc(e.name)}${e.handle ? `<small>${esc(e.handle)}</small>` : ''}</span>${btn}</div>`
+      + `${body ? `<div class="psx" style="color:${ink}">${body}</div>` : ''}`
+      + `${e.likes ? `<div class="psl">\u2665 ${esc(e.likes)}</div>` : ''}</div>` };
   },
   // a callout tag in a person's / thing's colour with a leader line to what it is about (arjay: "Sam: "Blue mug, 350 ml""
   // pointing at the row); the line starts under the tag (inside it), so the tag's width needs no measuring
@@ -1144,6 +1169,13 @@ const EXPLAIN_CSS = `<style>
 .scene .pnl{width:100%;height:100%;display:flex;flex-direction:column;background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 24px 60px rgba(20,24,30,.18),0 2px 6px rgba(20,24,30,.08)}
 .scene .pnb{display:flex;align-items:center;gap:10px;height:58px;padding:0 22px;background:#f1f1ee;border-bottom:1px solid #e4e3dc;font-size:26px;color:#5b616a}
 .scene .pnb i{width:14px;height:14px;border-radius:50%;background:#d6d5cf}.scene .pnb span{margin-left:14px}
+.scene .pst{background:#fff;border-radius:26px;padding:34px 38px;box-shadow:0 24px 60px rgba(20,24,30,.18),0 2px 6px rgba(20,24,30,.08);font-family:Inter,'DejaVu Sans',sans-serif}
+.scene .psk{font-size:24px;color:#5b616a;margin-bottom:16px}.scene .psh{display:flex;align-items:center;gap:20px}
+.scene .psa{width:76px;height:76px;border-radius:50%;color:#fff;font:700 38px/76px Inter,sans-serif;text-align:center;flex:none}
+.scene .psn{font-weight:700;font-size:36px;display:flex;flex-direction:column;flex:1}.scene .psn small{font-weight:400;font-size:26px;color:#5b616a}
+.scene .psb{position:relative;display:inline-grid}.scene .psb>span{grid-area:1/1;padding:14px 30px;border-radius:40px;font:700 28px Inter,sans-serif;text-align:center}
+.scene .psf{color:#fff}.scene .psd{color:#16181d;border:3px solid #d6d5cf;background:#fff}
+.scene .psx{font-size:40px;line-height:1.3;margin-top:24px;white-space:normal}.scene .psl{font-size:28px;color:#5b616a;margin-top:20px}
 .scene .pnv{flex:1;min-height:0;overflow:hidden}.scene .pni{flex:none;display:block;width:100%;height:auto}
 @keyframes pnzoom{from{width:100%;margin-left:0;margin-top:0}}
 .scene .hdr{display:flex;justify-content:space-between;align-items:flex-end}
