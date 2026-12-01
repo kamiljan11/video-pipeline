@@ -1,7 +1,7 @@
 // node --test gfx/test/*.test.mjs   (scene_check.mjs: pieces of a scene that cover each other while both are on screen)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clashes, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, stampProblems, window_ } from '../scene_check.mjs';
+import { clashes, fillProblems, FILL_MIN, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, stampProblems, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -220,4 +220,15 @@ test('a piece far from every other piece is lonely unless a line joins it; two p
   assert.deepEqual(lonelyPieces(tagged, rects), []);
   const free = sp([...s.els.slice(0, 2), { k: 'tag', id: 'c', text: 'Mechanik', to: [10, 10], at: 0 }]);  // a point is no piece
   assert.equal(lonelyPieces(free, rects).length, 1);
+});
+
+test('FILL: in 9:16 one short wide card fills too little of the band above the face; two stacked cards do (house-style 9)', () => {
+  const safe = { x: 60, y: 130, w: 960, h: 930 }, sp = els => ({ id: 's', canvas: 'v', els });
+  const card = { k: 'post' }, mark = { k: 'ring' };
+  const one = fillProblems(sp([card]), [{ i: 0, x: 100, y: 300, w: 680, h: 300 }], [[0, 1.23]], safe);
+  assert.match(one[0], /fills 35 % of the band .* at least 45/);
+  assert.deepEqual(fillProblems(sp([card, card]), [{ i: 0, x: 100, y: 200, w: 760, h: 300 }, { i: 1, x: 100, y: 540, w: 760, h: 300 }], [[0, 1.2]], safe), []);
+  assert.deepEqual(fillProblems({ ...sp([card]), canvas: undefined }, [{ i: 0, x: 0, y: 0, w: 10, h: 10 }], [[0, 1]], safe), []);  // 16:9: not checked
+  assert.deepEqual(fillProblems(sp([mark]), [{ i: 0, x: 0, y: 0, w: 10, h: 10 }], [[0, 1]], safe), []);  // overlays alone: nothing to fill
+  assert.equal(FILL_MIN, 0.45);
 });

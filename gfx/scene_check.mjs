@@ -249,6 +249,22 @@ export function readProblems(sp, texts, cam) {
   return out;
 }
 
+// band fill (observe, 2026-12-01, house-style 9): in 9:16 the references fill the band above the face with their cards
+// (EricWTech card 940x680 in a 960x930 band = 0.72 of it); one wide card 300 px tall in that band reads as a slide. The
+// share = drawn pieces' box x the largest camera scale, over the free area. Below FILL_MIN: narrower pieces (the camera
+// zooms them up) or a second piece stacked under the first. Printed as FILL, not counted as a clash (start in observe).
+export const FILL_MIN = 0.45;
+export function fillProblems(sp, rects, cam, safe) {
+  if (sp.canvas !== 'v') return [];
+  const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k));
+  if (!solid.length) return [];
+  const k = Math.max(1e-9, ...cam.map(c => c[1]));
+  const bw = Math.max(...solid.map(r => r.x + r.w)) - Math.min(...solid.map(r => r.x));
+  const bh = Math.max(...solid.map(r => r.y + r.h)) - Math.min(...solid.map(r => r.y));
+  const share = Math.min(1, (bw * k) / safe.w) * Math.min(1, (bh * k) / safe.h);
+  return share < FILL_MIN ? [`${sp.id}: the drawing fills ${Math.round(share * 100)} % of the band above the face (references ~70 %, at least ${FILL_MIN * 100}): narrower pieces or a second piece under the first`] : [];
+}
+
 // cuts = [{i, t, s, frac}]: a line of words partly inside the visible area (the frame, or the board of a side scene) at a
 // moment the camera rests, measured in the page. A word half cut by the edge for a still moment reads as a mistake (stills
 // 2026-11-08: "ój kod pisze AI" in s01, "zamiast nadpis" at the board edge in s16); while the camera moves it is a pan.
@@ -460,7 +476,7 @@ async function main() {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
   const hand = specs.flatMap(handPlaced);  // before the ids become numbers
   try { await resolveAnchors(specs, opener(browser), esc, icon); } catch (e) { await browser.close(); console.log(`CLASH ${e.message}`); process.exit(1); }
-  const bad = [...hand], motion = specs.flatMap(motionLint), legacy = specs.filter(s => s.motion !== 'tokens').length;
+  const bad = [...hand], fill = [], motion = specs.flatMap(motionLint), legacy = specs.filter(s => s.motion !== 'tokens').length;
   try {
     for (const sp of specs) {
       const v = sp.canvas === 'v';
@@ -480,6 +496,7 @@ async function main() {
       const all = { ...sp, els: drawnEls(sp).els };
       bad.push(...clashes(all, rects), ...drawProblems(all, rects, texts), ...stampProblems(all, rects));
       bad.push(...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
+      fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
       bad.push(...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();
     }
@@ -496,6 +513,7 @@ async function main() {
   } finally { await browser.close(); }
   for (const b of bad) console.log(`CLASH ${b}`);
   for (const m of motion) console.log(`MOTION ${m}`);
+  for (const f of fill) console.log(`FILL ${f}`);
   console.log(`scene_check: ${specs.length} scenes, ${bad.length} clashes, ${motion.length} motion problems (${legacy} without "motion": "tokens", not linted)`);
   process.exit(bad.length || motion.length ? 1 : 0);
 }
