@@ -33,6 +33,13 @@ export const KINDS = ['win', 'file', 'term', 'chip', 'node', 'chat', 'you', 'lin
 // explainer pieces (style/REF-shorts-arjay.md, 2026-11-16): a table with real rows whose cells change, code typed line by line
 // with a marker on the phrase being said, a big number, a callout tag with a leader line; their CSS goes into a scene only
 // when one is used, so scenes without them are drawn byte for byte as before
+const pct = v => `${+(v * 100).toFixed(3)}%`;
+export const cropStyle = e => {
+  if (!Array.isArray(e.crop)) return '';
+  const [x, y, w] = e.crop;
+  const anim = typeof e.crop_at === 'number' ? `;animation:pnzoom .8s cubic-bezier(.65,0,.35,1) ${e.crop_at}s both` : '';
+  return ` style="max-width:none;width:${pct(1 / w)};margin-left:-${pct(x / w)};margin-top:-${pct(y / w)}${anim}"`;
+};
 export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel'];
 // pieces whose shown value can change while the scene is on ("set": [[s, "new value"], ...]): the old value leaves, the
 // new one lands with a lime flash behind it (arjay: "version 5" -> "6" on the word, the same box, not a new card)
@@ -186,6 +193,11 @@ const EXPLAIN_CHECKS = {
     if (!(e.w > 0 && e.h > 0)) bad.push(`${n}: "w" and "h" = the card size in px`);
     if (e.img !== undefined && !(typeof e.img === 'string' && /^(file:|data:image\/|https:)/.test(e.img))) bad.push(`${n}: "img" = a file:, https: or data:image URL of the screenshot`);
     if (e.title !== undefined && typeof e.title !== 'string') bad.push(`${n}: "title" is text`);
+    const c = e.crop;
+    if (c !== undefined && !(Array.isArray(c) && c.length === 3 && c.every(v => typeof v === 'number') && c[0] >= 0 && c[1] >= 0
+      && c[2] > 0 && c[0] + c[2] <= 1)) bad.push(`${n}: "crop" = [x, y, w] of the detail as parts of the screenshot width (0-1, x + w <= 1)`);
+    if (c !== undefined && !e.img) bad.push(`${n}: "crop" needs "img"`);
+    if (e.crop_at !== undefined && c === undefined) bad.push(`${n}: "crop_at" needs "crop"`);
   },
   // screen header (arjay: "GROUP 3 OF 5" kicker in the accent, serif title, accent rule, a stat on the right "17% of 54")
   head(e, { n, bad }) {
@@ -283,7 +295,7 @@ export function checkScene(sp) {
     if (FREE.includes(e.k)) {
       if (!pt(e.from) || !pt(e.to)) bad.push(`${n}: "from" and "to" = [x, y] or a piece id ("e1", a row "md.0"; gfx/anchor_lib.mjs resolveAnchors places it)`);
     } else if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) bad.push(`${n}: "x" and "y" are required${['ring', 'stamp', 'check'].includes(e.k) ? ' (or "on": a piece id, placed by gfx/anchor_lib.mjs resolveAnchors)' : ''}`);
-    for (const key of ['click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'x_at', 'type_at', 'sweep_at'])
+    for (const key of ['click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'x_at', 'type_at', 'sweep_at', 'crop_at'])
       if (e[key] !== undefined && !(typeof e[key] === 'number' && e[key] >= 0 && e[key] < dur)) bad.push(`${n}: "${key}" = seconds 0..dur, got ${JSON.stringify(e[key])}`);
     if (e.pulse_at !== undefined && ![].concat(e.pulse_at).every(t => typeof t === 'number' && t >= 0 && t < dur)) bad.push(`${n}: "pulse_at" = seconds 0..dur (one or a list)`);
     if (e.k === 'check' && e.x_at !== undefined && !(e.x_at >= num(e.at, 0) + 0.6)) bad.push(`${n}: "x_at" = after the tick has drawn ("at" + 0.6 s or later)`);
@@ -622,12 +634,16 @@ const PIECES = {
     inner: `<div class="bgv" style="font-size:${num(e.size, 220)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
       + `${e.sub ? `<div class="bgs">${esc(kt(e.sub))}</div>` : ''}`,
   }),
+  // "crop" [x, y, w] (parts of the screenshot width): the card shows only that detail, zoomed to the card width, so its text reads
+  // on a phone (references zoom one button until its text is 40-70 px, house-style 9); "crop_at": the push-in from the whole
+  // page to the detail starts then (0.8 s). Margins in % are taken from the card width, so the crop needs no image size; the
+  // image sits in its own clip box (.pnv), so a negative margin never slides it over the browser bar (v5 still, 2026-12-01).
   // the card: pieces listed after it sit on top of it; "img" = a screenshot at the full card width, top aligned, the bottom cut by
   // the card (object-fit cover cut the left edge of a wide page: "tem e-Faktur" in mock v3, 2026-12-01); "title" = a browser-like bar
   panel: (e, { esc, tn }) => ({ style: `width:${num(e.w, 940)}px;height:${num(e.h, 600)}px;`,
     inner: `<div class="pnl"${e.edge ? ` style="box-shadow:0 0 0 6px ${tn},0 24px 60px rgba(20,24,30,.18)"` : ''}>`
       + `${e.title ? `<div class="pnb"><i></i><i></i><i></i><span>${esc(e.title)}</span></div>` : ''}`
-      + `${e.img ? `<img class="pni" src="${esc(e.img)}" alt="">` : ''}</div>` }),
+      + `${e.img ? `<div class="pnv"><img class="pni" src="${esc(e.img)}" alt=""${cropStyle(e)}></div>` : ''}</div>` }),
   // header: kicker (caps, accent), serif title, accent rule drawn left to right, optional stat on the right
   head: (e, { esc, at, tn, m, pp }) => {
     const w = num(e.w, 940), ink = pp ? '#16181d' : '#f1f2f4';
@@ -1128,7 +1144,8 @@ const EXPLAIN_CSS = `<style>
 .scene .pnl{width:100%;height:100%;display:flex;flex-direction:column;background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 24px 60px rgba(20,24,30,.18),0 2px 6px rgba(20,24,30,.08)}
 .scene .pnb{display:flex;align-items:center;gap:10px;height:58px;padding:0 22px;background:#f1f1ee;border-bottom:1px solid #e4e3dc;font-size:26px;color:#5b616a}
 .scene .pnb i{width:14px;height:14px;border-radius:50%;background:#d6d5cf}.scene .pnb span{margin-left:14px}
-.scene .pni{flex:none;display:block;width:100%;height:auto}
+.scene .pnv{flex:1;min-height:0;overflow:hidden}.scene .pni{flex:none;display:block;width:100%;height:auto}
+@keyframes pnzoom{from{width:100%;margin-left:0;margin-top:0}}
 .scene .hdr{display:flex;justify-content:space-between;align-items:flex-end}
 .scene .hdk{font-weight:800;font-size:34px;letter-spacing:3px;text-transform:uppercase}
 .scene .hds{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-size:80px;line-height:.9}

@@ -167,8 +167,16 @@ test('panel: white card with shadow, optional browser bar, screenshot and accent
   assert.deepEqual(checkScene(spec), []);
   const html = scene(spec, esc, icon);
   assert.match(html, /class="scene paper bggrid"/);
-  assert.match(html, /<div class="pnl" style="box-shadow:0 0 0 6px [^"]+"><div class="pnb"><i><\/i><i><\/i><i><\/i><span>ksef\.podatki\.gov\.pl<\/span><\/div><img class="pni" src="file:\/\/\/tmp\/shot\.png"/);
+  assert.match(html, /<div class="pnl" style="box-shadow:0 0 0 6px [^"]+"><div class="pnb"><i><\/i><i><\/i><i><\/i><span>ksef\.podatki\.gov\.pl<\/span><\/div><div class="pnv"><img class="pni" src="file:\/\/\/tmp\/shot\.png"/);
   assert.match(html, /\.pni\{flex:none;display:block;width:100%;height:auto\}/);  // full width, never the left edge cut
   assert.match(checkScene(sc([{ ...p, w: 0 }])).join(';'), /"w" and "h"/);
   assert.match(checkScene(sc([{ ...p, img: 'javascript:x' }])).join(';'), /"img" = a file:/);
+  // crop: one detail zoomed to the card width (+ push-in from the whole page at crop_at)
+  const z = scene(sc([{ ...p, crop: [0.5, 0.1, 0.25], crop_at: 1.2 }], { look: 'paper' }), esc, icon);
+  assert.match(z, /class="pni" src="[^"]+" alt="" style="max-width:none;width:400%;margin-left:-200%;margin-top:-40%;animation:pnzoom \.8s [^"]+ 1\.2s both"/);
+  assert.match(z, /@keyframes pnzoom\{from\{width:100%;margin-left:0;margin-top:0\}\}/);
+  assert.deepEqual(checkScene(sc([{ ...p, crop: [0.5, 0.1, 0.25] }])), []);
+  assert.match(checkScene(sc([{ ...p, crop: [0.8, 0, 0.3] }])).join(';'), /"crop" = \[x, y, w\]/);
+  assert.match(checkScene(sc([{ ...p, crop: [0, 0, 0.3], img: undefined }])).join(';'), /"crop" needs "img"/);
+  assert.match(checkScene(sc([{ ...p, crop_at: 1 }])).join(';'), /"crop_at" needs "crop"/);
 });
