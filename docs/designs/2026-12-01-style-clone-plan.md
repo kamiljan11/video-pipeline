@@ -93,6 +93,7 @@ Ready now:
 - gates (warn): `scene_beat`, `scene_visual`, `scene_variety`, `scene_concrete`, `scene_unique` (>= 62 % no layout twin, no text twice).
 - after render: `python3 style_measure.py out/<short>.mp4 -o <work>/measure.json`, compare with house-style 2b bands.
 - Kamil watches locally before anything is published.
+Not run on Kamil's real material yet (non-goal until his long is recorded); `scene_unique` 62 % = C4 p10 band (p50 87 %, arjay 96 %), raise after the test.
 Known gaps found on the mock sheet (7 fake scenes, 2026-12-01): `flow` (col) and `bars` draw small in the 9:16 split -> set
 `size`/`w` per scene or scale them; motion F.card token, blur-dip transition, caption keyword accent in ASS, SFX on landings not built yet.
 

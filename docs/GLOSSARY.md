@@ -133,3 +133,5 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **beat** — 1-2 s mowy, na które przypada jedna zmiana obrazu (nowy obiekt albo nowy stan sceny).
 - **biblia filmu** — świat, rekwizyty i metafory jednego filmu, z których powstają ekrany jego beatów.
 - **pasmo (band) p10/p50/p90** — rozrzut miary w shortach referencyjnych; nasz short zalicza, gdy mieści się w paśmie (`style_measure.py`).
+- **karta cytatu (`quote`)** — scena z cytatem jak powiedziany; fragment w `*gwiazdkach*` dostaje zakreślenie na `sweep_at` (README › Scena).
+- **bliźniak układu** — dwie sceny filmu z tymi samymi elementami w tych samych miejscach (rodzaj + komórka siatki 120 px); bramka `scene_unique` chce >= 62 % scen bez bliźniaka.

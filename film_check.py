@@ -992,7 +992,13 @@ class Film:
         if not self.scene_specs(): return True, "no drawn scene on screen (nothing to measure)"
         return not bad, "; ".join(bad[:8]) or "scenes show real rows, not placeholders"
 
-    GRID_PX = 120  # two pieces within one 120 px cell sit in the same place (layout twin, C4)
+    GRID_PX = 120  # coordinates snap to 120 px cells (round(v / 120)); same kind in the same cell = same place (layout twin, C4).
+    # Snapping, not a distance test: two pieces a few px apart across a cell edge count as different places (warn gate, observe)
+
+    @classmethod
+    def grid_cell(cls, v) -> int | None:
+        """a piece coordinate on the 120 px grid; None when it is not a number (checkScene refuses such a spec before render)"""
+        return round(float(v) / cls.GRID_PX) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
     def scene_unique(self, min_share: float = 0.62, min_scenes: int = 3):
         """Kamil 2026-12-01 ("rama jest podobna ... ale calosc jest unikatowo rysowana", ADR-0035): the frame repeats, the picture
@@ -1003,21 +1009,23 @@ class Film:
         scenes = sorted(self.scene_specs(), key=lambda x: x[0]["at"])
         for o, sp in scenes:
             own = [e for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
-            sig = tuple(sorted((str(e.get("k")), round(float(e.get("x") or 0) / self.GRID_PX), round(float(e.get("y") or 0) / self.GRID_PX)) for e in own))
+            if not own: continue  # a scene of tied pieces only has no picture of its own to compare
+            sig = tuple(sorted((str(e.get("k")), self.grid_cell(e.get("x")), self.grid_cell(e.get("y"))) for e in own))
             sigs.setdefault(sig, []).append(o["id"])
             for e in own:
                 t = e.get("t") if isinstance(e.get("t"), str) else e.get("text") if isinstance(e.get("text"), str) else None
                 if t and len(t.strip()) >= 4: texts.setdefault(t.strip().lower(), []).append(o["id"])
-        if len(scenes) < min_scenes: return True, f"{len(scenes)} drawn scenes (< {min_scenes}: not judged)"
+        n = sum(len(ids) for ids in sigs.values())
+        if n < min_scenes: return True, f"{n} drawn scenes (< {min_scenes}: not judged)"
         unique = sum(len(ids) for ids in sigs.values() if len(ids) == 1)
-        share = unique / len(scenes)
+        share = unique / n
         bad = []
         if share < min_share:
             twins = [ids for ids in sigs.values() if len(ids) > 1]
-            bad.append(f"{unique}/{len(scenes)} scenes without a layout twin ({share:.0%} < {min_share:.0%}); twins: " + "; ".join("=".join(t) for t in twins[:4]))
+            bad.append(f"{unique}/{n} scenes without a layout twin ({share:.0%} < {min_share:.0%}); twins: " + "; ".join("=".join(t) for t in twins[:4]))
         dup = [f"\"{t[:30]}\" in {', '.join(ids)}" for t, ids in texts.items() if len(set(ids)) > 1]
         if dup: bad.append("text drawn twice: " + "; ".join(dup[:4]))
-        return not bad, "; ".join(bad) or f"{unique}/{len(scenes)} scenes unique ({share:.0%}), no text drawn twice"
+        return not bad, "; ".join(bad) or f"{unique}/{n} scenes unique ({share:.0%}), no text drawn twice"
 
     def list_items(self, min_on: float = 3):
         """round 2 S11: list item cards in a short stay >= 3 s each (build_edl already holds each to <= 0.3 s after its

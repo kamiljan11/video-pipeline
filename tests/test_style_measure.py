@@ -113,6 +113,12 @@ class EdgeCaseTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "max 180 s"):
             style_measure.analyse(str(f))
 
+    def test_hung_tool_exits_with_timeout_reason(self) -> None:
+        from unittest import mock
+        hung = subprocess.TimeoutExpired("ffprobe", 600)
+        with mock.patch.object(style_measure.subprocess, "run", side_effect=hung), self.assertRaisesRegex(SystemExit, "timed out after 600 s"):
+            style_measure.run(["ffprobe", "-i", "x.mp4"])
+
     def test_missing_file_exits_with_ffprobe_message(self) -> None:
         with self.assertRaisesRegex(SystemExit, "ffprobe failed"):
             style_measure.analyse(str(self.dir / "nope.mp4"))
