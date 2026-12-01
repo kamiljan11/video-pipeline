@@ -56,5 +56,63 @@ class StyleMeasureTest(unittest.TestCase):
         self.assertLessEqual(self.r["change_major"]["events"], 3)
 
 
+def ffmpeg(*args: str) -> None:
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True)
+
+
+class EdgeCaseTest(unittest.TestCase):
+    """durations come from the video stream; clips we cannot measure exit with a readable reason"""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_longer_audio_does_not_stretch_the_video_clock(self) -> None:
+        f = self.dir / "av.mp4"
+        ffmpeg("-f", "lavfi", "-i", "color=c=gray:s=1080x1920:r=30:d=3", "-f", "lavfi", "-i", "sine=d=6",
+               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(f))
+        r = style_measure.analyse(str(f))
+        self.assertAlmostEqual(r["dur"], 3.0, delta=0.1)
+        self.assertEqual(r["frames"], 90)
+
+    def test_too_short_clip_exits_with_reason(self) -> None:
+        f = self.dir / "s.mp4"
+        ffmpeg("-f", "lavfi", "-i", "color=c=gray:s=1080x1920:r=30:d=0.4", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(f))
+        with self.assertRaisesRegex(SystemExit, "need >= 1.0 s"):
+            style_measure.analyse(str(f))
+
+    def test_audio_only_exits_with_reason(self) -> None:
+        f = self.dir / "a.m4a"
+        ffmpeg("-f", "lavfi", "-i", "sine=d=2", str(f))
+        with self.assertRaisesRegex(SystemExit, "no video stream"):
+            style_measure.analyse(str(f))
+
+    def test_missing_file_exits_with_ffprobe_message(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "ffprobe failed"):
+            style_measure.analyse(str(self.dir / "nope.mp4"))
+
+
+class FaceGeometryTest(unittest.TestCase):
+    """detector box scaling and the full-face / split rule, without a face video"""
+
+    def test_detector_box_scales_to_the_analysis_frame(self) -> None:
+        # 360x640 detector frame -> 108x192 analysis frame is 0.3x on both axes
+        self.assertEqual(style_measure.det_box([100.0, 400.0, 160.0, 200.0, 0.9]), (30, 120, 48, 60))
+
+    def test_tiny_box_keeps_one_pixel(self) -> None:
+        self.assertEqual(style_measure.det_box([0.0, 0.0, 1.0, 1.0])[2:], (1, 1))
+
+    def test_layout_state_by_face_centre(self) -> None:
+        self.assertEqual(style_measure.layout_state(None), "graphic")
+        self.assertEqual(style_measure.layout_state((30, 40, 48, 60)), "full_face")   # centre y 70/192 = 0.36
+        self.assertEqual(style_measure.layout_state((30, 130, 40, 40)), "split")      # centre y 150/192 = 0.78
+        # threshold: centre exactly at FULLFACE_YC counts as split
+        bh = 20; y = style_measure.FULLFACE_YC * style_measure.H - bh / 2
+        self.assertEqual(style_measure.layout_state((0, y, 10, bh)), "split")
+
+
 if __name__ == "__main__":
     unittest.main()

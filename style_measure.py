@@ -38,23 +38,52 @@ SAMPLE = 0.25  # layout sampling step, s
 YUNET = os.environ.get('YUNET_ONNX', str(Path(__file__).resolve().parent / 'models' / 'face_detection_yunet_2023mar.onnx'))
 
 
+MIN_DUR = 1.0  # s; shorter clips have no 0.5 s layout window and no visual-change steps to measure
+
+
+def run(cmd, text=False):
+    """subprocess.run with check; on failure exit with the command's own stderr instead of a bare traceback"""
+    p = subprocess.run(cmd, capture_output=True, text=text, check=False)
+    if p.returncode:
+        err = p.stderr if text else p.stderr.decode(errors='replace')
+        raise SystemExit(f"style_measure: {cmd[cmd.index('-i') + 1] if '-i' in cmd else cmd[-1]}: {cmd[0] if cmd[0] != 'nice' else cmd[3]} failed: {err.strip()[-400:]}")
+    return p
+
+
 def probe(path):
-    j = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
-        'stream=width,height,r_frame_rate,nb_frames:format=duration', '-of', 'json', path]))
+    """width, height, fps, duration of the VIDEO stream (the container duration counts a longer audio track too)"""
+    j = json.loads(run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                        'stream=width,height,r_frame_rate,duration:format=duration', '-of', 'json', path], text=True).stdout)
+    if not j.get('streams'): raise SystemExit(f"style_measure: {path}: no video stream")
     s = j['streams'][0]; n, d = s['r_frame_rate'].split('/')
-    return int(s['width']), int(s['height']), float(n) / float(d), float(j['format']['duration'])
+    dur = float(s.get('duration') or j['format']['duration'])
+    if dur < MIN_DUR: raise SystemExit(f"style_measure: {path}: video is {dur:.2f} s, need >= {MIN_DUR} s")
+    return int(s['width']), int(s['height']), float(n) / float(d), dur
 
 
 def scene_cuts(path):
-    p = subprocess.run(['nice', '-n', '19', 'ffmpeg', '-v', 'info', '-i', path, '-vf', f"scale=270:480:flags=area,select='gt(scene,{SCENE_T})',showinfo",
-                        '-an', '-f', 'null', '-'], capture_output=True, text=True, check=True)
+    p = run(['nice', '-n', '19', 'ffmpeg', '-v', 'info', '-i', path, '-vf', f"scale=270:480:flags=area,select='gt(scene,{SCENE_T})',showinfo",
+             '-an', '-f', 'null', '-'], text=True)
     return [round(float(m), 3) for m in re.findall(r'pts_time:([0-9.]+)', p.stderr)]
 
 
 def decode(path):
-    p = subprocess.run(['nice', '-n', '19', 'ffmpeg', '-v', 'error', '-i', path, '-an', '-vf', f'scale={W}:{H}:flags=area,format=bgr24',
-                        '-f', 'rawvideo', '-'], capture_output=True, check=True)
+    p = run(['nice', '-n', '19', 'ffmpeg', '-v', 'error', '-i', path, '-an', '-vf', f'scale={W}:{H}:flags=area,format=bgr24',
+             '-f', 'rawvideo', '-'])
     return np.frombuffer(p.stdout, np.uint8).reshape(-1, H, W, 3)
+
+
+def det_box(face_row):
+    """YuNet box on the 360x640 detector frame -> int box (x, y, w, h) on the 108x192 analysis frame (both 0.3x)"""
+    fx, fy, fw, fh = (float(v) * W / 360 for v in face_row[:4])
+    return int(fx), int(fy), max(1, int(fw)), max(1, int(fh))
+
+
+def layout_state(box):
+    """None -> 'graphic'; face centre above FULLFACE_YC of the height -> 'full_face' (face fills frame), else 'split' (tile below)"""
+    if box is None: return 'graphic'
+    _, y, _, bh = box
+    return 'full_face' if (y + bh / 2) / H < FULLFACE_YC else 'split'
 
 
 def runs(mask):
@@ -79,11 +108,11 @@ def analyse(path, debug=None):
                    'max_gap_s': round(float(np.max(np.diff([0] + cuts + [dur]))), 2)}
     # ---- face box per layout sample (YuNet) ----
     k = max(2, round(0.5 * fps_eff))
+    if not os.path.isfile(YUNET): raise SystemExit(f'style_measure: face model missing: {YUNET} (set YUNET_ONNX)')
     det = cv2.FaceDetectorYN.create(YUNET, '', (360, 640), 0.6)
-    pr = subprocess.run(['nice', '-n', '19', 'ffmpeg', '-v', 'error', '-i', path, '-an', '-vf', 'fps=4,scale=360:640:flags=area', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], capture_output=True, check=True)
+    pr = run(['nice', '-n', '19', 'ffmpeg', '-v', 'error', '-i', path, '-an', '-vf', 'fps=4,scale=360:640:flags=area', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'])
     det_frames = np.frombuffer(pr.stdout, np.uint8).reshape(-1, 640, 360, 3)
     samples = []  # dict per 0.25 s
-    face_bbox_at = {}
     for ts in np.arange(0, dur - 0.5, SAMPLE):
         i = int(ts * fps_eff); i2 = min(n, i + k)
         win = gray[i:i2]
@@ -93,12 +122,10 @@ def analyse(path, debug=None):
         fi = min(len(det_frames) - 1, round((ts + 0.25) * 4))
         _, faces = det.detect(det_frames[fi]) if len(det_frames) else (None, None)
         if faces is not None and len(faces):
-            fx, fy, fw, fh = [float(v) * 108 / 360 for v in faces[int(np.argmax(faces[:, 2] * faces[:, 3])), :4]]
-            x, y, bw, bh = int(fx), int(fy), max(1, int(fw)), max(1, int(fh))
+            x, y, bw, bh = det_box(faces[int(np.argmax(faces[:, 2] * faces[:, 3]))])
             s.update(face=True, area=bw * bh, bbox=[x, y, bw, bh], yc=float((y + bh / 2) / H), xc=float((x + bw / 2) / W))
-            face_bbox_at[len(samples)] = (x, y, bw, bh)
         s.setdefault('face', False)
-        s['state'] = 'graphic' if not s['face'] else ('full_face' if s['yc'] < FULLFACE_YC else 'split')
+        s['state'] = layout_state(s['bbox'] if s['face'] else None)
         samples.append(s)
     # ---- tile top for split samples: walk up from the face while the colour stays equal to the tile background ----
     # bg colour = median BGR of 2 columns just left+right of the face blob at face mid height; rows above the face top
