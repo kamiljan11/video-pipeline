@@ -53,6 +53,27 @@ Tool to build: tools/style_measure.py <video> -> JSON. Run it on the references 
 | blind viewer | agent gets contact sheets of ours + 2 references shuffled, picks "which is not from the channel family" | ours not picked more than chance |
 Kamil watches the 3 Shorts locally before anything is published (memory: watch locally).
 
+## Logic change (Kamil 2026-12-01): fixed frame, every screen drawn for what is said
+Problem today: the planner picks from a short menu of pieces (gfx/scene_lib.mjs KINDS + 1 toon), so screens repeat
+("kilka mozliwosci na krzyz"), same complaint as the dworak film ("nuda", dry8: 2 screen types).
+Reference channels: the FRAME repeats (grid, skin, card shapes, motion tokens, caption style), the CONTENT of each
+screen is new and literal to the sentence (door handle -> bot rattling doors).
+New split:
+| fixed per brand (house-style.md, theme json, motion_tokens.mjs) | new per beat (generated) |
+|---|---|
+| layout grid, face tile, safe zones, palette, fonts, card radius/shadow, easing + durations, caption style, SFX set | what is drawn: objects, metaphor, props, the scene composition, which words trigger which event |
+How: per beat (1-2 s of speech) the model reads the words, writes a one-line visual metaphor, then composes the scene
+from primitives (shapes, icons, text, UI parts, drawn props) or writes a bespoke SVG/HTML piece inside the skin
+tokens. Screen types (quote card, counter, checklist, UI replica, drawn world...) stay as a frame, not as the content.
+New checks (added to step 4):
+| metric | how | pass |
+|---|---|---|
+| repeat | perceptual hash + layout signature of every screen vs all screens in this Short and the last 5 Shorts | no pair under the duplicate threshold (set from references) |
+| literalness | judge agent gets the words of the beat + the frame, scores "does the picture show what is said" 0-2 | median 2, no 0 |
+| type spread | screen types per Short | >= 4, no type > 40 % of screen time |
+Risk: generated SVG can break the skin or look cheap -> scene_check keeps the token rules (palette dE, fonts, safe zones),
+and a bad piece falls back to a frame type with new content, never to an old screen.
+
 ## Step 5: Saturday run (Kamil's long -> 3 test Shorts)
 - Short 1: quote/source cards + highlighter + checklist + counter (Saraev/Distilled news family), skin kamiljan dark.
 - Short 2: rebuilt UI (terminal/browser) typing + word ticks + numbered tiles (Nick/Nivedan family), skin kamiljan paper.
