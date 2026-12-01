@@ -1,0 +1,13 @@
+{
+  "name": "kamiljan",
+  "source": "kamiljan.com compiled CSS site-B55-tGUN.css (read 2026-12-01): bg #06101A, surface #0E1E2A, accent teal #0891B2 / bright #22D3EE, paper #FAFAF8, paper line #E3E3DF, ink #23272D, accent on paper #0A7D8C, second accent rust #B4442E; fonts Syne / Inter / Newsreader. Derived (not on the site): --scrim-rgb (bg halved), --mute, --mute-2, --track, --track-ink, --line, --alert",
+  "css": {
+    "--acc": "#22D3EE", "--acc-rgb": "34,211,238", "--ink": "#06101A",
+    "--panel-rgb": "14,30,42", "--scrim-rgb": "3,8,13",
+    "--bg-a": "#0E1E2A", "--bg-b": "#06101A", "--end-bg": "#06101A",
+    "--soft": "#FAFAF8", "--soft-2": "#FFFFFF", "--mute": "#B7C4CC", "--mute-2": "#5E7380",
+    "--track": "#16303F", "--track-ink": "#B7C4CC", "--line": "#2A4757", "--card": "#0E1E2A", "--acc-dim": "#0891B2",
+    "--paper": "#FAFAF8", "--paper-line": "#E3E3DF", "--paper-ink": "#23272D", "--paper-margin": "#0A7D8C",
+    "--pen": "#0A7D8C", "--pen-soft": "#5E7380", "--alert": "#B4442E"
+  }
+}
