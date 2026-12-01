@@ -988,6 +988,9 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
     let x0 = 0, y0 = 0, x1 = el.offsetWidth, y1 = el.offsetHeight;
     for (const d of el.querySelectorAll ? el.querySelectorAll('*') : []) {
       if (!(d.offsetWidth > 0 && d.offsetHeight > 0)) continue;
+      // a span wrapped over two lines (a swept *part* of a quote or post) reports one box as wide as both lines: the camera
+      // zoomed out to fit a box that is not there (post at 0.89 instead of 1.23, 2026-12-01); its block parent holds it anyway
+      if (d.getClientRects && d.getClientRects().length > 1) continue;
       let x = 0, y = 0, n = d;
       for (; n && n !== el; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
       if (n !== el) continue;

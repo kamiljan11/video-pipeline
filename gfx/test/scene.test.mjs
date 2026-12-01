@@ -222,3 +222,16 @@ test('term: "out_start" after "out_at" is named (the output would start after th
   assert.ok(t(4).some(b => b.includes('"out_start"')), t(4).join('\n'));
   assert.ok(!t(1.5).some(b => b.includes('"out_start"')));
 });
+
+test('sceneFit skips a span wrapped over two lines (a swept part of a post): its box is not the piece (2026-12-01)', () => {
+  const wrapped = { offsetWidth: 900, offsetHeight: 50, offsetLeft: 300, offsetTop: 100, offsetParent: null, getClientRects: () => [{}, {}] };
+  const line = { offsetWidth: 600, offsetHeight: 50, offsetLeft: 0, offsetTop: 100, offsetParent: null, getClientRects: () => [{}] };
+  const post = { dataset: { id: 'p' }, offsetLeft: 100, offsetTop: 200, offsetWidth: 680, offsetHeight: 300, classList: { contains: () => true }, style: {}, querySelectorAll: () => [wrapped, line] };
+  wrapped.offsetParent = post; line.offsetParent = post;
+  const world = { dataset: { cam: JSON.stringify([{ t: 0, on: ['p'], zmax: 1.8, pad: 0 }]), dur: '4' }, querySelectorAll: () => [post], style: {} };
+  globalThis.document = { querySelector: () => world, createElement: () => ({ textContent: '' }), head: { appendChild: () => {} } };
+  try {
+    const [st] = sceneFit({ x: 0, y: 0, w: 960, h: 930 }, camKeyframes.toString(), null, null, null, frameStops.toString());
+    assert.ok(Math.abs(st.z - 960 / 680) < 1e-9, `z ${st.z}`);  // framed on the card (680), not card + the wrapped span (1200)
+  } finally { delete globalThis.document; }
+});
