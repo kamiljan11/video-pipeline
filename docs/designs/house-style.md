@@ -13,6 +13,18 @@ another Short of the same channel (C4, p10-p90 62-96 %); in the drawn channel 0.
 Per film: film bible (world, props, metaphors for this topic) -> per beat a new object or a new STATE of the current
 scene (C6: one scene ~40 states in a Distilled film), not a full new drawing every sentence.
 
+## 1b. Common grammar of all 12 channels (Kamil 2026-12-01: "wspolna wyciagnac z tych wszystkich") and where our mock misses it
+Source: grid of 36 mid-film frames (3 per channel) + C6 G1-G7 (measured). Rules held by >= 6 of 8 talking channels unless noted.
+| # | common rule | evidence | our mock v2 |
+|---|---|---|---|
+| 1 | the picture is the REAL object of the sentence: UI window, app screenshot, tweet, source page, product card; drawings only in drawn channels | C6 G4 8/8; grid: Saraev/Eric/Nick/nivedan UI cards, Krupinski source cards, arjay tables + browser | drawn generic pieces, no screenshot of the named thing -> wire `webshot` into scenes |
+| 2 | one white card floating on an off-white base, soft shadow, radius ~16-30 px, ~88 % wide, CENTRED over the seam | C6 G2 6/8, Saraev card x 64-1016 of 1080 | pieces flat on paper, left-aligned (arjay only), no shadow -> card shell with shadow, centred |
+| 3 | accent only on fixed places: title plate, card border/handles, badge, mascot, one caption keyword | C6 G3 6/8 | accent on rules and numbers, OK; add card border / handles |
+| 4 | background never empty-flat for long: faint grid (Nick 25.5 px), leaf shadow, paper fiber, glow | C6 G7 7/8 | flat paper -> faint grid or tone shift token |
+| 5 | face always big, graphic above, caption sits on the seam: white, bold, 1-3 words, keyword in accent or serif italic, no box | C1 split 41-52 %, C2 keyword 7/11, grid | mock caption OK, real ASS still one Montserrat style -> build |
+| 6 | one signature element across films (mascot, handles, end card, hook tile) | C6 G5 7/8 | none -> own mascot decision (Kamil) |
+| 7 | content changes every ~1.1 s inside the card (rows tick, values count, cursor clicks) | C1 p50 1.1 s, C5 | scene_beat gate exists; mock stills cannot show it |
+
 ## 2. Fixed frame (per brand skin)
 | slot (values: the theme JSON is the source of truth) | kamiljan (style/themes/kamiljan.json) | dworak (style/themes/dworak.json) | reference basis |
 |---|---|---|---|
