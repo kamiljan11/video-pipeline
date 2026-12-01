@@ -168,6 +168,7 @@ test('panel: white card with shadow, optional browser bar, screenshot and accent
   const html = scene(spec, esc, icon);
   assert.match(html, /class="scene paper bggrid"/);
   assert.match(html, /<div class="pnl" style="box-shadow:0 0 0 6px [^"]+"><div class="pnb"><i><\/i><i><\/i><i><\/i><span>ksef\.podatki\.gov\.pl<\/span><\/div><img class="pni" src="file:\/\/\/tmp\/shot\.png"/);
+  assert.match(html, /\.pni\{flex:none;display:block;width:100%;height:auto\}/);  // full width, never the left edge cut
   assert.match(checkScene(sc([{ ...p, w: 0 }])).join(';'), /"w" and "h"/);
   assert.match(checkScene(sc([{ ...p, img: 'javascript:x' }])).join(';'), /"img" = a file:/);
 });

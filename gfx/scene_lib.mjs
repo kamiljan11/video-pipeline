@@ -622,7 +622,8 @@ const PIECES = {
     inner: `<div class="bgv" style="font-size:${num(e.size, 220)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
       + `${e.sub ? `<div class="bgs">${esc(kt(e.sub))}</div>` : ''}`,
   }),
-  // the card: pieces listed after it sit on top of it; "img" fills it (object-fit cover, top aligned), "title" = a browser-like bar
+  // the card: pieces listed after it sit on top of it; "img" = a screenshot at the full card width, top aligned, the bottom cut by
+  // the card (object-fit cover cut the left edge of a wide page: "tem e-Faktur" in mock v3, 2026-12-01); "title" = a browser-like bar
   panel: (e, { esc, tn }) => ({ style: `width:${num(e.w, 940)}px;height:${num(e.h, 600)}px;`,
     inner: `<div class="pnl"${e.edge ? ` style="box-shadow:0 0 0 6px ${tn},0 24px 60px rgba(20,24,30,.18)"` : ''}>`
       + `${e.title ? `<div class="pnb"><i></i><i></i><i></i><span>${esc(e.title)}</span></div>` : ''}`
@@ -1127,7 +1128,7 @@ const EXPLAIN_CSS = `<style>
 .scene .pnl{width:100%;height:100%;display:flex;flex-direction:column;background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 24px 60px rgba(20,24,30,.18),0 2px 6px rgba(20,24,30,.08)}
 .scene .pnb{display:flex;align-items:center;gap:10px;height:58px;padding:0 22px;background:#f1f1ee;border-bottom:1px solid #e4e3dc;font-size:26px;color:#5b616a}
 .scene .pnb i{width:14px;height:14px;border-radius:50%;background:#d6d5cf}.scene .pnb span{margin-left:14px}
-.scene .pni{flex:1;width:100%;min-height:0;object-fit:cover;object-position:top}
+.scene .pni{flex:none;display:block;width:100%;height:auto}
 .scene .hdr{display:flex;justify-content:space-between;align-items:flex-end}
 .scene .hdk{font-weight:800;font-size:34px;letter-spacing:3px;text-transform:uppercase}
 .scene .hds{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-size:80px;line-height:.9}

@@ -21,7 +21,7 @@ Source: grid of 36 mid-film frames (3 per channel) + C6 G1-G7 (measured). Rules 
 | 2 | one white card floating on an off-white base, soft shadow, radius ~16-30 px, ~88 % wide, CENTRED over the seam | C6 G2 6/8, Saraev card x 64-1016 of 1080 | pieces flat on paper, left-aligned (arjay only), no shadow -> card shell with shadow, centred |
 | 3 | accent only on fixed places: title plate, card border/handles, badge, mascot, one caption keyword | C6 G3 6/8 | accent on rules and numbers, OK; add card border / handles |
 | 4 | background never empty-flat for long: faint grid (Nick 25.5 px), leaf shadow, paper fiber, glow | C6 G7 7/8 | flat paper -> faint grid or tone shift token |
-| 5 | face always big, graphic above, caption sits on the seam: white, bold, 1-3 words, keyword in accent or serif italic, no box | C1 split 41-52 %, C2 keyword 7/11, grid | mock caption OK, real ASS still one Montserrat style -> build |
+| 5 | face always big, graphic above, caption sits on the seam, bold, 1-3 words, keyword in accent or serif italic. Colour follows the ground (re-measured 2026-12-01, 100 px grid on full frames): on paper/grid = DARK ink, no box (Nick, Eric); over the face = white box with thin border and dark text (arjay) or dark pill with white text (Marcin) | C1 split 41-52 %, C2 keyword 7/11, grid | mock caption OK, real ASS still one Montserrat style -> build |
 | 6 | one signature element across films (mascot, handles, end card, hook tile) | C6 G5 7/8 | none -> own mascot decision (Kamil) |
 | 7 | content changes every ~1.1 s inside the card (rows tick, values count, cursor clicks) | C1 p50 1.1 s, C5 | scene_beat gate exists; mock stills cannot show it |
 
@@ -122,3 +122,19 @@ captioned channels, whole-phrase swap allowed as a second mode, caption y 44-84 
 Code route, cheapest first: UI diagram on paper (arjay) -> flat geometric pictograms -> line drawing on white -> puppets (no).
 Gaps: no ms word sync for these (C3), fonts guessed, CasuallyExplained "30 % unique" is an artefact of its fixed white frame.
 Sources (outside git): PROFILE-arjay_the_dev.md, COMPONENT-C2/C4-C7 "Top-up" sections.
+
+## 9. Measured gap, mock v4 vs references (2026-12-01, full 1080x1920 frames, 100 px grid)
+
+Three screen types (C1 shares): speaker only 18-27 %, speaker at the bottom 41-52 %, screen only 27-37 %; 6.4 / 16.8 / 22.8
+switches a minute (p10/p50/p90). Measured on EricWTech 4REGIFWaDMI 9 s, arjay_the_dev 8rTde5s0Eq0 15.5 s, nickautomates FHe5aDxOCCU 3 s.
+
+| what | references | ours (v4) | fix |
+|---|---|---|---|
+| layouts in 9:16 | all 3, switching ~17/min | split + corner only; no "speaker only", no "screen only" layout; layout fixed per card | layouts `face` + `full` in render/assemble + a switch plan per beat, checked against the C1 bands |
+| what the screen shows | ONE detail of the real thing, zoomed until its text is 40-70 px (Eric: one Star 3.5k button fills the card, blue focus ring) | the whole page shrunk, body text ~10 px, unreadable on a phone | `panel` gets `crop` (region of the screenshot) + `ring` on it; scene_check: text in a screenshot >= 28 px |
+| graphic fill | top band filled from y ~120 to the caption; screen-only stacks 2 cards down to ~0.85 H | card floats mid band, empty strips above and below; screen-only ends at ~0.27 H | camera fit fills the band (zmax), screen-only safe area to 0.85 H |
+| face tile | 47 % of H (Eric), head ~45 % of tile width, rounded top corners; arjay = cut-out person over the card | 35 % of H, head ~20 % of tile width (wide wall shot) | tighter crop by face_w (color_ref) + taller tile option |
+| caption | dark on paper, boxed over face (rule 5 above) | white in v3 (wrong on paper); v4 mock follows rule 5, real ASS not yet | ASS styles per ground |
+| depth | cursor, selection handles, cut-out over card, mascot | none yet | cursor/ring pieces exist; cut-out = later |
+
+Fixed now: a wide screenshot in `panel` was cut on the left by object-fit cover ("tem e-Faktur"); now full width, top aligned.
