@@ -80,6 +80,6 @@ Lemo-Opuscar (lemomo-ai/lemo-opuscar, MIT per typingmind): Claude Code skill, 43
 | Dawid Banaszek (PL) aajTE0aXyic | 41 s | 10 | same template as Saraev in Polish: coral serif italic keyword ("ambitny", "fachowiec"), pixel crab mascot, terminal replica labelled "SYMULACJA", checklist ticks on words, calendar card |
 | Tech With Tim cutv5WGp1jg | 39 s | 2 | gold-on-black monochrome glow diagrams with corner brackets, gauge, context bar filling 0 -> 17 -> 66 %, active word white / rest grey captions, progress bar at the bottom |
 
-Shared elements = the Claude brand look (coral #D97757 accent, serif italic, the 16-bit Claude crab). Source found:
+Shared elements = the Claude brand look (coral #D97757 accent, serif italic, the 16-bit Claude crab). NOT proven which tool they use; a kit that reproduces this look:
 ctskool/claude-edit (MIT, kit default look "ivory" uses #d97757; look "sky" = "a 16-bit Claude acts the short out", README.md:58;
 reference-look.md = procedure to measure a reference reel and save it as a named look). Vet: ~/Dane/ref-styles/2026-12-01/VET-systems.md.
