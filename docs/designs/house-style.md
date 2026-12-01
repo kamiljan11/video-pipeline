@@ -1,7 +1,7 @@
 # House style for Shorts: fixed frame, content drawn per beat (DRAFT 2026-12-01)
 
 Source: component reports C2, C4, C5, C6, C7 (measured on 8 reference channels, 80 Shorts; bands p10/p50/p90) and
-5 channel profiles. Raw reports live outside git (~/Dane/ref-styles/2026-12-01/components/). Pending: C3 (word sync), and the drawn channels (kurzgesagt, ExtraHistory, CasuallyExplained) + arjay_the_dev.
+5 channel profiles. Raw reports live outside git (~/Dane/ref-styles/2026-12-01/components/). Pending: the drawn channels (kurzgesagt, ExtraHistory, CasuallyExplained) + arjay_the_dev.
 Plan and checks: docs/designs/2026-12-01-style-clone-plan.md.
 
 ## 1. The rule
@@ -84,6 +84,13 @@ No AI video clips (Kamil 2026-11-07).
 | opening | already in the working layout (split on frame 0), first overlay move at 0.1 s | graphic | check hook |
 | safe zones | overlay motion stays out of bottom 20 % and right 14 % (7/8) | same | check |
 
+## 6b. Word sync (C3, 28 videos, 11 channels, whisper word times)
+- Most visual events are free, not word-locked: locked share median 19 % (0-57 %); >= 60 % free in 10/11 channels.
+  -> lock only the key moments (keyword caption, tick, counter start, quote highlight); the rest rides the beat.
+- Locked events start 0-50 ms BEFORE the word (median lag -53..+10 ms, never later than +50 ms) -> lead token 0-1.5 frames.
+- Cuts sit in pauses: next word starts 73-100 ms after the cut (6/10); 0-22 % of cuts inside a word vs 32-48 % by chance.
+- Entrances build 6-20 frames; the word lands at the START of the build.
+- Ours: piece times are hand-typed or evenly spread (gfx/scene_lib.mjs:278, gfx/maxim_lib.mjs:22-30), no link to the word list.
+
 ## 8. Pending sections
-- Word-sync lag per event type: C3.
 - Drawn styles measured (kurzgesagt, ExtraHistory, CasuallyExplained) and arjay_the_dev ("visualizes what he says", Kamil): top-up agent.

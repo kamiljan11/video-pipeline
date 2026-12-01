@@ -90,6 +90,12 @@ class EdgeCaseTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "no video stream"):
             style_measure.analyse(str(f))
 
+    def test_too_long_clip_exits_before_decoding(self) -> None:
+        f = self.dir / "long.mp4"
+        ffmpeg("-f", "lavfi", "-i", "color=c=gray:s=64x64:r=5:d=181", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(f))
+        with self.assertRaisesRegex(SystemExit, "max 180 s"):
+            style_measure.analyse(str(f))
+
     def test_missing_file_exits_with_ffprobe_message(self) -> None:
         with self.assertRaisesRegex(SystemExit, "ffprobe failed"):
             style_measure.analyse(str(self.dir / "nope.mp4"))
@@ -112,6 +118,55 @@ class FaceGeometryTest(unittest.TestCase):
         # threshold: centre exactly at FULLFACE_YC counts as split
         bh = 20; y = style_measure.FULLFACE_YC * style_measure.H - bh / 2
         self.assertEqual(style_measure.layout_state((0, y, 10, bh)), "split")
+
+
+class FakeDetector:
+    """stands in for YuNet: one face box on the 360x640 detector frame, every frame"""
+
+    def __init__(self, box: list[float]) -> None:
+        self.box = box
+
+    def detect(self, _frame):
+        import numpy as np
+        return 1, np.array([self.box + [0.9]], dtype=np.float32)
+
+
+class FacePathTest(unittest.TestCase):
+    """analyse() with a face: split state, tile top walk, face kept out of the change zone"""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        import numpy as np
+        cls.tmp = tempfile.TemporaryDirectory()
+        video = Path(cls.tmp.name) / "split.mp4"
+        # cream graphic on top, a dark tile from y=1200 to the bottom (the face tile background), 3 s
+        ffmpeg("-f", "lavfi", "-i", "color=c=0xFAFAF8:s=1080x1920:r=30:d=3", "-f", "lavfi", "-i", "color=c=0x06101A:s=1080x720:r=30:d=3",
+               "-filter_complex", "[0:v][1:v]overlay=0:1200,format=yuv420p[v]", "-map", "[v]", "-c:v", "libx264", str(video))
+        # face 100x100 at (130, 470) on 360x640 -> (39, 141, 30, 30) on 108x192, centre y 0.81 -> split
+        fake = (FakeDetector([130.0, 470.0, 100.0, 100.0]), np.zeros((12, 640, 360, 3), np.uint8))
+        orig = style_measure.face_frames
+        style_measure.face_frames = lambda _path: fake
+        try:
+            cls.r = style_measure.analyse(str(video))
+        finally:
+            style_measure.face_frames = orig
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+
+    def test_split_state_all_the_time(self) -> None:
+        self.assertEqual(self.r["layout"]["share_of_time"]["split"], 1.0)
+        self.assertEqual(self.r["layout"]["state_switches"], 0)
+
+    def test_tile_top_found_at_the_tile_edge(self) -> None:
+        self.assertAlmostEqual(self.r["split"]["tile_top_px"]["p50"], 1200, delta=20)
+        self.assertAlmostEqual(self.r["split"]["graphic_h_frac"]["p50"], 0.625, delta=0.01)
+        self.assertEqual(self.r["split"]["face_h_px"]["p50"], 300)
+
+    def test_still_frame_has_no_changes_and_no_safe_zone(self) -> None:
+        self.assertEqual(self.r["change_major"]["events"], 0)
+        self.assertNotIn("safe_zone", self.r)
 
 
 if __name__ == "__main__":

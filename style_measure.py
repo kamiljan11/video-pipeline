@@ -12,7 +12,7 @@ ALL THRESHOLDS (change here only; calibrated 2026-12-01 on 89 reference Shorts, 
   STEP         = 0.1 s  visual-change sampling step.
   PIX_T        = 12     gray levels. |frame(t)-frame(t-STEP)| >= 12 counts as a changed pixel. h264 re-encode
                         noise after area downscale stays < ~6 levels (measured: static card frames give 0 changed px).
-  CHG_ANY      = 0.002  of frame px (41 px = 410x... ~ one 2-letter caption word region). Step is a "change" above it.
+  CHG_ANY      = 0.002  of frame px (about 41 analysis px = one short caption word). A step above it is a "change".
   CHG_MAJOR    = 0.03   of frame px: a card/screen swap, wipe, clip start. Used for "major change" intervals.
   LIVE_T       = 2      gray levels; a px is 'live' if |diff|>=2 on >= LIVE_RATE of the frames in a 0.5 s window
   LIVE_RATE    = 0.5    (camera noise + motion of real footage; flat graphics are exactly 0 after h264 skip blocks).
@@ -39,6 +39,7 @@ YUNET = os.environ.get('YUNET_ONNX', str(Path(__file__).resolve().parent / 'mode
 
 
 MIN_DUR = 1.0  # s; shorter clips have no 0.5 s layout window and no visual-change steps to measure
+MAX_DUR = 180.0  # s; longest reference Short is 180 s; the whole clip is decoded into RAM (about 2 GB at 10 min)
 
 
 def run(cmd, text=False):
@@ -56,8 +57,13 @@ def probe(path):
                         'stream=width,height,r_frame_rate,duration:format=duration', '-of', 'json', path], text=True).stdout)
     if not j.get('streams'): raise SystemExit(f"style_measure: {path}: no video stream")
     s = j['streams'][0]; n, d = s['r_frame_rate'].split('/')
-    dur = float(s.get('duration') or j['format']['duration'])
+    if float(d) == 0 or float(n) == 0: raise SystemExit(f"style_measure: {path}: no frame rate ({s['r_frame_rate']})")
+    try:
+        dur = float(s['duration'] if s.get('duration') not in (None, 'N/A') else j['format']['duration'])
+    except (KeyError, ValueError):
+        raise SystemExit(f"style_measure: {path}: no duration in ffprobe output") from None
     if dur < MIN_DUR: raise SystemExit(f"style_measure: {path}: video is {dur:.2f} s, need >= {MIN_DUR} s")
+    if dur > MAX_DUR: raise SystemExit(f"style_measure: {path}: video is {dur:.0f} s, max {MAX_DUR:.0f} s (Shorts only; whole clip is decoded into RAM)")
     return int(s['width']), int(s['height']), float(n) / float(d), dur
 
 
@@ -97,161 +103,190 @@ def q(a, ps=(10, 50, 90)):
     return {f'p{p}': (round(float(np.percentile(a, p)), 3) if len(a) else None) for p in ps}
 
 
-def analyse(path, debug=None):
-    w0, h0, fps, dur = probe(path)
-    fr = decode(path); n = len(fr); fps_eff = n / dur if dur else fps
-    gray = np.stack([cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in fr]).astype(np.int16)
-    out = {'file': path, 'w': w0, 'h': h0, 'fps': round(fps, 3), 'dur': round(dur, 3), 'frames': n}
-    cuts = scene_cuts(path)
-    out['cuts'] = {'n': len(cuts), 'per_min': round(len(cuts) / dur * 60, 2), 'times': cuts,
-                   'interval_s': q(np.diff([0] + cuts + [dur])) if cuts else None,
-                   'max_gap_s': round(float(np.max(np.diff([0] + cuts + [dur]))), 2)}
-    # ---- face box per layout sample (YuNet) ----
-    k = max(2, round(0.5 * fps_eff))
+def face_frames(path):
+    """YuNet detector + the video at 4 fps, 360x640 (the detector's input size)"""
     if not os.path.isfile(YUNET): raise SystemExit(f'style_measure: face model missing: {YUNET} (set YUNET_ONNX)')
     det = cv2.FaceDetectorYN.create(YUNET, '', (360, 640), 0.6)
     pr = run(['nice', '-n', '19', 'ffmpeg', '-v', 'error', '-i', path, '-an', '-vf', 'fps=4,scale=360:640:flags=area', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'])
-    det_frames = np.frombuffer(pr.stdout, np.uint8).reshape(-1, 640, 360, 3)
-    samples = []  # dict per 0.25 s
+    return det, np.frombuffer(pr.stdout, np.uint8).reshape(-1, 640, 360, 3)
+
+
+def layout_samples(gray, det, det_frames, dur, fps_eff, win_frames):
+    """one sample per SAMPLE s: live-pixel share, largest face box (analysis frame), layout state"""
+    samples = []
     for ts in np.arange(0, dur - 0.5, SAMPLE):
-        i = int(ts * fps_eff); i2 = min(n, i + k)
-        win = gray[i:i2]
+        first = int(ts * fps_eff)
+        win = gray[first:min(len(gray), first + win_frames)]
         if len(win) < 3: continue
         live = (np.abs(np.diff(win, axis=0)) >= LIVE_T).mean(0) >= LIVE_RATE
-        s: dict[str, Any] = {'t': round(float(ts), 2), 'live_frac': float(live.mean())}
-        fi = min(len(det_frames) - 1, round((ts + 0.25) * 4))
-        _, faces = det.detect(det_frames[fi]) if len(det_frames) else (None, None)
+        sample: dict[str, Any] = {'t': round(float(ts), 2), 'live_frac': float(live.mean()), 'face': False}
+        _, faces = det.detect(det_frames[min(len(det_frames) - 1, round((ts + 0.25) * 4))]) if len(det_frames) else (None, None)
         if faces is not None and len(faces):
             x, y, bw, bh = det_box(faces[int(np.argmax(faces[:, 2] * faces[:, 3]))])
-            s.update(face=True, area=bw * bh, bbox=[x, y, bw, bh], yc=float((y + bh / 2) / H), xc=float((x + bw / 2) / W))
-        s.setdefault('face', False)
-        s['state'] = layout_state(s['bbox'] if s['face'] else None)
-        samples.append(s)
-    # ---- tile top for split samples: walk up from the face while the colour stays equal to the tile background ----
-    # bg colour = median BGR of 2 columns just left+right of the face blob at face mid height; rows above the face top
-    # belong to the tile while >=60 % of columns in the face x-span +-14 px match bg within 28 BGR distance.
-    for idx, s in enumerate(samples):
-        if s['state'] != 'split': continue
-        i = min(n - 1, int(s['t'] * fps_eff) + k // 2); f = fr[i].astype(np.int16)
-        x, y, bw, bh = s['bbox']; ym = y + bh // 2
-        a0, a1 = max(0, int(x - .7 * bw)), max(1, int(x - .3 * bw)); b0, b1 = min(W - 1, int(x + 1.3 * bw)), min(W, int(x + 1.7 * bw))
-        def side(r0, r1, f=f, a0=a0, a1=a1, b0=b0, b1=b1):
-            return np.vstack([f[r0:r1, a0:a1].reshape(-1, 3), f[r0:r1, b0:b1].reshape(-1, 3)])
-        if a1 - a0 < 2 and b1 - b0 < 2: s['tile_top_px'] = None; continue
-        bg = np.median(side(ym - 2, ym + 3), axis=0)
-        top = ym
-        for yy in range(ym - 1, int(.2 * H), -1):
-            row = side(yy, yy + 1)
-            if (np.abs(row - bg).sum(1) <= 28).mean() >= 0.6: top = yy
-            else: break
-        s['tile_top_px'] = int(top * 10) if top < ym - 3 and top > int(.25 * H) else None  # walk starts at face mid: the head may stand above the tile (morenicksaraev)
-    st_ = [s['state'] for s in samples]
-    share = {k_: round(st_.count(k_) / len(st_), 3) for k_ in ('full_face', 'split', 'graphic')} if st_ else {}
-    out['layout'] = {'share_of_time': share, 'sample_step_s': SAMPLE}
-    # state switches
-    sw = [samples[i]['t'] for i in range(1, len(samples)) if st_[i] != st_[i - 1]]
-    out['layout']['state_switches'] = len(sw); out['layout']['switch_per_min'] = round(len(sw) / dur * 60, 2)
-    # smoothed switches (ignore flicker < 1 s): run lengths of states
-    rl = []; cur = 0
-    for i in range(1, len(st_) + 1):
-        if i == len(st_) or st_[i] != st_[i - 1]: rl.append((st_[i - 1], (i - cur) * SAMPLE)); cur = i
-    out['layout']['state_runs_s'] = {k_: q([r for s_, r in rl if s_ == k_]) for k_ in ('full_face', 'split', 'graphic')}
-    sp = [s for s in samples if s['state'] == 'split']
-    if sp:
-        tt = [s['tile_top_px'] for s in sp if s.get('tile_top_px')]
-        fh = [s['bbox'][3] * 10 for s in sp]
-        out['split'] = {'n_samples': len(sp), 'tile_top_px': q(tt) if tt else None, 'tile_top_known': len(tt),
-                        'graphic_h_frac': q([t / 1920 for t in tt]) if tt else None,
-                        'face_h_px': q(fh), 'face_yc': q([s['yc'] for s in sp])}
-    ff = [s for s in samples if s['state'] == 'full_face']
-    if ff: out['full_face'] = {'face_h_px': q([s['bbox'][3] * 10 for s in ff]), 'face_yc': q([s['yc'] for s in ff])}
-    # ---- visual change at STEP ----
-    st_n = max(1, round(STEP * fps_eff))
-    idx = np.arange(st_n, n, st_n)
-    d = np.abs(gray[idx] - gray[idx - st_n])
-    big = d >= PIX_T                                    # (m,H,W)
-    # exclude face blob region (nearest sample's bbox, padded) for the 'overlay' series
-    fb_mask = np.zeros_like(big)
-    for m_, ii in enumerate(idx):
-        si = min(len(samples) - 1, int(ii / fps_eff / SAMPLE))
-        if samples[si]['face']:
-            x, y, bw, bh = samples[si]['bbox']; pad = 6
-            fb_mask[m_, max(0, y - pad):y + bh + pad, max(0, x - pad):x + bw + pad] = True
-    frac_any = big.mean((1, 2))
-    # 'screen' zone = everything that is not person: rows above the head (face top - 0.6 face h) when a face is present,
-    # whole frame when no face. Person motion (gestures, mouth) cannot reach it, so it measures graphic/overlay changes.
-    zone = np.zeros_like(big)
-    for m_, ii in enumerate(idx):
-        si = min(len(samples) - 1, int(ii / fps_eff / SAMPLE))
-        if samples[si]['face']:
-            x, y, bw, bh = samples[si]['bbox']; zone[m_, :max(0, int(y - 0.6 * bh)), :] = True
-        else: zone[m_] = True
-    frac_over = (big & zone).sum((1, 2)) / float(H * W)
-    tt_ = idx / fps_eff
-    def series(frac, thr):
-        on = frac >= thr; s_, _ = runs(on)
-        starts = tt_[s_] if len(s_) else np.array([])
-        iv = np.diff(starts) if len(starts) > 1 else np.array([])
-        # static hold = longest stretch of steps below thr (seconds), includes video start/end
-        _, off_l = runs(~on)
-        hold = float(off_l.max() * STEP) if len(off_l) else 0.0
-        return {'events': len(s_), 'events_per_s': round(len(s_) / dur, 3), 'active_step_share': round(float(on.mean()), 3),
-                'interval_s': q(iv), 'interval_mean_s': round(float(iv.mean()), 3) if len(iv) else None,
-                'longest_static_hold_s': round(hold, 2), 'first_event_s': round(float(starts[0]), 2) if len(starts) else None}
+            sample.update(face=True, area=bw * bh, bbox=[x, y, bw, bh], yc=float((y + bh / 2) / H), xc=float((x + bw / 2) / W))
+        sample['state'] = layout_state(sample['bbox'] if sample['face'] else None)
+        samples.append(sample)
+    return samples
+
+
+def tile_top(frame, box):
+    """Split layout: walk up from the face middle while the colour stays the tile background; px at 1080x1920 or None.
+    Background = median BGR of 2 columns left and right of the face at face mid height; a row belongs to the tile while
+    >= 60 % of those columns match it within 28 BGR distance. Starts at face mid: the head may stand above the tile."""
+    f = frame.astype(np.int16)
+    x, y, bw, bh = box; mid = y + bh // 2
+    a0, a1 = max(0, int(x - .7 * bw)), max(1, int(x - .3 * bw)); b0, b1 = min(W - 1, int(x + 1.3 * bw)), min(W, int(x + 1.7 * bw))
+    if a1 - a0 < 2 and b1 - b0 < 2: return None
+
+    def sides(r0, r1):
+        return np.vstack([f[r0:r1, a0:a1].reshape(-1, 3), f[r0:r1, b0:b1].reshape(-1, 3)])
+    bg = np.median(sides(mid - 2, mid + 3), axis=0)
+    top = mid
+    for row in range(mid - 1, int(.2 * H), -1):
+        if (np.abs(sides(row, row + 1) - bg).sum(1) <= 28).mean() < 0.6: break
+        top = row
+    return int(top * 10) if mid - 3 > top > int(.25 * H) else None
+
+
+def layout_summary(samples, dur):
+    """share of time per state, switches, state run lengths, split and full-face geometry"""
+    states = [smp['state'] for smp in samples]
+    names = ('full_face', 'split', 'graphic')
+    switches = sum(1 for i in range(1, len(states)) if states[i] != states[i - 1])
+    runs_s, start = [], 0
+    for i in range(1, len(states) + 1):
+        if i == len(states) or states[i] != states[i - 1]:
+            runs_s.append((states[i - 1], (i - start) * SAMPLE)); start = i
+    out = {'layout': {'share_of_time': {nm: round(states.count(nm) / len(states), 3) for nm in names} if states else {},
+                      'sample_step_s': SAMPLE, 'state_switches': switches, 'switch_per_min': round(switches / dur * 60, 2),
+                      'state_runs_s': {nm: q([r for st, r in runs_s if st == nm]) for nm in names}}}
+    split = [smp for smp in samples if smp['state'] == 'split']
+    if split:
+        tops = [smp['tile_top_px'] for smp in split if smp.get('tile_top_px')]
+        out['split'] = {'n_samples': len(split), 'tile_top_px': q(tops) if tops else None, 'tile_top_known': len(tops),
+                        'graphic_h_frac': q([t / 1920 for t in tops]) if tops else None,
+                        'face_h_px': q([smp['bbox'][3] * 10 for smp in split]), 'face_yc': q([smp['yc'] for smp in split])}
+    full = [smp for smp in samples if smp['state'] == 'full_face']
+    if full: out['full_face'] = {'face_h_px': q([smp['bbox'][3] * 10 for smp in full]), 'face_yc': q([smp['yc'] for smp in full])}
+    return out
+
+
+def change_masks(gray, samples, fps_eff):
+    """changed pixels every STEP s, the 'screen' zone (rows above the head, or the whole frame with no face) and step times.
+    Person motion (gestures, mouth) cannot reach the zone, so it measures graphic/overlay changes."""
+    step = max(1, round(STEP * fps_eff))
+    idx = np.arange(step, len(gray), step)
+    changed = np.abs(gray[idx] - gray[idx - step]) >= PIX_T          # (steps, H, W)
+    zone = np.zeros_like(changed)
+    for m, frame_i in enumerate(idx):
+        smp: dict[str, Any] = samples[min(len(samples) - 1, int(frame_i / fps_eff / SAMPLE))] if samples else {'face': False}
+        if smp['face']:
+            box: list[int] = smp['bbox']
+            zone[m, :max(0, int(box[1] - 0.6 * box[3])), :] = True
+        else: zone[m] = True
+    return changed, zone, idx / fps_eff
+
+
+def change_series(frac, thr, times, dur):
+    """events = runs of steps with changed share >= thr; static hold = longest run below thr (incl. start and end)"""
+    on = frac >= thr
+    starts_i, _ = runs(on)
+    starts = times[starts_i] if len(starts_i) else np.array([])
+    gaps = np.diff(starts) if len(starts) > 1 else np.array([])
+    _, off_len = runs(~on)
+    hold = float(off_len.max() * STEP) if len(off_len) else 0.0
+    return {'events': len(starts_i), 'events_per_s': round(len(starts_i) / dur, 3), 'active_step_share': round(float(on.mean()), 3),
+            'interval_s': q(gaps), 'interval_mean_s': round(float(gaps.mean()), 3) if len(gaps) else None,
+            'longest_static_hold_s': round(hold, 2), 'first_event_s': round(float(starts[0]), 2) if len(starts) else None}
+
+
+def safe_zone(acc):
+    """where non-face changes land: p2-p98 extent and share inside the Shorts UI zones (top 13 %, bottom 20 %, right 14 %)"""
+    if acc.sum() <= 0: return None
+    ys, xs = np.nonzero(acc)
+    weight = acc[ys, xs]
+
+    def wpct(v, pct):
+        order = np.argsort(v); cum = np.cumsum(weight[order])
+        return float(v[order][np.searchsorted(cum, pct / 100 * cum[-1])])
+    total = acc.sum()
+    return {'overlay_change_x_p2_p98_px': [round(wpct(xs, 2) * 10), round(wpct(xs, 98) * 10)],
+            'overlay_change_y_p2_p98_px': [round(wpct(ys, 2) * 10), round(wpct(ys, 98) * 10)],
+            'share_in_top13': round(float(acc[:int(.13 * H)].sum() / total), 3),
+            'share_in_bottom20': round(float(acc[int(.80 * H):].sum() / total), 3),
+            'share_in_right14': round(float(acc[:, int(.86 * W):].sum() / total), 3)}
+
+
+def elements_proxy(samples, gray, fps_eff):
+    """edge blobs >= 12 px outside the face, every 0.5 s; a proxy: one text line counts as 1-3 blobs"""
+    counts = []
+    for smp in samples[::2]:
+        g = gray[min(int(smp['t'] * fps_eff), len(gray) - 1)].astype(np.uint8)
+        edges = (cv2.Sobel(g, cv2.CV_16S, 1, 0, ksize=3) ** 2 + cv2.Sobel(g, cv2.CV_16S, 0, 1, ksize=3) ** 2) > 60 ** 2
+        edges = cv2.dilate(edges.astype(np.uint8), np.ones((5, 5), np.uint8))
+        if smp['face']:
+            x, y, bw, bh = smp['bbox']; edges[max(0, y - 6):y + bh + 6, max(0, x - 6):x + bw + 6] = 0
+        _, _, stats, _ = cv2.connectedComponentsWithStats(edges)
+        counts.append(int(np.sum(stats[1:, cv2.CC_STAT_AREA] >= 12)))
+    return {'blobs': q(counts), 'max': max(counts) if counts else 0,
+            'note': 'edge blobs >=12 px (35x35 src px) outside face blob; proxy, text lines count as 1-3 blobs'}
+
+
+def debug_sheet(path, debug, samples, frames, fps_eff):
+    """contact sheet every 2 s with the layout state and the tile top line, to eyeball the classifier"""
+    os.makedirs(debug, exist_ok=True)
+    tiles = []
+    for smp in samples[::round(2.0 / SAMPLE)][:30]:
+        f = cv2.resize(frames[min(len(frames) - 1, int(smp['t'] * fps_eff))].copy(), (W * 2, H * 2), interpolation=cv2.INTER_AREA)
+        cv2.putText(f, smp['state'][:5], (4, 20), cv2.FONT_HERSHEY_SIMPLEX, .6, (0, 255, 255), 2)
+        if smp.get('tile_top_px'): cv2.line(f, (0, smp['tile_top_px'] // 5), (W * 2 - 1, smp['tile_top_px'] // 5), (0, 0, 255), 1)
+        tiles.append(f)
+    if not tiles: return
+    rows = [np.hstack(tiles[r:r + 10] + [np.zeros_like(tiles[0])] * (10 - len(tiles[r:r + 10]))) for r in range(0, len(tiles), 10)]
+    cv2.imwrite(f'{debug}/{Path(path).stem}.png', np.vstack(rows))
+
+
+def analyse(path, debug=None):
+    path = str(path) if not str(path).startswith('-') else './' + str(path)  # a name starting with '-' is not an ffmpeg option
+    w0, h0, fps, dur = probe(path)
+    frames = decode(path); n = len(frames); fps_eff = n / dur
+    gray = np.stack([cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in frames]).astype(np.int16)
+    out: dict[str, Any] = {'file': path, 'w': w0, 'h': h0, 'fps': round(fps, 3), 'dur': round(dur, 3), 'frames': n}
+    cuts = scene_cuts(path)
+    gaps = np.diff([0] + cuts + [dur])
+    out['cuts'] = {'n': len(cuts), 'per_min': round(len(cuts) / dur * 60, 2), 'times': cuts,
+                   'interval_s': q(gaps) if cuts else None, 'max_gap_s': round(float(np.max(gaps)), 2)}
+    win_frames = max(2, round(0.5 * fps_eff))
+    det, det_frames = face_frames(path)
+    samples = layout_samples(gray, det, det_frames, dur, fps_eff, win_frames)
+    for smp in samples:
+        if smp['state'] == 'split':
+            smp['tile_top_px'] = tile_top(frames[min(n - 1, int(smp['t'] * fps_eff) + win_frames // 2)], smp['bbox'])
+    out.update(layout_summary(samples, dur))
+    changed, zone, times = change_masks(gray, samples, fps_eff)
+    frac_any = changed.mean((1, 2))
+    frac_over = (changed & zone).sum((1, 2)) / float(H * W)
     out['frac_over_pcts'] = {p: round(float(np.percentile(frac_over, p)), 4) for p in (10, 25, 50, 75, 90)}
-    out['change_any_incl_face'] = series(frac_any, CHG_ANY)
-    out['change_overlay_excl_face'] = series(frac_over, CHG_ANY)
-    out['change_major'] = series(frac_over, CHG_MAJOR)
-    # ---- hook: first 2 s ----
-    h_s = [s for s in samples if s['t'] < 2.0]
-    m2 = tt_ < 2.0
-    out['hook'] = {'states_0_2s': [s['state'] for s in h_s], 'cuts_in_2s': sum(1 for c in cuts if c < 2.0),
-                   'overlay_change_events_2s': int(runs(frac_over[m2] >= CHG_ANY)[0].size),
-                   'major_events_2s': int(runs(frac_over[m2] >= CHG_MAJOR)[0].size),
+    out['change_any_incl_face'] = change_series(frac_any, CHG_ANY, times, dur)
+    out['change_overlay_excl_face'] = change_series(frac_over, CHG_ANY, times, dur)
+    out['change_major'] = change_series(frac_over, CHG_MAJOR, times, dur)
+    first2 = times < 2.0
+    out['hook'] = {'states_0_2s': [smp['state'] for smp in samples if smp['t'] < 2.0], 'cuts_in_2s': sum(1 for c in cuts if c < 2.0),
+                   'overlay_change_events_2s': int(runs(frac_over[first2] >= CHG_ANY)[0].size),
+                   'major_events_2s': int(runs(frac_over[first2] >= CHG_MAJOR)[0].size),
                    'first_overlay_change_s': out['change_overlay_excl_face']['first_event_s'],
                    'first_frame_mean_luma': round(float(gray[0].mean()), 1)}
-    # ---- overlay safe zones: where do non-face changes land ----
-    acc = (big & zone).sum(0).astype(float)
-    if acc.sum() > 0:
-        ys, xs = np.nonzero(acc)
-        wgt = acc[ys, xs]
-        def wp(v, p):
-            o = np.argsort(v); cw = np.cumsum(wgt[o]); return float(v[o][np.searchsorted(cw, p / 100 * cw[-1])])
-        zones = {'top13': float(acc[:int(.13 * H)].sum() / acc.sum()), 'bottom20': float(acc[int(.80 * H):].sum() / acc.sum()),
-                 'right14': float(acc[:, int(.86 * W):].sum() / acc.sum())}
-        out['safe_zone'] = {'overlay_change_x_p2_p98_px': [round(wp(xs, 2) * 10), round(wp(xs, 98) * 10)],
-                            'overlay_change_y_p2_p98_px': [round(wp(ys, 2) * 10), round(wp(ys, 98) * 10)],
-                            'share_in_top13': round(zones['top13'], 3), 'share_in_bottom20': round(zones['bottom20'], 3),
-                            'share_in_right14': round(zones['right14'], 3)}
-    # ---- element-count proxy: edge blobs outside face, at 0.5 s ----
-    counts = []
-    for si, s in enumerate(samples[::2]):
-        i = int(s['t'] * fps_eff); g = gray[min(i, n - 1)].astype(np.uint8)
-        e = (cv2.Sobel(g, cv2.CV_16S, 1, 0, ksize=3) ** 2 + cv2.Sobel(g, cv2.CV_16S, 0, 1, ksize=3) ** 2) > 60 ** 2
-        e = cv2.dilate(e.astype(np.uint8), np.ones((5, 5), np.uint8))
-        if s['face']:
-            x, y, bw, bh = s['bbox']; e[max(0, y - 6):y + bh + 6, max(0, x - 6):x + bw + 6] = 0
-        _, _, stt, _ = cv2.connectedComponentsWithStats(e)
-        counts.append(int(np.sum(stt[1:, cv2.CC_STAT_AREA] >= 12)))
-    out['elements_proxy'] = {'blobs': q(counts, (10, 50, 90)), 'max': max(counts) if counts else 0,
-                             'note': 'edge blobs >=12 px (35x35 src px) outside face blob; proxy, text lines count as 1-3 blobs'}
-    out['_samples'] = [{k_: v for k_, v in s.items() if k_ in ('t', 'state', 'yc', 'tile_top_px')} for s in samples]
-    if debug:
-        os.makedirs(debug, exist_ok=True)
-        tiles = []
-        for s in samples[::round(2.0 / SAMPLE)][:30]:
-            i = min(n - 1, int(s['t'] * fps_eff)); f = fr[i].copy(); f = cv2.resize(f, (108 * 2, 192 * 2), interpolation=cv2.INTER_AREA)
-            cv2.putText(f, s['state'][:5], (4, 20), cv2.FONT_HERSHEY_SIMPLEX, .6, (0, 255, 255), 2)
-            if s.get('tile_top_px'): cv2.line(f, (0, s['tile_top_px'] // 5), (215, s['tile_top_px'] // 5), (0, 0, 255), 1)
-            tiles.append(f)
-        rows = [np.hstack(tiles[r:r + 10] + [np.zeros_like(tiles[0])] * (10 - len(tiles[r:r + 10]))) for r in range(0, len(tiles), 10)]
-        base = path.split('/')[-1].rsplit('.', 1)[0]
-        cv2.imwrite(f'{debug}/{base}.png', np.vstack(rows))
+    zones = safe_zone((changed & zone).sum(0).astype(float))
+    if zones: out['safe_zone'] = zones
+    out['elements_proxy'] = elements_proxy(samples, gray, fps_eff)
+    out['_samples'] = [{key: v for key, v in smp.items() if key in ('t', 'state', 'yc', 'tile_top_px')} for smp in samples]
+    if debug: debug_sheet(path, debug, samples, frames, fps_eff)
     return out
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('video'); ap.add_argument('-o'); ap.add_argument('--debug-dir')
+    ap = argparse.ArgumentParser(description='layout + pacing numbers of one Short (JSON); compare with docs/designs/house-style.md')
+    ap.add_argument('video'); ap.add_argument('-o', help='write JSON here (with per-sample states)'); ap.add_argument('--debug-dir')
     a = ap.parse_args()
     r = analyse(a.video, a.debug_dir)
     if a.o: Path(a.o).write_text(json.dumps(r))

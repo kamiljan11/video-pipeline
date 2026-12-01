@@ -564,6 +564,12 @@ klatkach filmu POD kartą (nagranie cięte i kadrowane jak w `assemble.py`, któ
 - Instalacja: „Postawienie od zera” pkt 9. Ok. 0,1 s na klatkę 2560x1440 na CPU (wątki z `cpu_budget.py`, nice 10).
 - Testy: `matte/.venv/bin/python -m unittest matte/test_behind.py` (też w zestawie panelu: `panel/tests/test_behind.py`).
 
+## Pomiar stylu shorta (`style_measure.py`, ADR-0035)
+`python3 style_measure.py short.mp4 [-o out.json] [--debug-dir DIR]` -> JSON: udział czasu twarz / pół na pół / grafika, cięcia na
+minutę, odstęp między zmianami na ekranie, najdłuższy bezruch, hak (pierwsze 2 s), strefy UI Shorts, przybliżona liczba elementów.
+Porównaj z pasmami w `docs/designs/house-style.md`. Potrzebuje `models/face_detection_yunet_2023mar.onnx` (`install/fetch_models.sh`),
+ffmpeg, cv2. Tylko shorty 1-180 s (cały klip idzie do RAM). Test: `tests/test_style_measure.py`.
+
 ## Motyw (kolory kart, napisów i ramki PiP)
 Kolory są danymi, nie kodem: `work/theme.json` `{"theme": "cetus"}` wybiera `style/themes/cetus.json`. Bez `theme.json` wszystko
 zostaje jak było (kolory z `gfx/template.html`, bit w bit).
@@ -578,6 +584,9 @@ zostaje jak było (kolory z `gfx/template.html`, bit w bit).
 - Nowy motyw = plik w `style/themes/` + ramka PiP (komenda wyżej), kod się nie zmienia. Decyzja i koszt: `docs/adr/0004-theme-as-data.md`.
 - Font zostaje Montserrat także w motywie Cetus (Poppins z marki = osobna decyzja: instalacja fontu, weryfikacja źródła).
   Pojęcia pipeline'u i panelu (motyw, krawędź ujęcia, złota myśl…): `panel/docs/GLOSSARY.md`.
+
+- Motyw `kamiljan` (kanał kamiljan.com): kolory z CSS strony, akcent teal #22D3EE na ciemnym #06101A, papier #FAFAF8. Fonty strony
+  (Syne, Inter, Newsreader) nie są zainstalowane: karty zostają w Montserrat. Wybór: `work/theme.json` `{"theme": "kamiljan"}`.
 
 - Motyw `dworak` (kanał ArkadiuszDworak.pl): kolory z CSS strony, wariant ciemny (tło #102A43, akcent #EF8F76). Fonty strony
   (Figtree, Outfit) nie są zainstalowane: karty zostają w Montserrat. Wybór: `work/theme.json` `{"theme": "dworak"}`.

@@ -40,14 +40,14 @@ accent (serif italic / pill), blur dissolve transition, mascot with props, paper
 papermotion MIT). Each piece = test + scene_check rule.
 
 ## Step 4: how we check the clone worked (numbers, not taste)
-Tool to build: tools/style_measure.py <video> -> JSON. Run it on the references (baseline) and on our test Shorts.
+Built: style_measure.py <video> -> JSON (layout + pacing, 2026-12-01; ADR-0035); the other rows still need their tool. Run it on the references (baseline) and on our test Shorts.
 | metric | how | pass |
 |---|---|---|
 | cut interval, visual-change interval | ffmpeg scene + frame diff per 0.1 s | inside the reference band (C1) |
 | longest static hold | frame diff | <= reference p90 |
 | word-sync lag | event frames vs whisper word start | median within reference band (C3) |
 | caption words per screen, keyword share | OCR on frames | inside band (C2) |
-| card types used | scene spec vs catalogue | >= 4 types per Short |
+| card types used | scene spec vs catalogue | see type spread below (>= 6 per Short) |
 | palette | quantized frames vs brand skin | every dominant color within dE 6 of the skin |
 | layout split | face box (detector) vs frame | inside band (C1) |
 | blind viewer | agent gets contact sheets of ours + 2 references shuffled, picks "which is not from the channel family" | ours not picked more than chance |
