@@ -677,7 +677,7 @@ const PIECES = {
     const body = e.t ? esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`) : '';
     const fa = e.follow_at !== undefined ? f2(num(e.follow_at, at)) : null;
     const btn = fa === null ? '' : `<span class="psb"><span class="psf" style="background:${tn};animation:scfadeout .2s ${fa}s forwards">Follow</span>`
-      + `<span class="psd" style="animation:scfade .2s ${fa}s both">Following</span></span>`;
+      + `<span class="psd" style="animation:scfade .2s ${fa}s both"></span></span>`;  // "Following" from CSS: the two states share one place
     return { style: `width:${w}px;`, inner: `<div class="pst">`
       + `${e.kicker ? `<div class="psk">${esc(e.kicker)}</div>` : ''}`
       + `<div class="psh"><span class="psa" style="background:${tn}">${esc(e.name.trim()[0].toUpperCase())}</span>`
@@ -1167,15 +1167,15 @@ const SCENE_CSS = `<style>
 // explainer pieces (table, code, big, tag) and "set" values: only in scenes that use them (scene())
 const EXPLAIN_CSS = `<style>
 .scene .pnl{width:100%;height:100%;display:flex;flex-direction:column;background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 24px 60px rgba(20,24,30,.18),0 2px 6px rgba(20,24,30,.08)}
-.scene .pnb{display:flex;align-items:center;gap:10px;height:58px;padding:0 22px;background:#f1f1ee;border-bottom:1px solid #e4e3dc;font-size:26px;color:#5b616a}
+.scene .pnb{display:flex;align-items:center;gap:10px;height:64px;padding:0 22px;background:#f1f1ee;border-bottom:1px solid #e4e3dc;font-size:34px;color:#5b616a}
 .scene .pnb i{width:14px;height:14px;border-radius:50%;background:#d6d5cf}.scene .pnb span{margin-left:14px}
 .scene .pst{background:#fff;border-radius:26px;padding:34px 38px;box-shadow:0 24px 60px rgba(20,24,30,.18),0 2px 6px rgba(20,24,30,.08);font-family:Inter,'DejaVu Sans',sans-serif}
-.scene .psk{font-size:24px;color:#5b616a;margin-bottom:16px}.scene .psh{display:flex;align-items:center;gap:20px}
+.scene .psk{font-size:34px;color:#5b616a;margin-bottom:16px}.scene .psh{display:flex;align-items:center;gap:20px}
 .scene .psa{width:76px;height:76px;border-radius:50%;color:#fff;font:700 38px/76px Inter,sans-serif;text-align:center;flex:none}
-.scene .psn{font-weight:700;font-size:36px;display:flex;flex-direction:column;flex:1}.scene .psn small{font-weight:400;font-size:26px;color:#5b616a}
-.scene .psb{position:relative;display:inline-grid}.scene .psb>span{grid-area:1/1;padding:14px 30px;border-radius:40px;font:700 28px Inter,sans-serif;text-align:center}
-.scene .psf{color:#fff}.scene .psd{color:#16181d;border:3px solid #d6d5cf;background:#fff}
-.scene .psx{font-size:40px;line-height:1.3;margin-top:24px;white-space:normal}.scene .psl{font-size:28px;color:#5b616a;margin-top:20px}
+.scene .psn{font-weight:700;font-size:36px;display:flex;flex-direction:column;flex:1}.scene .psn small{font-weight:400;font-size:34px;color:#5b616a}
+.scene .psb{position:relative;display:inline-grid}.scene .psb>span{grid-area:1/1;padding:14px 30px;border-radius:40px;font:700 34px Inter,sans-serif;text-align:center}
+.scene .psf{color:#fff}.scene .psd{color:#16181d;border:3px solid #d6d5cf;background:#fff}.scene .psd::before{content:'Following'}
+.scene .psx{font-size:40px;line-height:1.3;margin-top:24px;white-space:normal}.scene .psl{font-size:34px;color:#5b616a;margin-top:20px}
 .scene .pnv{flex:1;min-height:0;overflow:hidden}.scene .pni{flex:none;display:block;width:100%;height:auto}
 @keyframes pnzoom{from{width:100%;margin-left:0;margin-top:0}}
 .scene .hdr{display:flex;justify-content:space-between;align-items:flex-end}
@@ -1185,7 +1185,7 @@ const EXPLAIN_CSS = `<style>
 .scene .hdt{font-family:Georgia,'DejaVu Serif',serif;line-height:1.1;margin-top:10px;white-space:normal}
 .scene .hdr-rule{display:block;height:5px;margin-top:22px;border-radius:3px;transform-origin:left;width:100%}
 .scene .hdsub{margin-top:18px;font-size:38px;color:#8a9099;white-space:normal}
-.scene .qcm{font-family:Georgia,'DejaVu Serif',serif;font-size:150px;line-height:.6;height:70px}
+.scene .qcm{font-family:Georgia,'DejaVu Serif',serif;font-size:150px;line-height:.6;height:135px}
 .scene .qct{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;line-height:1.18;white-space:normal}
 .scene .qch{background:linear-gradient(var(--qc),var(--qc)) no-repeat 0 88%/0% 38%;padding:0 4px}
 .scene .qcb{margin-top:22px;font-weight:700;font-size:40px;color:#9aa0a8}

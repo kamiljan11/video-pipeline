@@ -189,7 +189,8 @@ test('post: social post / pinned comment / follow box with a swept part and a Fo
   assert.match(html, /<div class="psk">Pinned comment<\/div>/);
   assert.match(html, /class="psa"[^>]*>K<\/span>/);
   assert.match(html, /<span class="qch"[^>]*scsweep[^>]*0\.70s both">free repo<\/span>/);
-  assert.match(html, /class="psf"[^>]*scfadeout \.2s 2\.00s forwards">Follow<\/span><span class="psd"[^>]*scfade \.2s 2\.00s both">Following/);
+  assert.match(html, /class="psf"[^>]*scfadeout \.2s 2\.00s forwards">Follow<\/span><span class="psd"[^>]*scfade \.2s 2\.00s both"><\/span>/);
+  assert.match(html, /\.psd::before\{content:'Following'\}/);
   assert.match(checkScene(sc([{ ...p, name: '' }])).join(';'), /"name" = who posted it/);
   assert.match(checkScene(sc([{ ...p, t: undefined, follow_at: undefined }])).join(';'), /needs "t"/);
   assert.match(checkScene(sc([{ ...p, t: 'open *star' }])).join(';'), /does not close/);
