@@ -219,7 +219,7 @@ sfx /= max(1e-9, np.abs(sfx).max()) / 0.8
 d16 = (np.stack([sfx, sfx], 1) * 32767).astype(np.int16)
 with wave.open(os.path.join(od, "sfx.wav"), "wb") as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(d16.tobytes())
-# "music_palette": {"name": "lofi"|"drive"|"cinematic"|"tech"|"bright", "key": -6..6} = another piece of music per film
+# "music_palette": {"name": "lofi"|"drive"|"cinematic"|"tech"|"bright"|"ambient", "key": -6..6} = another piece of music per film
 # (gen_music.py PALETTES); without it the old bed
 pal = edl.get("music_palette")
 if pal is not None and not (isinstance(pal, dict) and isinstance(pal.get("name"), str) and type(pal.get("key", 0)) is int):

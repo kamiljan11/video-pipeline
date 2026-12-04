@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -35,7 +36,7 @@ class PaletteTest(unittest.TestCase):
 
     def test_palettes_are_different_music(self):
         tracks = {}
-        for pal in ("lofi", "drive", "cinematic", "tech", "bright"):
+        for pal in ("lofi", "drive", "cinematic", "tech", "bright", "ambient"):
             r, out = self.gen(f"{pal}.wav", "5", "--palette", pal)
             self.assertEqual(r.returncode, 0, r.stderr)
             tracks[pal] = mono(out)
@@ -46,6 +47,16 @@ class PaletteTest(unittest.TestCase):
             for b in names[i + 1:]:
                 x, y = tracks[a], tracks[b]; n = min(len(x), len(y))
                 self.assertLess(abs(np.corrcoef(x[:n], y[:n])[0, 1]), 0.5, f"{a} vs {b} sound alike")
+
+    def test_ambient_is_a_bed_without_drums(self):  # Kamil 2026-12-04: not every short a synth beat; refs carry a beatless bed
+        src = GEN.read_text()
+        m = re.search(r'"ambient": \{(.*?)\},\n', src, re.DOTALL)
+        if m is None: self.fail("no ambient palette in gen_music.py")
+        body = m.group(1)
+        for key in ('"kick": []', '"snare": []', '"hat_div": 0'):
+            self.assertIn(key, body)
+        r, _ = self.gen("ambient.wav", "5", "--palette", "ambient")
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_key_moves_the_music(self):
         _, a = self.gen("k0.wav", "5", "--palette", "lofi", "--key", "0")
