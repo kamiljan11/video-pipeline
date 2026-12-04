@@ -3884,6 +3884,246 @@
     "short": "report"
    },
    "why": "style/REF-shorts-arjay.md › Gramatyka obrazu 2026-11-16: the thought drawn (process, quantity, comparison, time, choice, state), not written"
+  },
+  {
+   "id": "piece.head",
+   "kind": "piece",
+   "name": "head",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): screen header (kicker, serif title with *accent*, rule, stat), arjay house-style 8"
+  },
+  {
+   "id": "piece.panel",
+   "kind": "piece",
+   "name": "panel",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_visual",
+    "short": "short.scene_visual"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): real screenshot on a white card (proof), crop/crop_at zoom onto the detail"
+  },
+  {
+   "id": "piece.post",
+   "kind": "piece",
+   "name": "post",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_visual",
+    "short": "short.scene_visual"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): post / pinned comment / Follow button as the viewer knows it"
+  },
+  {
+   "id": "piece.quote",
+   "kind": "piece",
+   "name": "quote",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_visual",
+    "short": "short.scene_visual"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "ADR-0035 / house-style: quote card with the source and a swept part"
+  },
+  {
+   "id": "bg.grid",
+   "kind": "bg",
+   "name": "grid",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): fine 26 px grid on paper (house-style 1b)"
+  },
+  {
+   "id": "plan.scene_map",
+   "kind": "plan",
+   "name": "scene_map",
+   "owner": "motion-designer",
+   "check": "gate:scene_map.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "Kamil 2026-12-04 'realnie sluchal i rysowal do tego co mowil': thoughts of the film -> shape -> pieces, held by scene_map.py (observe, not yet in film_check)"
+  },
+  {
+   "id": "pfx.by",
+   "kind": "pfx",
+   "name": "by",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.handle",
+   "kind": "pfx",
+   "name": "handle",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.img",
+   "kind": "pfx",
+   "name": "img",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.kicker",
+   "kind": "pfx",
+   "name": "kicker",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.likes",
+   "kind": "pfx",
+   "name": "likes",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.stat",
+   "kind": "pfx",
+   "name": "stat",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.stat_sub",
+   "kind": "pfx",
+   "name": "stat_sub",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.crop",
+   "kind": "pfx",
+   "name": "crop",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_beat",
+    "short": "short.scene_beat"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): panel shows only a detail of the screenshot, enlarged"
+  },
+  {
+   "id": "pfx.crop_at",
+   "kind": "pfx",
+   "name": "crop_at",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_beat",
+    "short": "short.scene_beat"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): the zoom from the whole page onto the detail, on the word"
+  },
+  {
+   "id": "pfx.edge",
+   "kind": "pfx",
+   "name": "edge",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_beat",
+    "short": "short.scene_beat"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): accent frame on a panel"
+  },
+  {
+   "id": "pfx.follow_at",
+   "kind": "pfx",
+   "name": "follow_at",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_beat",
+    "short": "short.scene_beat"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): Follow turns into Following on the word"
+  },
+  {
+   "id": "pfx.sweep_at",
+   "kind": "pfx",
+   "name": "sweep_at",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_beat",
+    "short": "short.scene_beat"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): marker sweep over the *part* of a quote or post on the word"
   }
  ]
 }

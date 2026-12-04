@@ -131,6 +131,7 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **skin** — rama w kolorach jednej marki (`style/themes/kamiljan.json`, `dworak.json`).
 - **typ ekranu** — rama jednego rodzaju ekranu (karta cytatu, licznik, wachlarz kart…, 19 typów z C4); treść w środku nowa za każdym razem.
 - **beat** — 1-2 s mowy, na które przypada jedna zmiana obrazu (nowy obiekt albo nowy stan sceny).
+- **myśl (thought, `scene_map`)** — słowa jednej idei, dowolnej długości; w `scene_map.json` ma kształt (`shape`: title, quantity, sequence, relation, list, compare, time, choice, thing, proof, contrast), pomysł (`idea`) i elementy sceny, które ją rysują; myśl bez karty = sam mówca. Myśl to nie beat: myśl może mieć kilka beatów.
 - **biblia filmu** — świat, rekwizyty i metafory jednego filmu, z których powstają ekrany jego beatów.
 - **pasmo (band) p10/p50/p90** — rozrzut miary w shortach referencyjnych; nasz short zalicza, gdy mieści się w paśmie (`style_measure.py`).
 - **karta cytatu (`quote`)** — scena z cytatem jak powiedziany; fragment w `*gwiazdkach*` dostaje zakreślenie na `sweep_at` (README › Scena).
