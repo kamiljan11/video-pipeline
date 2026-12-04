@@ -238,3 +238,11 @@ test('sceneFit skips a span wrapped over two lines (a swept part of a post): its
     assert.ok(Math.abs(st.z - 960 / 680) < 1e-9, `z ${st.z}`);  // framed on the card (680), not card + the wrapped span (1200)
   } finally { delete globalThis.document; }
 });
+
+test('"no_fade_in": the scene root is opaque on frame 0 (the first card of a short), side clip kept', () => {
+  const els = [{ k: 'chip', id: 'c', x: 0, y: 0, text: 'x' }];
+  assert.deepEqual(checkScene(ok(els, { no_fade_in: true })), []);
+  assert.match(scene(ok(els, { no_fade_in: true }), esc, icon), /<div class="scene[^"]*" style="animation:none">/);
+  assert.doesNotMatch(scene(ok(els), esc, icon), /<div class="scene[^"]*" style=/);
+  assert.match(scene(ok(els, { no_fade_in: true, layout: 'side' }), esc, icon), /<div class="scene side[^"]*" style="clip-path:inset\([^"]+\);animation:none">/);
+});

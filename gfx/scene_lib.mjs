@@ -885,6 +885,14 @@ export function drawnEls(sp) {
   return { els: col ? [...all].sort((a, b) => (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0)) : all, col };
 }
 
+
+// root style: the side clip, and "no_fade_in" (the first card of a short is opaque on frame 0, as the reference shorts open)
+function rootStyle(sp, side) {
+  const st = [];
+  if (side) st.push(`clip-path:inset(${SIDE.y}px ${W - SIDE.x - SIDE.w}px ${H - SIDE.y - SIDE.h}px ${SIDE.x}px round 48px)`);
+  if (sp.no_fade_in) st.push('animation:none');
+  return st.length ? ` style="${st.join(';')}"` : '';
+}
 export function scene(sp, esc, icon) {
   const bad = checkScene(sp);
   if (sp.extends !== undefined && !Array.isArray(sp._held)) bad.push('"extends": run resolveExtends(specs) on the specs file first');
@@ -900,7 +908,7 @@ export function scene(sp, esc, icon) {
     : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : '';
   const zoom = sp.canvas_zoom ? ` data-zoom="${esc(JSON.stringify(sp.canvas_zoom.map(z => ({ t: z.t, on: z.on, k: num(z.k, CANVAS_ZOOM.k), d: num(z.d, CANVAS_ZOOM.d) }))))
     .replace(/"/g, '&quot;')}"` : '';
-  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}${sp.bg === 'grid' ? ' bggrid' : ''}${gl ? ' glow' : ''}"${side ? ` style="clip-path:inset(${SIDE.y}px ${W - SIDE.x - SIDE.w}px ${H - SIDE.y - SIDE.h}px ${SIDE.x}px round 48px)"` : ''}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
+  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}${sp.bg === 'grid' ? ' bggrid' : ''}${gl ? ' glow' : ''}"${rootStyle(sp, side)}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
 }
 
 // a side column follows the newest pieces: each stop frames what came in since the stop before (cumulative "on" lists
