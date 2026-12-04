@@ -39,4 +39,6 @@ test('a prop laid "over" its subject is not a clash; over another piece it still
   const out = clashes(sp, r).join('\n');
   assert.doesNotMatch(out, /lupa \(prop\) covers odp|odp \(chat\) covers lupa/);
   assert.match(out, /lupa \(prop\) covers x|x \(chat\) covers lupa/);
+  sp.els[1].label = 'Skąd to wiesz?';
+  assert.match(clashes(sp, r).join('\n'), /lupa \(prop\) covers odp|odp \(chat\) covers lupa/);  // a label is words
 });

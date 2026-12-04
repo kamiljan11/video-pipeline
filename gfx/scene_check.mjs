@@ -52,7 +52,8 @@ export function clashes(sp, rects, share = 0.12) {
     if (stampOnWords && ix > TOUCH && iy > TOUCH) { out.push(`${sp.id}: ${name(A.i)} covers ${name(B.i)} (${Math.round(ix)}x${Math.round(iy)} px, a stamp on words)`); continue; }
     if (OVERLAY_KINDS.has(ea.k) || OVERLAY_KINDS.has(eb.k)) continue;
     // a prop laid over the thing it pictures ("over": that piece's id, e.g. a magnifying glass on the answer) is the drawing
-    if ((ea.k === 'prop' && ea.over !== undefined && ea.over === eb.id) || (eb.k === 'prop' && eb.over !== undefined && eb.over === ea.id)) continue;
+    // only a prop without a label: its label is words, words on words always clash (E3 2026-12-04: label over the chat answer)
+    if ((ea.k === 'prop' && ea.over !== undefined && ea.over === eb.id && !ea.label) || (eb.k === 'prop' && eb.over !== undefined && eb.over === ea.id && !eb.label)) continue;
     const small = Math.min(A.w * A.h, B.w * B.h);
     // two pieces with words: any overlap cuts a word (Kamil 2026-11-05: "nałożyły się na siebie elementy", a chip 5 % over
     // the next one, under the share rule)
