@@ -501,6 +501,24 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         self.assertIn("not judged", run(["flow", "flow", "flow"])[1])
         self.assertTrue(run(["flow", "table", "flow", "bars"])[0])  # 2 of a kind in a short film is fine
 
+    def test_scene_map_holds_the_drawing_to_the_thoughts(self):  # Kamil 2026-12-04: draw what is said, not 2-3 fixed ways
+        ovs = [{"id": "s0", "at": 0, "dur": 9}]
+        specs = [{"id": "s0", "type": "scene", "els": [{"id": "h", "k": "head", "at": 0.1}, {"id": "n", "k": "stat", "at": 2.0},
+                                                       {"id": "f", "k": "form", "at": 4.0}, {"id": "c", "k": "code", "at": 6.0}]}]
+        words = [(float(i), f"w{i}") for i in range(10)]
+        f = self.film(ovs, specs, words)
+        ok, d = f.scene_map(); self.assertFalse(ok); self.assertIn('no plan "scene_map"', d)
+        f.plan.update({"gfx": [{"id": "s0", "word": 0}], "scene_map": "map.json"})
+        th = [{"w": [0, 0], "shape": "title", "idea": "a", "card": "s0", "pieces": ["h"]},
+              {"w": [2, 2], "shape": "quantity", "idea": "b", "card": "s0", "pieces": ["n"]},
+              {"w": [4, 4], "shape": "thing", "idea": "c", "card": "s0", "pieces": ["f"]},
+              {"w": [6, 6], "shape": "proof", "idea": "d", "card": "s0", "pieces": ["c"]}]
+        (self.d / "map.json").write_text(json.dumps({"thoughts": th}))
+        ok, d = f.scene_map(); self.assertTrue(ok, d); self.assertIn("4 thoughts, 4 ideas, sync 100.0 %, 4 kinds", d)
+        th[1]["w"] = [8, 8]  # the number drawn 6 s before it is said
+        (self.d / "map.json").write_text(json.dumps({"thoughts": th}))
+        ok, d = f.scene_map(); self.assertFalse(ok); self.assertIn("piece 'n' comes in at 2.00 s", d)
+
     def test_scenes_are_drawn_new_not_repeated(self):  # Kamil 2026-12-01: frame repeats, the picture does not (ADR-0035)
         def run(els_per_scene):
             ovs = [{"id": f"s{i}", "at": i * 10, "dur": 9} for i in range(len(els_per_scene))]

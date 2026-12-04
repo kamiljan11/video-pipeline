@@ -39,6 +39,7 @@ import meme_ledger  # which meme templates the last films showed
 import post_check  # the LinkedIn post graphic alone (OCR) and the text habits
 import research_gate  # research for thumbnails must be in them
 import retakes  # the same words said twice: a retake the cut kept (also retake_check.py on the cut itself)
+import scene_map as scene_map_check  # the drawing held to the thoughts it draws
 import thumb_check  # the long thumbnails as the feed shows them
 import timeline  # film time of a source time: the one place (frame-exact pieces)
 import title_check  # the A/B/C titles of the long
@@ -1026,6 +1027,17 @@ class Film:
         dup = [f"\"{t[:30]}\" in {', '.join(ids)}" for t, ids in texts.items() if len(set(ids)) > 1]
         if dup: bad.append("text drawn twice: " + "; ".join(dup[:4]))
         return not bad, "; ".join(bad) or f"{unique}/{n} scenes unique ({share:.0%}), no text drawn twice"
+
+    def scene_map(self):
+        """Kamil 2026-12-04 ("realnie sluchal i rysowal do tego co mowil"): the film's thoughts written before the specs
+        (plan "scene_map": words -> shape -> pieces) and every scene held to them by scene_map.py (sync, fit, variety)"""
+        if not self.scene_specs(): return True, "no drawn scenes (not judged)"
+        if not self.plan.get("scene_map"): return False, "no plan \"scene_map\": write the thoughts (words -> shape -> idea -> pieces) before the specs"
+        smap = load(self.work / self.plan["scene_map"], "scene map")
+        times = [w["offsets"]["from"] / 1000 for w in load(self.work / self.plan["words"], "words")["transcription"]]
+        bad, m = scene_map_check.problems(smap, list(self.specs.values()), self.plan, times)
+        stats = f"{m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, {len(m['main_kinds'])} kinds"
+        return not bad, ("; ".join(bad[:4]) + f" ({stats})") if bad else stats
 
     def list_items(self, min_on: float = 3):
         """round 2 S11: list item cards in a short stay >= 3 s each (build_edl already holds each to <= 0.3 s after its
