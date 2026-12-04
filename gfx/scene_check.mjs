@@ -161,6 +161,7 @@ export function textOnText(sp, texts) {
   for (let a = 0; a < texts.length; a++) for (let b = a + 1; b < texts.length; b++) {
     const A = texts[a], B = texts[b];
     if (A.i === B.i && A.node === B.node) continue;  // one text node wrapping over two lines never overlaps itself
+    if (A.sw != null && A.sw === B.sw && A.swv !== B.swv) continue;  // two "set" values of one cell: shown one after another, never together
     const [a0, a1] = window_(sp.els[A.i], sp.dur), [b0, b1] = window_(sp.els[B.i], sp.dur);
     if (a1 <= b0 || b1 <= a0) continue;
     const ix = Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x), iy = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y);
@@ -443,14 +444,18 @@ function measurePieces() {
     return { i, x: x0 - wr.left, y: y0 - wr.top, w: x1 - x0, h: y1 - y0 };
   }).filter(Boolean);
   // one rect per drawn line of words, per piece (ranges over its text nodes)
-  const texts = [];
+  const texts = [], swaps = new Map();
+  const cellId = cell => { if (!swaps.has(cell)) swaps.set(cell, swaps.size); return swaps.get(cell); };  // one number per swap cell
   [...world.querySelectorAll(':scope > .p, :scope > svg.ln')].forEach((el, i) => {
     if (el.tagName.toLowerCase() === 'svg') return;
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(), node = 0; n; n = walk.nextNode(), node++) {
       if (!n.textContent.trim()) continue;
       const rg = document.createRange(); rg.selectNodeContents(n);
-      for (const r of rg.getClientRects()) if (r.width > 2 && r.height > 2) texts.push({ i, node, x: r.left - wr.left, y: r.top - wr.top, w: r.width, h: r.height, s: n.textContent.trim() });
+      // a "set" value (scene_lib swap: values stacked in one cell, one after another): its cell and its slot in it
+      const sv = n.parentElement?.closest('.swv'), sw = sv ? cellId(sv.parentElement) : null;
+      const swv = sv ? [...sv.parentElement.children].filter(c => c.classList.contains('swv')).indexOf(sv) : null;
+      for (const r of rg.getClientRects()) if (r.width > 2 && r.height > 2) texts.push({ i, node, sw, swv, x: r.left - wr.left, y: r.top - wr.top, w: r.width, h: r.height, s: n.textContent.trim() });
     }
   });
   // every drawn line as points along its path (world px): lineThroughWords

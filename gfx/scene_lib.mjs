@@ -658,11 +658,12 @@ const PIECES = {
       + `${e.title ? `<div class="pnb"><i></i><i></i><i></i><span>${esc(e.title)}</span></div>` : ''}`
       + `${e.img ? `<div class="pnv"><img class="pni" src="${esc(e.img)}" alt=""${cropStyle(e)}></div>` : ''}</div>` }),
   // header: kicker (caps, accent), serif title, accent rule drawn left to right, optional stat on the right
+  // *part* of the title = serif italic in the accent (arjay "You're on the *wrong effort setting*"; short loop 2026-12-04 drew the stars)
   head: (e, { esc, at, tn, m, pp }) => {
     const w = num(e.w, 940), ink = pp ? '#16181d' : '#f1f2f4';
     return { style: `width:${w}px;`, inner: `<div class="hdr">${e.kicker ? `<div class="hdk" style="color:${tn}">${esc(e.kicker)}</div>` : ''}`
       + `${e.stat ? `<div class="hds" style="color:${tn}">${esc(e.stat)}${e.stat_sub ? `<small>${esc(e.stat_sub)}</small>` : ''}</div>` : ''}</div>`
-      + `<div class="hdt" style="font-size:${num(e.size, 66)}px;color:${ink}">${esc(kt(e.title))}</div>`
+      + `<div class="hdt" style="font-size:${num(e.size, 66)}px;color:${ink}">${esc(kt(e.title)).replace(/\*([^*]+)\*/g, `<em class="hda" style="color:${tn};font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700">$1</em>`)}</div>`
       + `<i class="hdr-rule" style="background:${tn};animation:scgrow .5s ${m.draw} ${f2(at + 0.25)}s both"></i>`
       + `${e.sub ? `<div class="hdsub">${esc(kt(e.sub))}</div>` : ''}` };
   },

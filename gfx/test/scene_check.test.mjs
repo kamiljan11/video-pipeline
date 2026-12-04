@@ -193,6 +193,14 @@ test('words of two pieces printed over each other are named; one node wrapping o
   assert.deepEqual(textOnText(s, [{ i: 0, node: 0, s: 'a b', x: 0, y: 0, w: 300, h: 60 }, { i: 0, node: 0, s: 'a b', x: 0, y: 30, w: 300, h: 60 }]), []);
 });
 
+// short loop 2026-12-04: a form field "?" -> "Stripe" -> "inna firma" was named as words over words (values stacked in one cell)
+test('"set" values of one cell are shown one after another, not over each other; two cells still clash', () => {
+  const s = sp([{ k: 'chip', text: 'a', at: 0 }]);
+  const v = (sw, swv, w) => ({ i: 0, node: swv, sw, swv, s: w, x: 0, y: 0, w: 200, h: 54 });
+  assert.deepEqual(textOnText(s, [v(0, 0, '?'), v(0, 1, 'Stripe'), v(0, 2, 'inna firma')]), []);
+  assert.equal(textOnText(s, [v(0, 0, 'x'), { ...v(1, 0, 'y'), node: 5 }]).length, 1);
+});
+
 test('words over each other but never on screen together: no problem', () => {
   const s = sp([{ k: 'node', at: 0, gone: 2 }, { k: 'node', at: 3 }]);
   assert.deepEqual(textOnText(s, [{ i: 0, node: 0, s: 'a', x: 0, y: 0, w: 300, h: 60 }, { i: 1, node: 0, s: 'b', x: 100, y: 0, w: 300, h: 60 }]), []);

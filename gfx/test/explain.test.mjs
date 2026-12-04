@@ -159,6 +159,10 @@ test('head: kicker in the accent, serif title, rule drawn, stat on the right; ti
   assert.match(html, /class="hdr-rule" style="background:[^;]+;animation:scgrow \.5s [^"]* 0\.35s both"/);
   assert.match(checkScene(sc([{ ...h, title: '' }])).join(';'), /"title" = what this screen is about/);
   assert.match(checkScene(sc([{ ...h, stat: 3 }])).join(';'), /"stat" is text/);
+  const acc = scene(sc([{ ...h, title: 'AI *zmyśla*' }]), esc, icon);  // *part* = serif italic accent, no stars on screen
+  assert.match(acc, /AI <em class="hda" style="color:[^"]+">zmyśla<\/em>/); assert.ok(!acc.includes('*zmyśla*'));
+  assert.match(scene(sc([{ ...h, title: '*ab & cd*' }]), esc, icon), /<em class="hda"[^>]*>ab\s&amp;\scd<\/em>/);  // escaped first, then the accent
+  assert.match(scene(sc([{ ...h, title: '5 * 3' }]), esc, icon), /class="hdt"[^>]*>5\s\*\s3</);  // a lone star stays a star
 });
 
 test('panel: white card with shadow, optional browser bar, screenshot and accent edge; bg grid on paper', () => {
