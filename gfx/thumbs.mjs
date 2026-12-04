@@ -82,7 +82,8 @@ function objectProblems(v, n, base) {
 // checks the spec before a browser starts; returns the problems (empty = fine)
 export function checkThumbs(t, base) {
   const bad = [];
-  if (!Array.isArray(t.long) || t.long.length < 2) bad.push('"long": at least 2 variants (A/B test)');
+  // a shorts-only run (Kamil 2026-12-04: "narazie longa nie robimy") leaves "long" out; when it is there it is an A/B test
+  if (t.long === undefined ? !(Array.isArray(t.shorts) && t.shorts.length) : !Array.isArray(t.long) || t.long.length < 2) bad.push('"long": at least 2 variants (A/B test), or leave it out for covers of shorts only');
   const ids = new Set();
   for (const [k, list] of [['long', t.long ?? []], ['shorts', t.shorts ?? []]]) list.forEach((v, i) => {
     const n = `${k}[${i}]`;
@@ -275,7 +276,7 @@ async function main() {
       await page.screenshot({ path: path.join(stage, file), type: jpg ? 'jpeg' : 'png', ...(jpg ? { quality: 92 } : {}) });
       await page.close(); made.push(file);
     };
-    for (const v of t.long) {
+    for (const v of t.long ?? []) {
       await shot(longHtml(v, base, theme), 1280, 720, `long_${v.id}.jpg`);
       await shot(longHtml(v, base, theme), 1280, 720, `long_${v.id}_2560.png`, 2);
     }
@@ -285,7 +286,7 @@ async function main() {
   } finally {
     await browser?.close(); fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(stage, { recursive: true, force: true });
   }
-  console.log(`thumbs ok: ${t.long.length} long variants, ${(t.shorts ?? []).length} covers -> ${out}`);
+  console.log(`thumbs ok: ${(t.long ?? []).length} long variants, ${(t.shorts ?? []).length} covers -> ${out}`);
 }
 
 if (isMain(import.meta.url)) await main();
