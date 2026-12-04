@@ -13,13 +13,14 @@ import { CARET_HOLD, MARK_DUR, charTimes, maximSeek, maximWords, wordTimes } fro
 import { loadTheme } from './theme_lib.mjs';
 import { camKeyframes, colFollow, frameStops, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
+import { resolveProps } from './prop_lib.mjs';
 import { esc, icon, prose } from './html_lib.mjs';
 import os from 'os'; import { pageCount, shot } from './pace_lib.mjs';
 import { chapHtml, checkCard, listHtml, lowerHtml, noteHtml, usesCardsLib } from './cards_lib.mjs';
 const [specFile, outDir, mode, ...only] = process.argv.slice(2);
 const STILLS = mode === '--stills';
 // a scene's "extends" (S11) is resolved on the whole file, before the stills filter: the scene it goes on from may not be drawn
-const specs = resolveExtends(JSON.parse(fs.readFileSync(specFile, 'utf8'))).filter(sp => !STILLS || !only.length || only.includes(sp.id));
+const specs = resolveProps(resolveExtends(JSON.parse(fs.readFileSync(specFile, 'utf8'))), path.dirname(path.resolve(specFile))).filter(sp => !STILLS || !only.length || only.includes(sp.id));
 const ACCEPTED = `${outDir}/stills/accepted.json`;
 const SCOPE = `${outDir}/stills/scope.json`;
 const accepted = !STILLS && fs.existsSync(SCOPE) ? (fs.existsSync(ACCEPTED) ? JSON.parse(fs.readFileSync(ACCEPTED, 'utf8')) : {}) : null;

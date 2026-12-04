@@ -62,6 +62,12 @@ class SceneMapTest(unittest.TestCase):
         bad, _ = scene_map.problems(beats(b4_shape="contrast"), specs(b_els=one), PLAN, TIMES)
         self.assertTrue(any("a 'quote' does not draw a 'contrast' thought" in b for b in bad), bad)
 
+    def test_a_prop_draws_any_shape_and_is_not_a_template(self):  # drawing bake-off 2026-12-04: metaphor objects
+        els = [{"id": "f", "k": "form", "at": 0.1}, {"id": "c", "k": "prop", "at": 5.0}]
+        bad, m = scene_map.problems(beats(b4_shape="quantity"), specs(b_els=els), PLAN, TIMES)
+        self.assertEqual(bad, [])
+        self.assertEqual(m["template_pct"], 50.0)  # head, stat templates; form, prop drawn from the story
+
     def test_a_piece_off_its_words_is_named(self):  # stat at 3.0 s of card a = second 13; beat words 25-26 said at 15-16 s of the card
         bad, m = scene_map.problems(beats(b1_w=[35, 36]), specs(), PLAN, TIMES)
         self.assertTrue(any("piece 's' comes in at 3.00 s" in b for b in bad), bad)

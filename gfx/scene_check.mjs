@@ -9,6 +9,7 @@ import { chromium } from 'playwright-core';
 import fs from 'fs'; import path from 'path';
 import { camKeyframes, colFollow, frameStops, drawnEls, PIP_ZONE, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
+import { resolveProps } from './prop_lib.mjs';
 import { motionProblems, staggerProblems } from './motion_tokens.mjs';
 import { esc, icon } from './html_lib.mjs';
 import { isMain } from './cli.mjs';
@@ -50,6 +51,8 @@ export function clashes(sp, rects, share = 0.12) {
     const stampOnWords = (ea.k === 'stamp' && TEXT_KINDS.has(eb.k) && !own(ea, eb)) || (eb.k === 'stamp' && TEXT_KINDS.has(ea.k) && !own(eb, ea));
     if (stampOnWords && ix > TOUCH && iy > TOUCH) { out.push(`${sp.id}: ${name(A.i)} covers ${name(B.i)} (${Math.round(ix)}x${Math.round(iy)} px, a stamp on words)`); continue; }
     if (OVERLAY_KINDS.has(ea.k) || OVERLAY_KINDS.has(eb.k)) continue;
+    // a prop laid over the thing it pictures ("over": that piece's id, e.g. a magnifying glass on the answer) is the drawing
+    if ((ea.k === 'prop' && ea.over !== undefined && ea.over === eb.id) || (eb.k === 'prop' && eb.over !== undefined && eb.over === ea.id)) continue;
     const small = Math.min(A.w * A.h, B.w * B.h);
     // two pieces with words: any overlap cuts a word (Kamil 2026-11-05: "nałożyły się na siebie elementy", a chip 5 % over
     // the next one, under the share rule)
@@ -476,7 +479,7 @@ async function main() {
   if (!specFile) { console.error('usage: node gfx/scene_check.mjs <specs.json> [id ...]'); process.exit(2); }
   // "extends" (S11) on the whole file first: the scene it goes on from may be filtered out by [id ...]
   const file = JSON.parse(fs.readFileSync(specFile, 'utf8'));
-  const specs = resolveExtends(file).filter(s => s.type === 'scene' && (!only.length || only.includes(s.id)));
+  const specs = resolveProps(resolveExtends(file), path.dirname(path.resolve(specFile))).filter(s => s.type === 'scene' && (!only.length || only.includes(s.id)));
   const floats = file.filter(s => s.type === 'float' && typeof s.html === 'string' && (!only.length || only.includes(s.id)));
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
   const hand = specs.flatMap(handPlaced);  // before the ids become numbers

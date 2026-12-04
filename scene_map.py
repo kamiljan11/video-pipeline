@@ -43,6 +43,7 @@ TEMPLATE_KINDS = {"bars", "stat", "grid", "chip", "head", "text", "say", "big", 
 DEVICES = {"object", "comparison", "metaphor", "literal"}  # how the picture comes from the sentence (the editor's "picture" line)
 PAIR_SHAPES = {"contrast", "compare"}  # two pieces of one kind, side by side, draw these whatever the kind
 HELPERS = {"stamp", "ring", "tag", "line", "check", "cursor", "arrow"}  # mark another piece, fit any shape
+ANY_SHAPE = {"prop"}  # a metaphor object (gfx/prop_lib.mjs) draws whatever the sentence pictures: its "picture" line decides
 SYNC_EARLY, SYNC_LATE = 0.6, 1.2  # s before / after a word of the thought
 MIN_KINDS = 4
 
@@ -94,7 +95,7 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float]) -> t
             owner[(card, pid)] = n
             k = e.get("k")
             if k not in HELPERS:
-                if k not in SHAPES[b["shape"]] and k not in pairs:
+                if k not in SHAPES[b["shape"]] and k not in pairs and k not in ANY_SHAPE:
                     out.append(f"{tag}: a {k!r} does not draw a {b['shape']!r} thought (use {', '.join(sorted(SHAPES[b['shape']]))})")
                 main = main or k
             if isinstance(e.get("at"), (int, float)):

@@ -31,7 +31,7 @@ export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '
 // out as drawn, so it cannot be stacked into the column beside the speaker (screen_grammar keeps it full screen)
 export const TIED = ['line', 'cursor', 'ring', 'stamp', 'check', 'tag'];  // pieces placed on another piece (screen_grammar.py TIED, tests/test_screen_grammar.py checks both match)
 export const KINDS = ['win', 'file', 'term', 'chip', 'node', 'chat', 'you', 'line', 'stamp', 'text', 'bar', 'stat', 'check', 'cursor', 'ring', 'say', 'toggle', 'steps',
-  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post'];
+  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop'];
 // explainer pieces (style/REF-shorts-arjay.md, 2026-11-16): a table with real rows whose cells change, code typed line by line
 // with a marker on the phrase being said, a big number, a callout tag with a leader line; their CSS goes into a scene only
 // when one is used, so scenes without them are drawn byte for byte as before
@@ -42,7 +42,7 @@ export const cropStyle = e => {
   const anim = typeof e.crop_at === 'number' ? `;animation:pnzoom .8s cubic-bezier(.65,0,.35,1) ${e.crop_at}s both` : '';
   return ` style="max-width:none;width:${pct(1 / w)};margin-left:-${pct(x / w)};margin-top:-${pct(y / w)}${anim}"`;
 };
-export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post'];
+export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop'];
 // pieces whose shown value can change while the scene is on ("set": [[s, "new value"], ...]): the old value leaves, the
 // new one lands with a lime flash behind it (arjay: "version 5" -> "6" on the word, the same box, not a new card)
 export const SETTABLE = ['chip', 'text', 'big', 'stat'];
@@ -166,6 +166,15 @@ export function soloKeys(pieces, stops, dur, safe, tol = 24, keepCut = false) {
 // the explainer pieces (table, code, big, tag; round 2: flow, grid, bars, timeline, quiz, form), split out of checkScene
 // one check per kind; c = {n, dur, bad, sec0, at0, str, fr01, evs} (evs: a list of [seconds, index] inside 0..max-1)
 const EXPLAIN_CHECKS = {
+  // a metaphor object (gfx/prop_lib.mjs resolves "src" into "svg"/"img"); "idle" keeps it alive after it lands
+  prop(e, { n, bad }) {
+    if (e.src === undefined && e.svg === undefined && e.img === undefined) bad.push(`${n}: "src" = ph:<name>, tb:<name> or file:<path>`);
+    if (e.img !== undefined && !(typeof e.img === 'string' && /^(file:|data:image\/)/.test(e.img))) bad.push(`${n}: "img" = a file: or data:image URL`);
+    if (!(Number.isFinite(e.w) && e.w >= 80)) bad.push(`${n}: "w" = the prop width in px (>= 80)`);
+    if (e.idle !== undefined && !['float', 'tilt', 'pulse', 'none'].includes(e.idle)) bad.push(`${n}: "idle" = float, tilt, pulse or none`);
+    if (e.label !== undefined && typeof e.label !== 'string') bad.push(`${n}: "label" = text under the prop`);
+    if (e.over !== undefined && typeof e.over !== 'string') bad.push(`${n}: "over" = the id of the piece the prop is laid on`);
+  },
   table(e, { n, bad, sec0 }) {
     const nc = Array.isArray(e.cols) ? e.cols.length : 0;
     if (!nc || !e.cols.every(c => typeof c === 'string')) bad.push(`${n}: "cols" = the column names`);
@@ -643,6 +652,14 @@ const PIECES = {
       return `<div class="cdl">${band}<span class="cdt" style="--n:${l.length};animation:${anim}">${codeHtml(l, lang, esc) || ' '}</span></div>`;
     }).join('');
     return { inner: `${e.title ? `<div class="cdh">${esc(e.title)}</div>` : ''}<div class="bd">${lines}</div>` };
+  },
+  // a metaphor object: inline library SVG coloured by the tone, or a cut-out picture; "idle" float/tilt/pulse after it lands
+  prop: (e, { esc, tn, at, pp }) => {
+    const idle = e.idle ?? 'float';
+    const loop = idle === 'none' ? '' : `animation:pr${idle} ${idle === 'pulse' ? 1.6 : 3.2}s ease-in-out ${f2(at + 0.5)}s infinite both`;
+    const art = e.svg ?? `<img class="pri" src="${esc(e.img)}" alt="">`;
+    return { style: `color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};`,
+      inner: `<div class="prw" style="${loop}">${art}</div>${e.label ? `<div class="prl">${esc(kt(e.label))}</div>` : ''}` };
   },
   // a big number or word with a label under it (arjay: a red serif "0 rows", "55% got it wrong"); "set" changes it on the word
   big: (e, { esc, tn, m, pp }) => ({
@@ -1186,6 +1203,11 @@ const SCENE_CSS = `<style>
 
 // explainer pieces (table, code, big, tag) and "set" values: only in scenes that use them (scene())
 const EXPLAIN_CSS = `<style>
+.scene .prw{transform-origin:50% 85%}.scene .prw .prs,.scene .prw .pri{display:block;width:100%;height:auto}
+.scene .prl{margin-top:18px;width:max-content;max-width:900px;position:relative;left:50%;transform:translateX(-50%);text-align:center;font-size:44px;font-weight:700;line-height:1.15;white-space:nowrap}
+@keyframes prfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+@keyframes prtilt{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+@keyframes prpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
 .scene .pnl{width:100%;height:100%;display:flex;flex-direction:column;background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 24px 60px rgba(20,24,30,.18),0 2px 6px rgba(20,24,30,.08)}
 .scene .pnb{display:flex;align-items:center;gap:10px;height:64px;padding:0 22px;background:#f1f1ee;border-bottom:1px solid #e4e3dc;font-size:34px;color:#5b616a}
 .scene .pnb i{width:14px;height:14px;border-radius:50%;background:#d6d5cf}.scene .pnb span{margin-left:14px}
