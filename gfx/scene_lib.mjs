@@ -669,7 +669,8 @@ const PIECES = {
   },
   // the highlighted part (*...*) gets a marker sweep left to right on "sweep_at" (default: 0.4 s after the card lands)
   quote: (e, { esc, at, tn, m, pp }) => {
-    const ha = f2(num(e.sweep_at, at + 0.4)), w = num(e.w, 860);
+    // the marker never runs ahead of its text (Kamil 2026-12-04: "najpierw idzie podkreslenie a potem tekst"): it starts once the entrance (0.4 s) is done
+    const ha = f2(Math.max(num(e.sweep_at, at + 0.4), at + 0.4)), w = num(e.w, 860);
     const body = esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`);
     return { style: `width:${w}px;`, inner: `<div class="qcm" style="color:${tn}">\u201C</div><div class="qct" style="font-size:${num(e.size, 64)}px;color:${pp ? '#16181d' : '#f1f2f4'}">${body}</div>`
       + `${e.by ? `<div class="qcb">${esc(kt(e.by))}</div>` : ''}` };
@@ -677,7 +678,7 @@ const PIECES = {
   // avatar (initial in the accent), name + handle, optional kicker ("Pinned comment"), text with a swept *part*, likes,
   // and a Follow button that flips to "Following" on "follow_at" (the end card of 15 of 15 Saraev-family Shorts)
   post: (e, { esc, at, tn, m, pp }) => {
-    const ha = f2(num(e.sweep_at, at + 0.5)), w = num(e.w, 900), ink = pp ? '#16181d' : '#f1f2f4';
+    const ha = f2(Math.max(num(e.sweep_at, at + 0.5), at + 0.5)), w = num(e.w, 900), ink = pp ? '#16181d' : '#f1f2f4';
     const body = e.t ? esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`) : '';
     const fa = e.follow_at !== undefined ? f2(num(e.follow_at, at)) : null;
     const btn = fa === null ? '' : `<span class="psb"><span class="psf" style="background:${tn};animation:scfadeout .2s ${fa}s forwards">Follow</span>`

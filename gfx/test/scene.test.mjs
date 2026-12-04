@@ -246,3 +246,9 @@ test('"no_fade_in": the scene root is opaque on frame 0 (the first card of a sho
   assert.doesNotMatch(scene(ok(els), esc, icon), /<div class="scene[^"]*" style=/);
   assert.match(scene(ok(els, { no_fade_in: true, layout: 'side' }), esc, icon), /<div class="scene side[^"]*" style="clip-path:inset\([^"]+\);animation:none">/);
 });
+
+test('a quote marker never starts before its text has come in (Kamil 2026-12-04)', () => {
+  const q = sw => scene(ok([{ k: 'quote', id: 'q', x: 0, y: 0, t: 'Tak orzekł *Sąd*', at: 2, sweep_at: sw }]), esc, icon);
+  assert.match(q(2.16), /scsweep [^"]*? 2\.40s both/);
+  assert.match(q(3.1), /scsweep [^"]*? 3\.10s both/);
+});
