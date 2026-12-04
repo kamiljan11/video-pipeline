@@ -513,8 +513,9 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
               {"w": [2, 2], "shape": "quantity", "idea": "b", "card": "s0", "pieces": ["n"]},
               {"w": [4, 4], "shape": "thing", "idea": "c", "card": "s0", "pieces": ["f"]},
               {"w": [6, 6], "shape": "proof", "idea": "d", "card": "s0", "pieces": ["c"]}]
+        for x in th: x.update(picture="what the sentence shows", device="object")
         (self.d / "map.json").write_text(json.dumps({"thoughts": th}))
-        ok, d = f.scene_map(); self.assertTrue(ok, d); self.assertIn("4 thoughts, 4 ideas, sync 100.0 %, 4 kinds", d)
+        ok, d = f.scene_map(); self.assertTrue(ok, d); self.assertIn("4 thoughts, 4 ideas, sync 100.0 %, 4 kinds, template drawings 50.0 %", d)
         th[1]["w"] = [8, 8]  # the number drawn 6 s before it is said
         (self.d / "map.json").write_text(json.dumps({"thoughts": th}))
         ok, d = f.scene_map(); self.assertFalse(ok); self.assertIn("piece 'n' comes in at 2.00 s", d)

@@ -1036,7 +1036,7 @@ class Film:
         smap = load(self.work / self.plan["scene_map"], "scene map")
         times = [w["offsets"]["from"] / 1000 for w in load(self.work / self.plan["words"], "words")["transcription"]]
         bad, m = scene_map_check.problems(smap, list(self.specs.values()), self.plan, times)
-        stats = f"{m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, {len(m['main_kinds'])} kinds"
+        stats = f"{m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, {len(m['main_kinds'])} kinds, template drawings {m['template_pct']} %"
         return not bad, ("; ".join(bad[:4]) + f" ({stats})") if bad else stats
 
     def list_items(self, min_on: float = 3):

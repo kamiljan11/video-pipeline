@@ -14,7 +14,9 @@ Checks (exit 1 on any):
   - every piece of every mapped scene belongs to exactly one thought (nothing drawn that nobody said)
   - sync: a piece comes in within SYNC_EARLY..SYNC_LATE s of a word of its thought (card time = word time - card start)
   - variety: at least MIN_KINDS main piece kinds per film, no two thoughts in a row with the same shape and main kind
-Prints the metrics: thoughts, distinct ideas, sync %, main kinds, face-only thoughts.
+  - every drawn thought names its "picture" (what the sentence makes you see) and "device" (object/comparison/metaphor/literal)
+Prints the metrics: thoughts, distinct ideas, sync %, template drawings % (main piece a chart/diagram template that draws
+any sentence: bars, stat, chip...; lower = drawn from the story), devices, main kinds, face-only thoughts.
 """
 from __future__ import annotations
 
@@ -36,6 +38,9 @@ SHAPES = {
     "proof": {"panel", "quote", "file", "post", "chat", "table", "code", "stat"},
     "contrast": {"chip", "bars", "text", "check", "say", "big"},
 }
+# chart/diagram templates: they draw ANY sentence of a shape; the rest draw a thing from the story (a filing, a chat, a quote)
+TEMPLATE_KINDS = {"bars", "stat", "grid", "chip", "head", "text", "say", "big", "steps", "flow", "timeline", "node", "toggle", "quiz"}
+DEVICES = {"object", "comparison", "metaphor", "literal"}  # how the picture comes from the sentence (the editor's "picture" line)
 PAIR_SHAPES = {"contrast", "compare"}  # two pieces of one kind, side by side, draw these whatever the kind
 HELPERS = {"stamp", "ring", "tag", "line", "check", "cursor", "arrow"}  # mark another piece, fit any shape
 SYNC_EARLY, SYNC_LATE = 0.6, 1.2  # s before / after a word of the thought
@@ -70,6 +75,9 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float]) -> t
             mains.append("face"); continue
         if b.get("shape") not in SHAPES:
             out.append(f"{tag}: \"shape\" = one of {', '.join(SHAPES)}, got {b.get('shape')!r}"); mains.append(""); continue
+        if not (isinstance(b.get("picture"), str) and b["picture"].strip()) or b.get("device") not in DEVICES:
+            out.append(f"{tag}: \"picture\" = the picture this sentence makes (from its meaning, not a menu of modes) and "
+                       f"\"device\" = one of {', '.join(sorted(DEVICES))}")
         if card not in by_id or card not in start:
             out.append(f"{tag}: card {card!r} is not a scene the plan places on a word"); mains.append(""); continue
         els = {e.get("id"): e for e in by_id[card].get("els", []) if e.get("id")}
@@ -110,7 +118,10 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float]) -> t
     if len(kinds) < MIN_KINDS:
         out.append(f"only {len(kinds)} main piece kinds ({', '.join(sorted(kinds))}), at least {MIN_KINDS}: the drawing repeats one trick")
     ideas = {(b.get("shape"), b.get("idea")) for b in thoughts if b.get("card")}
-    metrics = {"thoughts": len(thoughts), "ideas": len(ideas), "sync_pct": round(100 * synced / timed, 1) if timed else None,
+    drawn = [m for m in mains if m and m != "face"]
+    metrics = {"template_pct": round(100 * sum(m in TEMPLATE_KINDS for m in drawn) / len(drawn), 1) if drawn else None,
+               "devices": sorted({b.get("device") for b in thoughts if b.get("card") and b.get("device") in DEVICES}),
+               "thoughts": len(thoughts), "ideas": len(ideas), "sync_pct": round(100 * synced / timed, 1) if timed else None,
                "main_kinds": sorted(kinds), "face_thoughts": sum(1 for m in mains if m == "face")}
     return out, metrics
 
@@ -127,7 +138,8 @@ def main(argv: list[str]) -> int:
     times = word_times(json.loads((d / plan["words"]).read_text()))
     bad, m = problems(smap, specs, plan, times)
     for b in bad: print("SCENE_MAP", b)
-    print(f"scene_map: {m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, main kinds {len(m['main_kinds'])} "
+    print(f"scene_map: {m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, template drawings {m['template_pct']} %, "
+          f"devices {', '.join(m['devices'])}, main kinds {len(m['main_kinds'])} "
           f"({', '.join(m['main_kinds'])}), face-only thoughts {m['face_thoughts']}, {len(bad)} problems")
     return 1 if bad else 0
 

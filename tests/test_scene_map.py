@@ -23,6 +23,8 @@ def beats(**over):
          {"w": [15, 19], "shape": None, "idea": "face", "card": None},
          {"w": [20, 22], "shape": "thing", "idea": "setting", "card": "b", "pieces": ["f"]},
          {"w": [24, 26], "shape": "proof", "idea": "prompt", "card": "b", "pieces": ["c"]}]
+    for x in b:
+        if x["card"]: x.update(picture="a thing from the sentence", device="object")
     for k, v in over.items():
         n, key = k.split("_", 1); b[int(n[1:])][key] = v
     return {"thoughts": b}
@@ -34,6 +36,13 @@ class SceneMapTest(unittest.TestCase):
         self.assertEqual(bad, [])
         self.assertEqual((m["thoughts"], m["ideas"], m["sync_pct"], m["face_thoughts"]), (5, 4, 100.0, 1))
         self.assertEqual(m["main_kinds"], ["code", "form", "head", "stat"])
+        self.assertEqual(m["template_pct"], 50.0)  # head and stat are templates, form and code draw things
+
+    def test_a_drawn_thought_without_its_picture_is_named(self):  # short loop iteration 8: the idea comes from the sentence
+        bad, _ = scene_map.problems(beats(b1_picture=""), specs(), PLAN, TIMES)
+        self.assertTrue(any("thought 1" in b and '"picture"' in b for b in bad), bad)
+        bad, _ = scene_map.problems(beats(b1_device="vibes"), specs(), PLAN, TIMES)
+        self.assertTrue(any("thought 1" in b and '"device"' in b for b in bad), bad)
 
     def test_a_piece_no_beat_draws_is_named(self):
         els = [{"id": "h", "k": "head", "at": 0.1}, {"id": "s", "k": "stat", "at": 3.0}, {"id": "st", "k": "stamp", "at": 4.0},
