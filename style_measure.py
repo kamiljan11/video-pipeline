@@ -14,6 +14,10 @@ ALL THRESHOLDS (change here only; calibrated 2026-12-01 on 89 reference Shorts, 
                         noise after area downscale stays < ~6 levels (measured: static card frames give 0 changed px).
   CHG_ANY      = 0.002  of frame px (about 41 analysis px = one short caption word). A step above it is a "change".
   CHG_MAJOR    = 0.03   of frame px: a card/screen swap, wipe, clip start. Used for "major change" intervals.
+  JUMP_T       = 0.25   of frame px changed in one STEP over the WHOLE frame (face included): a cut, punch-in or zoom jump.
+                        A talking head moves 0.02-0.13 per step, a cut 0.4-0.97 (measured on our short v7, 2026-12-04).
+                        change_picture = zone change OR jump, so a face-only stretch with a punch-in is not "static"
+                        (the zone above the head is empty on a full-face frame and never changes).
   LIVE_T       = 2      gray levels; a px is 'live' if |diff|>=2 on >= LIVE_RATE of the frames in a 0.5 s window
   LIVE_RATE    = 0.5    (camera noise + motion of real footage; flat graphics are exactly 0 after h264 skip blocks).
   FACE         = YuNet (cv2.FaceDetectorYN, score>=0.6, 360x640 input, 4 fps) largest box; env YUNET_ONNX overrides model path.
@@ -32,7 +36,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-SCENE_T = 0.30; W, H = 108, 192; STEP = 0.1; PIX_T = 12; CHG_ANY = 0.002; CHG_MAJOR = 0.03
+SCENE_T = 0.30; W, H = 108, 192; STEP = 0.1; PIX_T = 12; CHG_ANY = 0.002; CHG_MAJOR = 0.03; JUMP_T = 0.25
 LIVE_T = 2; LIVE_RATE = 0.5; FULLFACE_YC = 0.58
 SAMPLE = 0.25  # layout sampling step, s
 YUNET = os.environ.get('YUNET_ONNX', str(Path(__file__).resolve().parent / 'models' / 'face_detection_yunet_2023mar.onnx'))
@@ -204,6 +208,11 @@ def change_series(frac, thr, times, dur):
             'longest_static_hold_s': round(hold, 2), 'first_event_s': round(float(starts[0]), 2) if len(starts) else None}
 
 
+def picture_change(frac_over, frac_any):
+    """1.0 on steps where the picture changes for a viewer: a graphic change in the zone or a whole-frame jump (cut/punch-in)"""
+    return ((frac_over >= CHG_ANY) | (frac_any >= JUMP_T)).astype(float)
+
+
 def safe_zone(acc):
     """where non-face changes land: p2-p98 extent and share inside the Shorts UI zones (top 13 %, bottom 20 %, right 14 %)"""
     if acc.sum() <= 0: return None
@@ -274,6 +283,7 @@ def analyse(path, debug=None):
     out['change_any_incl_face'] = change_series(frac_any, CHG_ANY, times, dur)
     out['change_overlay_excl_face'] = change_series(frac_over, CHG_ANY, times, dur)
     out['change_major'] = change_series(frac_over, CHG_MAJOR, times, dur)
+    out['change_picture'] = change_series(picture_change(frac_over, frac_any), 0.5, times, dur)
     first2 = times < 2.0
     out['hook'] = {'states_0_2s': [smp['state'] for smp in samples if smp['t'] < 2.0], 'cuts_in_2s': sum(1 for c in cuts if c < 2.0),
                    'overlay_change_events_2s': int(runs(frac_over[first2] >= CHG_ANY)[0].size),

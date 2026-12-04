@@ -73,6 +73,14 @@ class StyleMeasureTest(unittest.TestCase):
         self.assertLessEqual(self.r["change_major"]["events"], 3)
 
 
+class PictureChangeTest(unittest.TestCase):
+    def test_a_punch_in_on_a_face_only_stretch_is_a_change_talking_is_not(self) -> None:
+        import numpy as np
+        over = np.array([0.0, 0.0, 0.0, 0.003, 0.0])   # zone above the head: empty on a full-face frame, one caption step
+        whole = np.array([0.09, 0.43, 0.13, 0.05, 0.249])  # talking head 0.05-0.13, punch-in 0.43
+        self.assertEqual(style_measure.picture_change(over, whole).tolist(), [0.0, 1.0, 0.0, 1.0, 0.0])
+
+
 def ffmpeg(*args: str) -> None:
     subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True)
 
