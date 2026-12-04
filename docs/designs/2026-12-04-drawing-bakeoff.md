@@ -40,3 +40,15 @@ Kamil watches all variants; his pick + reason -> style/NOTES_LOG.md.
 ## Order (after the weekly limit reset)
 1. installs (Kamil OK) 2. smoke tests: ComfyUI one 1024 px image, Blender headless one frame with alpha
 3. bible.json + style_check 4. variants B, C, D, E on the same short 5. hybrids from the two best singles.
+
+## Results, night 2026-12-04 (renders in ~/Videos/bakeoff-*.mp4, same cut/voice/music as v13)
+| variant | what changed | seen on frames | next |
+|---|---|---|---|
+| A v13 | baseline code cards | UI cards only | — |
+| B library props | gavel (card 1), die (card 2), new card "Skąd to wiesz?" with a magnifying glass on a face-only thought | clean but flat thin icons, lots of empty space, die too small | B alone looks like corporate icons: not enough |
+| E Blender 3D | the same icons extruded + lit in Blender (gfx/blender_prop.py), PNG props | clearly more premium, toy-like 3D icons in our palette | keep as the prop renderer |
+| E2 | E + recomposed: big die centred, then it leaves before the quotes; magnifying glass laid "over" the AI answer | card 2 filled, story readable; lens card still small in frame | lens card bigger; glass material (two materials: rim + glass) |
+Learned: a prop alone floats in empty space; a prop works when it sits on the thing it pictures (over) or fills its own beat.
+Gates added: prop src must exist (render stops), prop "over" exempt from clash, scene_map counts props as story drawings
+(template drawings 37.5 % -> 22.2 %).
+Not done tonight: C (AI props: Z-Image text encoder still downloading, ~0.6-0.9 MB/s with resets), D (mascot), hybrids H1-H4.
