@@ -57,7 +57,15 @@ class BuildEdlSplitTest(unittest.TestCase):
         self.assertTrue(o["split"]); self.assertFalse(o["pip"])
         o = self.overlay({"type": "scene", "canvas": "v", "layout": "corner", "els": []})
         self.assertTrue(o["corner"]); self.assertNotIn("split", o)
-        for spec in ({"type": "scene", "canvas": "v"}, {"type": "scene", "canvas": "v", "layout": "full"}):
+        # "split_full" = the references' speaker at the bottom: face over the bottom half, face point at 40 % of the box
+        o = self.overlay({"type": "scene", "canvas": "v", "layout": "split_full", "els": []})
+        self.assertTrue(o["split"]); self.assertEqual(o["face_box"], [0, 960, 1080, 960])
+        self.assertEqual(o["face_anchor"], 0.40); self.assertEqual(o["caption_y"], 960)
+        self.assertEqual(self.overlay({"type": "scene", "canvas": "v", "layout": "split_full", "face_anchor": 0.5, "els": []})["face_anchor"], 0.5)
+        # "full" = screen only, no face (house-style 9, C1: 27-37 % of a reference Short): no box, no circle
+        o = self.overlay({"type": "scene", "canvas": "v", "layout": "full", "els": []})
+        self.assertNotIn("split", o); self.assertNotIn("corner", o); self.assertFalse(o["pip"])
+        for spec in ({"type": "scene", "canvas": "v"}, {"type": "scene", "canvas": "v", "layout": "side"}, {"type": "float", "canvas": "v", "layout": "full"}):
             with self.subTest(spec=spec):
                 r = self.build(spec)
                 self.assertNotEqual(r.returncode, 0)

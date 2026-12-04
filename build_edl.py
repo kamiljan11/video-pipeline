@@ -228,8 +228,8 @@ for g in P.get("gfx", []):
     # captions on the seam (gfx_types.SPLIT_FULL); every check below treats it as a "split" card with a bigger box
     full_split = sp.get("layout") == "split_full"
     if full_split:
-        if not (vert and sp.get("type") in ("web", "meme", "float")):
-            sys.exit(f"{g['id']}: layout \"split_full\" is for a 9:16 (canvas \"v\") \"web\", \"meme\" or \"float\" card, got type {sp.get('type')!r}, canvas {sp.get('canvas')!r}")
+        if not (vert and sp.get("type") in ("web", "meme", "float", "scene")):
+            sys.exit(f"{g['id']}: layout \"split_full\" is for a 9:16 (canvas \"v\") \"web\", \"meme\", \"float\" or \"scene\" card, got type {sp.get('type')!r}, canvas {sp.get('canvas')!r}")
         sp = {**sp, "layout": "split"}
     if vert and sp.get("type") in ("web", "meme") and not P.get("vertical"):  # a 9:16 card in a 16:9 film: no face box, no PiP = no face
         sys.exit(f"{g['id']}: a \"{sp['type']}\" card with canvas \"v\" belongs to a vertical film (plan \"vertical\": true)")
@@ -239,18 +239,21 @@ for g in P.get("gfx", []):
     # a 9:16 "float" may ask for "layout": "split" too (a full-screen illustration: its own background, the face in the box under it)
     # ... or "corner": the card fills the screen and the face sits in a circle in the corner (gfx_types.CORNER, assemble.py)
     # a 9:16 "scene" (gfx/scene_lib.mjs, the long's animated explainer drawn for a short) must say which: split or corner
-    if vert and sp.get("type") == "scene" and sp.get("layout") not in ("split", "corner"):
-        sys.exit(f"{g['id']}: a 9:16 \"scene\" needs layout \"split\" (face box under it) or \"corner\" (face circle), got {sp.get('layout')!r}")
+    # ... or "full": the scene alone, no face (screen only: 27-37 % of a reference Short's time, C1; house-style 9)
+    if vert and sp.get("type") == "scene" and sp.get("layout") not in ("split", "corner", "full"):
+        sys.exit(f"{g['id']}: a 9:16 \"scene\" needs layout \"split\" (face box under it), \"corner\" (face circle) or \"full\" (screen only), got {sp.get('layout')!r}")
     if "layout" in sp and not (not vert and sp.get("type") == "scene" and sp["layout"] == "side") and (not vert or sp.get("type") not in ("web", "meme", "float", "scene") or sp["layout"] not in ("split", "full", "corner")
-                           or (sp.get("type") in ("float", "scene") and sp["layout"] not in ("split", "corner"))
+                           or (sp.get("type") == "float" and sp["layout"] not in ("split", "corner"))
+                           or (sp.get("type") == "scene" and sp["layout"] not in ("split", "corner", "full"))
                            or (sp.get("type") == "web" and sp["layout"] == "corner")):
-        sys.exit(f"{g['id']}: layout = \"side\" on a 16:9 \"scene\", \"split\" or \"full\" on a \"web\" card, \"split\", \"full\" or \"corner\" on a \"meme\", \"split\" or \"corner\" on a \"float\" or \"scene\" (canvas \"v\"), got {sp['layout']!r}")
+        sys.exit(f"{g['id']}: layout = \"side\" on a 16:9 \"scene\", \"split\" or \"full\" on a \"web\" card, \"split\", \"full\" or \"corner\" on a \"meme\", \"split\" or \"corner\" on a \"float\", \"split\", \"corner\" or \"full\" on a \"scene\" (canvas \"v\"), got {sp['layout']!r}")
     o = {"file": f"{P['gfx_dir']}/{g['id']}.mov", "at": round(at, 3), "dur": sp["dur"], "id": g["id"], "pip": has_pip(sp)}
     if vert and ((sp.get("type") in ("web", "meme") and sp.get("layout", "split") == "split") or (sp.get("type") in ("float", "scene") and sp.get("layout") == "split")): o["split"] = True
     if full_split:
         o["layout"] = "split_full"
         if "face_box" not in sp: o["face_box"] = list(SPLIT_FULL["face_box"])  # a card's own box still wins
         if "caption_y" not in sp: o["caption_y"] = SPLIT_FULL["caption_y"]
+        if "face_anchor" not in sp: o["face_anchor"] = SPLIT_FULL["face_anchor"]
     if o.get("split") and "face_box" in sp:  # own face box under a short card: [x, y, w, h] inside 1080x1920 (assemble.py)
         fb = sp["face_box"]
         if not (isinstance(fb, list) and len(fb) == 4 and all(isinstance(v, int) for v in fb) and fb[0] >= 0 and fb[1] >= 0

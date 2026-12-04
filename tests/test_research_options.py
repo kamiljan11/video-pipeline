@@ -385,7 +385,9 @@ class SplitFullTest(unittest.TestCase):  # ledger S19
     def test_meme_and_float_take_it_a_scene_or_a_16_9_card_does_not(self):
         o = self.overlay({"type": "float", "layout": "split_full", "html": "<b>x</b>"})
         self.assertEqual(o["face_box"], [0, 960, 1080, 960])
-        for spec in ({"type": "scene", "layout": "split_full", "els": []}, {"type": "kw", "layout": "split_full", "text": "x"}):
+        # a 9:16 scene takes it too since 2026-12-01 (the references' speaker at the bottom, house-style 9)
+        self.assertEqual(self.overlay({"type": "scene", "layout": "split_full", "els": []})["face_box"], [0, 960, 1080, 960])
+        for spec in ({"type": "kw", "layout": "split_full", "text": "x"},):
             with self.subTest(spec=spec):
                 r = self.build(spec)
                 self.assertNotEqual(r.returncode, 0); self.assertIn("split_full", r.stderr)

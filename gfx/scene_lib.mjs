@@ -20,7 +20,9 @@ export const PIP_ZONE = { x: W - 600 - 72 - 60, y: H - 600 - 72 - 20 - 60 };
 // 16:9 layout "side" (Kamil 2026-11-05: "zagospodarować dookoła mnie przestrzeń… rzeczy latające dookoła mnie"): the drawing
 // on a see-through board in the free field right of the speaker (head x 0.29-0.61 in film 2), he stays full frame, no PiP
 export const SIDE = { x: 1640, y: 150, w: 820, h: 1000 };
-export const sceneSafe = sp => (sp.canvas === 'v' ? { x: 60, y: 130, w: 960, h: sp.layout === 'corner' ? 1010 : 930 }
+// layout "full" (screen only, 27-37 % of a reference Short, C1): no face, the band runs down to the captions (MarginV 540 -> y 1380)
+// layout "split_full" (the references' speaker at the bottom: face over the bottom half, captions on the seam at y 960): 130..890
+export const sceneSafe = sp => (sp.canvas === 'v' ? { x: 60, y: 130, w: 960, h: { corner: 1010, full: 1170, split_full: 760 }[sp.layout] ?? 930 }
   : sp.layout === 'side' ? { x: SIDE.x + 40, y: SIDE.y + 40, w: SIDE.w - 80, h: SIDE.h - 80 }
   : sp.pip === false ? { x: 120, y: 100, w: W - 240, h: H - 200 } : { x: 110, y: 100, w: PIP_ZONE.x - 140, h: H - 200 });
 export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '#f5b84a', blue: '#6ea8fe', orange: '#ff8a3d', mute: '#8b9096',
@@ -403,7 +405,7 @@ export function checkScene(sp) {
   if (sp.bg !== undefined && !BGS.includes(sp.bg)) bad.push(`"bg" one of ${BGS.join(', ')}`);
   if (sp.motion !== undefined && sp.motion !== 'tokens') bad.push('"motion" = "tokens" (gfx/motion_tokens.mjs) or nothing (the timings before tokens)');
   if (sp.canvas === 'v' && sp.cam === 'none') bad.push('canvas "v": the camera frames the drawing above the face box, "cam": "none" has no place there');
-  if (sp.canvas === 'v' && !['split', 'corner'].includes(sp.layout)) bad.push('canvas "v": "layout" = "split" or "corner"');
+  if (sp.canvas === 'v' && !['split', 'split_full', 'corner', 'full'].includes(sp.layout)) bad.push('canvas "v": "layout" = "split", "split_full" (face over the bottom half), "corner" or "full" (screen only, no face)');
   if (sp.canvas !== 'v' && sp.layout !== undefined && sp.layout !== 'side') bad.push('16:9: "layout" = "side" (beside the speaker) or none (full screen)');
   if (sp.layout === 'side' && sp.cam === 'none') bad.push('layout "side": the camera fits the drawing into the field beside the speaker, "cam": "none" has no place there');
   if (sp.cam === 'none' && sp.pip !== false && sp.canvas !== 'v') {

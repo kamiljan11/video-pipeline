@@ -105,7 +105,10 @@ test('a 9:16 scene (a short) frames the drawing above the face box and must name
   assert.ok(split.y + split.h <= 1150 - 60, 'the split frame reaches the captions over the face box (gfx_types.SPLIT)');
   assert.ok(corner.y + corner.h <= 1215 - 60, 'the corner frame reaches the captions (gfx_types.CORNER)');
   assert.ok(split.x + split.w <= 1080 && split.y >= 120, 'outside the 1080 px frame or under the Shorts shelf crop');
-  for (const [more, want] of [[{ canvas: 'v' }, '"layout"'], [{ canvas: 'v', layout: 'full' }, '"layout"'],
+  const full = sceneSafe({ canvas: 'v', layout: 'full' }), sf = sceneSafe({ canvas: 'v', layout: 'split_full' });
+  assert.ok(full.y + full.h <= 1380 - 60, 'the full frame reaches the captions (MarginV 540)');
+  assert.ok(sf.y + sf.h <= 960 - 60, 'the split_full frame reaches the captions on the seam (gfx_types.SPLIT_FULL)');
+  for (const [more, want] of [[{ canvas: 'v' }, '"layout"'], [{ canvas: 'v', layout: 'side' }, '"layout"'],
                               [{ canvas: 'v', layout: 'split', cam: 'none' }, '"cam": "none"']])
     assert.ok(checkScene(ok(els, more)).some(b => b.includes(want)), JSON.stringify(more));
 });

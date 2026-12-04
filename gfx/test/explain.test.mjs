@@ -196,3 +196,14 @@ test('post: social post / pinned comment / follow box with a swept part and a Fo
   assert.match(checkScene(sc([{ ...p, t: 'open *star' }])).join(';'), /does not close/);
   assert.match(checkScene(sc([{ ...p, likes: 3 }])).join(';'), /"likes" is text/);
 });
+
+test('9:16 layout "full": screen only, the band runs down to the captions', async () => {
+  const { sceneSafe } = await import('../scene_lib.mjs');
+  const v = { k: 'chip', id: 'c', x: 100, y: 300, at: 0.2, text: 'x' };
+  assert.deepEqual(checkScene({ id: 's', type: 'scene', canvas: 'v', layout: 'full', dur: 4, els: [v] }), []);
+  assert.match(checkScene({ id: 's', type: 'scene', canvas: 'v', layout: 'side', dur: 4, els: [v] }).join(';'), /"split", "split_full" .*"corner" or "full"/);
+  assert.deepEqual(sceneSafe({ canvas: 'v', layout: 'full' }), { x: 60, y: 130, w: 960, h: 1170 });
+  assert.equal(sceneSafe({ canvas: 'v', layout: 'split' }).h, 930);
+  assert.deepEqual(checkScene({ id: 's', type: 'scene', canvas: 'v', layout: 'split_full', dur: 4, els: [v] }), []);
+  assert.equal(sceneSafe({ canvas: 'v', layout: 'split_full' }).h, 760);  // above the captions on the seam at y 960
+});
