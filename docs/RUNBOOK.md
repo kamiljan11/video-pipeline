@@ -41,3 +41,9 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
   `WARN disk_room prune` i nic nie przenosi; film zostaje dobry. Segmenty da się odtworzyć: `assemble.py` tnie brakujące.
 - Nie obejmuje `render/<film>/pipsegs` ani `chunks` (2026-11-23: 0,3 i 0,8 GB). Przebieg dry ma inne segmenty niż pełny
   render, więc po dwóch dry-runach pełny render tnie swoje od nowa.
+
+## Rekwizyty 3D z Blendera (`gfx/blender_prop.py`, ADR-0037)
+- Instalacja: `sudo apt-get install -y blender` (repo Ubuntu, 5.0.1).
+- Jedna ikona -> PNG z alfą (~2 s, EEVEE, bez okna): `blender -b -P gfx/blender_prop.py -- node_modules/@phosphor-icons/core/assets/fill/<nazwa>-fill.svg <work>/props/<nazwa>.png "#ff5f57" 700`.
+- W scenie: `{"k": "prop", "src": "file:props/<nazwa>.png", "w": 340, "idle": "tilt"}`; PNG leży w katalogu roboczym filmu (dane filmu, nie repo), więc render filmu nie wymaga Blendera, tylko jego przygotowanie.
+- Błąd "no curves in": SVG bez ścieżek (zła nazwa ikony / zestaw) — sprawdź plik w `node_modules`.

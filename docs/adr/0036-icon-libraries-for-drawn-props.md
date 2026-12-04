@@ -25,6 +25,8 @@ Kontekst powstania: prototype · 1 person + agents · shorts only · priority = 
 **Rozwazone alternatywy:** A (keep code-drawn only) = the variety problem stays; C = licence veto; Lottie animated icon packs =
 licence per pack unclear, kept for a later decision.
 
+**Koszt cykliczny:** 0 zł/mies (npm, offline).
+
 **Konsekwencje:** + hundreds of metaphor props at zero cost, offline. − two more dependencies to keep pinned; two sets with
 different stroke grids can mix in one short -> a `style_check` gate (palette ΔE, stroke width, one family per short) is part of
 the drawing bake-off (docs/designs/2026-12-04-drawing-bakeoff.md). Reversible: remove the packages, the render falls back to A.

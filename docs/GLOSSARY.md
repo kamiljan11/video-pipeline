@@ -136,3 +136,6 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **pasmo (band) p10/p50/p90** — rozrzut miary w shortach referencyjnych; nasz short zalicza, gdy mieści się w paśmie (`style_measure.py`).
 - **karta cytatu (`quote`)** — scena z cytatem jak powiedziany; fragment w `*gwiazdkach*` dostaje zakreślenie na `sweep_at` (README › Scena).
 - **bliźniak układu** — dwie sceny filmu z tymi samymi elementami w tych samych miejscach (rodzaj + komórka siatki 120 px); bramka `scene_unique` chce >= 62 % scen bez bliźniaka.
+- **rekwizyt (`prop`)** — element sceny rysujący przedmiot z sensu zdania (młotek sędziowski, kostka, lupa) zamiast karty UI; `src`: `ph:`/`tb:` ikona z biblioteki albo `file:` obrazek (3D z Blendera, wycięty obrazek AI); `gfx/prop_lib.mjs`, ADR-0036/0037.
+- **`over` (rekwizyt na obiekcie)** — rekwizyt położony celowo na elemencie, który obrazuje (lupa na odpowiedzi AI); bez etykiety nie jest nakładką w `scene_check`.
+- **bake-off rysunków** — ten sam short w kilku sposobach rysowania (A karty, B ikony, C AI, D maskotka, E Blender 3D), porównany obok siebie; `docs/designs/2026-12-04-drawing-bakeoff.md`, wybór Kamila -> `style/NOTES_LOG.md`.
