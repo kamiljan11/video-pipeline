@@ -45,6 +45,14 @@ class SceneMapTest(unittest.TestCase):
         bad, _ = scene_map.problems(beats(b1_shape="sequence"), specs(), PLAN, TIMES)
         self.assertTrue(any("a 'stat' does not draw a 'sequence' thought" in b for b in bad), bad)
 
+    def test_a_pair_of_one_kind_draws_a_contrast_a_single_one_does_not(self):  # short loop iteration 7: two same-tone quotes
+        pair = [{"id": "f", "k": "form", "at": 0.1}, {"id": "c", "k": "quote", "at": 4.0}, {"id": "d", "k": "quote", "at": 5.0}]
+        m = beats(b4_shape="contrast", b4_pieces=["c", "d"])
+        self.assertEqual(scene_map.problems(m, specs(b_els=pair), PLAN, TIMES)[0], [])
+        one = [{"id": "f", "k": "form", "at": 0.1}, {"id": "c", "k": "quote", "at": 5.0}]
+        bad, _ = scene_map.problems(beats(b4_shape="contrast"), specs(b_els=one), PLAN, TIMES)
+        self.assertTrue(any("a 'quote' does not draw a 'contrast' thought" in b for b in bad), bad)
+
     def test_a_piece_off_its_words_is_named(self):  # stat at 3.0 s of card a = second 13; beat words 25-26 said at 15-16 s of the card
         bad, m = scene_map.problems(beats(b1_w=[35, 36]), specs(), PLAN, TIMES)
         self.assertTrue(any("piece 's' comes in at 3.00 s" in b for b in bad), bad)

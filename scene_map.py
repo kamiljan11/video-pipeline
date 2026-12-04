@@ -9,7 +9,8 @@ specs to it:
   {"thoughts": [{"w": [first, last], "shape": "proof", "idea": "fake rulings marked one by one", "card": "<scene id>",
               "pieces": ["<piece id>", ...]}, ...]}      a thought with "card": null = the face alone (no drawing)
 Checks (exit 1 on any):
-  - shape is one of SHAPES and every piece kind fits it (README "Dobor typu ekranu do tresci zdania"; HELPERS fit any shape)
+  - shape is one of SHAPES and every piece kind fits it (README "Dobor typu ekranu do tresci zdania"; HELPERS fit any shape;
+    in a contrast/compare thought any kind drawn twice fits: a pair of the same thing is the comparison)
   - every piece of every mapped scene belongs to exactly one thought (nothing drawn that nobody said)
   - sync: a piece comes in within SYNC_EARLY..SYNC_LATE s of a word of its thought (card time = word time - card start)
   - variety: at least MIN_KINDS main piece kinds per film, no two thoughts in a row with the same shape and main kind
@@ -35,6 +36,7 @@ SHAPES = {
     "proof": {"panel", "quote", "file", "post", "chat", "table", "code", "stat"},
     "contrast": {"chip", "bars", "text", "check", "say", "big"},
 }
+PAIR_SHAPES = {"contrast", "compare"}  # two pieces of one kind, side by side, draw these whatever the kind
 HELPERS = {"stamp", "ring", "tag", "line", "check", "cursor", "arrow"}  # mark another piece, fit any shape
 SYNC_EARLY, SYNC_LATE = 0.6, 1.2  # s before / after a word of the thought
 MIN_KINDS = 4
@@ -72,6 +74,9 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float]) -> t
             out.append(f"{tag}: card {card!r} is not a scene the plan places on a word"); mains.append(""); continue
         els = {e.get("id"): e for e in by_id[card].get("els", []) if e.get("id")}
         main = ""
+        # a pair of the same thing side by side (two quotes, two forms) draws any contrast/compare: the thought decides, not a menu
+        kinds = [els[p].get("k") for p in b.get("pieces", []) if p in els]
+        pairs = {k for k in kinds if kinds.count(k) >= 2} if b["shape"] in PAIR_SHAPES else set()
         for pid in b.get("pieces", []):
             e = els.get(pid)
             if e is None:
@@ -81,7 +86,7 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float]) -> t
             owner[(card, pid)] = n
             k = e.get("k")
             if k not in HELPERS:
-                if k not in SHAPES[b["shape"]]:
+                if k not in SHAPES[b["shape"]] and k not in pairs:
                     out.append(f"{tag}: a {k!r} does not draw a {b['shape']!r} thought (use {', '.join(sorted(SHAPES[b['shape']]))})")
                 main = main or k
             if isinstance(e.get("at"), (int, float)):
