@@ -636,7 +636,9 @@ const PIECES = {
     const marks = {};
     for (const [mt, li, ph] of e.mark ?? []) (marks[li] ??= []).push([mt, ph]);
     const lines = e.lines.map((l, i) => {
-      const band = (marks[i] ?? []).map(([mt, ph]) => `<i class="cdm" style="left:${l.indexOf(ph)}ch;width:${ph.length}ch;animation:scgrow .35s ${EASE_IN} ${f2(mt)}s both"></i>`).join('');
+      // a mark never runs ahead of its typed phrase (Kamil 2026-12-04: the band came before the text): it starts once the phrase is typed
+      const typedAt = ph => (typed ? starts[i] + Math.max(l.indexOf(ph), 0) / cps + ph.length / cps : starts[i]);
+      const band = (marks[i] ?? []).map(([mt, ph]) => `<i class="cdm" style="left:${l.indexOf(ph)}ch;width:${ph.length}ch;animation:scgrow .35s ${EASE_IN} ${f2(Math.max(mt, typedAt(ph)))}s both"></i>`).join('');
       const anim = typed ? `sctype ${f2(Math.max(l.length / cps, 0.05))}s steps(${Math.max(l.length, 1)}) ${f2(starts[i])}s both` : `${m.outLine} ${f2(starts[i])}s both`;
       return `<div class="cdl">${band}<span class="cdt" style="--n:${l.length};animation:${anim}">${codeHtml(l, lang, esc) || ' '}</span></div>`;
     }).join('');

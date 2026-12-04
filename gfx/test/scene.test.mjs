@@ -252,3 +252,9 @@ test('a quote marker never starts before its text has come in (Kamil 2026-12-04)
   assert.match(q(2.16), /scsweep [^"]*? 2\.40s both/);
   assert.match(q(3.1), /scsweep [^"]*? 3\.10s both/);
 });
+
+test('a code mark never starts before its phrase is typed (Kamil 2026-12-04)', () => {
+  const c = mt => scene(ok([{ k: 'code', id: 'c', x: 0, y: 0, lang: 'txt', at: 0, type_at: 1, cps: 10, lines: ['abc dosłowny'], mark: [[mt, 0, 'dosłowny']] }]), esc, icon);
+  assert.match(c(0.5), /class="cdm"[^>]*scgrow \.35s [^"]*? 2\.20s both/);  // 1 + 4/10 + 8/10
+  assert.match(c(3), /class="cdm"[^>]*scgrow \.35s [^"]*? 3\.00s both/);
+});
