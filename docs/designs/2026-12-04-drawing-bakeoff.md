@@ -64,3 +64,14 @@ E4 strip vs 5 talking-head reference channels + 2 illustration channels (ref-sty
 | headline type | big title with serif italic highlight + big numbers / sliders | small italic text that fades | big-number + slider pieces exist (count card); use them on numbers |
 | face tile | rounded tile with accent border, cards overlap its top edge | full-width face, hard edge | try tile + overlap in H-variants |
 Illustration channels (full scene art) are out of reach with props; not a target for talking-head shorts.
+
+## Motion, 12 fps (2026-12-05, Kamil: stills miss all the movement)
+- the_distilledai b73VA1Eu0Cc: one tall drawn world, the camera travels through it without a cut (house -> street -> hacker's house),
+  a dotted path draws on, small robots roll along the street the whole time, a thief walks into frame. Nothing hangs still.
+- Richard Eve IVRhHcmFAcE (Kamil's pick for the speaker tile): the speaker sits in a rounded tile under the card, cut out so his
+  head and cap break out ABOVE the tile's top edge; on emphasis lines a hard cut to the full room, sometimes with one UI chip
+  (an "Approve" button clicked by a cursor) over his head. Tile <-> full is a cut, not a zoom.
+- Built now: prop acts (enter/move/hop/strike/roll/shake/spin/exit, gfx/prop_acts.mjs) and the pixel guru mascot
+  (style/mascot/guru.json). D2 render = acts + guru on the same short.
+- Next (from docs/designs/2026-12-05-mg-styles-mechanics.md): spring/wobble/kick curves for every act, impact stack,
+  guru pose state machine (blink, breathe, crouch before a hop), layered caption depth, speaker tile with the head breaking out.
