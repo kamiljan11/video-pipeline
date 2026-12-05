@@ -28,7 +28,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from itertools import pairwise
 from pathlib import Path
 
@@ -147,11 +147,14 @@ class Matter:
         self.rec = [np.asarray(r) for r in outs[2:]]
         return np.asarray(outs[1])[0, 0]
 
-    def reset(self, rgb: np.ndarray, warm: int = 3) -> None:
-        """a new shot: forget the recurrent state (it holds the previous shot's person) and settle it on this frame"""
+    def reset(self, shot: Sequence[np.ndarray], warm: int = 3) -> None:
+        """a new shot: forget the recurrent state (it holds the previous shot's person) and settle it on this shot.
+        shot = its first frame then the frames after it (same shot): they are run last to first, so the state has seen the
+        shot's background before its first frame is matted (2026-12-05, short "zrobione" i12: settled on the first frame
+        alone, a background wisp above the hair stayed in the matte for the first ~6 frames after a jump cut)"""
         self.rec = [np.zeros([1, 1, 1, 1], np.float32)] * 4
-        for _ in range(warm):
-            self(rgb)
+        for fr in [*reversed(shot[1:]), *[shot[0]] * warm]:
+            self(fr)
 
 
 def _shifted(a: np.ndarray, dy: int, dx: int) -> np.ndarray:

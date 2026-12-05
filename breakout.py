@@ -17,6 +17,7 @@ import hashlib
 import os
 import subprocess
 import sys
+from collections import deque
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -53,8 +54,8 @@ SAMPLE = 8 << 20  # bytes hashed from each end of the source: assemble.py rewrit
 
 
 def key(src: Path, args: list[str]) -> str:
-    """the source's bytes (size + both ends) and every setting that changes the matte: model, ratio, edge cleaning"""
-    h = hashlib.sha256("|".join([*args, MODEL_SHA, str(RATIO), str((CLEAN_FRAMES, CHOKE, FEATHER))]).encode())
+    """the source's bytes (size + both ends) and every setting that changes the matte: model, ratio, edge cleaning, the reset warm-up"""
+    h = hashlib.sha256("|".join([*args, MODEL_SHA, str(RATIO), str((CLEAN_FRAMES, CHOKE, FEATHER, WARM_AHEAD))]).encode())
     size = src.stat().st_size
     with open(src, "rb") as f:
         h.update(str(size).encode()); h.update(f.read(SAMPLE))
@@ -84,16 +85,31 @@ def head_cut(m: np.ndarray) -> bool:
     return bool((m[:TOP_ROWS].mean(axis=0) > TOP_ALPHA).mean() > TOP_COLS)
 
 
+WARM_AHEAD = 8  # frames of the new shot the matte state sees before its first frame (behind.Matter.reset)
+
+
 def mattes(src: Path, crop: str, w: int, h: int, wins: list[tuple[float, float]], cuts: frozenset[int] = frozenset()) -> Iterator[np.ndarray]:
     m = Matter(RATIO)
     zero = np.zeros((h, w), np.float32)
     was_in = False
-    for i, fr in enumerate(frames(src, crop, w, h)):
+    src_it, ahead = frames(src, crop, w, h), deque[np.ndarray]()
+    i = -1
+    while (fr := ahead.popleft() if ahead else next(src_it, None)) is not None:
+        i += 1
         if not inside(i / FPS, wins):
             yield zero; was_in = False
             continue
         if i in cuts or not was_in:
-            m.reset(fr)  # a jump cut, or a window after a gap: the recurrent state still holds an earlier shot
+            # a jump cut, or a window after a gap: the recurrent state still holds an earlier shot; settle it on the next
+            # WARM_AHEAD frames of this shot (up to its next cut or the window's end), read ahead and kept for their turn
+            while len(ahead) < WARM_AHEAD and (nx := next(src_it, None)) is not None:
+                ahead.append(nx)
+            shot = [fr]
+            for k, f in enumerate(ahead, start=i + 1):
+                if k in cuts or not inside(k / FPS, wins):
+                    break
+                shot.append(f)
+            m.reset(shot)
         was_in = True
         yield m(fr)
 

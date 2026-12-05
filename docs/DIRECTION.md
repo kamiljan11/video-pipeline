@@ -114,3 +114,5 @@ Regression checklist before every send: guru/props regenerated from current code
 Next (found 2026-12-05 on i12, frames 14.76-14.83 s): the breakout matte leaves a light rim on the hair for ~3 frames after a
 jump cut over the paper background (RVM state settles after Matter.reset); same in i11, so not from the seg_starts fix. Fix
 idea: warm the reset on 6 frames of the new shot before the first written frame, check those frames again.
+DONE i13: Matter.reset runs the next WARM_AHEAD=8 frames of the shot (last to first) before its first frame; frames
+444-450 clean (scratchpad rim_before_after.jpg), tests/test_breakout.py look-ahead tests.

@@ -101,10 +101,30 @@ def test_rvm_state_reset_at_each_window_start(monkeypatch):
 
     class FakeMatter:
         def __init__(self, ratio): pass
-        def reset(self, fr): calls.append(("reset", int(fr[0, 0, 0])))
+        def reset(self, shot): calls.append(("reset", int(shot[0][0, 0, 0]), [int(f[0, 0, 0]) for f in shot]))
         def __call__(self, fr): return np.zeros(fr.shape[:2], np.float32)
 
     monkeypatch.setattr(breakout, "Matter", FakeMatter)
     monkeypatch.setattr(breakout, "frames", lambda *a: (np.full((2, 2, 3), i, np.uint8) for i in range(90)))
     list(breakout.mattes(Path("rough.mkv"), "", 2, 2, [(0.3, 0.6), (2.0, 2.5)], frozenset({70})))
-    assert [i for _, i in calls] == [3, 54, 70]  # first frame of each padded window (0.1 s, 1.8 s) and the cut at frame 70
+    assert [c[1] for c in calls] == [3, 54, 70]  # first frame of each padded window (0.1 s, 1.8 s) and the cut at frame 70
+    # each reset sees its shot ahead: up to WARM_AHEAD frames after it, never past the next cut or the window's end
+    assert calls[0][2] == list(range(3, 3 + 1 + breakout.WARM_AHEAD))
+    assert calls[1][2] == list(range(54, 54 + 1 + breakout.WARM_AHEAD))
+    assert calls[2][2][-1] <= 78  # window 2.0-2.5 s padded ends at 2.6 s = frame 78
+
+
+def test_reset_look_ahead_stops_at_the_next_cut(monkeypatch):
+    import numpy as np
+    calls = []
+
+    class FakeMatter:
+        def __init__(self, ratio): pass
+        def reset(self, shot): calls.append([int(f[0, 0, 0]) for f in shot])
+        def __call__(self, fr): return np.zeros(fr.shape[:2], np.float32)
+
+    monkeypatch.setattr(breakout, "Matter", FakeMatter)
+    monkeypatch.setattr(breakout, "frames", lambda *a: (np.full((2, 2, 3), i, np.uint8) for i in range(90)))
+    out = list(breakout.mattes(Path("rough.mkv"), "", 2, 2, [(0.0, 2.0)], frozenset({10, 13})))
+    assert len(out) == 90  # frames read ahead are still matted in their turn, none lost
+    assert calls[1:] == [[10, 11, 12], list(range(13, 22))]  # the shot of frame 10 ends at the cut at 13
