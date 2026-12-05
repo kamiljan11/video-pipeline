@@ -354,6 +354,14 @@ export function heroProblems(sp, texts, cam) {
 }
 
 export const FILL_MIN = 0.45;
+// words cut by their own piece (a code line wider than its card, i8 2026-12-05 "Do każdego punkt|"): more than CLIP_MAX of
+// a line's width hidden by a box of the piece that clips without an ellipsis
+export const CLIP_MAX = 0.02;
+export function clippedWords(sp, texts) {
+  const seen = new Set();
+  return texts.filter(T => T.clip > CLIP_MAX && !seen.has(`${T.i}|${T.s}`) && seen.add(`${T.i}|${T.s}`))
+    .map(T => `${sp.id}: "${String(T.s).slice(0, 30)}" (${sp.els[T.i]?.k}) is cut off by its own box (${Math.round(T.clip * 100)} % hidden): a wider piece or shorter lines`);
+}
 export function fillProblems(sp, rects, cam, safe) {
   if (sp.canvas !== 'v') return [];
   const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k));
@@ -554,7 +562,14 @@ function measurePieces() {
       // a "set" value (scene_lib swap: values stacked in one cell, one after another): its cell and its slot in it
       const sv = n.parentElement?.closest('.swv'), sw = sv ? cellId(sv.parentElement) : null;
       const swv = sv ? [...sv.parentElement.children].filter(c => c.classList.contains('swv')).indexOf(sv) : null;
-      for (const r of rg.getClientRects()) if (r.width > 2 && r.height > 2) texts.push({ i, node, sw, swv, x: r.left - wr.left, y: r.top - wr.top, w: r.width, h: r.height, s: n.textContent.trim() });
+      // a box of the piece that hides overflow and draws no ellipsis cuts the line off mid-word (i8 code card 2026-12-05)
+      const own = [];
+      for (let a = n.parentElement; a && a !== el.parentElement; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.overflow !== 'visible' && cs.textOverflow !== 'ellipsis') own.push(a.getBoundingClientRect()); }
+      for (const r of rg.getClientRects()) {
+        if (!(r.width > 2 && r.height > 2)) continue;
+        const vis = own.length ? Math.max(0, Math.min(r.right, ...own.map(o => o.right)) - Math.max(r.left, ...own.map(o => o.left))) / r.width : 1;
+        texts.push({ i, node, sw, swv, x: r.left - wr.left, y: r.top - wr.top, w: r.width, h: r.height, s: n.textContent.trim(), clip: +(1 - vis).toFixed(3) });
+      }
     }
   });
   // every drawn line as points along its path (world px): lineThroughWords
@@ -600,7 +615,7 @@ async function main() {
       const all = { ...sp, els: drawnEls(sp).els };
       bad.push(...clashes(all, rects), ...drawProblems(all, rects, texts), ...stampProblems(all, rects));
       fill.push(...holeProblems(all, rects));
-      bad.push(...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
+      bad.push(...clippedWords(all, texts), ...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
       fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)), ...heroProblems(all, texts, cam));
       bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();

@@ -1,7 +1,7 @@
 // node --test gfx/test/*.test.mjs   (scene_check.mjs: pieces of a scene that cover each other while both are on screen)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clashes, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
+import { clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -301,4 +301,12 @@ test('HERO: a 9:16 scene needs one text line >= HERO_LINE_PX after the camera (c
   assert.deepEqual(heroProblems({ ...sp, canvas: undefined }, small, [[0, 1]]), []);  // 16:9 not checked
   assert.deepEqual(heroProblems(sp, [], [[0, 1]]), []);  // a drawing without words
   assert.equal(HERO_LINE_PX, 84);
+});
+
+test('CLIP: a line cut by its own piece is named once; an ellipsis box or a 1 % sliver is not (i8 2026-12-05)', () => {
+  const sp = { id: 's', els: [{ k: 'code' }] };
+  const out = clippedWords(sp, [{ i: 0, s: 'Do każdego punktu', clip: 0.08 }, { i: 0, s: 'Do każdego punktu', clip: 0.08 }, { i: 0, s: 'ok', clip: 0.01 }, { i: 0, s: 'x' }]);
+  assert.equal(out.length, 1);
+  assert.match(out[0], /"Do każdego punktu" \(code\) is cut off by its own box \(8 % hidden\)/);
+  assert.equal(CLIP_MAX, 0.02);
 });
