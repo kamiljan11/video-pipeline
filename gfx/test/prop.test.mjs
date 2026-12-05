@@ -50,6 +50,7 @@ test('prop acts: checked, turned into one time-absolute keyframe track with impa
   assert.match(bad, /"do" = enter/); assert.match(bad, /"to" = \[dx, dy\]/); assert.match(bad, /"from" = left/);
   assert.match(bad, /only as the first act/); assert.match(bad, /"at" = seconds 0\.\.dur/);
   assert.match(checkActs([{ do: 'roll', at: 1 }, { do: 'hop', at: 1.2 }], 'p', 4).join(''), /starts before the previous act ends/);
+  assert.match(checkActs([{ do: 'exit', to: 'left', at: 1 }, { do: 'hop', at: 2 }], 'p', 4).join(''), /nothing after "exit"/);
   const tr = actsTrack([{ do: 'enter', from: 'left', at: 0.5 }, { do: 'strike', at: 1.5 }], 'pa1');
   assert.match(tr.css, /^@keyframes pa1\{0\.000%\{transform:translate\(-1300px,0px\)/);   // off frame until it enters
   assert.match(tr.css, /100\.000%\{transform:translate\(0px,0px\) rotate\(0deg\)/);         // back home after the strike

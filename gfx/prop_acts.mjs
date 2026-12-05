@@ -23,6 +23,7 @@ export function checkActs(acts, n, dur) {
   let end = -1;
   for (const [i, a] of acts.entries()) {
     const m = `${n} act ${i + 1}`;
+    if (i > 0 && acts[i - 1]?.do === 'exit') { bad.push(`${m}: nothing after "exit" (the prop is off the frame)`); break; }
     if (!ACTS.includes(a?.do)) { bad.push(`${m}: "do" = ${ACTS.join(', ')}`); continue; }
     if (!num(a.at) || a.at < 0 || (num(dur) && a.at >= dur)) bad.push(`${m}: "at" = seconds 0..dur`);
     if (a.d !== undefined && !(num(a.d) && a.d > 0.05 && a.d < 5)) bad.push(`${m}: "d" = seconds 0.05..5`);
