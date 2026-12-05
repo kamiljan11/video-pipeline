@@ -1,7 +1,7 @@
 // explainer pieces, "set", "look": "paper" and "cam": "grow" (style/REF-shorts-arjay.md, 2026-11-16)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkScene, codeHtml, frameStops, scene, sceneFit, camKeyframes, soloKeys } from '../scene_lib.mjs';
+import { checkScene, codeHtml, frameStops, scene, sceneFit, camKeyframes, soloKeys, oneMouse } from '../scene_lib.mjs';
 import { attached, place } from '../anchor_lib.mjs';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -104,6 +104,15 @@ test('cam grow: one stop per entrance group, each framing only what is on screen
   assert.ok(st[1].z < st[0].z, 'the framing widens as pieces come in');
   assert.ok(st[1].move <= 0.55 && st[1].move >= 0.2);
   assert.ok(camKeyframes(st, 10).includes('scale(1.5)'));
+});
+
+test('cam grow: a word that grows on its verb gets its own stop at verb_at, framed wider for the 1.3x box', () => {
+  const safe = { x: 0, y: 0, w: 1000, h: 1000 };
+  const w = { id: 'w', x: 300, y: 300, w: 400, h: 100, at: 0.5 };
+  const st = frameStops([{ ...w, grow: { at: 2, x: 240, y: 285, w: 520, h: 130 } }], safe, null).grow(6, 2.0);
+  assert.deepEqual(st.map(s => s.t), [0, 2.05]);
+  assert.ok(st[1].z < st[0].z, 'the frame widens when the word grows');
+  assert.deepEqual(frameStops([w], safe, null).grow(6, 2.0).map(s => s.t), [0], 'no verb: no extra stop');
 });
 
 test('cam grow: checked and drawn', () => {
@@ -210,4 +219,13 @@ test('9:16 layout "full": screen only, the band runs down to the captions', asyn
   assert.equal(sceneSafe({ canvas: 'v', layout: 'split' }).h, 930);
   assert.deepEqual(checkScene({ id: 's', type: 'scene', canvas: 'v', layout: 'split_full', dur: 4, els: [v] }), []);
   assert.equal(sceneSafe({ canvas: 'v', layout: 'split_full' }).h, 760);  // above the captions on the seam at y 960
+});
+
+test('oneMouse: a cursor without "gone" leaves when the next one comes in; the last stays, a set "gone" is kept, no cursor = same array', () => {
+  const els = [{ k: 'big', t: 'x' }, { k: 'cursor', id: 'b', at: 2 }, { k: 'cursor', id: 'a', at: 0.2 }, { k: 'cursor', id: 'c', at: 4, gone: 5 }];
+  const out = oneMouse(els);
+  assert.deepEqual(out.map(e => e.gone), [undefined, 4, 2, 5]);
+  assert.equal(els[1].gone, undefined, 'the spec is not changed');
+  const one = [{ k: 'big', t: 'x' }, { k: 'cursor', id: 'a', at: 0.2 }];
+  assert.equal(oneMouse(one), one);
 });

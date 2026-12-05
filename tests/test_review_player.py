@@ -210,7 +210,19 @@ class HubTest(unittest.TestCase):
         sh = (ROOT / "run_short.sh").read_text()
         at = [sh.index(f"step {k} ") for k in ("edl1", "gen2", "scene_check", "scene_map")]
         self.assertEqual(at, sorted(at))  # checks read the cards in film seconds, after the first cut exists
-        self.assertIn('full=; [ -n "${2:-}" ] || full=--full', sh)  # no 2nd arg = full render -> readiness --full
+        self.assertIn('step readiness python3 "$P/readiness.py" --check\n', sh)  # every run, dry too, waits for the inbox (NOTES_LOG 126)
+
+    def test_notes_typed_but_not_sent_reach_the_inbox_when_a_new_cut_puts_the_file_away(self):  # D1 2026-12-05: 5 notes lost
+        d = self.d / "d1"
+        self.post(f"/s/{self.a}/note", {"t": 2.0, "text": "tytuł na czarno do usunięcia"})
+        self.assertFalse(self.inbox.exists())  # typed, the button not pressed
+        (d / "edl_short.json").write_text(json.dumps({**EDL, "recut": 1}))  # a re-dry: another cut
+        rv = rp.Review(d, "short", d / "preview_final.mp4", self.inbox)
+        self.assertEqual(rv.state["notes"], [])
+        sent = [json.loads(x) for x in self.inbox.read_text().splitlines()]
+        self.assertEqual([n["text"] for n in sent], ["tytuł na czarno do usunięcia"])
+        old = json.loads(next(d.glob("review_notes_short.*.json")).read_text())
+        self.assertEqual(old["notes"][0]["inbox"], sent[0]["id"])  # the archived file says it went
 
     def test_a_broken_hub_list_is_kept_aside_not_overwritten(self):  # pg-review data-2
         self.hub.write_text("{not json")

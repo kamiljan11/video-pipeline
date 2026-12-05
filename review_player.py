@@ -18,8 +18,9 @@ który, dla każdego osobne okienko komentarzy", the film not stretched over hal
     python3 review_player.py hub [--port 8790]                                     -> serves every registered short
 Hub list: $VP_REVIEW_HUB (default ~/.local/state/vp-review/hub.json), re-read on every page load, so a new dry run shows up.
 "Wyślij notatki: popraw" (NOTES_LOG 124, "cały system się przy okazji uczy, żeby takiego błędu już nie powtórzyć"): = done,
-and every note goes to style/kamil_inbox.jsonl; readiness.py --full fails while an inbox note has no item (a rule with its
-gate, or "one_off" with why it teaches nothing general), so no full render runs before the lesson is in the system.
+and every note goes to style/kamil_inbox.jsonl; readiness.py fails while an inbox note has no item (a rule with its
+gate, or "one_off" with why it teaches nothing general), so no run, dry or full, starts before the lesson is in the system;
+notes typed but not sent go there too when a new cut puts the notes file away (NOTES_LOG 126).
 """
 from __future__ import annotations
 
@@ -112,8 +113,26 @@ def byte_range(header: str | None, size: int) -> tuple[int, int] | None:
     return (a, min(b, size - 1)) if a < size else None
 
 
+def send_notes(state: dict, work: Path, cut: str, inbox: Path, label: str) -> int:
+    """append the notes of `state` not yet sent to the inbox (one line each) and mark them; returns how many went"""
+    # the cut is in the id: the same note sent again on a later cut is a new lesson, not the learned one (pg-review session data)
+    to_send = [(n, hashlib.sha1(f"{work}|{cut}|{n['t']}|{n['text']}".encode()).hexdigest()[:10])
+               for n in state.get("notes", []) if not n.get("inbox")]
+    if to_send:  # written first, marked after: a failed write leaves the notes unsent, the next press retries (pg-review code-1)
+        inbox.parent.mkdir(parents=True, exist_ok=True)
+        lines = "".join(json.dumps({"id": i, "date": time.strftime("%Y-%m-%d"), "short": label, "work": str(work),
+                                    "t": n["t"], "words": n.get("words", ""), "text": n["text"]}, ensure_ascii=False) + "\n" for n, i in to_send)
+        with inbox.open("a") as f:  # one writer at a time across the hub's threads and processes (pg-review session data-3)
+            fcntl.flock(f, fcntl.LOCK_EX)
+            try: f.write(lines); f.flush()
+            finally: fcntl.flock(f, fcntl.LOCK_UN)
+        for n, i in to_send:
+            n["inbox"] = i
+    return len(to_send)
+
+
 class Review:
-    def __init__(self, work: Path, film: str, video: Path):
+    def __init__(self, work: Path, film: str, video: Path, inbox: Path | None = None):
         self.film, self.video, self.work = film, video, work
         self.notes_file = work / f"review_notes_{film}.json"
         self.edl = json.loads((work / f"edl_{film}.json").read_text())
@@ -124,6 +143,10 @@ class Review:
         sha = review_gate.edl_sha(work, film)
         self.state = json.loads(self.notes_file.read_text()) if self.notes_file.exists() else {}
         if self.state and self.state.get("cut_sha") != sha:  # another cut: its own review (review_gate.py, pg-review r4)
+            # notes typed but never sent ("Wyślij notatki" not pressed) go to the inbox before the file is put away: a re-dry
+            # archived 5 notes of D1 unsent and D3-D9 repeated every one of them (Kamil 2026-12-05 "wgl mnie nie słuchasz")
+            if inbox is not None and send_notes(self.state, work, str(self.state.get("cut_sha") or "old"), inbox, film):
+                self.notes_file.write_text(json.dumps(self.state, ensure_ascii=False, indent=1))
             self.notes_file.replace(self.notes_file.with_name(f"review_notes_{film}.{str(self.state.get('cut_sha') or 'old')[:8]}.json"))
             self.state = {}
         self.state = self.state or {"film": film, "video": str(video), "notes": [], "done": False, "cut_sha": sha}
@@ -150,20 +173,7 @@ class Review:
             self.state["edl_sha"] = review_gate.edl_sha(self.work, self.film)  # the cut he saw (review_gate.py, NOTES_LOG 122)
             if inbox is not None:  # every note is also a lesson for the system (NOTES_LOG 124), sent once
                 # the cut is in the id: the same note sent again on a later cut is a new lesson, not the learned one (pg-review session data)
-                cut = self.state["edl_sha"]
-                to_send = [(n, hashlib.sha1(f"{self.work}|{cut}|{n['t']}|{n['text']}".encode()).hexdigest()[:10])
-                           for n in self.state["notes"] if not n.get("inbox")]
-                if to_send:  # written first, marked after: a failed write leaves the notes unsent, the next press retries (pg-review code-1)
-                    inbox.parent.mkdir(parents=True, exist_ok=True)
-                    lines = "".join(json.dumps({"id": i, "date": time.strftime("%Y-%m-%d"), "short": label or self.film, "work": str(self.work),
-                                                "t": n["t"], "words": n["words"], "text": n["text"]}, ensure_ascii=False) + "\n" for n, i in to_send)
-                    with inbox.open("a") as f:  # one writer at a time across the hub's threads and processes (pg-review session data-3)
-                        fcntl.flock(f, fcntl.LOCK_EX)
-                        try: f.write(lines); f.flush()
-                        finally: fcntl.flock(f, fcntl.LOCK_UN)
-                    for n, i in to_send:
-                        n["inbox"] = i
-                self.state["sent"] = len(to_send)
+                self.state["sent"] = send_notes(self.state, self.work, self.state["edl_sha"], inbox, label or self.film)
             return self.save()
 
 
@@ -348,7 +358,7 @@ class Hub:
         key = (e["video"], Path(e["video"]).stat().st_mtime)
         with self.lock:
             if self.cache.get(sid, (None,))[0] != key:
-                self.cache[sid] = (key, Review(Path(e["work"]), e["film"], Path(e["video"])))
+                self.cache[sid] = (key, Review(Path(e["work"]), e["film"], Path(e["video"]), self.inbox))
             return self.cache[sid][1], e
 
     def page(self) -> str:
@@ -415,7 +425,7 @@ def main(argv: list[str]) -> int:
     work, film = Path(o.work).resolve(), o.film
     video = Path(o.video) if o.video else Path(__file__).resolve().parent / "render" / film / f"{film}.mp4"
     if not video.exists(): print(f"review_player: no video {video} (run_v4.sh DRY=1 {film} makes it)", file=sys.stderr); return 2
-    rv = Review(work, film, video)
+    rv = Review(work, film, video, INBOX)
     port = o.port
     srv = ThreadingHTTPServer(("127.0.0.1", port), handler(rv))
     url = f"http://127.0.0.1:{port}/"

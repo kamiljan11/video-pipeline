@@ -16,9 +16,9 @@ Items (data, not code):
   python3 readiness.py              -> writes docs/PRODUCTION-READINESS.md, exit 1 while any item is open (no gate, no reason)
   python3 readiness.py --check      -> the same check, no file written (run_short.sh runs it first)
   python3 readiness.py --phase D    -> also exit 1 while an item is "deferred" (to phase B/C): the gate before full production
-  python3 readiness.py --check --full -> also exit 1 while a note Kamil sent from the preview page (style/kamil_inbox.jsonl,
-                                       review_player.py "Wyślij notatki: popraw") has no item: the system learns from it before
-                                       any full render (NOTES_LOG 124). An item closes notes with "inbox": [ids] and a gate (the
+  every mode                          -> also exit 1 while a note Kamil left on the preview page (style/kamil_inbox.jsonl,
+                                       review_player.py) has no item: the system learns from it before
+                                       any next run, dry or full (NOTES_LOG 124, 126). An item closes notes with "inbox": [ids] and a gate (the
                                        lesson for every next short) or "one_off": why the note teaches nothing general + "fixed": where that film was
                                        fixed (listed for Kamil)
 An item may be "skipped" (rejected) only with a reason, or "deferred" with the phase that builds its gate; both listed.
@@ -283,8 +283,9 @@ def main(argv: list[str]) -> int:
     if "--check" not in argv:
         (ROOT / "docs/PRODUCTION-READINESS.md").write_text(report(its, notes) + "\n")
     failing = ("open", "missing", "deferred") if "--phase" in argv and argv[argv.index("--phase") + 1:][:1] == ["D"] else ("open", "missing")
-    if "--full" in argv:  # a full render: every note Kamil sent is learned first (NOTES_LOG 124); a dry run may go on meanwhile
-        failing = (*failing, "inbox")
+    # every note Kamil left is learned before ANY next run, a dry one too (NOTES_LOG 126): dry runs went on with the inbox open
+    # and seven shorts repeated the notes of the first two; "--full" is still accepted and changes nothing
+    failing = (*failing, "inbox")
     bad = [i for i in its if i["state"] in failing]
     for i in bad:
         print(f"{i['state'].upper()} {i['group']} {i['id']}: {i['what']} -> {i['why']}")

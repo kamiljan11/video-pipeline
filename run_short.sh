@@ -21,9 +21,8 @@ step() {  # a hung step is killed (TERM, KILL 30 s later for Chrome children) an
 }
 # the gates themselves before any work: a gate renamed, deleted or left only reporting turns its item open (readiness.py,
 # docs/PRODUCTION-READINESS.md, ADR-0040)
-# a full render also waits until every note Kamil sent from the preview page is learned (rule + gate, or one_off; NOTES_LOG 124)
-full=; [ -n "${2:-}" ] || full=--full
-step readiness python3 "$P/readiness.py" --check ${full:+"$full"}
+# every run, dry too, waits until every note Kamil left on the preview page is learned (rule + gate, or one_off; NOTES_LOG 124, 126)
+step readiness python3 "$P/readiness.py" --check
 step gen python3 gen.py
 # card_clock (short "bramka" i1 2026-12-05): a gen.py that times its cards on the film needs the cut first: pass 1 (source
 # seconds) only builds that cut, the checks run on pass 2 (film seconds). Checking pass 1 failed scene_map on its own pauses

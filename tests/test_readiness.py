@@ -64,6 +64,16 @@ class ReadinessTest(unittest.TestCase):
                     {"id": "L1", "notes_log": 1, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_hook_long"}}], [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
         self.assertNotIn("NOTES_LOG 1", self.state())
 
+    def test_an_orchestrator_ask_in_the_inbox_blocks_like_a_preview_note(self):  # NOTES_LOG 126: "short": "ORCH" lines
+        base = [{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}},
+                {"id": "L1", "notes_log": 1, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_hook_long"}}]
+        (self.d / "style/kamil_inbox.jsonl").write_text('{"id": "orch-ref-gaps", "short": "ORCH", "work": "asks.md", "t": 0, "words": "", "text": "cards too small"}\n')
+        self.write(base, [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
+        self.assertEqual(self.state()["INBOX orch-ref-gaps"], "inbox")
+        self.write([*base, {"id": "K9", "quote": "cards too small", "requirement": "r", "inbox": ["orch-ref-gaps"], "gate": {"file": "gate.py", "token": "r_calm_music"}}],
+                   [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
+        self.assertNotIn("INBOX orch-ref-gaps", self.state())
+
     def test_an_inbox_line_without_an_id_is_its_own_note_not_a_crash(self):  # pg-review session data-2
         base = [{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}}]
         (self.d / "style/kamil_inbox.jsonl").write_text('{"text": "a"}\n{"text": "b"}\n[1, 2]\n{"id": 7, "text": "c"}\n')
@@ -88,7 +98,7 @@ class ReadinessTest(unittest.TestCase):
             import io
             from contextlib import redirect_stdout
             with redirect_stdout(io.StringIO()):
-                self.assertEqual(readiness.main(["--check"]), 0)  # a dry run goes on
+                self.assertEqual(readiness.main(["--check"]), 1)  # a dry run waits too: seven shorts repeated two shorts' notes (NOTES_LOG 126)
                 self.assertEqual(readiness.main(["--check", "--full"]), 1)  # a full render waits for the lesson
         finally:
             readiness.ROOT = old

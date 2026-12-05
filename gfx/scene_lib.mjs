@@ -1024,8 +1024,16 @@ export function resolveExtends(specs) {
 // stack in one column in reading order (top to bottom, then left to right), so the camera fits a tall narrow block into
 // the tall narrow board and the text stays big (Kamil 2026-11-05: on a phone held sideways a wide drawing shrunk into the
 // side field cannot be read; "większe i pionowo narysowane"). Kept pieces of "extends" come first: under the new ones.
+// the cursors of a card are one mouse (Kamil 2026-12-05 D2: "myszka jest zacięta, są dwa kursory"): every cursor stayed to the
+// end of its card, so a second one stood next to the first; a cursor without "gone" now leaves the moment the next one comes in
+export function oneMouse(els) {
+  const cur = els.filter(e => e.k === 'cursor').sort((a, b) => num(a.at, 0) - num(b.at, 0));
+  const gone = new Map(cur.slice(0, -1).filter(e => e.gone === undefined).map(e => [e, num(cur[cur.indexOf(e) + 1].at, 0)]));
+  return gone.size ? els.map(e => (gone.has(e) ? { ...e, gone: gone.get(e) } : e)) : els;
+}
+
 export function drawnEls(sp) {
-  const all = [...(sp._held ?? []), ...sp.els];
+  const all = oneMouse([...(sp._held ?? []), ...sp.els]);
   const col = sp.layout === 'side' && sp.canvas !== 'v' && all.every(e => !TIED.includes(e.k));
   return { els: col ? [...all].sort((a, b) => (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0)) : all, col };
 }
@@ -1079,7 +1087,10 @@ export function frameStops(pieces, safe, view) {
   // (+ the 0.9 s move: the camera leaves the old framing when its move to t starts)
   const READ_HOLD = 2.0, MOVE = 0.9;
   const reading = t => pieces.filter(p => !p.ln && p.at !== undefined && p.at <= t + 0.6 && p.at >= t - MOVE - READ_HOLD && !(p.gone <= t - MOVE));
-  const fit = (got, s) => {
+  // a piece's box at t: its grown box from its verb on (sceneFit p.grow)
+  const boxAt = (p, t) => (p.grow && t !== undefined && t >= p.grow.at - 0.05 ? { ...p, x: p.grow.x, y: p.grow.y, w: p.grow.w, h: p.grow.h } : p);
+  const fit = (got0, s) => {
+    const got = got0.map(p => boxAt(p, s.t));
     const x0 = Math.min(...got.map(p => p.x)), y0 = Math.min(...got.map(p => p.y));
     const x1 = Math.max(...got.map(p => p.x + p.w)), y1 = Math.max(...got.map(p => p.y + p.h));
     const pad = s.pad ?? 50, bw = x1 - x0 + 2 * pad, bh = y1 - y0 + 2 * pad;
@@ -1116,14 +1127,15 @@ export function frameStops(pieces, safe, view) {
   const grow = (dur, zmax) => {
     const GAP = 0.6, MV = 0.55, on = t => pieces.map((p, i) => [p, i])
       .filter(([p]) => !p.ln && (p.at ?? 0) <= t + 1e-6 && !(p.gone !== undefined && p.gone <= t)).map(([, i]) => i);
-    const ev = [...new Set(pieces.filter(p => !p.ln).flatMap(p => [p.at ?? 0, ...(p.gone !== undefined ? [p.gone] : [])]))]
+    const ev = [...new Set(pieces.filter(p => !p.ln).flatMap(p => [p.at ?? 0, ...(p.gone !== undefined ? [p.gone] : []), ...(p.grow ? [p.grow.at] : [])]))]
       .filter(t => t >= 0 && t < dur).sort((a, b) => a - b);
     const groups = [];
     for (const t of ev) { const g = groups.at(-1); if (g && t - g[1] < GAP) g[1] = t; else groups.push([t, t]); }
     const stops = [];
     for (const [a, b] of groups) {
       const idx = on(b), last = stops.at(-1);
-      if (!idx.length || (last && last.idx.join() === idx.join())) continue;
+      const grows = pieces.some((p, i) => p.grow && idx.includes(i) && p.grow.at >= a - 1e-6 && p.grow.at <= b + 1e-6);
+      if (!idx.length || (last && last.idx.join() === idx.join() && !grows)) continue;
       const t = last ? Math.min(dur, a + 0.05) : 0;
       stops.push({ t, move: last ? Math.max(0.2, Math.min(MV, t - last.t)) : undefined, idx, zmax });
     }
@@ -1146,7 +1158,7 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
     if (el.dataset.bb) { const [x, y, w, h] = el.dataset.bb.split(' ').map(Number); return { id: el.dataset.id, x, y, w, h, ln: true }; }
     // with what sticks out of it (a node's label is wider than its icon: "Księgarnia" was cut, 2026-11-08); offset geometry,
     // so an entrance animation's transform does not move the box
-    let x0 = 0, y0 = 0, x1 = el.offsetWidth, y1 = el.offsetHeight;
+    let x0 = 0, y0 = 0, x1 = el.offsetWidth, y1 = el.offsetHeight, grown = null;
     for (const d of el.querySelectorAll ? el.querySelectorAll('*') : []) {
       if (!(d.offsetWidth > 0 && d.offsetHeight > 0)) continue;
       // a span wrapped over two lines (a swept *part* of a quote or post) reports one box as wide as both lines: the camera
@@ -1155,10 +1167,29 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
       let x = 0, y = 0, n = d;
       for (; n && n !== el; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
       if (n !== el) continue;
-      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + d.offsetWidth); y1 = Math.max(y1, y + d.offsetHeight);
+      // a big word's "verb": "grow" scales it 1.3x about its centre (@keyframes kvgrow) and a long word runs past its box
+      // (scrollWidth): the camera frames that size, or the grown word ran off the frame (D9 2026-12-05 "ODHACZONYCH")
+      const big = d.classList && d.classList.contains('bgv');
+      const w = big ? Math.max(d.offsetWidth, d.scrollWidth || 0) : d.offsetWidth, h = big ? Math.max(d.offsetHeight, d.scrollHeight || 0) : d.offsetHeight;
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h);
+      // a big word with "set" has one .bgv per text: the union of every grown text, from the first grow on
+      if (big && typeof getComputedStyle === 'function' && /\bkvgrow\b/.test(getComputedStyle(d).animationName || '')) {
+        const g = { x: x - w * 0.15, y: y - h * 0.15, w: w * 1.3, h: h * 1.3, at: parseFloat(getComputedStyle(d).animationDelay) || 0 };
+        if (grown) {
+          const gx = Math.min(grown.x, g.x), gy = Math.min(grown.y, g.y);
+          grown = { x: gx, y: gy, w: Math.max(grown.x + grown.w, g.x + g.w) - gx, h: Math.max(grown.y + grown.h, g.y + g.h) - gy, at: Math.min(grown.at, g.at) };
+        } else grown = g;
+      }
     }
     const at = el.dataset.at === undefined ? undefined : +el.dataset.at, gone = el.dataset.gone === undefined ? undefined : +el.dataset.gone;
-    return { id: el.dataset.id, x: el.offsetLeft + x0, y: el.offsetTop + y0, w: x1 - x0, h: y1 - y0, at, gone };
+    const p = { id: el.dataset.id, x: el.offsetLeft + x0, y: el.offsetTop + y0, w: x1 - x0, h: y1 - y0, at, gone };
+    // a big word's "verb": "grow" (scale 1.3 about its centre, @keyframes kvgrow) from its verb_at on: the camera frames that
+    // size from then (frameStops: a grow stop on the verb), or the grown word ran off the frame (D9 2026-12-05 "ODHACZONYCH")
+    if (grown) {
+      const gx0 = Math.min(p.x, el.offsetLeft + grown.x), gy0 = Math.min(p.y, el.offsetTop + grown.y);
+      p.grow = { at: grown.at, x: gx0, y: gy0, w: Math.max(p.x + p.w, el.offsetLeft + grown.x + grown.w) - gx0, h: Math.max(p.y + p.h, el.offsetTop + grown.y + grown.h) - gy0 };
+    }
+    return p;
   });
   // what the viewer sees, in the scene's own px: the frame, or a side scene's board (its clip-path inset)
   const sc = world.parentElement, view = (() => {  // null outside a page (a test's stand-in world): no closure, no 16:9 solo

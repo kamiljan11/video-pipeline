@@ -119,6 +119,21 @@ export function handPlaced(sp) {
   return out;
 }
 
+// one mouse a card (Kamil 2026-12-05 D2 "dwa kursory"): scene_lib oneMouse takes a cursor away when the next comes in; a next
+// cursor that comes in before the one on screen has clicked cuts that click short, and a "gone" after the next one's entrance
+// leaves two pointers on screen
+export function mouseProblems(sp) {
+  const cur = [...(sp._held ?? []), ...(sp.els ?? [])].filter(e => e.k === 'cursor').sort((a, b) => (+a.at || 0) - (+b.at || 0));
+  const out = [];
+  for (let i = 1; i < cur.length; i++) {
+    const a = cur[i - 1], b = cur[i], at = +b.at || 0, ca = a.click_at === undefined ? (+a.at || 0) + 0.75 : +a.click_at;
+    const name = e => e.id ?? 'a cursor';
+    if (at < ca) out.push(`${sp.id}: cursor ${name(b)} comes in at ${at.toFixed(2)} s, before ${name(a)} clicks (${ca.toFixed(2)} s): two pointers on screen, one mouse a card (let the next one start after the click)`);
+    else if (a.gone !== undefined && +a.gone > at + 1e-6) out.push(`${sp.id}: cursor ${name(a)} stays to ${(+a.gone).toFixed(2)} s, after ${name(b)} comes in (${at.toFixed(2)} s): two pointers on screen`);
+  }
+  return out;
+}
+
 // Kamil 2026-12-04 (short feedback): "marker po tekście": a ring / underline / box that marks a text piece is drawn after the
 // piece is there, never before it (the eye reads an empty circle). The marked piece = a non-overlay piece the ring's box
 // covers by at least half of the smaller box; the ring must start no earlier than that piece.
@@ -390,9 +405,17 @@ export function clippedWords(sp, texts) {
   return texts.filter(T => (T.clip > CLIP_MAX || T.clip * (T.w ?? 0) > CLIP_PX) && !seen.has(`${T.i}|${T.s}`) && seen.add(`${T.i}|${T.s}`))
     .map(T => `${sp.id}: "${String(T.s).slice(0, 30)}" (${sp.els[T.i]?.k}) is cut off by its own box (${Math.round(T.clip * 100)} % hidden): a wider piece or shorter lines`);
 }
+// a big word's "verb": "grow" scales it 1.3x about its centre from verb_at on (scene_lib @keyframes kvgrow): the camera
+// frames that size then (sceneFit p.grow), so the fill is measured at that size too (t = undefined: its end state)
+export const KV_GROW = 1.3;
+export function grownRect(e, r, t) {
+  if (!(e && e.k === 'big' && e.verb === 'grow' && (t === undefined || t >= (Number(e.verb_at) || 0) - 1e-9))) return r;
+  const d = (KV_GROW - 1) / 2;
+  return { ...r, x: r.x - r.w * d, y: r.y - r.h * d, w: r.w * KV_GROW, h: r.h * KV_GROW };
+}
 export function fillProblems(sp, rects, cam, safe) {
   if (sp.canvas !== 'v') return [];
-  const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k));
+  const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k)).map(r => grownRect(sp.els[r.i], r));
   if (!solid.length) return [];
   const k = Math.max(1e-9, ...cam.map(c => c[1]));
   const bw = Math.max(...solid.map(r => r.x + r.w)) - Math.min(...solid.map(r => r.x));
@@ -414,7 +437,7 @@ export function emptyProblems(sp, rects, cam, safe) {
   let start = null, worst = null;
   const close = t => { if (start !== null && t - start > EMPTY_MAX_S && (!worst || t - start > worst[1] - worst[0])) worst = [start, t]; start = null; };
   for (let t = 0; t <= sp.dur + 1e-9; t += 0.1) {
-    const inn = solid.filter(r => (Number(sp.els[r.i].at) || 0) <= t + 1e-9);
+    const inn = solid.filter(r => (Number(sp.els[r.i].at) || 0) <= t + 1e-9).map(r => grownRect(sp.els[r.i], r, t));
     let share = 0;
     if (inn.length) {
       const k = scale(t);
@@ -457,7 +480,7 @@ export function stateProblems(sp) {
 export const CUT_MIN = 0.02, CUT_MAX = 0.97, CUT_BOX_MAX = 0.995, CUT_HOLD_S = 0.5, CUT_STEP_S = 0.1;  // a card's box: its border shows a cut of a few px
 export function cutProblems(sp, cuts) {
   const out = [], seen = new Set(), runs = new Map();
-  const ok = c => { const [a0, a1] = window_(sp.els[c.i], sp.dur); return !(c.t < a0 + 0.35 || c.t > a1 || c.frac <= CUT_MIN || c.frac >= (c.box ? CUT_BOX_MAX : CUT_MAX)); };
+  const ok = c => { const [a0, a1] = window_(sp.els[c.i], sp.dur); return !(c.t < a0 + 0.35 || c.t > a1 || c.frac <= CUT_MIN || (c.frac >= (c.box ? CUT_BOX_MAX : CUT_MAX) && !(!c.box && c.px > CLIP_PX))); };
   const held = new Set();  // "i|s|t" of moving samples inside a run of at least CUT_HOLD_S
   for (const c of [...cuts].filter(c => ok(c)).sort((a, b) => a.t - b.t)) {
     const key = `${c.i}|${c.s}`, r = runs.get(key);
@@ -560,7 +583,10 @@ function sampleCamera(dur) {
   const camAnims = document.getAnimations().filter(a => a.effect?.target === world), cam = [];
   // a piece the camera cuts hides for that stop (scene_lib soloKeys): those fades stay, every other animation goes
   const soloAnims = document.getAnimations().filter(a => String(a.animationName ?? '').startsWith('solo_'));
-  for (const a of document.getAnimations()) if (!camAnims.includes(a) && !soloAnims.includes(a)) a.cancel();
+  // every other animation is paused, not cancelled: sampleView seeks them next (a cancelled animation leaves
+  // document.getAnimations(), so the "grow" verb, typing and growing boxes were never measured; D9 2026-12-05: "ODHACZONYCH"
+  // at scale 1.3 ran off the frame with 0 cuts found) and cancels them after
+  for (const a of document.getAnimations()) if (!camAnims.includes(a) && !soloAnims.includes(a)) a.pause();
   for (let t = 0; t <= dur + 1e-6; t += 0.1) {
     for (const a of camAnims) { a.pause(); a.currentTime = t * 1000; }
     const tf = getComputedStyle(world).transform;
@@ -626,7 +652,10 @@ function sampleView([dur, pip]) {
         if (rw <= 2 || rh <= 2) continue;
         const w = Math.max(0, Math.min(r.right, vis.x1) - Math.max(r.left, vis.x0)), h = Math.max(0, Math.min(r.bottom, vis.y1) - Math.max(r.top, vis.y0));
         const frac = (w * h) / (rw * rh);
-        if (frac > 0.02 && frac < 0.97) cuts.push({ i, t: +t.toFixed(2), s: n.textContent.trim(), frac: +frac.toFixed(3), moving: !rest });
+        // px: what the frame hides of the line; a cut letter shows even under 3 % of a long line (D9 2026-12-05: half the
+        // last "H" of "ODHACZONYCH" off the frame at 98 % shown); 2 = CLIP_PX (this function runs in the page)
+        const px = Math.max(rw - w, rh - h);
+        if (frac > 0.02 && (frac < 0.97 || px > 2)) cuts.push({ i, t: +t.toFixed(2), s: n.textContent.trim(), frac: +frac.toFixed(3), px: +px.toFixed(1), moving: !rest });
         if (!rest) continue;  // the face window check stays on a resting camera
         if (pip) {  // the part of the line under the face window (it reaches the right and bottom edges of the frame)
           const uw = Math.max(0, Math.min(r.right, vis.x1) - Math.max(r.left, vr.left + pip.x)), uh = Math.max(0, Math.min(r.bottom, vis.y1) - Math.max(r.top, vr.top + pip.y));
@@ -639,7 +668,7 @@ function sampleView([dur, pip]) {
   // a piece hidden for the whole card is reported once (hiddenProblems); hiddenWhileRead still checks every other piece
   const hidden = soloAnims.filter(a => a.effect.getKeyframes().every(k => +k.opacity === 0)).map(a => pieceEls.indexOf(a.effect.target)).filter(i => i >= 0);
   for (const a of [...camAnims, ...soloAnims]) a.cancel();
-  for (const a of restAnims) { a.currentTime = 0; a.play(); }  // the pieces' own animations go on as before (measurePieces)
+  for (const a of restAnims) a.cancel();  // measurePieces: every piece in its laid-out place, as before
   return { cuts, under, hidden, hid };
 }
 
@@ -770,7 +799,7 @@ async function main() {
   const specs = resolveProps(resolveExtends(file), path.dirname(path.resolve(specFile))).filter(s => s.type === 'scene' && (!only.length || only.includes(s.id)));
   const floats = file.filter(s => s.type === 'float' && typeof s.html === 'string' && (!only.length || only.includes(s.id)));
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
-  const hand = [...specs.flatMap(handPlaced), ...itemProblems(specs)];  // before the ids become numbers (resolveAnchors)
+  const hand = [...specs.flatMap(handPlaced), ...specs.flatMap(mouseProblems), ...itemProblems(specs)];  // before the ids become numbers (resolveAnchors)
   try { await resolveAnchors(specs, opener(browser), esc, icon); } catch (e) { await browser.close(); console.log(`CLASH ${e.message}`); process.exit(1); }
   const bad = [...hand, ...replayProblems(specs), ...(only.length ? [] : focusProblems(specs))], fill = [], motion = specs.flatMap(motionLint), legacy = specs.filter(s => s.motion !== 'tokens').length;
   try {

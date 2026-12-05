@@ -1722,5 +1722,50 @@
    "kind": "test",
    "covers": "readiness.py"
   }
+ },
+ {
+  "id": "K74",
+  "quote": "myszka jest zacięta sa dwa kursory",
+  "date": "2026-12-05",
+  "notes_log": 125,
+  "inbox": [
+   "bed0716fd6"
+  ],
+  "requirement": "One mouse a card: a cursor never stands beside the next one",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "mouseProblems",
+   "kind": "check",
+   "covers": "gfx/scene_lib.mjs"
+  }
+ },
+ {
+  "id": "K75",
+  "quote": "skad to wie wychodzi po za ekran - proces pilnowania kompozycji widze nie zadzialal",
+  "date": "2026-12-05",
+  "notes_log": 127,
+  "inbox": [
+   "28eee0de8c"
+  ],
+  "requirement": "A big word that grows on its verb stays whole inside the frame",
+  "gate": {
+   "file": "gfx/test/scene_check_verb.test.mjs",
+   "token": "a still camera: a big word that grows off the frame on its verb is named",
+   "kind": "test",
+   "covers": "gfx/scene_check.mjs"
+  }
+ },
+ {
+  "id": "K76",
+  "quote": "tez daje ci notatki a ty wgl mnie nie sluchasz zastanow sie dlaczego",
+  "date": "2026-12-05",
+  "notes_log": 126,
+  "requirement": "No run of any short, dry or full, while a note Kamil left has no item; typed notes are never lost on a re-dry",
+  "gate": {
+   "file": "tests/test_review_player.py",
+   "token": "test_notes_typed_but_not_sent_reach_the_inbox_when_a_new_cut_puts_the_file_away",
+   "kind": "test",
+   "covers": "review_player.py"
+  }
  }
 ]

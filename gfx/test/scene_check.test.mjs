@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { spawnSync } from 'child_process';
-import { focusProblems, emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_ } from '../scene_check.mjs';
+import { focusProblems, emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_, grownRect, KV_GROW, mouseProblems } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -100,6 +100,9 @@ test('a line of words half cut by the frame or the board while the camera rests 
   assert.match(cutProblems(sp, [cut]).join('\n'), /"zamiast nadpisywać" \(chip\) is cut by the edge of the board at 6\.0 s \(62 % shows\)/);
   assert.deepEqual(cutProblems(sp, [{ ...cut, frac: 0.99 }, { ...cut, frac: 0.01 }]), []);  // whole, or (nearly) out of the picture
   assert.deepEqual(cutProblems(sp, [{ ...cut, t: 2.2 }]), []);  // its own entrance
+  // a cut letter at the end of a long line: 98 % shows, 9 px hidden (D9 2026-12-05 "ODHACZONYCH"); 1 px of anti-aliasing is not a cut
+  assert.match(cutProblems(sp, [{ ...cut, frac: 0.98, px: 9 }]).join('\n'), /cut by the edge of the board at 6\.0 s \(98 % shows\)/);
+  assert.deepEqual(cutProblems(sp, [{ ...cut, frac: 0.995, px: 1 }]), []);
   assert.deepEqual(cutProblems(sp, [{ i: 1, t: 5, s: 'old', frac: 0.5 }]), []);  // gone at 3 s
   assert.match(cutProblems({ ...sp, layout: undefined }, [cut]).join('\n'), /edge of the frame/);
   assert.equal(cutProblems(sp, [cut, { ...cut, t: 7 }]).length, 1);  // once per line
@@ -460,4 +463,25 @@ test('R42 state change: 16 s of 9:16 drawing with no piece changing on the word 
   assert.equal(stateEvents({ els: [{ k: 'prop', src: 'file:pp/barrier.svg', acts: [{ do: 'enter', from: 'left', at: 0 }, { do: 'close', at: 2 }] }] }), 1);
   assert.equal(stateEvents({ els: [{ k: 'fan', cards: [{ flip_at: 1 }, { flip_at: 2 }] }] }), 2);
   assert.deepEqual(stateProblems({ ...sp([]), dur: 9 }), []);  // under 15 s: no count
+});
+
+test('grownRect: a big word with verb grow counts 1.3x about its centre from verb_at; other pieces and earlier times keep their box', () => {
+  const r = { i: 0, x: 100, y: 100, w: 200, h: 100 };
+  const big = { k: 'big', verb: 'grow', verb_at: 2 };
+  assert.equal(KV_GROW, 1.3);
+  const g = grownRect(big, r);
+  assert.ok(Math.abs(g.w - 260) < 1e-9 && Math.abs(g.h - 130) < 1e-9 && Math.abs(g.x - 70) < 1e-9 && Math.abs(g.y - 85) < 1e-9);
+  assert.deepEqual(grownRect(big, r, 1.9), r, 'before verb_at: the word has not grown');
+  assert.ok(Math.abs(grownRect(big, r, 2).w - 260) < 1e-9);
+  assert.deepEqual(grownRect({ k: 'big' }, r), r);
+  assert.deepEqual(grownRect({ k: 'chip', verb: 'grow' }, r), r);
+});
+
+test('one mouse a card: a cursor that comes in before the one on screen clicked, or a "gone" past the next entrance, is named', () => {
+  const c = (id, at, click_at, more = {}) => ({ k: 'cursor', id, from: 'a', to: 'b', at, click_at, ...more });
+  assert.deepEqual(mouseProblems({ id: 's', els: [c('k1', 0.2, 1.0), c('k2', 1.0, 2.0), { k: 'big', t: 'x' }] }), []);
+  assert.match(mouseProblems({ id: 's', els: [c('k1', 0.2, 2.0), c('k2', 1.5, 3.0)] })[0], /s: cursor k2 comes in at 1\.50 s, before k1 clicks \(2\.00 s\): two pointers/);
+  assert.match(mouseProblems({ id: 's', els: [c('k1', 0.2, 1.0, { gone: 4 }), c('k2', 1.5, 3.0)] })[0], /cursor k1 stays to 4\.00 s, after k2 comes in \(1\.50 s\)/);
+  assert.deepEqual(mouseProblems({ id: 's', els: [c('k1', 0.2, 1.0)] }), []);
+  assert.match(mouseProblems({ id: 's', _held: [c('h', 0, 2.0)], els: [c('k2', 1.0, 3.0)] })[0], /k2 comes in/, 'a held cursor counts');
 });
