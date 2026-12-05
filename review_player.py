@@ -149,6 +149,8 @@ def handler(rv: Review):
         def do_GET(self):
             if self.path == "/": return self.send(200, PAGE.format(film=rv.film).encode(), "text/html; charset=utf-8")
             if self.path == "/notes": return self.send(200, json.dumps(rv.state).encode(), "application/json")
+            # the work dir this player serves: run_short.sh checks it, a player of another short on the same port is not ours
+            if self.path == "/work": return self.send(200, str(Path(rv.work).resolve()).encode(), "text/plain; charset=utf-8")
             if self.path != "/video": return self.send(404, b"", "text/plain")
             size = rv.video.stat().st_size
             r = byte_range(self.headers.get("Range"), size)

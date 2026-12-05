@@ -74,6 +74,12 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(e.exception.code, 403)
         self.assertEqual(self.rv.state["notes"], [])
 
+    def test_the_player_names_its_work_dir_so_a_port_collision_is_seen(self):  # pg-review r5 2026-12-05
+        with urllib.request.urlopen(self.url + "/work") as r:
+            self.assertEqual(r.read().decode(), str(self.d.resolve()))
+        sh = (Path(__file__).resolve().parent.parent / "run_short.sh").read_text()
+        self.assertIn('"http://127.0.0.1:$port/work")" = "$here"', sh)  # the probe asks who answers, not only that someone does
+
     def test_the_video_is_served_in_ranges_so_the_player_can_seek(self):
         req = urllib.request.Request(self.url + "/video", headers={"Range": "bytes=256-259"})
         with urllib.request.urlopen(req) as r:

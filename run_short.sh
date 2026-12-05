@@ -59,9 +59,10 @@ if [ -n "${2:-}" ] && [ "${PREVIEW:-1}" = 1 ]; then  # the dry film in review_pl
   port=$((8800 + key % 90))
   ${PREVIEW_RUN-systemd-run --user --collect --quiet --unit "$unit" -p RuntimeMaxSec=1d --working-directory="$PWD"} \
     python3 "$P/review_player.py" . short --video "$PWD/preview_$out" --port "$port" >> review_short.log 2>&1 &
-  up=0; for _ in $(seq 20); do curl -fs -o /dev/null "http://127.0.0.1:$port/notes" && { up=1; break; }; sleep 0.5; done
+  # up = the player of THIS work dir answers (pg-review r5: on a port collision another short's player answered /notes)
+  here=$(pwd -P); up=0; for _ in $(seq 20); do [ "$(curl -fs "http://127.0.0.1:$port/work")" = "$here" ] && { up=1; break; }; sleep 0.5; done
   [ "$up" = 1 ] && echo "PREVIEW http://127.0.0.1:$port/ (notes: review_notes_short.json; full render waits for Gotowe)" \
-    || echo "WARN preview did not start on port $port (review_short.log); the full render still waits for review_gate"
+    || echo "WARN preview of $here did not start on port $port (taken by another short? review_short.log); the full render still waits for review_gate"
 fi
 # on the render itself: the bed heard under the voice and not over it (Kamil 2026-12-05 "muzyka rozprasza"), the head inside
 # the frame, no retake the cut kept (whisper over the cut's own utterances)
