@@ -4326,6 +4326,18 @@
     "short": "infra"
    },
    "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.flip",
+   "kind": "pfx",
+   "name": "flip",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "fan cards dealt face down and turned on their word (NOTES_LOG 109)"
   }
  ]
 }

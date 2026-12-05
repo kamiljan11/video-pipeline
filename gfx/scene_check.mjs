@@ -356,10 +356,12 @@ export function heroProblems(sp, texts, cam) {
 export const FILL_MIN = 0.45;
 // words cut by their own piece (a code line wider than its card, i8 2026-12-05 "Do każdego punkt|"): more than CLIP_MAX of
 // a line's width hidden by a box of the piece that clips without an ellipsis
-export const CLIP_MAX = 0.02;
+export const CLIP_MAX = 0.02, CLIP_PX = 2;
 export function clippedWords(sp, texts) {
   const seen = new Set();
-  return texts.filter(T => T.clip > CLIP_MAX && !seen.has(`${T.i}|${T.s}`) && seen.add(`${T.i}|${T.s}`))
+  // a share OR pixels (Kamil 2026-12-05, "nie pilnujesz kompozycji, y się nie mieści w okienku": 5 px of one letter of a
+  // 32-letter line = 0.5 %, under the share, yet a cut letter is plain to see)
+  return texts.filter(T => (T.clip > CLIP_MAX || T.clip * (T.w ?? 0) > CLIP_PX) && !seen.has(`${T.i}|${T.s}`) && seen.add(`${T.i}|${T.s}`))
     .map(T => `${sp.id}: "${String(T.s).slice(0, 30)}" (${sp.els[T.i]?.k}) is cut off by its own box (${Math.round(T.clip * 100)} % hidden): a wider piece or shorter lines`);
 }
 export function fillProblems(sp, rects, cam, safe) {
@@ -585,6 +587,29 @@ function measurePieces() {
   return { rects, texts, paths };
 }
 
+// across screens and inside one (Kamil 2026-12-05, short "zrobione" 0:46, "dwa razy wrzucasz GOTOWE ... powinno po prostu zostać
+// i dopisać się pokaż dowód niżej"): a chat that goes on (its first bubble = the bubble the previous screen ended on) is the SAME
+// chat on ONE screen, its next bubble added by "at"; redrawn after a cut it moves, comes in again and loses its marks. One prompt
+// is one code block: two blocks with the same title one after the other read as a prompt cut in two
+const said = g => (typeof g?.t === 'string' ? g.t.trim() : '');
+export function replayProblems(specs) {
+  const bad = [];
+  for (let i = 1; i < specs.length; i++) {
+    const last = new Set(specs[i - 1].els?.filter(e => e.k === 'chat').map(e => said(e.msgs?.at(-1))).filter(Boolean));
+    for (const e of specs[i].els ?? []) {
+      if (e.k === 'chat' && last.has(said(e.msgs?.[0])))
+        bad.push(`${specs[i].id}: chat "${e.id}" starts with "${said(e.msgs[0])}", the bubble the previous screen ended on: one screen, the same chat gets the next bubble ("msgs" with "at")`);
+    }
+  }
+  for (const sp of specs) {
+    const code = (sp.els ?? []).filter(e => e.k === 'code' && e.title);
+    for (let a = 1; a < code.length; a++)
+      if (code[a].title === code[a - 1].title)
+        bad.push(`${sp.id}: code "${code[a - 1].id}" and "${code[a].id}" share the title "${code[a].title}": one prompt = one block`);
+  }
+  return bad;
+}
+
 async function main() {
   const [specFile, ...only] = process.argv.slice(2);
   if (!specFile) { console.error('usage: node gfx/scene_check.mjs <specs.json> [id ...]'); process.exit(2); }
@@ -595,7 +620,7 @@ async function main() {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
   const hand = specs.flatMap(handPlaced);  // before the ids become numbers
   try { await resolveAnchors(specs, opener(browser), esc, icon); } catch (e) { await browser.close(); console.log(`CLASH ${e.message}`); process.exit(1); }
-  const bad = [...hand], fill = [], motion = specs.flatMap(motionLint), legacy = specs.filter(s => s.motion !== 'tokens').length;
+  const bad = [...hand, ...replayProblems(specs)], fill = [], motion = specs.flatMap(motionLint), legacy = specs.filter(s => s.motion !== 'tokens').length;
   try {
     for (const sp of specs) {
       const v = sp.canvas === 'v';

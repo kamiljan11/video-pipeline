@@ -35,3 +35,27 @@ technika da efekty wysokiej jakości przy każdym video na automacie bez ciągł
 
 ## Notes kept
 NOTES_LOG rows 102-105 (transitions, wire-or-drop, source screen, card craft); this file; DIRECTION i9.
+
+## Scale: how many shorts give a big % "same or better" (Kamil 2026-12-05: "myśl o skali ... ile realnie musisz tej skali wprowadzić")
+Two different questions, two numbers.
+
+1. **Which screen types exist** (a type we never saw cannot be cloned). A type used in a share f of shorts is missed in k
+   shorts with chance (1-f)^k:
+
+   | shorts looked at | miss a 5 % type | miss a 10 % type |
+   |---|---|---|
+   | 9 (v1) | 63 % | 39 % |
+   | 27 | 25 % | 6 % |
+   | 60 | 4.6 % | 0.2 % |
+   | 120 (all we hold) | 0.2 % | 0 % |
+
+   -> catalogue ALL 120: scene cuts (ffmpeg) + one critic label per screen, no render. Cheap (frames only), ~2400 screens.
+2. **How often ours is equal or better** (the coverage %). Error of the measured share at 80 %, 95 % confidence: 100 screens
+   +/-7.8, 270 +/-4.8, 540 +/-3.4, 1200 +/-2.3 points. Screens of one short are alike, so 540 screens of 27 shorts count as
+   ~270 -> +/-4.8.
+   -> clone-render 27 shorts (top 3 x 9 creators, ~540 screens), fix lost pairs, re-run.
+3. **Does it carry over** (not tuned to the 27): 33 more shorts kept aside (holdout, never used for fixes) rendered once at
+   the end. Holdout coverage within 5 points of the 27 = the method generalises; lower = we fitted the 27, not the style.
+
+Goal: catalogue 120/120, coverage >= 70 % on the 27 and on the holdout 33, then the own short. Cost: CPU renders ~60 x 5 min
+= 5 h in the background (systemd-run), critic on the subscription; nothing paid.

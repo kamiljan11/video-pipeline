@@ -310,3 +310,21 @@ test('CLIP: a line cut by its own piece is named once; an ellipsis box or a 1 % 
   assert.match(out[0], /"Do każdego punktu" \(code\) is cut off by its own box \(8 % hidden\)/);
   assert.equal(CLIP_MAX, 0.02);
 });
+
+test('replayProblems: a chat starting with the bubble the previous screen ended on = one screen, not two; one prompt = one code block', async () => {
+  const { replayProblems } = await import('../scene_check.mjs');
+  const chat = (id, ...t) => ({ k: 'chat', id, x: 0, y: 0, msgs: t.map(x => ({ who: 'ai', t: x })) });
+  const a = { id: 'a', els: [chat('g', 'Gotowe!')] };
+  assert.match(replayProblems([a, { id: 'b', els: [chat('c2', 'Gotowe!', 'Pokaż dowód.')] }]).join(), /b: chat "c2" starts with "Gotowe!".*one screen/);
+  assert.deepEqual(replayProblems([{ id: 'a', els: [chat('g', 'Gotowe!', 'Pokaż dowód.')] }]), []);
+  assert.deepEqual(replayProblems([a, { id: 'b', els: [chat('c2', 'Inne')] }]), []);
+  const code = (id, title) => ({ k: 'code', id, x: 0, y: 0, title, lines: ['x'] });
+  assert.match(replayProblems([{ id: 's', els: [code('p1', 'Dopisz w czacie'), code('p2', 'Dopisz w czacie')] }]).join(), /one prompt = one block/);
+  assert.deepEqual(replayProblems([{ id: 's', els: [code('p1', 'A'), code('p2', 'B')] }]), []);
+});
+
+test('clippedWords: a few hidden pixels of a long line count too (Kamil 2026-12-05: the "y" of "prośby" cut by the code box)', () => {
+  const sp = { id: 's', els: [{ k: 'code' }] };
+  assert.match(clippedWords(sp, [{ i: 0, s: 'Do każdego punktu z mojej prośby', clip: 0.005, w: 963 }]).join(), /cut off by its own box/);
+  assert.deepEqual(clippedWords(sp, [{ i: 0, s: 'ok', clip: 0.001, w: 963 }]), []);  // under 1 px: antialiasing, not a cut
+});

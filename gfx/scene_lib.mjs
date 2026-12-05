@@ -45,6 +45,11 @@ border:4px solid;box-shadow:0 18px 40px rgba(20,24,30,.16);padding:22px 20px;tra
 .scene .fan .fn{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;line-height:1}
 .scene .fan .fi{display:flex;align-items:center;justify-content:center;border-radius:18px;margin:14px 0}.scene .fan .fi svg{width:55%;height:55%}
 .scene .fan .fl{font-weight:800;line-height:1.05;color:#16181d;hyphens:manual}
+.scene .fan .fc.fcf{border:0;background:none;box-shadow:none;padding:0}.scene .fan .fx{position:absolute;inset:0;box-sizing:border-box;border-radius:22px;
+background:#fff;border:4px solid;box-shadow:0 18px 40px rgba(20,24,30,.16);padding:22px 20px}
+.scene .fan .fb{position:absolute;inset:-4px;border-radius:22px;display:flex;align-items:center;justify-content:center;color:#fff;
+font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;box-shadow:inset 0 0 0 6px rgba(255,255,255,.22)}
+@keyframes fanflip{0%{transform:scaleX(1)}50%{transform:scaleX(0)}100%{transform:scaleX(1)}}@keyframes fanbackoff{to{visibility:hidden}}
 @keyframes fandeal{0%{opacity:0;transform:translateY(-140px) rotate(calc(var(--r) - 14deg)) scale(.9)}60%{opacity:1;transform:translateY(10px) rotate(calc(var(--r) + 3deg)) scale(1.02)}100%{opacity:1;transform:translateY(0) rotate(var(--r)) scale(1)}}</style>`;
 export const KINDS = ['win', 'file', 'term', 'chip', 'node', 'chat', 'you', 'line', 'stamp', 'text', 'bar', 'stat', 'check', 'cursor', 'ring', 'say', 'toggle', 'steps',
   'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop', 'fan'];
@@ -342,6 +347,7 @@ export function checkScene(sp) {
     if (e.k === 'toggle' && e.back_at !== undefined && !(e.back_at > num(e.on_at, num(e.at, 0) + 0.8))) bad.push(`${n}: "back_at" = after the switch flips on ("on_at")`);
     if (e.size !== undefined && !(Number.isFinite(e.size) && e.size >= 24))  // 2026-11-28: a node "size": 1.3 (a scale) drew a 1 px icon, no check caught it
       bad.push(`${n}: "size" = pixels (>= 24; node 200, text 64, big 220 by default), got ${JSON.stringify(e.size)}: a scale is not a size`);
+    if (e.k === 'fan' && e.flip !== undefined && typeof e.flip !== 'boolean') bad.push(`${n}: "flip" = true (dealt face down, turned on each card's "flip_at")`);
     if (e.k === 'fan' && !(Array.isArray(e.cards) && e.cards.length >= 2 && e.cards.length <= 6 && e.cards.every(c => c && typeof c.text === 'string' && c.text)))
       bad.push(`${n}: "cards" = 2-6 cards, each {"text", "icon"?, "at"?}`);
     if (e.k === 'ring' && !(e.w > 0 && e.h > 0)) bad.push(`${n}: "w" and "h" = the box to circle`);
@@ -705,10 +711,16 @@ const PIECES = {
       .replace(/\u0001/g, '&shy;');  // break marks set on the raw words: kt() may glue a short word on with a no-break space
     const cards = cs.map((c, i) => {
       const r = (i - mid) * tilt, t = num(c.at, at + i * num(e.step, 0.18)), lift = Math.round(Math.abs(i - mid) ** 2 * cw * 0.03);
-      return `<div class="fc" style="left:${Math.round(x0 + i * step)}px;top:${lift}px;width:${cw}px;height:${ch}px;border-color:${tn};--r:${r}deg;`
-        + `z-index:${i + 1};animation:fandeal .55s ${EASE_IN} ${f2(t)}s both"><div class="fn" style="color:${tn};font-size:${Math.round(cw * 0.3)}px">${i + 1}</div>`
+      const face = `<div class="fn" style="color:${tn};font-size:${Math.round(cw * 0.3)}px">${i + 1}</div>`
         + `<div class="fi" style="width:${Math.round(cw * 0.62)}px;height:${Math.round(cw * 0.62)}px;background:color-mix(in srgb,${tn} 14%,#fff);color:${tn}">${icon(c.icon ?? 'sparkles')}</div>`
-        + `<div class="fl" style="font-size:${fs}px">${soft(c.text ?? '')}</div></div>`;
+        + `<div class="fl" style="font-size:${fs}px">${soft(c.text ?? '')}</div>`;
+      const box = `left:${Math.round(x0 + i * step)}px;top:${lift}px;width:${cw}px;height:${ch}px;border-color:${tn};--r:${r}deg;z-index:${i + 1};animation:fandeal .55s ${EASE_IN} ${f2(t)}s both`;
+      if (!e.flip) return `<div class="fc" style="${box}">${face}</div>`;
+      // "flip" (morenicksaraev1 AHnu2aWEiX0, Kamil 2026-12-05 "jaka różnica potężna jakościowa"): dealt face down, a coloured
+      // back with the big number; on its word ("flip_at") the card turns (scaleX 1 -> 0 -> 1) and shows its face
+      const ft = num(c.flip_at, at + n * num(e.step, 0.18) + 0.5 + i * 0.3);
+      return `<div class="fc fcf" style="${box}"><div class="fx" style="border-color:${tn};animation:fanflip .5s ${EASE_MOVE} ${f2(ft)}s both">${face}`
+        + `<div class="fb" style="background:${tn};font-size:${Math.round(cw * 0.62)}px;animation:fanbackoff .01s linear ${f2(ft + 0.25)}s forwards">${i + 1}</div></div></div>`;
     }).join('');
     return { style: `width:${W}px;height:${ch + Math.round(mid ** 2 * cw * 0.03) + 30}px;`, inner: `<div class="fan">${cards}</div>` };
   },
@@ -1302,7 +1314,7 @@ const EXPLAIN_CSS = `<style>
 .scene .tst.bad{background:rgba(229,72,77,.32);box-shadow:inset 0 0 0 4px #e5484d}
 .scene .tst.ok{background:rgba(62,207,142,.26);box-shadow:inset 0 0 0 4px #3ecf8e}
 .scene .tst.hl{background:rgba(198,241,53,.55)}
-.scene .code .pi{width:auto;height:auto;background:#16181c;border:2px solid #2a2d33;border-radius:18px;overflow:hidden}
+.scene .code .pi{width:auto;min-width:max-content;height:auto;background:#16181c;border:2px solid #2a2d33;border-radius:18px;overflow:hidden}
 .scene .cdh{padding:18px 34px;border-bottom:2px solid #24272c;font-weight:700;font-size:44px;color:#9aa0a8}
 .scene .code .bd{padding:30px 40px 34px;font-family:'DejaVu Sans Mono',monospace;font-size:50px;line-height:1.45;color:#e7e9ec}
 .scene .cdl{position:relative;white-space:pre}

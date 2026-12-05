@@ -21,6 +21,7 @@ import framing
 import gfx_events
 import kind
 import meme_ledger
+import terms
 import themes
 import timeline
 import title_check  # its STOP words: the caption key word (S9) is never one of them
@@ -41,7 +42,8 @@ if P.get("caption_level") is not None and not (type(P["caption_level"]) is int a
 if (said := kind.from_plan(P)) is not None: print(f"kind: {'talk' if said else 'solo'} (plan key \"podcast\")")
 elif kind.is_talk(P, Path.cwd()): P["podcast"] = True; print("kind: talk (content_kind.json): podcast rules")
 else: print("kind: solo (content_kind.json or not measured): one-person rules")
-W = [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000, x["text"]) for x in json.loads(Path(P["words"]).read_text())["transcription"]]
+# terms.fix: words whisper mishears (style/terms.json), fixed before any caption is built from them
+W = [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000, terms.fix(x["text"])) for x in json.loads(Path(P["words"]).read_text())["transcription"]]
 v = [float(x) for x in re.findall(r"silence_(?:start|end): ([0-9.]+)", Path(P["sil"]).read_text())]
 SIL = [(v[i], v[i + 1]) for i in range(0, len(v) - 1, 2)]
 PRE, POST, MINGAP, KEEP_L, KEEP_R = 0.10, 0.16, 0.45, 0.15, 0.12

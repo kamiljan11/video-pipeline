@@ -278,3 +278,15 @@ test('fan: one dealt card per entry, long words break with a hyphen, its CSS onl
   for (const cards of [[], [{ text: 'a' }], Array(7).fill({ text: 'a' }), [{ text: 'a' }, null]])
     assert.ok(checkScene(ok([{ k: 'fan', id: 'f', x: 0, y: 0, cards }])).some(b => b.includes('"cards" = 2-6')), JSON.stringify(cards));
 });
+
+test('fan flip: dealt face down with the big number, each card turns on its flip_at (morenicksaraev1)', () => {
+  const sp = ok([{ k: 'fan', id: 'f', x: 60, y: 300, w: 940, at: 0, flip: true, cards: [{ text: 'A', flip_at: 2 }, { text: 'B' }] }]);
+  assert.deepEqual(checkScene(sp), []);
+  const h = scene(sp, esc, icon);
+  assert.equal((h.match(/class="fb"/g) || []).length, 2);
+  assert.match(h, /fanflip .5s \S+ 2\.00s both/);
+  assert.match(h, /fanbackoff .01s linear 2\.25s forwards/);
+  assert.match(h, /fanflip .5s \S+ 1\.16s both/);  // default: after the deal (2 x 0.18 + 0.5) + 0.3 per card
+  assert.doesNotMatch(scene(ok([{ k: 'fan', id: 'f', x: 60, y: 300, w: 940, cards: [{ text: 'A' }, { text: 'B' }] }]), esc, icon), /class="fb"/);
+  assert.match(checkScene(ok([{ k: 'fan', id: 'f', x: 60, y: 300, w: 940, flip: 1, cards: [{ text: 'A' }, { text: 'B' }] }])).join(), /"flip" = true/);
+});
