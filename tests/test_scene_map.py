@@ -73,6 +73,35 @@ class SceneMapTest(unittest.TestCase):
         self.assertTrue(any("piece 's' comes in at 3.00 s" in b for b in bad), bad)
         self.assertLess(m["sync_pct"], 100)
 
+    def test_a_card_over_two_keeps_is_timed_on_the_film_clock(self):  # D1 2026-12-05: words 11-12 cut out under card a
+        under = {"a": [10.0, 10.5, 13.0, 13.5, 14.0, 14.5, 15.0]}  # build_edl card_times: source second at card 0, 0.5, 1.0 ...
+        on_film = specs(a_els=[{"id": "h", "k": "head", "at": 0.1}, {"id": "s", "k": "stat", "at": 1.0}, {"id": "st", "k": "stamp", "at": 1.5}])
+        self.assertEqual(scene_map.problems(beats(), on_film, PLAN, TIMES, under=under)[0], [])
+        self.assertTrue(scene_map.problems(beats(), on_film, PLAN, TIMES)[0])  # the source clock puts word 13 at 3 s: wrong
+        bad, _ = scene_map.problems(beats(), specs(), PLAN, TIMES, under=under)
+        self.assertTrue(any("piece 'st' comes in at 4.00 s" in b for b in bad), bad)  # 4 s on film is past word 14 (1.5 s)
+        self.assertIsNone(scene_map.card_second(under["a"], 12.0))  # a word cut between the keeps has no card second
+        self.assertEqual(scene_map.card_second([140.39, 148.81, 149.31], 148.6), 0.29)  # the keep came in between two samples:
+        self.assertEqual(scene_map.card_second([140.39, 148.81, 149.31], 140.6), 0.21)  # timed back from the next / on from this
+
+    def test_the_cli_says_which_clock_it_uses_and_names_an_untimed_card(self):  # pg-review smap code-1: no silent fallback
+        import io
+        import json
+        import tempfile
+        from contextlib import redirect_stdout
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "map.json").write_text(json.dumps(beats())); (d / "specs.json").write_text(json.dumps(specs()))
+            (d / "w.json").write_text(json.dumps({"transcription": [{"text": f" w{i}", "offsets": {"from": i * 1000}} for i in range(40)]}))
+            (d / "plan.json").write_text(json.dumps({**PLAN, "scene_map": "map.json", "gfx_specs": "specs.json", "words": "w.json"}))
+            out = io.StringIO()
+            with redirect_stdout(out): rc = scene_map.main(["x", str(d / "plan.json")])
+            self.assertEqual(rc, 0); self.assertIn("no edl.card_times.json yet", out.getvalue())
+            (d / "edl.card_times.json").write_text(json.dumps({"a": {"spec": "x", "under": [10.0 + i * 0.5 for i in range(20)]}}))
+            out = io.StringIO()
+            with redirect_stdout(out): rc = scene_map.main(["x", str(d / "plan.json")])
+            self.assertEqual(rc, 1); self.assertIn("card 'b': not in edl.card_times.json", out.getvalue())
+
     def test_same_shape_and_kind_twice_in_a_row_is_named(self):
         bad, _ = scene_map.problems(beats(b4_shape="thing"), specs(b_els=[{"id": "f", "k": "form", "at": 0.1}, {"id": "c", "k": "form", "at": 5.0}]), PLAN, TIMES)
         self.assertTrue(any("same shape 'thing' and piece 'form'" in b for b in bad), bad)

@@ -144,8 +144,24 @@ def back_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
             f"where it returns), or \"back_why\" (the words do not mean a way back here)")
 
 
+def card_second(under: list[float], s: float, step: float = 0.5) -> float | None:
+    """card second at which source second `s` is said; under[i] = source second on screen at card second i*step (build_edl's
+    <edl>.card_times.json). A card over several keeps skips the words cut between them: those return None"""
+    for i, a in enumerate(under):
+        nxt = under[i + 1] if i + 1 < len(under) else None
+        if nxt is not None and abs(nxt - a - step) < 0.02:  # one keep runs from this sample to the next
+            if a <= s < nxt: return round(i * step + (s - a), 3)
+            continue
+        # a cut between the samples (or the last one): the word just before the next sample is timed back from it, the word
+        # just after this one forward from it; a word in neither was cut out
+        if nxt is not None and nxt - step <= s < nxt: return round((i + 1) * step - (nxt - s), 3)
+        if a <= s < a + step: return round(i * step + (s - a), 3)
+    return None
+
+
 def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
-             words: list[str] | None = None) -> tuple[list[str], dict]:
+             words: list[str] | None = None, under: dict[str, list[float]] | None = None) -> tuple[list[str], dict]:
+    """under: card id -> film-to-source clock of the last cut (build_edl); without it a card is timed in source seconds"""
     out: list[str] = []
     by_id = {s["id"]: s for s in specs}
     start = {}  # card id -> source second of its first frame (word + lead, as build_edl times it)
@@ -204,7 +220,10 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
                 main = main or k
             if isinstance(e.get("at"), (int, float)):
                 timed += 1
-                said = [times[i] - start[card] for i in range(w[0], w[1] + 1)]
+                if under and card in under:  # film seconds: a card spanning keeps (card_clock) loses the cut words' time
+                    said = [t for i in range(w[0], w[1] + 1) if (t := card_second(under[card], times[i])) is not None]
+                else:
+                    said = [times[i] - start[card] for i in range(w[0], w[1] + 1)]
                 if any(-SYNC_LATE <= s - e["at"] <= SYNC_EARLY for s in said):
                     synced += 1
                 else:
@@ -241,7 +260,19 @@ def main(argv: list[str]) -> int:
     smap = json.loads((d / plan["scene_map"]).read_text())
     specs = json.loads((d / plan["gfx_specs"]).read_text())
     cw = json.loads((d / plan["words"]).read_text())
-    bad, m = problems(smap, specs, plan, word_times(cw), word_texts(cw))
+    edl = d / plan.get("edl_out", "edl.json")
+    tf = edl.with_name(edl.stem + ".card_times.json")  # build_edl writes it next to the edl
+    under: dict[str, list[float]] | None = None
+    if tf.exists():
+        try: under = {k: v["under"] for k, v in json.loads(tf.read_text()).items() if isinstance(v, dict)}
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print(f"scene_map: cannot read {tf} ({e}): run build_edl again"); return 1
+    else:  # said out loud, not silent: before the first cut there is no film clock (pg-review smap code-1)
+        print(f"scene_map: no {tf.name} yet: cards timed in source seconds (a card over several keeps may read off; run build_edl first)")
+    bad, m = problems(smap, specs, plan, word_times(cw), word_texts(cw), under)
+    if under is not None:  # the cut exists: every scene card has its film clock, or it is timed for nothing
+        bad += [f"card {s['id']!r}: not in {tf.name} (build_edl did not time it): run build_edl again"
+                for s in specs if s.get("type") == "scene" and s["id"] not in under and any(t.get("card") == s["id"] for t in smap.get("thoughts", []))]
     for b in bad: print("SCENE_MAP", b)
     print(f"scene_map: {m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, template drawings {m['template_pct']} %, "
           f"devices {', '.join(m['devices'])}, main kinds {len(m['main_kinds'])} "
