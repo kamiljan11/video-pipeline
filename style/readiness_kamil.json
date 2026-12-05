@@ -1767,5 +1767,23 @@
    "kind": "test",
    "covers": "review_player.py"
   }
+ },
+ {
+  "id": "K77",
+  "quote": "miales ten tytul na czarno zamienic na tytul ladnie sformatowant jak na refach",
+  "date": "2026-12-05",
+  "notes_log": 128,
+  "inbox": [
+   "6c61374264",
+   "65c8ca226f",
+   "1b47bd976c"
+  ],
+  "requirement": "A short's title is drawn in its first card as the refs draw it; no black caption box",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_drawn_title",
+   "kind": "check",
+   "covers": "build_edl.py"
+  }
  }
 ]

@@ -265,6 +265,8 @@ const EXPLAIN_CHECKS = {
   head(e, { n, bad }) {
     if (!(typeof e.title === 'string' && e.title.trim())) bad.push(`${n}: "title" = what this screen is about, as said`);
     for (const k of ['kicker', 'sub', 'stat', 'stat_sub']) if (e[k] !== undefined && typeof e[k] !== 'string') bad.push(`${n}: "${k}" is text`);
+    if (e.hook !== undefined && e.hook !== true) bad.push(`${n}: "hook": true (the short's title, drawn) or leave it out`);
+    if (e.hook && typeof e.title === 'string' && (e.title.match(/\*/g) ?? []).length !== 2) bad.push(`${n}: a "hook" title marks one *part* (the words on the block)`);
   },
   // quote card (house-style 4, C4 quote_card 7.7 % of screen time; arjay: a quote gets a highlighter sweep on the word)
   quote(e, { n, bad }) {
@@ -791,6 +793,13 @@ const PIECES = {
   // *part* of the title = serif italic in the accent (arjay "You're on the *wrong effort setting*"; short loop 2026-12-04 drew the stars)
   head: (e, { esc, at, tn, m, pp }) => {
     const w = num(e.w, 940), ink = pp ? '#16181d' : '#f1f2f4';
+    // "hook": true = the title of a short as the refs draw it (Kamil 2026-12-05 "tytuł na czarno zamienić na ładnie sformatowany
+    // jak na refach"): bold sans lines, the *part* on its own line in white serif italic on a tilted block of the tone
+    if (e.hook) {
+      const body = esc(kt(e.title)).split(/\*([^*]+)\*/).map((t, i) => (!t.trim() ? '' : i % 2
+        ? `<span class="hkb" style="background:${tn};animation:scpopin .35s ${m.draw} ${f2(at + 0.15)}s both">${t.trim()}</span>` : `<span class="hkp">${t.trim()}</span>`)).join('');
+      return { style: `width:${w}px;`, inner: `<div class="hkt" style="font-size:${num(e.size, 76)}px;color:${ink}">${body}</div>` };
+    }
     return { style: `width:${w}px;`, inner: `<div class="hdr">${e.kicker ? `<div class="hdk" style="color:${tn}">${esc(e.kicker)}</div>` : ''}`
       + `${e.stat ? `<div class="hds" style="color:${tn}">${esc(e.stat)}${e.stat_sub ? `<small>${esc(e.stat_sub)}</small>` : ''}</div>` : ''}</div>`
       + `<div class="hdt" style="font-size:${num(e.size, 66)}px;color:${ink}">${esc(kt(e.title)).replace(/\*([^*]+)\*/g, `<em class="hda" style="color:${tn};font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700">$1</em>`)}</div>`
@@ -1386,6 +1395,10 @@ const EXPLAIN_CSS = `<style>
 .scene .psx{font-size:40px;line-height:1.3;margin-top:24px;white-space:normal}.scene .psl{font-size:34px;color:#5b616a;margin-top:20px}
 .scene .pnv{flex:1;min-height:0;overflow:hidden}.scene .pni{flex:none;display:block;width:100%;height:auto}
 @keyframes pnzoom{from{width:100%;margin-left:0;margin-top:0}}
+.scene .hkt{display:flex;flex-direction:column;align-items:center;gap:.14em;font-family:Montserrat,'DejaVu Sans',sans-serif;font-weight:800;line-height:1.1;letter-spacing:-.01em;text-align:center;white-space:normal}
+.scene .hkp{text-wrap:balance}
+.scene .hkb{display:inline-block;padding:.06em .34em .14em;border-radius:.16em;color:#fff;font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;transform:rotate(-1.5deg);box-shadow:0 .06em 0 rgba(0,0,0,.14)}
+@keyframes scpopin{from{opacity:0;transform:rotate(-1.5deg) scale(.86)}to{opacity:1;transform:rotate(-1.5deg) scale(1)}}
 .scene .hdr{display:flex;justify-content:space-between;align-items:flex-end}
 .scene .hdk{font-weight:800;font-size:34px;letter-spacing:3px;text-transform:uppercase}
 .scene .hds{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-size:80px;line-height:.9}

@@ -127,3 +127,17 @@ jump cut over the paper background (RVM state settles after Matter.reset); same 
 idea: warm the reset on 6 frames of the new shot before the first written frame, check those frames again.
 DONE i13: Matter.reset runs the next WARM_AHEAD=8 frames of the shot (last to first) before its first frame; frames
 444-450 clean (scratchpad rim_before_after.jpg), tests/test_breakout.py look-ahead tests.
+
+## Roadmap after the shorts (Kamil 2026-12-05 ~15:20-17:10, via the orchestrator)
+
+Source with his words: `~/.config/Claude/side-session-notes/local_5ee5e675-fce9-4fa1-af48-d5f47a0e4b25/2026-12-05-video2-roadmap-after-shorts.md`.
+Order, no skipping:
+1. Shorts to a dry preview. Since 2026-12-05 evening: ONE short accepted by Kamil before the batch; every run waits for the inbox (NOTES_LOG 126).
+2. The long with the new logic, audio NOT touched, palette kamiljan (not Arek's), to a dry preview.
+3. Posts and carousels with drawings, saved in one place, sorted, no review step. Refs only with proof of reach (followers, reactions, comments, URL, date), broken down by angle like the shorts refs; format rules as checks; each graphic drawn for its post; side by side with the closest ref before saving.
+4. Blog by the torzeszow-artykul pipeline.
+5. Every film: description, A/B thumbnails, titles.
+6. Then the system to GitHub with a README (secret and private-path scan first; CI on our VM if Actions cost minutes). Push = Kamil's call.
+7. Case study on kamiljan.com: draft only.
+
+Every format gets the shorts' loop: REF file with proof, rubric, each remark as gate + test + readiness item, a diff against the refs, an iteration log; "better" only after a blind side-by-side by a fresh reader. The ref gate blocks until N items in a row are at ref level (N and thresholds as data), then runs on a sample; a sample below the threshold puts the format back into blocking.

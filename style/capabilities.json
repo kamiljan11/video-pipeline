@@ -4455,6 +4455,33 @@
     "short": "infra"
    },
    "why": "fan cards dealt face down and turned on their word (NOTES_LOG 109)"
+  },
+  {
+   "id": "plan.hook_title",
+   "kind": "plan",
+   "name": "hook_title",
+   "owner": "producent-shortow",
+   "check": "gate:accepted.py",
+   "use": {
+    "long": "never",
+    "short": "required"
+   },
+   "why": "Kamil 2026-12-05 (NOTES_LOG 128): the short's title is drawn in the first card like the refs; the default \"box\" (black caption box) does not count",
+   "want": [
+    "card"
+   ]
+  },
+  {
+   "id": "pfx.hook",
+   "kind": "pfx",
+   "name": "hook",
+   "owner": "motion-designer",
+   "check": "gate:accepted.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "NOTES_LOG 128: a head with \"hook\": true is the drawn title of a short (sans lines, the *part* on a tilted block); accepted.py r_drawn_title wants it in the first card"
   }
  ]
 }

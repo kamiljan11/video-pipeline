@@ -698,7 +698,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             cy = LEVEL if LEVEL is not None else next((y for q0, q1, y in cap_pos if q0 - 0.05 <= s < q1), None)
             if cy is not None: txt = f"{{\\an5\\pos(540,{cy})}}" + txt
             ev.append(f"Dialogue: 0,{ts(s, '.')[1:-1]},{ts(e, '.')[1:-1]},Cap,,0,0,0,,{txt}")
-    if P.get("hook_text"):
+    # plan "hook_title": "card" = the title is drawn in the first card (a head with "hook": true, accepted.py r_drawn_title);
+    # the black caption box is not written (Kamil 2026-12-05: "już nie potrzebny jest tytuł na czarno, stara logika do usunięcia")
+    if P.get("hook_title", "box") not in ("box", "card"): sys.exit(f"hook_title: \"box\" or \"card\", got {P.get('hook_title')!r}")
+    if P.get("hook_text") and P.get("hook_title") != "card":
         # BorderStyle 3 = opaque box drawn in OutlineColour (libass, like VSFilter); BackColour would only colour a shadow
         box, back = (themes.ass_color(THEME["ink"], 0), "&H00000000") if THEME else ("&H00000000", "&HD8120F0D")  # no theme: as before
         hdr = hdr.replace("[Events]", f"Style: Hook,Montserrat,84,&H00FFFFFF,&H00FFFFFF,{box},{back},-1,0,0,0,100,100,0,0,3,0,0,8,90,130,330,1\n\n[Events]")

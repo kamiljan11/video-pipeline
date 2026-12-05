@@ -80,6 +80,18 @@ class AcceptedTest(unittest.TestCase):
         del self.edl["overlays"]
         self.assertTrue(any("NOTES_LOG 95" in g and "no overlays" in g for g in self.run_check()))
 
+    def test_a_short_title_is_drawn_in_the_first_card_not_in_a_black_box(self):  # Kamil 2026-12-05 D1/D2: "tytuł na czarno"
+        self.plan["hook_text"] = "NIE MÓW AI, CO MYŚLISZ: BĘDZIE PRZYTAKIWAĆ"
+        self.ass += "\nDialogue: 1,0:00:00.00,0:00:03.00,Hook,,0,0,0,,{\\an5}NIE MÓW AI"
+        got = self.run_check()
+        self.assertEqual(len(got), 2, got); self.assertTrue(all("NOTES_LOG 128" in g for g in got))
+        self.assertIn("black title box", got[0]); self.assertIn("no drawn title", got[1])
+        self.ass = self.ass.rsplit("\n", 1)[0]
+        self.specs[0]["els"].append({"k": "head", "id": "t", "hook": True, "title": "Nie mów AI: *zadaj pytanie*", "at": 0})
+        self.assertIn("is not the hook", self.run_check()[0])  # another sentence than the plan's hook
+        self.specs[0]["els"][-1]["title"] = "Nie mów AI, co myślisz: *będzie przytakiwać*"
+        self.assertEqual(self.run_check(), [])  # sentence case and the *part* marks do not matter, the words do
+
     def test_a_mascot_prop_is_a_regression(self):
         self.specs[0]["els"].append({"k": "prop", "id": "guru_ok", "src": "file:g/smile.svg", "w": 170})
         got = self.run_check()

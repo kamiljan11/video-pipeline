@@ -229,3 +229,17 @@ test('oneMouse: a cursor without "gone" leaves when the next one comes in; the l
   const one = [{ k: 'big', t: 'x' }, { k: 'cursor', id: 'a', at: 0.2 }];
   assert.equal(oneMouse(one), one);
 });
+
+test('head "hook": the title of a short drawn as the refs do: sans lines, the *part* on a tilted block of the tone; one part, no black box', () => {
+  const sp = { type: 'scene', id: 'h', dur: 4, canvas: 'v', layout: 'split_full', look: 'paper', els: [{ k: 'head', id: 't', x: 0, y: 0, w: 900, hook: true, title: 'Nie mów AI, co myślisz: *będzie przytakiwać*', tone: 'bad', at: 0 }] };
+  assert.deepEqual(checkScene(sp), []);
+  const h = scene(sp, s => String(s), () => '<svg/>').replace(/\u00a0/g, ' ');  // kt() glues short Polish words with a hard space
+  assert.ok(h.includes('class="hkt"') && h.includes('<span class="hkp">Nie mów AI, co myślisz:</span>'), 'the plain words on their own lines');
+  assert.match(h, /<span class="hkb" style="background:[^"]+">będzie przytakiwać<\/span>|<span class="hkb" style="background:[^;]+;animation:[^"]+">będzie przytakiwać<\/span>/);
+  assert.ok(!h.includes('class="hdr-rule"'), 'no header rule under a hook title');
+  const bad = t => checkScene({ ...sp, els: [{ ...sp.els[0], ...t }] }).join(' ');
+  assert.match(bad({ title: 'no part marked' }), /a "hook" title marks one \*part\*/);
+  assert.match(bad({ title: '*two* marked *parts*' }), /marks one \*part\*/);
+  assert.match(bad({ hook: 'yes' }), /"hook": true/);
+  assert.match(bad({ title: undefined }), /"title" = what this screen/);  // pg-review: named, not a TypeError
+});

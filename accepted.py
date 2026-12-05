@@ -107,6 +107,26 @@ def r_no_mascot(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
             if e.get("k") == "prop" and (str(e.get("id", "")).startswith("guru") or "/g/" in str(e.get("src", "")) or str(e.get("src", "")).startswith("file:g/"))]
 
 
+def _words(t: str) -> list[str]:
+    return re.findall(r"\w+", str(t).replace("*", "").lower())
+
+
+def r_drawn_title(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05 (D1, D2 preview): "już nie potrzebny jest tytuł na czarno ... zamienić na fajnie sformatowane jak na
+    przykładach": a short's hook title is drawn in its first card (head with "hook": true, the words of hook_text), and
+    no black caption box (ASS style Hook) is written over the picture"""
+    hook = plan.get("hook_text")
+    if not hook: return []
+    bad = []
+    if re.search(r"^Dialogue: [^\n]*,Hook,", ass, re.MULTILINE): bad.append("the black title box is still written (plan \"hook_title\": \"card\")")
+    by = {sp.get("id"): sp for sp in specs}
+    first = min((o for o in edl.get("overlays", [])), key=lambda o: o.get("at", 0), default=None)
+    heads = [e for e in by.get(first["id"], {}).get("els", []) if e.get("k") == "head" and e.get("hook") is True] if first and first.get("at", 0) <= 0.05 else []
+    if not heads: bad.append("the first card has no drawn title (a head with \"hook\": true at second 0)")
+    elif _words(heads[0].get("title", "")) != _words(hook): bad.append(f"the drawn title {heads[0].get('title')!r} is not the hook {hook!r}")
+    return bad
+
+
 SPIN_ACTS = {"roll", "spin"}  # gfx/prop_acts.mjs: a jump with a 720° turn, a 360° turn
 
 
@@ -347,6 +367,7 @@ RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (82, "bez 3D, nie jebitnie duże", r_flat_props),
     (13, "plansza końcowa", r_end_card),
     (92, "bez maskotki na siłę", r_no_mascot),
+    (128, "tytuł rysowany jak na refach, nie na czarno", r_drawn_title),
     (99, "nic się nie obraca 360 (kicz)", r_no_spin),
     (100, "pełny ekran tylko gdy jest co pokazać nad i pod napisem", r_full_earned),
     (95, "żaden format nie miga (twarz 0.25 s na starcie)", r_no_flash),
