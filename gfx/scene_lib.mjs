@@ -33,6 +33,9 @@ export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '
 // pieces tied to another piece's place (a line between two, a cursor path, a ring around a box): a scene with one stays laid
 // out as drawn, so it cannot be stacked into the column beside the speaker (screen_grammar keeps it full screen)
 export const TIED = ['line', 'cursor', 'ring', 'stamp', 'check', 'tag'];  // pieces placed on another piece (screen_grammar.py TIED, tests/test_screen_grammar.py checks both match)
+// text [band] (clone test 2026-12-05): its CSS goes in only when a text piece uses one
+const BAND_CSS = `<style>.scene .text .tband{position:relative;display:inline-block;padding:0 .18em;color:#fff}.scene .text .tband em{position:relative;font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700}
+.scene .text .tbg{position:absolute;inset:4% 0 0 0;transform-origin:left}</style>`;
 export const KINDS = ['win', 'file', 'term', 'chip', 'node', 'chat', 'you', 'line', 'stamp', 'text', 'bar', 'stat', 'check', 'cursor', 'ring', 'say', 'toggle', 'steps',
   'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop'];
 // explainer pieces (style/REF-shorts-arjay.md, 2026-11-16): a table with real rows whose cells change, code typed line by line
@@ -937,7 +940,8 @@ export function scene(sp, esc, icon) {
   const side = sp.layout === 'side' && sp.canvas !== 'v', { els, col } = drawnEls(sp), pp = sp.look === 'paper', gl = sp.look === 'glow';
   const world = els.map(e => piece(e, esc, safeIcon, MOTION[sp.motion ?? 'legacy'], pp)).join('');
   // extra CSS only for a scene that uses it: every scene without these keys stays byte for byte as before (motion.test golden)
-  const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '') + (gl ? GLOW_CSS : '');
+  const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '') + (gl ? GLOW_CSS : '')
+    + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '');  // only with a [band]: other scenes stay byte for byte
   const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"` : '';
   const bg = side ? `<div class="board" style="left:${SIDE.x}px;top:${SIDE.y}px;width:${SIDE.w}px;height:${SIDE.h}px"></div>`
     : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : '';
@@ -1175,8 +1179,6 @@ const SCENE_CSS = `<style>
 .scene .stamp{transform:rotate(var(--r))}
 .scene .text .pi{font-weight:800;line-height:1.12;letter-spacing:-1px}
 .scene .text b{color:var(--acc)}
-.scene .text .tband{position:relative;display:inline-block;padding:0 .18em;color:#fff}.scene .text .tband em{position:relative;font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700}
-.scene .text .tbg{position:absolute;inset:4% 0 0 0;transform-origin:left}
 .scene .bl{color:#c9ccd1;font-weight:700;font-size:40px;margin-bottom:14px}
 .scene .tr{height:30px;border-radius:15px;background:#23262b;overflow:hidden}
 .scene .fl{height:100%;border-radius:15px;transform-origin:left}
