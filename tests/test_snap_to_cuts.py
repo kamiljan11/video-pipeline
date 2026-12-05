@@ -21,6 +21,9 @@ class SnapTest(unittest.TestCase):
                 self.assertEqual(ovs[0]["dur"], 1.0)
         ovs = [{"id": "b", "at": 3.0, "dur": 1.98}]  # near the film's end (5.0): not a cut, stays
         self.assertEqual(framing.snap_to_cuts(SEGS, ovs, 0.15), [])
+        ovs = [{"id": "c", "at": 3.0, "dur": 2.6}]  # past the talk's end (5.0): ends with it
+        self.assertEqual(framing.snap_to_cuts(SEGS, ovs, 0.15), ["c end -0.6 s (talk ends)"])
+        self.assertEqual(ovs[0]["dur"], 2.0)
 
     def test_a_card_later_in_its_shot_or_on_the_cut_stays(self):
         ovs = [{"id": "a", "at": 1.0, "dur": 1.0}, {"id": "b", "at": 3.0, "dur": 1.0}]
