@@ -47,6 +47,7 @@ class AcceptedTest(unittest.TestCase):
             (lambda: self.specs[0]["els"][0].update(src="file:pp/box.png"), "flat SVG"),
             (lambda: self.specs[0]["els"][0].update(w=600), "too big"),
             (lambda: self.specs.pop(), "end card"),
+            (lambda: self.edl["overlays"].append({"id": "e", "at": 4.0, "dur": 0.0}), "end card on screen under 1 s"),
             (lambda: self.specs[0].update(bg="grid"), "NOTES_LOG 111"),
             (lambda: self.plan.update(music_db=-9), "NOTES_LOG 114"),  # short "bramka" i5: "lekko za głośna"
             (lambda: self.plan["music_engine"].update(caption="calm electronic, plucked arpeggio, light glitchy percussion"), "busy bed"),

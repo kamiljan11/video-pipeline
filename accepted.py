@@ -227,7 +227,12 @@ def r_no_flash(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
 
 
 def r_end_card(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
-    return [] if any(s.get("type") == "end" for s in specs) else ["no end card (Obejrzyj pełny odcinek + @kamiljan11)"]
+    ends = {s.get("id") for s in specs if s.get("type") == "end"}
+    if not ends:
+        return ["no end card (Obejrzyj pełny odcinek + @kamiljan11)"]
+    # placed but cut to nothing (D3 2026-12-05: framing.snap_to_cuts took its "at" rounded to ms as past the talk, dur 0)
+    short = [f"{o['id']} {o.get('dur', 0)} s" for o in edl.get("overlays", []) if o.get("id") in ends and float(o.get("dur") or 0) < 1.0]
+    return [f"end card on screen under 1 s in the cut ({', '.join(short)}): nobody reads it"] if short else []
 
 
 def r_moving_bg(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:

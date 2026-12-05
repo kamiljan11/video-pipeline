@@ -34,10 +34,12 @@ class Clock:
         return self.segs is not None
 
     def span(self, c: int) -> tuple[float, float]:
-        """film (start, end) of the keep that starts at word c"""
-        k = next((k for k in self.keeps if k[0] == c), None)
+        """film (start, end) of the card starting at word c: to its keep's end. A card may start inside its keep, the words
+        before it on the face (layout rhythm: D2/D5 2026-12-05 had every card back to back, one 47 s tile shot, refs 2-24 s):
+        then it starts at the word's film time"""
+        k = next((k for k in self.keeps if k[0] <= c <= k[1]), None)
         if k is None:
-            raise ValueError(f"word {c}: no keep starts there (a card starts on its keep's first word): {self.keeps}")
+            raise ValueError(f"word {c}: in no keep (a card starts on a kept word): {self.keeps}")
         a, b = k
         acc, s0, e0 = 0.0, None, None
         for s in self.segs or []:
@@ -48,7 +50,10 @@ class Clock:
             acc += L
         if s0 is None or e0 is None:
             raise ValueError(f"keep {a}-{b}: no segment of edl.json lies in it (the cut is from other keeps: rerun build_edl)")
-        return s0, e0
+        start = s0 if c == a else timeline.src2out(self.f[c], self.segs or [], False)
+        if start >= e0:  # the word was cut away with the keep's tail: no film left for the card (code review midkeep, q2)
+            raise ValueError(f"word {c}: cut from the film (its keep {a}-{b} ends at {e0:.2f} s): start the card on a kept word")
+        return start, e0
 
     def owner(self, s: dict) -> tuple[int, int] | None:
         """the keep a cut piece belongs to: the one its source span overlaps most (a fixed window around the keep took a short
@@ -76,4 +81,4 @@ class Clock:
         span from c to the end would count the words cut between the keeps, and the card overlaps the next one"""
         if self.on_film:
             return round(self.span(last)[1] - self.span(c)[0], 3)
-        return round(sum(self.t[b] + pad - self.f[a] for a, b in self.keeps if c <= a <= last), 2)
+        return round(sum(self.t[b] + pad - self.f[max(a, c)] for a, b in self.keeps if b >= c and a <= last), 2)

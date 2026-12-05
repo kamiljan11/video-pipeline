@@ -282,7 +282,9 @@ def snap_to_cuts(segs: list[dict], ovs: list[dict], snap: float) -> list[str]:
         # its end too: a card ending less than `snap` before or after a cut (not the film's end) ends on it, so the next shot
         # starts clean (i5: a split card 6 ms over the next shot's punch-in, or 4 ms of bare face before the next card)
         end = o["at"] + o["dur"]
-        if end > t + 1e-6 and o["at"] < t:
+        # the end card starts AT the talk's end, its "at" rounded to ms: up to 0.5 ms under t is still "at the end", not
+        # "over it" (D3 2026-12-05: at 42.439 < t 42.4394 cut the 2 s end card to 0 s)
+        if end > t + 1e-6 and o["at"] < t - 1e-3:
             # past the talk (i6: the speaker tile ran 0.6 s over the recording's end, breakout.py had no frames for it)
             moved.append(f"{o.get('id')} end -{round(end - t, 3):g} s (talk ends)")
             o["dur"] = round(t - o["at"], 3)

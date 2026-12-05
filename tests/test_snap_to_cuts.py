@@ -24,6 +24,10 @@ class SnapTest(unittest.TestCase):
         ovs = [{"id": "c", "at": 3.0, "dur": 2.6}]  # past the talk's end (5.0): ends with it
         self.assertEqual(framing.snap_to_cuts(SEGS, ovs, 0.15), ["c end -0.6 s (talk ends)"])
         self.assertEqual(ovs[0]["dur"], 2.0)
+        segs = [{"in": 10.0, "out": 13.0}, {"in": 20.0, "out": 22.0004}]  # talk ends at 5.0004
+        ovs = [{"id": "endc", "at": 5.0, "dur": 2.0}]  # the end card after the talk, "at" rounded to ms (D3 2026-12-05)
+        self.assertEqual(framing.snap_to_cuts(segs, ovs, 0.15), [])
+        self.assertEqual(ovs[0]["dur"], 2.0)
 
     def test_a_card_later_in_its_shot_or_on_the_cut_stays(self):
         ovs = [{"id": "a", "at": 1.0, "dur": 1.0}, {"id": "b", "at": 3.0, "dur": 1.0}]
