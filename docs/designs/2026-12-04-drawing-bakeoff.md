@@ -52,3 +52,15 @@ Learned: a prop alone floats in empty space; a prop works when it sits on the th
 Gates added: prop src must exist (render stops), prop "over" exempt from clash, scene_map counts props as story drawings
 (template drawings 37.5 % -> 22.2 %).
 Not done tonight: C (AI props: Z-Image text encoder still downloading, ~0.6-0.9 MB/s with resets), D (mascot), hybrids H1-H4.
+
+## Side-by-side with the reference shorts (2026-12-05, 8 evenly spaced frames per short)
+E4 strip vs 5 talking-head reference channels + 2 illustration channels (ref-styles 2026-12-01).
+| gap | references | E4 | next |
+|---|---|---|---|
+| empty beats | every frame has a drawn element over the face tile | 2 of 8 frames show only captions on blank paper | gate: no frame without a drawn piece (scene_map coverage per second, not per thought) |
+| scale | card/headline fills the top half (~90 % width) | gavel ~15 % width, lots of air | prop min width 40 % of frame unless laid "over" a card |
+| one card system | white rounded cards, one accent border, soft shadow; props live INSIDE cards | props float on paper, cards and props are two languages | prop inside a card slot (card = frame, prop = content) |
+| recurring mascot | small pixel-art critter beside the face tile in most frames, doing actions (holding props, peeking) | none | variant D = small own pixel/toy mascot sitting on the face tile edge, reacting per beat (not a big guru) |
+| headline type | big title with serif italic highlight + big numbers / sliders | small italic text that fades | big-number + slider pieces exist (count card); use them on numbers |
+| face tile | rounded tile with accent border, cards overlap its top edge | full-width face, hard edge | try tile + overlap in H-variants |
+Illustration channels (full scene art) are out of reach with props; not a target for talking-head shorts.
