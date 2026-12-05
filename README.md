@@ -1,6 +1,7 @@
 # video-pipeline
 
 > Shorty 9:16: najpierw `style/ZASADY-KAMILA-SHORTY.md` (uwagi Kamila, błędy już raz zgłoszone).
+> Kolejność (Kamil 2026-12-05, [ADR-0038](docs/adr/0038-shorts-first.md)): najpierw shorty z nagrania, potem long złożony z zaakceptowanych scen shortów; short = bramka jakości (mniejszy kontekst).
 
 **One talking-head recording in, an edited long video (16:9) and a set of vertical shorts (9:16) out.**
 A local, scriptable editing pipeline: transcript, edit plan, EDL, face-aware framing, motion cards, music beds and an

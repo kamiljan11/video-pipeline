@@ -18,8 +18,10 @@ import { autoShape } from './rough_lib.mjs';
 
 // pieces meant to sit on others: a stamp lands on a card, a check or ring marks it, a cursor points at it, a line joins them
 export const OVERLAY_KINDS = new Set(['stamp', 'check', 'ring', 'cursor', 'line']);
-const TEXT_KINDS = new Set(['chip', 'text', 'say', 'stat', 'steps', 'toggle', 'node', 'you']);  // pieces that carry words
+const TEXT_KINDS = new Set(['chip', 'text', 'say', 'stat', 'steps', 'toggle', 'node', 'you', 'tag', 'big', 'file', 'form', 'code', 'chat']);  // pieces that carry words (tag .. chat: 2026-12-05, missed clashes)
+const CARD_KINDS = new Set(['file', 'form', 'code', 'chat']);  // cards with words a stamp may land on (its card)
 const TOUCH = 8;  // px: borders that touch or graze are fine (a sliver, test)
+export const AIR = 24;  // px of air between two pieces next to each other (composition)
 
 // seconds a piece is on screen: from its first moment to "gone" (or the end of the card)
 export function window_(e, dur) {
@@ -43,18 +45,30 @@ export function clashes(sp, rects, share = 0.12) {
     const [a0, a1] = window_(ea, sp.dur), [b0, b1] = window_(eb, sp.dur);
     if (a1 <= b0 || b1 <= a0) continue;
     const ix = Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x), iy = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y);
-    if (ix <= 0 || iy <= 0) continue;
+    if (ix <= -AIR || iy <= -AIR) continue;  // far apart
     // a stamp lands on its card, but never on another piece's words (2026-11-08: BLOKOWANE over "okienka", NIE PRZEMYCISZ
     // over the risk chip, both missed because every overlay was skipped)
     // a stamp overlaps the top edge of the piece it is attached to ("on": id or "id.<row>", placed by anchor_lib) by design:
     // that pair is not a clash, a clash with any other piece still is
     const own = (st, other) => st.k === 'stamp' && other.id !== undefined && String(st.on ?? st._on ?? '').split('.')[0] === other.id;
-    const stampOnWords = (ea.k === 'stamp' && TEXT_KINDS.has(eb.k) && !own(ea, eb)) || (eb.k === 'stamp' && TEXT_KINDS.has(ea.k) && !own(eb, ea));
+    const plainWords = k => TEXT_KINDS.has(k) && !CARD_KINDS.has(k);
+    const stampOnWords = (ea.k === 'stamp' && plainWords(eb.k) && !own(ea, eb)) || (eb.k === 'stamp' && plainWords(ea.k) && !own(eb, ea));
     if (stampOnWords && ix > TOUCH && iy > TOUCH) { out.push(`${sp.id}: ${name(A.i)} covers ${name(B.i)} (${Math.round(ix)}x${Math.round(iy)} px, a stamp on words)`); continue; }
     if (OVERLAY_KINDS.has(ea.k) || OVERLAY_KINDS.has(eb.k)) continue;
     // a prop laid over the thing it pictures ("over": that piece's id, e.g. a magnifying glass on the answer) is the drawing
     // only a prop without a label: its label is words, words on words always clash (E3 2026-12-04: label over the chat answer)
     if ((ea.k === 'prop' && ea.over !== undefined && ea.over === eb.id && !ea.label) || (eb.k === 'prop' && eb.over !== undefined && eb.over === ea.id && !eb.label)) continue;
+    // composition: two pieces next to each other (side by side or stacked) keep AIR px between them; edge to edge or a few px
+    // over each other they read as one shape or as a mistake (Kamil 2026-12-05 i4b: "zostało 14" against "wypadło 336", the
+    // file card against the report and over "zgubionych notatek": "napraw takie nakładanie", "pracuj głębiej nad zasadami
+    // kompozycji"). A real overlap (both axes over TOUCH) is judged below.
+    if (!(ix > TOUCH && iy > TOUCH)) {
+      if ((iy > 0 && ix > -AIR) || (ix > 0 && iy > -AIR)) {
+        const gap = Math.round(-Math.min(ix, iy));  // the separating axis: the smaller of the two intersections
+        out.push(`${sp.id}: ${name(A.i)} and ${name(B.i)} ${gap >= 0 ? `are ${gap} px apart` : `overlap by ${-gap} px`} (at least ${AIR} px of air): move one`);
+      }
+      continue;
+    }
     const small = Math.min(A.w * A.h, B.w * B.h);
     // two pieces with words: any overlap cuts a word (Kamil 2026-11-05: "nałożyły się na siebie elementy", a chip 5 % over
     // the next one, under the share rule)
@@ -234,11 +248,15 @@ export function lonelyPieces(sp, rects) {
     // a callout tag's leader line joins the tag to the piece it names (anchor_lib: "to" = a piece id); the piece is not freed
     .concat(sp.els.filter(e => e.k === 'tag' && typeof (e._to ?? e.to) === 'string').map(e => e.id))
     .filter(x => typeof x === 'string').map(x => x.split('.')[0]));
+  // the caption line between a piece above the band and one under it joins them (row 94: the drawing goes on under the
+  // captions); the band's height (world px, fixed camera) does not count as empty space
+  const c = Array.isArray(sp.cam) && sp.cam.length === 1 ? sp.cam[0] : null, band = sp.caption_band;
+  const across = (up, down) => (c && Array.isArray(band) && band.length === 2 && (up.y + up.h - c.y) * c.z <= band[0] && (down.y - c.y) * c.z >= band[1] ? (band[1] - band[0]) / c.z : 0);
   for (const R of solid) {
     if (joined.has(id(R))) continue;
     const [r0, r1] = window_(sp.els[R.i], sp.dur);
     const gaps = solid.filter(o => o !== R).filter(o => { const [o0, o1] = window_(sp.els[o.i], sp.dur); return o0 < r1 && r0 < o1; })
-      .map(o => Math.max(o.x - (R.x + R.w), R.x - (o.x + o.w), o.y - (R.y + R.h), R.y - (o.y + o.h), 0));
+      .map(o => Math.max(o.x - (R.x + R.w), R.x - (o.x + o.w), o.y - (R.y + R.h) - across(R, o), R.y - (o.y + o.h) - across(o, R), 0));
     if (gaps.length && Math.min(...gaps) > LONELY) {
       const e = sp.els[R.i];
       out.push(`${sp.id}: ${e.id ?? `#${R.i}`} (${e.k}${e.text ? ` "${String(e.text).slice(0, 24)}"` : ''}) stands ${Math.round(Math.min(...gaps))} px from every other piece: put it next to what it belongs to or join it with a line`);
@@ -298,6 +316,25 @@ export function seenProblems(sp) {
       if (a1 - end < SEEN_AFTER_S - 1e-6) out.push(`${n}: its "${a.do}" ends at ${end.toFixed(2)} s, ${(a1 - end).toFixed(2)} s before it goes (at least ${SEEN_AFTER_S}): the result must hold, start the act earlier or keep the piece longer`);
     }
   });
+  return out;
+}
+
+// "caption_band": [y0, y1] in frame px (a short with one caption level, plan caption_level): a full-screen scene draws above
+// AND below the captions, only the band stays free (Kamil 2026-12-05 "pod tymi napisami rysować i pisać"). The camera is one
+// fixed stop {x, y, z} so a piece's frame box is known before the render: frame = (world - (x, y)) * z (camKeyframes).
+export function bandProblems(sp, rects) {
+  const b = sp.caption_band;
+  if (b === undefined) return [];
+  if (!Array.isArray(b) || b.length !== 2 || !b.every(Number.isFinite) || !(b[0] < b[1])) return [`${sp.id}: "caption_band" = [y0, y1] frame px, y0 < y1`];
+  const c = Array.isArray(sp.cam) && sp.cam.length === 1 ? sp.cam[0] : null;
+  if (!c || ![c.x, c.y, c.z].every(Number.isFinite)) return [`${sp.id}: "caption_band" needs one fixed camera stop {t, x, y, z}, so the pieces' frame boxes are known`];
+  const out = [];
+  for (const r of rects) {
+    const e = sp.els[r.i];
+    if (!e) continue;
+    const y0 = (r.y - c.y) * c.z, y1 = (r.y + r.h - c.y) * c.z;
+    if (y0 < b[1] && y1 > b[0]) out.push(`${sp.id}: ${e.id ?? `#${r.i}`} (${e.k}) spans y ${Math.round(y0)}..${Math.round(y1)} across the caption band ${b[0]}..${b[1]}: above or below it`);
+  }
   return out;
 }
 
@@ -554,7 +591,7 @@ async function main() {
       fill.push(...holeProblems(all, rects));
       bad.push(...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
       fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
-      bad.push(...seenProblems(sp), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
+      bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();
     }
     for (const sp of floats) {  // the html as render.mjs puts it on the page

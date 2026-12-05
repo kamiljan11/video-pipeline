@@ -427,6 +427,13 @@ if HOOK_POS == "mid":
 for sg in out:
     ov = P.get("seg_zoom", {}).get(f"{sg['in']:.2f}")
     if ov is not None: sg["zoom"] = ov
+# a 9:16 card that comes in a moment after a cut starts ON the cut: the word sits 0.07 s into its keep and the first frames
+# showed the bare face before the card (Kamil 2026-12-05 i4b: "0.25 s jest moja gęba, źle się zaczyna")
+SNAP_S = 0.15  # s: a card start / end this close to a cut moves onto it (a shorter face shot only flashes)
+# not in a podcast short: its card spans follow the word punches (tests/test_podcast.py), both people stay on screen anyway
+if P.get("vertical") and P.get("podcast", False) is False:
+    _snapped = framing.snap_to_cuts(out, ovs, SNAP_S)
+    if _snapped: print(f"card start / end moved onto its cut (< {SNAP_S} s from it; a moved start brings its pieces that much earlier):", " ".join(_snapped))
 # face zoom only while the face is full screen (Kamil 2026-12-05 "zoomy na podzielonym ekranie ... nikt tak nie robi"; refs C5 G6:
 # the push-in is a face-only camera): a segment that a split / split_full / corner card covers keeps zoom 1.0
 _flat = [] if P.get("zoom_on_split") else framing.flat_under_cards(out, ovs)
@@ -604,6 +611,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         for o in ovs:
             sp = specs.get(o["id"], {})
             if sp.get("type") != "scene" or sp.get("canvas") != "v":
+                continue
+            cb = sp.get("caption_band")
+            if cb is not None:  # row 94: the drawing fills above AND under the captions, around a band scene_check keeps empty
+                lo, hi = P["caption_level"] - CAP_HALF - SCENE_GAP, P["caption_level"] + CAP_HALF + SCENE_GAP
+                if not (isinstance(cb, list) and len(cb) == 2 and all(type(v) in (int, float) for v in cb) and cb[0] <= lo and cb[1] >= hi):
+                    sys.exit(f"{o['id']}: caption_band {cb!r} must cover the caption line with its gap: [<= {lo}, >= {hi}]")
                 continue
             sh = sp["safe_h"] if "safe_h" in sp else SAFE_H.get(sp.get("layout"), SAFE_H[None])
             if 130 + sh > P["caption_level"] - CAP_HALF - SCENE_GAP:

@@ -253,3 +253,29 @@ def tall_crop(w: int, h: int, face_y: float, bw: int, bh: int, hr: int, anc: flo
     ch = min(round(bt * w / bw / 2) * 2, h)
     y0 = int(min(max(face_y - ch * anc, 0), h - ch))
     return bt, ch, y0
+
+
+def snap_to_cuts(segs: list[dict], ovs: list[dict], snap: float) -> list[str]:
+    """A card ("at", "dur" in output seconds) that starts less than `snap` after a cut (a segment start, 0 included) starts on
+    it and keeps its end, and one that ends less than `snap` from a later cut ends on it: the frames between would show
+    another format for a blink. Changes ovs in place; returns "id -d s" / "id end ±d s" for each moved card."""
+    cuts, t = [], 0.0
+    for s in segs:
+        cuts.append(t)
+        t += s["out"] - s["in"]
+    moved = []
+    for o in ovs:
+        c = max((c for c in cuts if c <= o["at"] + 1e-9), default=None)
+        if c is not None and 1e-6 < o["at"] - c < snap:
+            d = round(o["at"] - c, 3)
+            o["at"], o["dur"] = round(c, 3), round(o["dur"] + d, 3)
+            moved.append(f"{o.get('id')} -{d:g} s")
+        # its end too: a card ending less than `snap` before or after a cut (not the film's end) ends on it, so the next shot
+        # starts clean (i5: a split card 6 ms over the next shot's punch-in, or 4 ms of bare face before the next card)
+        end = o["at"] + o["dur"]
+        e = min((c for c in cuts[1:] if abs(c - end) < snap), key=lambda c: abs(c - end), default=None)
+        if e is not None and abs(e - end) > 1e-6 and e > o["at"]:
+            d = round(e - end, 3)
+            o["dur"] = round(e - o["at"], 3)
+            moved.append(f"{o.get('id')} end {d:+g} s")
+    return moved

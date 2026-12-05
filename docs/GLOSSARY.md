@@ -148,3 +148,7 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | breakout | klucz karty (px): głowa mówcy wychodzi nad górną krawędź kafelka; jedno wysokie cięcie daje kafelek i głowę, maska osoby z `breakout.py` (RVM); głowa dotykająca góry wycinka zatrzymuje render |
 | zoom tylko na pełnej twarzy | `framing.flat_under_cards`: segment pod kartą split / split_full / corner ma zoom 1.0 (punch-in tylko gdy twarz jest na cały ekran) |
 | `sfx_density: sparse` | gramatyka dźwięku refów: na scenę jeden pop + tylko fizyczne uderzenia, bez whooshy (`music/scene_sfx.py` `events(..., sparse=True)`) |
+| AIR (powietrze) | `gfx/scene_check.mjs` AIR = 24 px: dwa sąsiednie elementy sceny (obok siebie albo jeden nad drugim) mają co najmniej tyle przerwy; styk albo kilka px nakładki = kolizja (NOTES_LOG 96) |
+| `caption_band` | klucz sceny 9:16 [y0, y1] w px kadru: pas napisów, który zostaje pusty; scena pełnoekranowa rysuje nad NIM i POD nim (stała kamera, `safe_h` do y 1640); build_edl sprawdza, że pas obejmuje linię napisów (NOTES_LOG 94) |
+| `snap_to_cuts` | `framing.snap_to_cuts` w build_edl: początek / koniec karty 9:16 bliżej niż 0.15 s od cięcia ląduje na cięciu (bez mignięcia twarzy; nie w shortach podcastu) |
+| `r_no_flash` | reguła `accepted.py`: twarz sama między kartami albo przed pierwszą trwa >= 0.5 s albo wcale (NOTES_LOG 95) |

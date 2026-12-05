@@ -1,7 +1,7 @@
 // node --test gfx/test/*.test.mjs   (scene_check.mjs: pieces of a scene that cover each other while both are on screen)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clashes, fillProblems, FILL_MIN, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
+import { clashes, fillProblems, FILL_MIN, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -11,12 +11,12 @@ test('two labels on top of each other while both are on screen: named with their
   assert.equal(out.length, 1); assert.match(out[0], /sc: a \(node "zanim AI wykona poleceni"\) covers b \(node "po zmianie"\) \(100x200 px\)/);
 });
 
-test('no clash: apart, never on screen together, a stamp or ring on purpose, a sliver of overlap', () => {
+test('no clash: apart, never on screen together, a stamp or ring on purpose; a sliver of overlap is a clash now (NOTES_LOG 96)', () => {
   const r = [{ i: 0, x: 0, y: 0, w: 400, h: 100 }, { i: 1, x: 300, y: 0, w: 400, h: 100 }];
   assert.deepEqual(clashes(sp([{ k: 'chip', at: 0 }, { k: 'chip', at: 0 }]), [r[0], { ...r[1], x: 500 }]), []);
   assert.deepEqual(clashes(sp([{ k: 'chip', at: 0, gone: 2 }, { k: 'chip', at: 3 }]), r), []);
   assert.deepEqual(clashes(sp([{ k: 'file', at: 0 }, { k: 'stamp', at: 1 }]), r), []);
-  assert.deepEqual(clashes(sp([{ k: 'chip', at: 0 }, { k: 'chip', at: 0 }]), [r[0], { ...r[1], x: 395 }]), []);
+  assert.match(clashes(sp([{ k: 'chip', at: 0 }, { k: 'chip', at: 0 }]), [r[0], { ...r[1], x: 395 }])[0], /overlap by 5 px/);
 });
 
 test('on-screen window: first moment (at, said words, messages) to gone or the end', () => {
@@ -262,4 +262,32 @@ test('seenProblems: an act that ends after the card (cut mid-move) is named, one
 });
 test('seenProblems: an exit act may end with its card (the piece is gone, nothing to hold)', () => {
   assert.equal(seenProblems({ id: 's', dur: 3, els: [{ k: 'prop', at: 0, acts: [{ do: 'exit', at: 2.5 }] }] }).length, 0);
+});
+test('bandProblems: a piece across the caption band is named, pieces above and below are not (fixed camera)', () => {
+  const sp = { id: 's', caption_band: [1000, 1180], cam: [{ t: 0, x: 0, y: 0, z: 1 }], els: [{ k: 'prop', id: 'a' }, { k: 'file', id: 'b' }, { k: 'big', id: 'c' }] };
+  const out = bandProblems(sp, [{ i: 0, x: 0, y: 130, w: 300, h: 800 }, { i: 1, x: 0, y: 1200, w: 300, h: 300 }, { i: 2, x: 0, y: 900, w: 300, h: 200 }]);
+  assert.equal(out.length, 1); assert.match(out[0], /c \(big\) spans y 900..1100/);
+  assert.match(bandProblems({ ...sp, cam: 'grow' }, [])[0], /fixed camera stop/);
+  assert.match(bandProblems({ ...sp, caption_band: [5, 1] }, [])[0], /y0 < y1/);
+});
+test('clashes: pieces next to each other keep AIR px of air: 2 px apart is named, 30 px is not, diagonal neighbours are not (NOTES_LOG 96)', () => {
+  const sp = { id: 's', dur: 5, els: [{ k: 'tag', id: 'zost', text: 'zostało 14', at: 0 }, { k: 'tag', id: 'wyp', text: 'wypadło 336', at: 0 }] };
+  assert.match(clashes(sp, [{ i: 0, x: 0, y: 0, w: 300, h: 70 }, { i: 1, x: 302, y: 0, w: 300, h: 70 }])[0], /px apart/);
+  assert.equal(clashes(sp, [{ i: 0, x: 0, y: 0, w: 300, h: 70 }, { i: 1, x: 330, y: 0, w: 300, h: 70 }]).length, 0);
+  assert.equal(clashes(sp, [{ i: 0, x: 0, y: 0, w: 300, h: 70 }, { i: 1, x: 310, y: 80, w: 300, h: 70 }]).length, 0);
+  // stacked: a file card 10 px under a form (meldunek i4b), a prop too
+  const st = { id: 'm', dur: 5, els: [{ k: 'form', id: 'f', at: 0 }, { k: 'prop', id: 'p', at: 0 }] };
+  assert.match(clashes(st, [{ i: 0, x: 0, y: 0, w: 600, h: 300 }, { i: 1, x: 100, y: 310, w: 200, h: 200 }])[0], /p \(prop\) are 10 px apart/);
+});
+test('lonelyPieces: two pieces either side of the caption band are joined by the captions (NOTES_LOG 94)', () => {
+  const els = [{ k: 'code', id: 'a', at: 0 }, { k: 'code', id: 'b', at: 0 }, { k: 'prop', id: 'p', at: 0 }];
+  const rects = [{ i: 0, x: 140, y: 260, w: 800, h: 450 }, { i: 1, x: 140, y: 1240, w: 800, h: 300 }, { i: 2, x: 140, y: 100, w: 100, h: 100 }];
+  const sp = { id: 's', dur: 5, els, cam: [{ t: 0, x: 0, y: 0, z: 1 }], caption_band: [1000, 1180] };
+  assert.deepEqual(lonelyPieces(sp, rects), []);
+  assert.equal(lonelyPieces({ ...sp, caption_band: undefined }, rects).length, 1);   // without the band: 530 px of nothing
+});
+test('clashes: a stamp may land on a card (file, form, code, chat) but not on loose words (tag, big) (NOTES_LOG 96)', () => {
+  const r = [{ i: 0, x: 0, y: 0, w: 600, h: 300 }, { i: 1, x: 100, y: 100, w: 300, h: 100 }];
+  for (const k of ['form', 'code', 'chat']) assert.deepEqual(clashes({ id: 's', dur: 5, els: [{ k, at: 0 }, { k: 'stamp', at: 1 }] }, r), [], k);
+  for (const k of ['tag', 'big']) assert.match(clashes({ id: 's', dur: 5, els: [{ k, at: 0 }, { k: 'stamp', at: 1 }] }, r)[0], /a stamp on words/, k);
 });

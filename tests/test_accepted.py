@@ -52,10 +52,31 @@ class AcceptedTest(unittest.TestCase):
                 got = self.run_check()
                 self.assertEqual(len(got), 1, got); self.assertIn(want, got[0])
 
+    def test_a_blink_of_the_bare_face_is_a_regression(self):
+        self.edl["overlays"][0].update(at=0.07, dur=1.93)
+        got = self.run_check()
+        self.assertEqual(len(got), 1, got); self.assertIn("NOTES_LOG 95", got[0])
+
     def test_a_mascot_prop_is_a_regression(self):
         self.specs[0]["els"].append({"k": "prop", "id": "guru_ok", "src": "file:g/smile.svg", "w": 170})
         got = self.run_check()
         self.assertEqual(len(got), 1, got); self.assertIn("NOTES_LOG 92", got[0])
+
+    def test_a_prop_turning_around_is_a_regression(self):  # Kamil 2026-12-05 i5: the question mark's 360 "kiczowato"
+        self.specs[0]["els"].append({"k": "prop", "id": "pyt", "src": "file:pp/question.svg", "w": 300,
+                                     "acts": [{"do": "enter", "at": 0}, {"do": "roll", "at": 1}, {"do": "hop", "at": 2}]})
+        got = self.run_check()
+        self.assertEqual(len(got), 1, got); self.assertIn("NOTES_LOG 99", got[0]); self.assertIn("'roll'", got[0])
+
+    def test_a_full_screen_with_little_to_show_is_a_regression(self):  # Kamil 2026-12-05 i5: the empty shield on a full screen
+        full = {"id": "f", "type": "scene", "canvas": "v", "layout": "full", "els": [{"k": "prop", "id": "t", "y": 400}]}
+        self.specs.append(full)
+        got = self.run_check()
+        self.assertEqual(len(got), 1, got); self.assertIn("NOTES_LOG 100", got[0]); self.assertIn("without caption_band", got[0])
+        full["caption_band"] = [1000, 1180]
+        self.assertIn("one side", self.run_check()[0])
+        full["els"].append({"k": "bars", "id": "b", "y": 1230})
+        self.assertEqual(self.run_check(), [])
 
     def test_tail_onsets_finds_a_new_word_after_a_pause_only(self):
         loud, q = 3000.0, 90.0

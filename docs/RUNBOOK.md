@@ -49,6 +49,8 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 - Błąd "no curves in": SVG bez ścieżek (zła nazwa ikony / zestaw) — sprawdź plik w `node_modules`.
 
 ## Pętla shortów: `run_short.sh` i `accepted.py` (2026-12-05)
+
+Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_short.sh`, Kamil akceptuje), potem long z ich zaakceptowanych scen.
 - Uruchom: `systemd-run --user --unit=short-<it> -p MemoryMax=14G --working-directory=<work> bash -c "~/Dane/video-pipeline/run_short.sh . > run.log 2>&1"`.
   Kroki: gen -> scene_check -> edl -> accepted -> beds -> gfx -> asm; każdy z limitem `STEP_TIMEOUT` (domyślnie 5400 s), wolne
   miejsce >= 8 GB na dysku katalogu roboczego, na końcu `DONE <plik> <w,h> <długość>` albo `FAIL <krok>` + ogon logu.

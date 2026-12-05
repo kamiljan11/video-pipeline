@@ -4,7 +4,7 @@ Source: Kamil 2026-12-04 / 2026-12-05 (brief `2026-12-05-video2-brief.md` of the
 direction survives compaction and new sessions.
 
 ## Goal in one line
-Shorts cut from Kamil's recordings, edited so close to the reference creators (arjay_the_dev, morensaraev, David Zedan)
+Shorts made first from Kamil's recordings (the long comes after them, ADR-0038), edited so close to the reference creators (arjay_the_dev, morensaraev, David Zedan)
 that we can honestly say "cloned", with drawings that follow what is said, not 2-3 fixed drawing modes.
 
 ## What Kamil wants to see
@@ -15,6 +15,10 @@ that we can honestly say "cloned", with drawings that follow what is said, not 2
   card that fits any sentence. "rysuj, obserwuj, sprawdzaj i ulepszaj" until "sklonowane" is a fair word.
 - 2026-12-05 restart: a NEW fragment of `~/Nagrania/2026-12-04_14-59-46.mp4` (not "AI zmyśla" v5-v13), so changes are
   visible on fresh material. Switch fragment again when changes become small.
+
+## Order of work (Kamil 2026-12-05, ADR-0038)
+Shorts first, the long after them: a short is a quality gate (small context = better decisions); the long reuses the
+accepted short scenes and every rule found on the shorts.
 
 ## Loop (one iteration)
 1. Read this file. Pick / keep the fragment (one complete thought, ~45-60 s, standalone value: setup + payoff).
@@ -43,6 +47,12 @@ that we can honestly say "cloned", with drawings that follow what is said, not 2
 - A marker/underline never comes before its text. Real facts -> screenshot of the source, zoom/highlight.
 - Music per short, >= 20 dB under voice; SFX on visual events. Retakes always cut.
 - Short stands alone: full thought + payoff without the long.
+- Full-screen explanation: pieces above AND under the caption line (only the band stays empty); the space under it gets a NEW form
+  that adds to the sentence (flow, bars, table ...), never the same pieces spread out (Kamil 2026-12-05, NOTES_LOG 94/98).
+- Screen choice (Kamil 2026-12-05, NOTES_LOG 100): the format follows how much there is to show. One exchange (AI says
+  "Gotowe!", you ask for proof) stays on one screen; full screen only with something above AND under the captions, every
+  piece drawn from the sentence (nothing invented); else the speaker tile. No prop turns around itself (row 99).
+- Composition: neighbours keep >= 24 px of air (scene_check AIR); nothing edge to edge or a few px over each other.
 - Captions never on faces or under the title. CAPS (v13, accepted), one line, ONE height for the whole short (plan
   caption_level, 864..1190: refs' band and above every platform UI; 1090 now); "as said" from the ref study was a regression for Kamil
   (2026-12-05), do not switch case again without his word.
@@ -84,6 +94,8 @@ Open for Kamil (do not block on it): 2D paper vs Zedan 3D+2D A/B; EffectCraft ne
 | i2b | regression check vs v13/D3: guru SVGs were stale (pre-4cedbaf) -> regenerated; face punch-ins (seg_zoom) were missing -> added | same | sent |
 
 | i4 | captions back to v13 CAPS, one level for the whole short (caption_level), 13 clashes fixed, acts end >= 0.6 s before their piece goes (scene_check seenProblems), run_short.sh + accepted.py | 11 thoughts, 10 ideas, sync 100 %, template 20 % | sent 04:24 with captions at 1740: "za nisko, niewidoczne na social media" -> i4b at 1090 |
+
+| i5 | composition air 24 px between neighbours (scene_check), full-screen scenes draw above AND under the captions (caption_band, fixed camera) with NEW forms under them (flow, bars, table), bare-face flash fixed (snap_to_cuts + r_no_flash) | 11 thoughts, 13 ideas (flow, bars, table new), sync 100 % | rendering |
 
 Run every short with `run_short.sh <work dir>` (scene_check is a step there; a work dir's own run.sh skipped it in i3).
 Regression checklist before every send: guru/props regenerated from current code (never copied from an old work dir); plan keys vs the last accepted plan (seg_zoom, music palette, end card, no_fade_in, caption_case, caption_y); scene_check 0 clashes; scene_map 0 problems; frames checked at 10-12 fps for captions on faces and pieces that flash.

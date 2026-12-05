@@ -4267,6 +4267,17 @@
     "long": "report",
     "short": "report"
    }
+  },
+  {
+   "id": "opt.caption_band",
+   "kind": "opt",
+   "name": "caption_band",
+   "owner": "motion-designer",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
   }
  ]
 }

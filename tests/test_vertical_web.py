@@ -143,6 +143,25 @@ class BuildEdlSplitTest(unittest.TestCase):
                 r = self.build({"canvas": "v"}, caption_level=bad)
                 self.assertNotEqual(r.returncode, 0); self.assertIn("caption_level", r.stderr)
 
+    def test_a_full_screen_scene_stays_over_the_caption_level_or_names_its_caption_band(self):  # NOTES_LOG 91, 94
+        full = {"type": "scene", "canvas": "v", "layout": "full", "els": []}
+        r = self.build(full, caption_level=1090)  # default safe height 1170 runs through the captions
+        self.assertNotEqual(r.returncode, 0); self.assertIn("the drawing reaches", r.stderr)
+        self.assertEqual(self.build({**full, "safe_h": 870}, caption_level=1090).returncode, 0)  # above the band only
+        # row 94 (Kamil 2026-12-05 "pod tymi napisami rysować"): above and under, around a band covering the line and its gap
+        self.assertEqual(self.build({**full, "caption_band": [990, 1190]}, caption_level=1090).returncode, 0)
+        for bad in ([1050, 1130], [990], "x", [990, True]):
+            with self.subTest(caption_band=bad):
+                r = self.build({**full, "caption_band": bad}, caption_level=1090)
+                self.assertNotEqual(r.returncode, 0); self.assertIn("caption_band", r.stderr)
+
+    def test_a_card_a_blink_after_its_cut_starts_on_it_except_in_a_podcast_short(self):  # NOTES_LOG 95
+        self.assertIn("moved onto its cut", self.build({"canvas": "v"}, lead=-0.55).stdout + "")
+        o = json.loads((self.d / "edl.json").read_text())["overlays"][0]
+        self.assertEqual(o["at"], 0.0)
+        r = self.build({"canvas": "v"}, lead=-0.55, podcast=True)
+        self.assertNotIn("moved onto its cut", r.stdout)
+
     def test_a_box_value_ffmpeg_cannot_use_is_a_named_error(self):  # face_zoom 0 divided by zero in assemble.py
         for k, bad in (("face_zoom", 0), ("face_zoom", 1.5), ("face_anchor", 2), ("caption_y", "x"), ("caption_y", True)):
             with self.subTest(**{k: bad}):

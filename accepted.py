@@ -102,6 +102,37 @@ def r_no_mascot(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
             if e.get("k") == "prop" and (str(e.get("id", "")).startswith("guru") or "/g/" in str(e.get("src", "")) or str(e.get("src", "")).startswith("file:g/"))]
 
 
+SPIN_ACTS = {"roll", "spin"}  # gfx/prop_acts.mjs: a jump with a 720° turn, a 360° turn
+
+
+def r_no_spin(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05 i5: "ten znak się obraca 360, to jest strasznie chujowe ... wygląda strasznie kiczowato" (the question
+    prop's roll). No prop turns around itself; it does the spoken verb (enter, move, hop, strike, shake) and holds."""
+    return [f"{sp['id']}.{e.get('id')}: act {a.get('do')!r} turns the prop around (kitsch)" for sp in specs for e in sp.get("els", [])
+            for a in e.get("acts", []) if a.get("do") in SPIN_ACTS]
+
+
+OVERLAY_KINDS = {"stamp", "check", "ring", "cursor", "line"}  # = gfx/scene_check.mjs: marks on other pieces, not content
+
+
+def r_full_earned(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05 i5: "może nie trzeba aż full screena dawać, jak nie masz tyle do przekazania", "pustą tarczę na cały
+    ekran". A full-screen explanation (9:16 scene, layout full) draws above AND under the caption band (spec caption_band,
+    fixed camera: a piece's y = frame px); with nothing for one of the two, the speaker tile (split_full) is the format."""
+    out = []
+    for sp in specs:
+        if sp.get("type") != "scene" or sp.get("canvas") != "v" or sp.get("layout") != "full":
+            continue
+        band = sp.get("caption_band")
+        if not (isinstance(band, list) and len(band) == 2):
+            out.append(f"{sp['id']}: a full screen without caption_band draws only over the captions: fill both bands or use the tile")
+            continue
+        ys = [float(e.get("y", 0)) for e in sp.get("els", []) if e.get("k") not in OVERLAY_KINDS]
+        if not any(y < band[0] for y in ys) or not any(y >= band[1] for y in ys):
+            out.append(f"{sp['id']}: full screen with pieces on one side of the captions only: too little to say, use the tile")
+    return out
+
+
 FFMPEG_S = 60  # s: one tail of audio decodes in well under a second; a hung ffmpeg must not stall the run
 TAIL_S, GAP_S = 0.8, 0.25  # s: the end of a cut looked at; a pause this long followed by voice = a new word begins
 
@@ -155,6 +186,24 @@ def r_clean_ends(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     return out
 
 
+FLASH_S = 0.5  # s: a format on screen shorter than this is a blink, not a shot
+
+
+def r_no_flash(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05 i4b: "0.25 s jest moja gęba, źle się zaczyna" (the bare face showed 0.07 s before the first card).
+    Every stretch without a card (the full face) between cards, or before the first one, lasts >= FLASH_S."""
+    total = sum(s["out"] - s["in"] for s in edl.get("segments", []))
+    wins = sorted((o["at"], o["at"] + o["dur"]) for o in edl.get("overlays", []))
+    out, t = [], 0.0
+    for a, b in wins:
+        if 1e-3 < a - t < FLASH_S:
+            out.append(f"the face alone {t:.2f}-{a:.2f} s ({a - t:.2f} s) before a card: start the card on the cut or keep the face longer")
+        t = max(t, b)
+    if 1e-3 < total - t < FLASH_S and wins:
+        out.append(f"the face alone {t:.2f}-{total:.2f} s at the end")
+    return out
+
+
 def r_end_card(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     return [] if any(s.get("type") == "end" for s in specs) else ["no end card (Obejrzyj pełny odcinek + @kamiljan11)"]
 
@@ -170,6 +219,9 @@ RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (82, "bez 3D, nie jebitnie duże", r_flat_props),
     (13, "plansza końcowa", r_end_card),
     (92, "bez maskotki na siłę", r_no_mascot),
+    (99, "nic się nie obraca 360 (kicz)", r_no_spin),
+    (100, "pełny ekran tylko gdy jest co pokazać nad i pod napisem", r_full_earned),
+    (95, "żaden format nie miga (twarz 0.25 s na starcie)", r_no_flash),
     (93, "żadne cięcie nie łapie początku nowego słowa", r_clean_ends),
 ]
 
