@@ -67,3 +67,14 @@ test('a prop with acts is drawn inside its act wrapper; bad acts fail the scene 
   assert.match(html, /class="prb"[^>]*scburst \.45s [^"]* 1\.75s both/);
   assert.match(checkScene({ ...sp, els: [{ ...sp.els[0], acts: [{ do: 'strike', at: 9 }] }] }).join(''), /"at" = seconds 0\.\.dur/);
 });
+
+test('a piece that leaves alone while others stay is a hole; a swap or a card change is not', async () => {
+  const { holeProblems } = await import('../scene_check.mjs');
+  const r = [{ i: 0, x: 0, y: 0, w: 600, h: 200 }, { i: 1, x: 0, y: 300, w: 600, h: 200 }, { i: 2, x: 0, y: 0, w: 600, h: 200 }];
+  const hole = { id: 's', dur: 6, els: [{ k: 'head', id: 'h', at: 0, gone: 2 }, { k: 'chat', id: 'c', at: 0 }, { k: 'chat', id: 'late', at: 4.5 }] };
+  assert.match(holeProblems(hole, r).join(''), /h \(head\) leaves at 2\.00 s while 1 piece\(s\) stay/);
+  const swap = { ...hole, els: [hole.els[0], hole.els[1], { k: 'chat', id: 'next', at: 2.1 }] };
+  assert.deepEqual(holeProblems(swap, r), []);
+  const together = { id: 's', dur: 6, els: [{ k: 'head', id: 'h', at: 0, gone: 2 }, { k: 'chat', id: 'c', at: 0, gone: 2 }] };
+  assert.deepEqual(holeProblems(together, r.slice(0, 2)), []);
+});

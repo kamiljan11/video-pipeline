@@ -63,6 +63,31 @@ export function clashes(sp, rects, share = 0.12) {
   return out;
 }
 
+// Kamil 2026-12-05: "czasami potrafisz usunąć jeden element i zostawić dziurę w kompozycji". In the reference shorts a piece
+// leaves only with its whole card, or another piece takes its place at the same moment (Saraev: next card in the same slot,
+// Richard Eve: the card swaps or cuts to the full room). A piece that goes while others stay and nothing enters over its box
+// within SWAP_S leaves a hole. Observe first: reported as FILL, not a failure.
+const SWAP_S = 0.5;
+export function holeProblems(sp, rects, cover = 0.3) {
+  const out = [], dur = sp.dur;
+  for (const A of rects) {
+    const ea = sp.els[A.i];
+    if (typeof ea.gone !== 'number' || ea.gone > dur - 0.8 || OVERLAY_KINDS.has(ea.k)) continue;
+    const t = ea.gone;
+    const stays = rects.filter(B => B !== A && (([b0, b1]) => b0 < t && b1 > t + 0.8)(window_(sp.els[B.i], dur)));
+    if (!stays.length) continue;  // everything leaves together: a card change, not a hole
+    const filled = rects.some(B => {
+      if (B === A) return false;
+      const b0 = window_(sp.els[B.i], dur)[0];
+      if (b0 < t - 0.3 || b0 > t + SWAP_S) return false;
+      const ix = Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x), iy = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y);
+      return ix > 0 && iy > 0 && (ix * iy) / (A.w * A.h) >= cover;
+    });
+    if (!filled) out.push(`${sp.id}: ${ea.id ?? `#${A.i}`} (${ea.k}) leaves at ${t.toFixed(2)} s while ${stays.length} piece(s) stay and nothing takes its place: a hole (swap it, or let it leave with its card)`);
+  }
+  return out;
+}
+
 // visual upgrade item 2 (2026-11-09): a ring, stamp or check names the piece it marks ("on": id / "id.<row>"), a line or a
 // cursor names at least one piece it joins or points at: hand coordinates missed their target (s13 ring, NOTES_LOG 15/16/18).
 // Runs on the spec as written, before resolveAnchors turns ids into numbers (_on/_from/_to keep them).
@@ -504,6 +529,7 @@ async function main() {
       // the measured index runs over the pieces as drawn: kept pieces of "extends" first, a side column sorted (drawnEls)
       const all = { ...sp, els: drawnEls(sp).els };
       bad.push(...clashes(all, rects), ...drawProblems(all, rects, texts), ...stampProblems(all, rects));
+      fill.push(...holeProblems(all, rects));
       bad.push(...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
       fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
       bad.push(...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
