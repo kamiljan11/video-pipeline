@@ -47,3 +47,12 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 - Jedna ikona -> PNG z alfą (~2 s, EEVEE, bez okna): `blender -b -P gfx/blender_prop.py -- node_modules/@phosphor-icons/core/assets/fill/<nazwa>-fill.svg <work>/props/<nazwa>.png "#ff5f57" 700`.
 - W scenie: `{"k": "prop", "src": "file:props/<nazwa>.png", "w": 340, "idle": "tilt"}`; PNG leży w katalogu roboczym filmu (dane filmu, nie repo), więc render filmu nie wymaga Blendera, tylko jego przygotowanie.
 - Błąd "no curves in": SVG bez ścieżek (zła nazwa ikony / zestaw) — sprawdź plik w `node_modules`.
+
+## Pętla shortów: `run_short.sh` i `accepted.py` (2026-12-05)
+- Uruchom: `systemd-run --user --unit=short-<it> -p MemoryMax=14G --working-directory=<work> bash -c "~/Dane/video-pipeline/run_short.sh . > run.log 2>&1"`.
+  Kroki: gen -> scene_check -> edl -> accepted -> beds -> gfx -> asm; każdy z limitem `STEP_TIMEOUT` (domyślnie 5400 s), wolne
+  miejsce >= 8 GB na dysku katalogu roboczego, na końcu `DONE <plik> <w,h> <długość>` albo `FAIL <krok>` + ogon logu.
+- `FAIL accepted`: `accepted.log` ma linie `REGRESSION NOTES_LOG <wiersz> (<uwaga Kamila>): <co>`. Popraw `gen.py` (plan/specs)
+  albo plik słów (`base.cw.json`, np. koniec słowa sklejonego przez ASR), nie regułę. Reguła zmienia się tylko z nowym wierszem
+  NOTES_LOG i słowami Kamila.
+- `FAIL scene_check`: `scene_check.log` linie `CLASH`: przesuń element, skróć tekst, wcześniej wejście / dłuższa karta.

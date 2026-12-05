@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -101,6 +102,7 @@ def r_no_mascot(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
             if e.get("k") == "prop" and (str(e.get("id", "")).startswith("guru") or "/g/" in str(e.get("src", "")) or str(e.get("src", "")).startswith("file:g/"))]
 
 
+FFMPEG_S = 60  # s: one tail of audio decodes in well under a second; a hung ffmpeg must not stall the run
 TAIL_S, GAP_S = 0.8, 0.25  # s: the end of a cut looked at; a pause this long followed by voice = a new word begins
 
 
@@ -119,11 +121,9 @@ def tail_onsets(rms: list[float], step: float, quiet: float) -> float | None:
 
 
 def _rms(src: str, t0: float, d: float, step: float = 0.05) -> list[float]:
-    import subprocess
-
     import numpy as np
     a = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t0:.3f}", "-t", f"{d:.3f}", "-i", src, "-ac", "1", "-ar", "16000",
-                        "-f", "s16le", "-"], capture_output=True, check=True).stdout
+                        "-f", "s16le", "-"], capture_output=True, check=True, timeout=FFMPEG_S).stdout
     x = np.frombuffer(a, np.int16).astype(float)
     n = int(16000 * step)
     return [float(np.sqrt((x[i:i + n] ** 2).mean())) for i in range(0, len(x) - n + 1, n)]
@@ -135,10 +135,20 @@ def r_clean_ends(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     out, srcs = [], edl.get("sources", {})
     for k, s in enumerate(edl.get("segments", [])):
         src = srcs.get(s.get("src"))
-        if not src or not Path(src).exists() or s["out"] - s["in"] < TAIL_S:
+        # a cut that cannot be measured is a broken rule, never a pass (pg-review 2026-12-05 r2: missing source passed silently)
+        if not src or not Path(src).exists():
+            out.append(f"segment {k}: source {src!r} missing, its end cannot be checked")
             continue
-        rms = _rms(src, s["out"] - TAIL_S, TAIL_S)
-        quiet = max(300.0, 0.08 * max(rms or [0.0]))
+        tail = min(TAIL_S, s["out"] - s["in"])
+        try:
+            rms = _rms(src, s["out"] - tail, tail)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+            out.append(f"segment {k}: ffmpeg could not read {src} at {s['out']:.2f} s ({type(e).__name__})")
+            continue
+        if len(rms) < int(GAP_S / 0.05) + 1:
+            out.append(f"segment {k}: {len(rms)} audio steps read before {s['out']:.2f} s (no audio?), its end cannot be checked")
+            continue
+        quiet = max(300.0, 0.08 * max(rms))
         if (back := tail_onsets(rms, 0.05, quiet)) is not None:
             out.append(f"segment {k} (source {s['in']:.2f}-{s['out']:.2f} s) ends {back:.2f} s into a new word after a pause: "
                        "end the keep earlier (fix the word's end in the words file)")

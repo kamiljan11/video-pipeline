@@ -9,8 +9,15 @@ W=${1:?usage: run_short.sh <work dir> [dry]}; P=$(cd "$(dirname "$0")" && pwd)
 cd "$W" || exit 1
 free=$(df --output=avail -BG . | tail -1 | tr -dc 0-9)  # the disk the work dir and its renders are on (~/Dane is its own mount)
 [ "$free" -ge 8 ] || { echo "FAIL disk: ${free} GB free under $W, need 8"; exit 1; }
-rm -f edl.json final.mp4
-step() { local n=$1; shift; "$@" > "$n.log" 2>&1 || { echo "FAIL $n"; tail -n 8 "$n.log"; exit 1; }; echo "ok $n"; }
+old_out=$( [ -f edl.json ] && python3 -c 'import json; print(json.load(open("edl.json")).get("out_name", "final.mp4"))' )
+rm -f edl.json final.mp4 ${old_out:+"$old_out"}  # a previous run's film must not pass the playable check below
+step() {  # a hung step is killed (TERM, KILL 30 s later for Chrome children) and named as a timeout, not a plain failure
+  local n=$1 rc; shift
+  timeout -k 30 "${STEP_TIMEOUT:-5400}" "$@" > "$n.log" 2>&1; rc=$?
+  [ "$rc" -eq 0 ] && { echo "ok $n"; return; }
+  [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] && echo "FAIL $n: TIMEOUT after ${STEP_TIMEOUT:-5400} s (rc $rc)" || echo "FAIL $n (rc $rc)"
+  tail -n 8 "$n.log"; exit 1
+}
 step gen python3 gen.py
 step scene_check timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json
 step edl nice python3 "$P/build_edl.py" plan.json
@@ -19,5 +26,8 @@ step beds systemd-run --user --scope -q -p MemoryMax=6G nice python3 "$P/music/m
 step gfx env STILLS=off systemd-run --user --scope -q -p MemoryMax=12G nice node "$P/gfx/render.mjs" gfx_specs.json gfx
 step asm systemd-run --user --scope -q -p MemoryMax=8G nice python3 "$P/assemble.py" edl.json . ${2:+--dry}
 out=$(python3 -c 'import json; print(json.load(open("edl.json")).get("out_name", "final.mp4"))')
-probe=$(ffprobe -v error -show_entries stream=width,height -show_entries format=duration -of csv=p=0 "$out" | tr '\n' ' ') && [ -n "$probe" ] || { echo "FAIL no playable $out"; exit 1; }
+dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$out") || { echo "FAIL no playable $out"; exit 1; }
+python3 -c "import sys; sys.exit(0 if float('$dur') > 1 else 1)" 2>/dev/null || { echo "FAIL $out has no length ($dur)"; exit 1; }
+probe=$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$out" | tr '\n' ' ')
+probe="$probe $dur"
 echo "DONE $out $probe"

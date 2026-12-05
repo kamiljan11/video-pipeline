@@ -1,6 +1,7 @@
 """accepted.py: the shorts loop's regression gate (Kamil 2026-12-05 "jak upewnimy się, żeby nie było regresu")."""
 import json
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,7 +20,8 @@ class AcceptedTest(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp())
         self.plan = {"edl_out": "edl.json", "gfx_specs": "s.json", "ass_out": "c.ass", "caption_level": 1090}
-        self.edl = {"overlays": [{"id": "a", "at": 0, "dur": 2, **TILE}], "segments": [{"in": 0, "out": 2, "zoom": 1.0}, {"in": 5, "out": 7, "zoom": 1.15}]}
+        self.edl = {"overlays": [{"id": "a", "at": 0, "dur": 2, **TILE}], "sources": {"A": self.wav([(1.5, True), (0.5, False), (4.5, True), (0.5, False)])},
+                    "segments": [{"src": "A", "in": 0, "out": 2, "zoom": 1.0}, {"src": "A", "in": 5, "out": 7, "zoom": 1.15}]}  # both cuts end on silence
         self.specs = [{"id": "a", "type": "scene", "els": [{"k": "prop", "id": "p", "src": "file:pp/box.svg", "w": 300}]}, {"id": "e", "type": "end"}]
         self.ass = "\n".join([cap(1090, "AI MÓWI"), cap(1090, "ZROBIONE")])
 
@@ -60,6 +62,37 @@ class AcceptedTest(unittest.TestCase):
         self.assertEqual(accepted.tail_onsets([loud] * 6 + [q] * 6 + [loud] * 4, 0.05, 300), 0.2)  # "czyli" after 0.3 s pause
         self.assertIsNone(accepted.tail_onsets([loud] * 10 + [q] * 6, 0.05, 300))  # word ends, silence to the cut
         self.assertIsNone(accepted.tail_onsets([loud] * 6 + [q] * 3 + [loud] * 7, 0.05, 300))  # 0.15 s dip inside a word
+
+    def wav(self, parts):  # [(seconds, loud?)] -> a mono wav of 440 Hz tone and silence
+        f = self.d / "a.wav"
+        src = "".join(f"aevalsrc=0.5*sin(440*2*PI*t)*{int(loud)}:d={d}:s=16000[a{i}];" for i, (d, loud) in enumerate(parts))
+        cat = "".join(f"[a{i}]" for i in range(len(parts))) + f"concat=n={len(parts)}:v=0:a=1"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-filter_complex", src + cat, str(f)], check=True)
+        return str(f)
+
+    def test_clean_ends_on_real_audio(self):
+        bad = {"sources": {"A": self.wav([(1.0, True), (0.4, False), (0.3, True)])}, "segments": [{"src": "A", "in": 0, "out": 1.7}]}
+        self.assertIn("new word after a pause", accepted.r_clean_ends({}, bad, [], "")[0])  # "czyli" kept after the pause
+        ok = {"sources": {"A": self.wav([(1.2, True), (0.5, False)])}, "segments": [{"src": "A", "in": 0, "out": 1.7}]}
+        self.assertEqual(accepted.r_clean_ends({}, ok, [], ""), [])
+
+    def test_clean_ends_never_passes_what_it_cannot_measure(self):  # pg-review 2026-12-05 r2 major: silent skip
+        gone = {"sources": {"A": str(self.d / "missing.wav")}, "segments": [{"src": "A", "in": 0, "out": 1.0}]}
+        self.assertIn("missing", accepted.r_clean_ends({}, gone, [], "")[0])
+        past = {"sources": {"A": self.wav([(0.5, True)])}, "segments": [{"src": "A", "in": 3.0, "out": 4.0}]}
+        self.assertIn("cannot be checked", accepted.r_clean_ends({}, past, [], "")[0])
+        junk = self.d / "junk.mp4"; junk.write_text("not a film")
+        bad = {"sources": {"A": str(junk)}, "segments": [{"src": "A", "in": 0, "out": 1.0}]}
+        self.assertIn("ffmpeg could not read", accepted.r_clean_ends({}, bad, [], "")[0])
+
+    def test_safe_h_defaults_match_the_renderer(self):  # build_edl.SAFE_H vs gfx/scene_lib.mjs sceneSafe
+        js = (Path(__file__).resolve().parent.parent / "gfx" / "scene_lib.mjs").read_text()
+        m = re.search(r"\{ corner: (\d+), full: (\d+), split_full: (\d+) \}\[sp\.layout\] \?\? (\d+)", js)
+        assert m is not None
+        src = (Path(__file__).resolve().parent.parent / "build_edl.py").read_text()
+        py = re.search(r'SAFE_H = \{"corner": (\d+), "full": (\d+), "split_full": (\d+), None: (\d+)\}', src)
+        assert py is not None
+        self.assertEqual(m.groups(), py.groups())
 
     def test_every_rule_points_at_an_existing_notes_log_row(self):
         rows = {int(m.group(1)) for m in re.finditer(r"^\| (\d+) \|", NOTES.read_text(), re.MULTILINE)}

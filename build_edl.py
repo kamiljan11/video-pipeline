@@ -28,6 +28,7 @@ from gfx_types import CORNER, DEFINE, NOTE, SIDE_BOX, SPLIT, SPLIT_FULL, beside,
 
 # keys of the face box under a 9:16 card (assemble.py): caption line y in px, face point in the box height, picture scale
 # (< 1 = smaller picture on its blurred copy; 0 divides by zero in assemble.py, film 2 review 2026-11-04)
+SAFE_H = {"corner": 1010, "full": 1170, "split_full": 760, None: 930}  # = gfx/scene_lib.mjs sceneSafe (tests/test_accepted.py)
 SCENE_GAP = 40  # px between a drawing's bottom and the caption line
 CAP_HALF, HEAD_UP, CHIN = 50, 300, 250  # px: half a caption line (Montserrat 92, outline 7); the head above / below the face point
 BOX_KEYS = (("caption_y", 0, 1920), ("face_anchor", 0.0, 1.0), ("face_zoom", 0.4, 1.0), ("breakout", 0, 400))  # breakout: assemble.py + breakout.py
@@ -604,7 +605,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             sp = specs.get(o["id"], {})
             if sp.get("type") != "scene" or sp.get("canvas") != "v":
                 continue
-            sh = sp["safe_h"] if "safe_h" in sp else {"corner": 1010, "full": 1170, "split_full": 760}.get(sp.get("layout"), 930)
+            sh = sp["safe_h"] if "safe_h" in sp else SAFE_H.get(sp.get("layout"), SAFE_H[None])
             if 130 + sh > P["caption_level"] - CAP_HALF - SCENE_GAP:
                 sys.exit(f"{o['id']}: the drawing reaches y {130 + sh:.0f}, the captions sit at {P['caption_level']}: safe_h <= "
                          f"{P['caption_level'] - CAP_HALF - SCENE_GAP - 130} keeps a {SCENE_GAP} px gap over the caption band")
