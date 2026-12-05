@@ -10,6 +10,7 @@
 import { EASE, F, STAGGER, sec } from './motion_tokens.mjs';
 import { keepTogether as kt } from './html_lib.mjs';  // a short Polish word stays with its neighbour when a line wraps (side column)
 import { annotation, autoShape, seedOf } from './rough_lib.mjs';  // rough box / underline (visual upgrade item 3)
+import { actsTrack, checkActs } from './prop_acts.mjs';  // prop acts: enter, move, strike, roll... on the spoken word (Kamil 2026-12-05)
 
 export const W = 2560, H = 1440;
 // the PiP circle (assemble.py: pip_size 600, margin 72, 20 px up) + its 40 px frame, with some air
@@ -167,13 +168,14 @@ export function soloKeys(pieces, stops, dur, safe, tol = 24, keepCut = false) {
 // one check per kind; c = {n, dur, bad, sec0, at0, str, fr01, evs} (evs: a list of [seconds, index] inside 0..max-1)
 const EXPLAIN_CHECKS = {
   // a metaphor object (gfx/prop_lib.mjs resolves "src" into "svg"/"img"); "idle" keeps it alive after it lands
-  prop(e, { n, bad }) {
+  prop(e, { n, bad, dur }) {
     if (e.src === undefined && e.svg === undefined && e.img === undefined) bad.push(`${n}: "src" = ph:<name>, tb:<name> or file:<path>`);
     if (e.img !== undefined && !(typeof e.img === 'string' && /^(file:|data:image\/)/.test(e.img))) bad.push(`${n}: "img" = a file: or data:image URL`);
     if (!(Number.isFinite(e.w) && e.w >= 80)) bad.push(`${n}: "w" = the prop width in px (>= 80)`);
     if (e.idle !== undefined && !['float', 'tilt', 'pulse', 'none'].includes(e.idle)) bad.push(`${n}: "idle" = float, tilt, pulse or none`);
     if (e.label !== undefined && typeof e.label !== 'string') bad.push(`${n}: "label" = text under the prop`);
     if (e.over !== undefined && typeof e.over !== 'string') bad.push(`${n}: "over" = the id of the piece the prop is laid on`);
+    bad.push(...checkActs(e.acts, n, dur));
   },
   table(e, { n, bad, sec0 }) {
     const nc = Array.isArray(e.cols) ? e.cols.length : 0;
@@ -300,7 +302,7 @@ function checkExplainPiece(e, n, dur, bad) {
     if (!Array.isArray(e[key]) || !e[key].every(x => Array.isArray(x) && sec0(x[0]) && Number.isInteger(x[1]) && x[1] >= 0 && x[1] < max))
       bad.push(`${n}: "${key}" = [[seconds, ${what} 0..${max - 1}], ...]`);
   };
-  EXPLAIN_CHECKS[e.k](e, { n, bad, sec0, at0, str, fr01, evs });
+  EXPLAIN_CHECKS[e.k](e, { n, bad, sec0, at0, str, fr01, evs, dur });
 }
 
 // checks the spec by name before anything is drawn; returns the list of problems (empty = fine)
@@ -658,8 +660,14 @@ const PIECES = {
     const idle = e.idle ?? 'float';
     const loop = idle === 'none' ? '' : `animation:pr${idle} ${idle === 'pulse' ? 1.6 : 3.2}s ease-in-out ${f2(at + 0.5)}s infinite both`;
     const art = e.svg ?? `<img class="pri" src="${esc(e.img)}" alt="">`;
+    let body = `<div class="prw" style="${loop}">${art}</div>`;
+    if (Array.isArray(e.acts) && e.acts.length) {  // acts (gfx/prop_acts.mjs): one track on a wrapper, impacts get a burst ring
+      const tr = actsTrack(e.acts, `pa${uid(e)}`);
+      const rings = tr.bursts.map(t => `<i class="prb" style="border-color:${tn};animation:scburst .45s ${EASE_IN} ${f2(t)}s both"></i>`).join('');
+      body = `<style>${tr.css}</style><div class="pra" style="${tr.style}">${body}${rings}</div>`;
+    }
     return { style: `color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};`,
-      inner: `<div class="prw" style="${loop}">${art}</div>${e.label ? `<div class="prl">${esc(kt(e.label))}</div>` : ''}` };
+      inner: `${body}${e.label ? `<div class="prl">${esc(kt(e.label))}</div>` : ''}` };
   },
   // a big number or word with a label under it (arjay: a red serif "0 rows", "55% got it wrong"); "set" changes it on the word
   big: (e, { esc, tn, m, pp }) => ({
@@ -1203,7 +1211,7 @@ const SCENE_CSS = `<style>
 
 // explainer pieces (table, code, big, tag) and "set" values: only in scenes that use them (scene())
 const EXPLAIN_CSS = `<style>
-.scene .prw{transform-origin:50% 85%}.scene .prw .prs,.scene .prw .pri{display:block;width:100%;height:auto}
+.scene .prw,.scene .pra{transform-origin:50% 85%}.scene .pra{position:relative}.scene .prb{position:absolute;left:10%;top:60%;width:80%;height:40%;border:6px solid;border-radius:50%;opacity:0}.scene .prw .prs,.scene .prw .pri{display:block;width:100%;height:auto}
 .scene .prl{margin-top:18px;width:max-content;max-width:900px;position:relative;left:50%;transform:translateX(-50%);text-align:center;font-size:44px;font-weight:700;line-height:1.15;white-space:nowrap}
 @keyframes prfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
 @keyframes prtilt{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}

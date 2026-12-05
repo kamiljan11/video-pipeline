@@ -42,3 +42,27 @@ test('a prop laid "over" its subject is not a clash; over another piece it still
   sp.els[1].label = 'Skąd to wiesz?';
   assert.match(clashes(sp, r).join('\n'), /lupa \(prop\) covers odp|odp \(chat\) covers lupa/);  // a label is words
 });
+
+test('prop acts: checked, turned into one time-absolute keyframe track with impact bursts', async () => {
+  const { checkActs, actsTrack } = await import('../prop_acts.mjs');
+  assert.deepEqual(checkActs([{ do: 'enter', from: 'left', at: 0.2 }, { do: 'strike', at: 1 }, { do: 'exit', to: 'right', at: 2 }], 'p', 4), []);
+  const bad = checkActs([{ do: 'fly', at: 1 }, { do: 'move', to: [1], at: 1 }, { do: 'enter', from: 'up', at: 9 }, { do: 'hop', at: 0.1 }], 'p', 4).join('\n');
+  assert.match(bad, /"do" = enter/); assert.match(bad, /"to" = \[dx, dy\]/); assert.match(bad, /"from" = left/);
+  assert.match(bad, /only as the first act/); assert.match(bad, /"at" = seconds 0\.\.dur/);
+  assert.match(checkActs([{ do: 'roll', at: 1 }, { do: 'hop', at: 1.2 }], 'p', 4).join(''), /starts before the previous act ends/);
+  const tr = actsTrack([{ do: 'enter', from: 'left', at: 0.5 }, { do: 'strike', at: 1.5 }], 'pa1');
+  assert.match(tr.css, /^@keyframes pa1\{0\.000%\{transform:translate\(-1300px,0px\)/);   // off frame until it enters
+  assert.match(tr.css, /100\.000%\{transform:translate\(0px,0px\) rotate\(0deg\)/);         // back home after the strike
+  assert.equal(tr.style, 'animation:pa1 2.00s linear 0s both');
+  assert.deepEqual(tr.bursts.map(t => +t.toFixed(2)), [1.85]);
+});
+
+test('a prop with acts is drawn inside its act wrapper; bad acts fail the scene check', () => {
+  const sp = resolveProps([{ id: 's', type: 'scene', dur: 4, els: [{ k: 'prop', id: 'p', x: 0, y: 0, w: 300, at: 0.5, src: 'ph:gavel', tone: 'bad',
+    acts: [{ do: 'enter', from: 'top', at: 0.5 }, { do: 'strike', at: 1.4 }] }] }], '.')[0];
+  assert.deepEqual(checkScene(sp), []);
+  const html = scene(sp, esc, icon);
+  assert.match(html, /<div class="pra" style="animation:pa\w+ 1\.90s linear 0s both"><div class="prw"/);
+  assert.match(html, /class="prb"[^>]*scburst \.45s [^"]* 1\.75s both/);
+  assert.match(checkScene({ ...sp, els: [{ ...sp.els[0], acts: [{ do: 'strike', at: 9 }] }] }).join(''), /"at" = seconds 0\.\.dur/);
+});
