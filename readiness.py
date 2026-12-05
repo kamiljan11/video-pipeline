@@ -25,6 +25,7 @@ An item may be "skipped" (rejected) only with a reason, or "deferred" with the p
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import re
@@ -213,13 +214,18 @@ def inbox(root: Path = ROOT) -> list[dict]:
     f = root / "style/kamil_inbox.jsonl"
     out = []
     seen = set()  # a note sent twice (its marker not saved after the append) counts once (pg-review r2 data-1)
-    for i, line in enumerate(f.read_text().splitlines() if f.exists() else []):
+    text = ""
+    if f.exists():
+        with f.open() as fh:  # the shared lock: review_player.py appends under an exclusive one, no half line read
+            fcntl.flock(fh, fcntl.LOCK_SH); text = fh.read(); fcntl.flock(fh, fcntl.LOCK_UN)
+    for i, line in enumerate(text.splitlines()):
         if line.strip():
-            try:
-                n = json.loads(line)
-                if n.get("id") not in seen: seen.add(n.get("id")); out.append(n)
-            except ValueError:  # id from the text, not the position: a line added above must not rename it (pg-review code-4)
-                out.append({"id": "bad" + hashlib.sha1(line.encode()).hexdigest()[:10], "text": f"unreadable inbox line {i + 1}"})
+            try: n = json.loads(line)
+            except ValueError: n = None
+            if not (isinstance(n, dict) and isinstance(n.get("id"), str) and n["id"]):  # not a note with an id: kept open by its text
+                # id from the text, not the position: a line added above must not rename it (pg-review code-4)
+                out.append({"id": "bad" + hashlib.sha1(line.encode()).hexdigest()[:10], "text": f"unreadable inbox line {i + 1}"}); continue
+            if n["id"] not in seen: seen.add(n["id"]); out.append(n)  # dedup only real ids (pg-review session data-2)
     return out
 
 

@@ -63,7 +63,8 @@ if [ -n "${2:-}" ] && [ "${PREVIEW:-1}" = 1 ]; then  # the dry film on the ONE p
   code=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import review_player as r; print(r.CODE)' "$P")
   running=$(curl -fs --max-time 2 "http://127.0.0.1:$port/hub" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("code", ""))' 2>/dev/null)
   if [ "$running" != "$code" ]; then
-    [ -n "$running" ] && systemctl --user stop vp-review-hub 2>/dev/null
+    # an old hub, or a hung one that holds the unit name and answers nothing (pg-review ops-1): stop before the new one
+    if [ -n "$running" ] || systemctl --user is-active -q vp-review-hub 2>/dev/null; then systemctl --user stop vp-review-hub 2>/dev/null; fi
     ${PREVIEW_RUN-systemd-run --user --collect --quiet --unit vp-review-hub -p RuntimeMaxSec=7d} \
       python3 "$P/review_player.py" hub --port "$port" >> "${XDG_CACHE_HOME:-$HOME/.cache}/vp-review-hub.log" 2>&1 &
   fi

@@ -93,14 +93,32 @@ class SceneMapTest(unittest.TestCase):
             d = Path(t)
             (d / "map.json").write_text(json.dumps(beats())); (d / "specs.json").write_text(json.dumps(specs()))
             (d / "w.json").write_text(json.dumps({"transcription": [{"text": f" w{i}", "offsets": {"from": i * 1000}} for i in range(40)]}))
-            (d / "plan.json").write_text(json.dumps({**PLAN, "scene_map": "map.json", "gfx_specs": "specs.json", "words": "w.json"}))
+            (d / "plan.json").write_text(json.dumps({**PLAN, "scene_map": "map.json", "gfx_specs": "specs.json", "words": "w.json",
+                                                     "keeps": [[10, 30]]}))
             out = io.StringIO()
             with redirect_stdout(out): rc = scene_map.main(["x", str(d / "plan.json")])
-            self.assertEqual(rc, 0); self.assertIn("no edl.card_times.json yet", out.getvalue())
-            (d / "edl.card_times.json").write_text(json.dumps({"a": {"spec": "x", "under": [10.0 + i * 0.5 for i in range(20)]}}))
+            self.assertEqual(rc, 0); self.assertIn("no edl.json yet", out.getvalue())
+            edl = {"segments": [{"in": 9.9, "out": 31.0}], "overlays": [{"id": "a", "at": 0.1, "dur": 9}]}  # card b not placed
+            (d / "edl.json").write_text(json.dumps(edl))
             out = io.StringIO()
             with redirect_stdout(out): rc = scene_map.main(["x", str(d / "plan.json")])
-            self.assertEqual(rc, 1); self.assertIn("card 'b': not in edl.card_times.json", out.getvalue())
+            self.assertEqual(rc, 1); self.assertIn("card 'b': not in edl.json", out.getvalue())
+            (d / "edl.json").write_text(json.dumps({**edl, "segments": [{"in": 35.0, "out": 39.0}]}))  # cut from other keeps
+            out = io.StringIO()
+            with redirect_stdout(out): rc = scene_map.main(["x", str(d / "plan.json")])
+            self.assertEqual(rc, 1); self.assertIn("cut from other keeps", out.getvalue())
+            (d / "plan.json").write_text(json.dumps({**PLAN, "scene_map": "map.json", "gfx_specs": "specs.json", "words": "w.json",
+                                                     "keeps": [[10, 9999]]}))  # a keep past the words: a message, no traceback
+            out = io.StringIO()
+            with redirect_stdout(out): rc = scene_map.main(["x", str(d / "plan.json")])
+            self.assertEqual(rc, 1); self.assertIn("does not fit plan.json", out.getvalue())
+            (d / "edl.json").write_text(json.dumps({**edl, "segments": [{"in": 7.0, "out": 31.0}]}))  # cut from an explicit t0
+            (d / "plan.json").write_text(json.dumps({**PLAN, "scene_map": "map.json", "gfx_specs": "specs.json", "words": "w.json",
+                                                     "keeps": [[10, 30, {"t0": 7.2}]]}))  # build_edl's [w0, w1, {t0, t1}] (data-1)
+            out = io.StringIO()
+            with redirect_stdout(out): scene_map.main(["x", str(d / "plan.json")])
+            self.assertIn("card 'b': not in edl.json", out.getvalue())  # the clock was built: only the unplaced card is named
+            self.assertNotIn("other keeps", out.getvalue()); self.assertNotIn("unpack", out.getvalue())
 
     def test_same_shape_and_kind_twice_in_a_row_is_named(self):
         bad, _ = scene_map.problems(beats(b4_shape="thing"), specs(b_els=[{"id": "f", "k": "form", "at": 0.1}, {"id": "c", "k": "form", "at": 5.0}]), PLAN, TIMES)

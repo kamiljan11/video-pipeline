@@ -64,6 +64,13 @@ class ReadinessTest(unittest.TestCase):
                     {"id": "L1", "notes_log": 1, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_hook_long"}}], [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
         self.assertNotIn("NOTES_LOG 1", self.state())
 
+    def test_an_inbox_line_without_an_id_is_its_own_note_not_a_crash(self):  # pg-review session data-2
+        base = [{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}}]
+        (self.d / "style/kamil_inbox.jsonl").write_text('{"text": "a"}\n{"text": "b"}\n[1, 2]\n{"id": 7, "text": "c"}\n')
+        self.write(base, [])
+        st = self.state()
+        self.assertEqual(len([k for k in st if k.startswith("INBOX bad")]), 4)  # none merged into another, none dropped
+
     def test_a_note_sent_from_the_preview_blocks_a_full_render_until_learned(self):  # Kamil 2026-12-05, NOTES_LOG 124
         base = [{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}},
                 {"id": "L1", "notes_log": 1, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_hook_long"}}]

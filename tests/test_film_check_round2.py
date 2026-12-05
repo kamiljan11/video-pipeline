@@ -629,7 +629,8 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         ok, d = f.scene_map(); self.assertFalse(ok); self.assertIn("piece 'n' comes in at 2.00 s", d)
         th[1]["w"] = [2, 2]
         (self.d / "map.json").write_text(json.dumps({"thoughts": th}))  # words 1-3 cut under the card: on film word 4 is at 1.0 s
-        (self.d / "edl.card_times.json").write_text(json.dumps({"s0": {"spec": "x", "under": [0.0, 0.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0]}}))
+        (self.d / "edl.json").write_text(json.dumps({"segments": [{"in": 0.0, "out": 1.0}, {"in": 4.0, "out": 9.5}],  # the cut
+                                                     "overlays": [{"id": "s0", "at": 0.0, "dur": 9}]}))
         ok, d = f.scene_map(); self.assertFalse(ok); self.assertIn("piece 'f' comes in at 4.00 s", d)  # film clock, as scene_map.py
 
     def test_scenes_are_drawn_new_not_repeated(self):  # Kamil 2026-12-01: frame repeats, the picture does not (ADR-0035)

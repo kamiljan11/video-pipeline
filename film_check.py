@@ -1098,12 +1098,13 @@ class Film:
         if not self.plan.get("scene_map"): return False, "no plan \"scene_map\": write the thoughts (words -> shape -> idea -> pieces) before the specs"
         smap = load(self.work / self.plan["scene_map"], "scene map")
         times = [w["offsets"]["from"] / 1000 for w in load(self.work / self.plan["words"], "words")["transcription"]]
-        try: under, tf = scene_map_check.film_clock(self.work, self.plan)  # film seconds, as scene_map.py (D1 2026-12-05)
-        except ValueError as e: return False, str(e)
         specs = list(self.specs.values())
+        try: under, tf = scene_map_check.film_clock(self.work, self.plan, specs, times)  # film seconds, as scene_map.py (D1 2026-12-05)
+        except ValueError as e: return False, str(e)
         bad, m = scene_map_check.problems(smap, specs, self.plan, times, under=under)
         bad += scene_map_check.untimed(smap, specs, under, tf.name)
         stats = f"{m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, {len(m['main_kinds'])} kinds, template drawings {m['template_pct']} %"
+        if under is None: stats += ", source clock (no cut yet)"  # said, not silent (pg-review session code-1)
         return not bad, ("; ".join(bad[:4]) + f" ({stats})") if bad else stats
 
     def list_items(self, min_on: float = 3):

@@ -145,8 +145,8 @@ def back_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
 
 
 def card_second(under: list[float], s: float, step: float = 0.5) -> float | None:
-    """card second at which source second `s` is said; under[i] = source second on screen at card second i*step (build_edl's
-    <edl>.card_times.json). A card over several keeps skips the words cut between them: those return None"""
+    """card second at which source second `s` is said; under[i] = source second on screen at card second i*step
+    (film_clock / gfx_events.source_under). A card over several keeps skips the words cut between them: those return None"""
     for i, a in enumerate(under):
         nxt = under[i + 1] if i + 1 < len(under) else None
         if nxt is not None and abs(nxt - a - step) < 0.02:  # one keep runs from this sample to the next
@@ -250,21 +250,38 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
     return out, metrics
 
 
-def film_clock(d: Path, plan: dict) -> tuple[dict[str, list[float]] | None, Path]:
-    """the film-to-source clock of each card from build_edl's <edl>.card_times.json (None: no cut yet); ValueError if unreadable.
-    scene_map.py and film_check.py both time pieces on it"""
-    edl = d / plan.get("edl_out", "edl.json")
-    tf = edl.with_name(edl.stem + ".card_times.json")  # build_edl writes it next to the edl
-    if not tf.exists(): return None, tf
-    try: return {k: v["under"] for k, v in json.loads(tf.read_text()).items() if isinstance(v, dict)}, tf
+def film_clock(d: Path, plan: dict, specs: list[dict], times: list[float]) -> tuple[dict[str, list[float]] | None, Path]:
+    """the film-to-source clock of each drawn card, from the cut itself (<edl>: segments + the card's "at") and the card's
+    CURRENT length, so a card lengthened after the cut still has a clock to its end (pg-review session data-1). None: no cut
+    yet. ValueError: no readable cut, or a cut from other keeps than the plan's (stale: run build_edl). scene_map.py and
+    film_check.py both time pieces on it"""
+    import gfx_events
+    edl_p = d / plan.get("edl_out", "edl.json")
+    if not edl_p.exists(): return None, edl_p
+    try: edl = json.loads(edl_p.read_text()); segs, ovs = edl["segments"], edl.get("overlays", [])
     except (OSError, ValueError, KeyError, TypeError) as e:
-        raise ValueError(f"cannot read {tf} ({e}): run build_edl again") from e
+        raise ValueError(f"cannot read {edl_p} ({e}): run build_edl again") from e
+    keeps = plan.get("keeps") or []
+    try:
+        if keeps and segs:  # every keep has a piece of the cut and every piece sits in a keep, or the cut is from other keeps
+            # a keep is [w0, w1] or [w0, w1, {"t0", "t1"}] (build_edl.py): an explicit edge is where the cut is (pg-review fix data-1)
+            span = [((k[2] if len(k) > 2 else {}).get("t0", times[k[0]]) - 1.0,
+                     (k[2] if len(k) > 2 else {}).get("t1", times[k[1] + 1] if k[1] + 1 < len(times) else times[k[1]] + 2.0) + 0.5)
+                    for k in keeps]
+            hit = lambda g, k: min(g["out"], k[1]) > max(g["in"], k[0])
+            if any(not any(hit(g, k) for g in segs) for k in span) or any(not any(hit(g, k) for k in span) for g in segs):
+                raise ValueError(f"{edl_p.name} was cut from other keeps than plan.json: run build_edl again")
+        dur = {s["id"]: s.get("dur") for s in specs if s.get("type") == "scene"}
+        return {o["id"]: gfx_events.source_under(segs, o["at"], float(dur[o["id"]] or o.get("dur", 0)))
+                for o in ovs if o.get("id") in dur and isinstance(o.get("at"), (int, float))}, edl_p
+    except (IndexError, KeyError, TypeError, AttributeError) as e:  # keeps past the words, a segment without in/out (pg-review fix code-1)
+        raise ValueError(f"{edl_p.name} does not fit plan.json ({type(e).__name__}: {e}): run build_edl again") from e
 
 
 def untimed(smap: dict, specs: list[dict], under: dict | None, name: str) -> list[str]:
     """the cut exists: every drawn scene card has its film clock, or it is timed for nothing"""
     if under is None: return []
-    return [f"card {s['id']!r}: not in {name} (build_edl did not time it): run build_edl again"
+    return [f"card {s['id']!r}: not in {name} (build_edl did not place it): run build_edl again"
             for s in specs if s.get("type") == "scene" and s["id"] not in under and any(t.get("card") == s["id"] for t in smap.get("thoughts", []))]
 
 
@@ -278,7 +295,7 @@ def main(argv: list[str]) -> int:
     smap = json.loads((d / plan["scene_map"]).read_text())
     specs = json.loads((d / plan["gfx_specs"]).read_text())
     cw = json.loads((d / plan["words"]).read_text())
-    try: under, tf = film_clock(d, plan)
+    try: under, tf = film_clock(d, plan, specs, word_times(cw))
     except ValueError as e:
         print(f"scene_map: {e}"); return 1
     if under is None:  # said out loud, not silent: before the first cut there is no film clock (pg-review smap code-1)

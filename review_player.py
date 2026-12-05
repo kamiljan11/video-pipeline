@@ -149,14 +149,18 @@ class Review:
             self.state["done"] = True
             self.state["edl_sha"] = review_gate.edl_sha(self.work, self.film)  # the cut he saw (review_gate.py, NOTES_LOG 122)
             if inbox is not None:  # every note is also a lesson for the system (NOTES_LOG 124), sent once
-                to_send = [(n, hashlib.sha1(f"{self.work}|{n['t']}|{n['text']}".encode()).hexdigest()[:10])
+                # the cut is in the id: the same note sent again on a later cut is a new lesson, not the learned one (pg-review session data)
+                cut = self.state["edl_sha"]
+                to_send = [(n, hashlib.sha1(f"{self.work}|{cut}|{n['t']}|{n['text']}".encode()).hexdigest()[:10])
                            for n in self.state["notes"] if not n.get("inbox")]
                 if to_send:  # written first, marked after: a failed write leaves the notes unsent, the next press retries (pg-review code-1)
                     inbox.parent.mkdir(parents=True, exist_ok=True)
                     lines = "".join(json.dumps({"id": i, "date": time.strftime("%Y-%m-%d"), "short": label or self.film, "work": str(self.work),
                                                 "t": n["t"], "words": n["words"], "text": n["text"]}, ensure_ascii=False) + "\n" for n, i in to_send)
-                    with inbox.open("a") as f:
-                        f.write(lines)
+                    with inbox.open("a") as f:  # one writer at a time across the hub's threads and processes (pg-review session data-3)
+                        fcntl.flock(f, fcntl.LOCK_EX)
+                        try: f.write(lines); f.flush()
+                        finally: fcntl.flock(f, fcntl.LOCK_UN)
                     for n, i in to_send:
                         n["inbox"] = i
                 self.state["sent"] = len(to_send)
@@ -245,7 +249,8 @@ def hub_entries(hub: Path = HUB) -> list[dict]:
     try:
         rows = json.loads(hub.read_text()).get("shorts", [])
         return rows if isinstance(rows, list) else []
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError) as e:  # said, not silent: the page shows none until register sets it aside
+        if hub.exists(): print(f"review hub: cannot read {hub} ({e}): the next dry run moves it to {hub.name}.broken-<ts>", file=sys.stderr)
         return []
 
 

@@ -161,6 +161,16 @@ class HubTest(unittest.TestCase):
         self.assertEqual(len({x["id"] for x in lines}), 2)
         self.assertTrue(all(n.get("inbox") for n in st["notes"]))
 
+    def test_the_same_note_on_a_new_cut_is_a_new_inbox_note(self):  # pg-review session data-1
+        self.post(f"/s/{self.a}/note", {"t": 1.0, "text": "napis na twarzy"})
+        self.post(f"/s/{self.a}/done", {})
+        first = json.loads(self.inbox.read_text().splitlines()[0])["id"]
+        (self.d / "d1/edl_short.json").write_text(json.dumps({**EDL, "recut": 1}))  # a new cut, Kamil writes the same note
+        self.post(f"/s/{self.a}/note", {"t": 1.0, "text": "napis na twarzy"})
+        self.post(f"/s/{self.a}/done", {})
+        ids = [json.loads(x)["id"] for x in self.inbox.read_text().splitlines()]
+        self.assertEqual(len(ids), 2); self.assertNotEqual(ids[1], first)
+
     def test_a_page_under_another_host_name_may_not_read_or_write(self):  # pg-review security-1: DNS rebinding
         port = self.srv.server_address[1]
         for path, data in ((f"/s/{self.a}/notes", None), (f"/s/{self.a}/done", b"{}")):
@@ -193,6 +203,7 @@ class HubTest(unittest.TestCase):
         self.assertEqual(got["code"], rp.CODE); self.assertEqual(len(got["shorts"]), 2)
         sh = (ROOT / "run_short.sh").read_text()
         self.assertIn("systemctl --user stop vp-review-hub", sh)
+        self.assertIn("systemctl --user is-active -q vp-review-hub", sh)  # a hung hub that does not answer is stopped too (ops-1)
         self.assertIn("--max-time", sh)
 
     def test_run_short_checks_on_the_second_pass_and_a_full_render_waits_for_the_inbox(self):  # pg-review code-2
