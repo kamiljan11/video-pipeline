@@ -38,6 +38,6 @@ decided now as a skip, not carried.
 **Koszt cykliczny:** 0 zł (no accounts, no keys). Per new Kamil remark: one NOTES_LOG row, one gate + its test, one JSON
 item (~10 min of a session); `readiness.py --check` adds < 1 s to each short; pytest fails while an item is open.
 
-**Limit:** "done" proves the gate is present, armed and run, not that it catches the problem: that is the gate's test
+**Limit:** `short.standalone` (phase B) proves a named read of the exact cut (hash of its words, "reader" field), not that the reader was independent: the RUNBOOK gives the sheet to a fresh-context subagent. "done" proves the gate is present, armed and run, not that it catches the problem: that is the gate's test
 (failing on the old case, NOTES_LOG row). **Jak dodać uwagę Kamila:** NOTES_LOG row -> the gate + its test -> an item in
 `readiness_kamil.json` with `notes_log` -> `python3 readiness.py`.

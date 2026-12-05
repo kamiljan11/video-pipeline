@@ -124,6 +124,28 @@ def review_problems(f: Path, specs: dict, how: str) -> list[str]:
     return bad
 
 
+STANDALONE_KEY = "__standalone__"  # content_review_<short>.json: the whole short read by a stranger (NOTES_LOG 55)
+STANDALONE_FIELDS = ("hook", "thought", "payoff", "why", "reader")
+
+
+def spoken_hash(text: str) -> str:
+    """the key of the stranger's read: a cut that keeps other words must be read again"""
+    import hashlib
+    return hashlib.sha256(" ".join(text.split()).encode()).hexdigest()[:16]
+
+
+def standalone_problem(r, h: str) -> str:
+    """the stranger's read of a whole short (content_review.py): "" when it holds, else what is missing. The reader sees only
+    the words of the cut (no plan, no long film) and names the hook, the one complete thought and the payoff in their own
+    words; "ok" with a field shorter than SKIP_MIN is not a read. "reader" names who read it (a fresh-context subagent given
+    only content_review_<short>.md, RUNBOOK); the gate proves a named read of this exact cut, not the reader's independence"""
+    if not isinstance(r, dict): return f"not read as a stranger ({STANDALONE_KEY} in content_review)"
+    if r.get("hash") != h: return "the cut changed after the stranger's read"
+    if r.get("verdict") != "ok": return f"the stranger judged it {r.get('verdict')!r}: {str(r.get('why', ''))[:60]}"
+    thin = [k for k in STANDALONE_FIELDS if len(str(r.get(k, "")).strip()) < SKIP_MIN]
+    return f"read without {', '.join(thin)}" if thin else ""
+
+
 THUMB_TEXT = ("big", "sub", "tag")
 
 
@@ -1174,6 +1196,22 @@ class Film:
         if not hk: return True, "hook without content words"
         bad = [f"{name} {len(hk & key(t)) / len(hk):.0%}" for name, t in (("title", title), ("first sentence", self.first_sentence())) if t and len(hk & key(t)) / len(hk) >= share]
         return not bad, f"the hook repeats the {', '.join(bad)} of its words" if bad else "the hook adds to the title and first sentence"
+
+    def standalone_reviewed(self):
+        """Kamil 2026-11-28 "musimy mieć shorty, które same w sobie niosą jakąś wartość i są autonomiczne" (NOTES_LOG 55,
+        K61/N55): a stranger reads only the words of the cut (content_review.py <work> <short>, the "__standalone__" entry)
+        and names its hook, its one complete thought and its payoff; the first sentence does not lean back on a film the
+        viewer has not seen (shorts.LEANS_BACK, the clip scout's own rule)"""
+        import shorts
+        fw = self.film_words()
+        if not fw: return False, "no words"
+        first = self.first_sentence()
+        if shorts.LEANS_BACK.match(first): return False, f"the first sentence leans back on what came before: {first[:60]!r}"
+        f = self.work / f"content_review_{self.name}.json"
+        if not f.exists(): return False, f"no {f.name}: python3 content_review.py {self.work} {self.name}, then the stranger's read"
+        rev = load(f, f.name)
+        bad = standalone_problem(rev.get(STANDALONE_KEY) if isinstance(rev, dict) else None, spoken_hash(" ".join(w for _, w in fw)))
+        return not bad, bad or "a stranger named its hook, thought and payoff"
 
     def callback_end(self):
         """round 2 S6 (Sinek 3/3): the last sentence comes back to the hook: a number or content word of the first sentence

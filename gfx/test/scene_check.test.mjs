@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { spawnSync } from 'child_process';
-import { itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_ } from '../scene_check.mjs';
+import { emptyProblems, EMPTY_MAX_S, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -392,4 +392,15 @@ test('markBeforeText: a ring drawn before the text it marks fails; after it, or 
   const out = markBeforeText(s(1), rects);
   assert.equal(out.length, 1); assert.match(out[0], /ring r at 1\.00 s marks cena, which enters at 2\.00 s/);
   assert.deepEqual(markBeforeText(s(2.3), rects), []);
+});
+
+test('EMPTY: a 9:16 scene whose pieces in fill under 45 % of the band for > 1.5 s fails (short "bramka" formularz, phase B)', () => {
+  const safe = { x: 60, y: 130, w: 960, h: 930 };
+  const form = { i: 0, x: 90, y: 120, w: 900, h: 330 }, bubble = { i: 1, x: 90, y: 700, w: 900, h: 300 };  // short 3 formularz
+  const sp = at => ({ id: 'formularz', canvas: 'v', dur: 6, els: [{ k: 'form', at: 0.05 }, { k: 'chat', at }] });
+  const late = emptyProblems(sp(3.33), [form, bubble], [[0, 1]], safe);
+  assert.match(late[0], /near empty from 0\.0 to 3\.4 s/);
+  assert.deepEqual(emptyProblems(sp(1.2), [form, bubble], [[0, 1]], safe), []);  // under EMPTY_MAX_S: the card is being built
+  assert.equal(EMPTY_MAX_S, 1.5);
+  assert.deepEqual(emptyProblems({ ...sp(3.33), canvas: undefined }, [form, bubble], [[0, 1]], safe), []);  // 16:9: the long
 });

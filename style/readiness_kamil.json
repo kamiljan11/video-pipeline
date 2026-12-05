@@ -606,8 +606,8 @@
   "requirement": "Text has depth and real animation, not flat",
   "gate": null,
   "why_no_gate": "Visual quality, no measurable check defined",
-  "defer": "'depth and real animation' of text has no measure; phase B compares our render with the refs side by side",
-  "defer_phase": "B"
+  "defer": "phase B measured it (2026-12-05): paper-look text has no depth layer at all (scene_lib: text-shadow only on glow .fsx), so it is a missing form, not a threshold; phase C builds kinetic_word (R31/R55) with a depth layer and its scene_check rule",
+  "defer_phase": "C"
  },
  {
   "id": "K51",
@@ -750,10 +750,12 @@
   "date": "2026-11-28",
   "notes_log": 55,
   "requirement": "Each short is autonomous: hook + one complete thought + payoff, understandable with zero context",
-  "gate": null,
-  "why_no_gate": "Only team/roles/scout-shortow.md text; a gate would be a judge step on the cut (hook, full thought, payoff, no reference to 'earlier') that fails the plan",
-  "defer_phase": "B",
-  "defer": "phase B: the side-by-side critic judges each short with zero context (hook + one complete thought + payoff); the measure it proves becomes the gate, short.callback and short.meaning hold parts today"
+  "gate": {
+   "file": "film_check.py",
+   "token": "standalone_reviewed",
+   "kind": "film_check"
+  },
+  "closed": "phase B 2026-12-05: short.standalone (a stranger reads only the cut: hook, thought, payoff; no lean-back opener)"
  },
  {
   "id": "K62",
@@ -923,9 +925,12 @@
   "quote": "short autonomicznie nic nie wnosi",
   "notes_log": 55,
   "requirement": "each short autonomous with a payoff",
-  "gate": null,
-  "defer_phase": "B",
-  "defer": "phase B: the side-by-side critic judges each short with zero context (hook + one complete thought + payoff); the measure it proves becomes the gate, short.callback and short.meaning hold parts today"
+  "gate": {
+   "file": "film_check.py",
+   "token": "standalone_reviewed",
+   "kind": "film_check"
+  },
+  "closed": "phase B 2026-12-05: short.standalone (a stranger reads only the cut: hook, thought, payoff; no lean-back opener)"
  },
  {
   "id": "N56",
@@ -955,8 +960,8 @@
   "notes_log": 68,
   "requirement": "drawing quality like the refs",
   "gate": null,
-  "defer": "no single measure; phase B (side-by-side vs refs) and phase C (palette) carry it",
-  "defer_phase": "B"
+  "defer": "phase B rubric (docs/designs/2026-12-05-phase-b-rubric-score.md): drawing look equal to the refs (angle F), the gap is variety and motion (G, H: short.screen_types, short.scene_beat fail); phase C forms (morph, withhold-and-reveal, prop acts) close it with their gates",
+  "defer_phase": "C"
  },
  {
   "id": "N73",

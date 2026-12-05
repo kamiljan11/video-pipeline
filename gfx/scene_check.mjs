@@ -395,6 +395,33 @@ export function fillProblems(sp, rects, cam, safe) {
   return share < FILL_MIN ? [`${sp.id}: the drawing fills ${Math.round(share * 100)} % of the band above the face (references ~70 %, at least ${FILL_MIN * 100}): narrower pieces or a second piece under the first`] : [];
 }
 
+// near-empty screen (phase B 2026-12-05, rubric vs the_distilledai / marcinkrupinski / arjay_the_dev): short "bramka" showed
+// 3.3 s of a full-screen scene with one small chat bubble before its form came in; the ref frames are never empty. In 9:16 the
+// pieces already in (their "at" passed) must fill EMPTY_MIN of the band, after the camera's scale at that moment; a run
+// under it longer than EMPTY_MAX_S fails the scene. Measured on 4 of our short work dirs: 0.30 caught only 3 scenes and
+// missed both weak frames of the contact sheet (stop, formularz); 0.45 caught them.
+export const EMPTY_MIN = 0.45, EMPTY_MAX_S = 1.5;  // = FILL_MIN (refs ~70 %); a card may build for 1.5 s
+export function emptyProblems(sp, rects, cam, safe) {
+  if (sp.canvas !== 'v' || !(sp.dur > 0)) return [];
+  const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k));
+  const scale = t => { let k = cam.length ? cam[0][1] : 1; for (const [ct, ck] of cam) if (ct <= t) k = ck; return k; };
+  let start = null, worst = null;
+  const close = t => { if (start !== null && t - start > EMPTY_MAX_S && (!worst || t - start > worst[1] - worst[0])) worst = [start, t]; start = null; };
+  for (let t = 0; t <= sp.dur + 1e-9; t += 0.1) {
+    const inn = solid.filter(r => (Number(sp.els[r.i].at) || 0) <= t + 1e-9);
+    let share = 0;
+    if (inn.length) {
+      const k = scale(t);
+      const bw = Math.max(...inn.map(r => r.x + r.w)) - Math.min(...inn.map(r => r.x));
+      const bh = Math.max(...inn.map(r => r.y + r.h)) - Math.min(...inn.map(r => r.y));
+      share = Math.min(1, (bw * k) / safe.w) * Math.min(1, (bh * k) / safe.h);
+    }
+    if (share < EMPTY_MIN) { if (start === null) start = t; } else close(t);
+  }
+  close(sp.dur);
+  return worst ? [`${sp.id}: the screen is near empty from ${worst[0].toFixed(1)} to ${worst[1].toFixed(1)} s (pieces in fill under ${Math.round(EMPTY_MIN * 100)} % of the band, max ${EMPTY_MAX_S} s): bring the main piece in with the card, or a big word while it comes`] : [];
+}
+
 // cuts = [{i, t, s, frac}]: a line of words partly inside the visible area (the frame, or the board of a side scene) at a
 // moment the camera rests, measured in the page. A word half cut by the edge for a still moment reads as a mistake (stills
 // 2026-11-08: "ój kod pisze AI" in s01, "zamiast nadpis" at the board edge in s16); while the camera moves it is a pan.
@@ -723,6 +750,7 @@ async function main() {
       (failsOnHoleAndHero(sp) ? bad : fill).push(...holeProblems(all, rects));
       bad.push(...clippedWords(all, texts), ...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
       fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
+      bad.push(...emptyProblems(all, rects, cam, sceneSafe(sp)));
       (failsOnHoleAndHero(sp) ? bad : fill).push(...heroProblems(all, texts, cam));
       bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();

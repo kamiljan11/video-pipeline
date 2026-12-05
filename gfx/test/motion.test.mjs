@@ -2,7 +2,7 @@
 import test from 'node:test';
 import crypto from 'crypto';
 import assert from 'node:assert/strict';
-import { EASE, F, FPS, STAGGER, STAGGER_MAX, easesBothWays, motionProblems, sec, staggerProblems } from '../motion_tokens.mjs';
+import { EASE, F, FPS, STAGGER, STAGGER_MAX, T90_MAX, curveShape, easesBothWays, motionProblems, sec, staggerProblems } from '../motion_tokens.mjs';
 import { checkScene, scene } from '../scene_lib.mjs';
 import { motionLint } from '../scene_check.mjs';
 import { ALL } from './motion_fixture.mjs';
@@ -68,4 +68,15 @@ test('"motion" other than "tokens" is named; a stagger step over 12 frames is na
   const slow = { ...ALL, motion: 'tokens', els: [{ k: 'chat', id: 'c', x: 0, y: 0, step: 0.5, msgs: [{ t: 'a' }, { t: 'b' }] }] };
   assert.deepEqual(staggerProblems(slow), ['m1: c "step" 0.5s = 15 frames (stagger max 12); give the items their own "at" when they follow speech']);
   assert.equal(motionLint(slow).length, 1);
+});
+
+test('R48: an entrance is 90 % there by T90_MAX frames and springs past 1.05 only as a stamp', () => {
+  assert.ok(curveShape(EASE.land).peak <= 1.0001 && curveShape(EASE.pop).peak > 1.05);
+  const slow = '<div style="animation:scup 1s ease-out 0s both"></div>';  // ease-out over 30 frames: 90 % at ~frame 19
+  assert.match(motionProblems(slow)[0], /entrance slow: scup 1s ease-out/);
+  assert.ok(Math.round(30 * curveShape('ease-out').t90) > T90_MAX);
+  const bounce = `<div style="animation:scdrop .4s ${EASE.pop} 0s both"></div>`;  // the old tokens drop (short bake-off D)
+  assert.match(motionProblems(bounce)[0], /entrance overshoots: scdrop/);
+  assert.deepEqual(motionProblems(`<div style="animation:scpop .4s ${EASE.pop} 0s both"></div>`), []);  // a stamp may
+  assert.deepEqual(motionProblems(`<div style="animation:scdrop .4s ${EASE.land} 0s both"></div>`), []);
 });

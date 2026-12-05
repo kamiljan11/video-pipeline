@@ -488,15 +488,13 @@
  {
   "id": "R48",
   "source": "docs/designs/2026-12-05-ref-full-study.md (cause 7, step 9) / docs/designs/2026-12-05-ref-motion-catalog.md",
-  "lesson": "Entrances ease out without bounce: card t90 3/8/16.5 frames, max progress <= 1.05 (card overshoot > 1.10 in 0.4 %), blur-fade-settle at scale 0.96-1.0; overshoot only for stamps, badges, pendulums (gate checks only that an entrance does not ease both ways, on motion:tokens scenes).",
+  "lesson": "Entrances ease out without bounce: card t90 3/8/16.5 frames, max progress <= 1.05 (card overshoot > 1.10 in 0.4 %), blur-fade-settle at scale 0.96-1.0; overshoot only for stamps, badges, pendulums (gate, phase B 2026-12-05: no entrance eases both ways, 90 % there by 16.5 frames, peak <= 1.05 except stamps/bursts/toggle knobs; measured on our shorts: only the tokens drop bounced (1.10), now lands).",
   "gate": {
    "file": "gfx/scene_check.mjs",
    "token": "motionProblems",
    "kind": "scene_check",
    "enforced": true
-  },
-  "gap": "gate only fails an entrance that eases both ways; t90 and overshoot <= 1.05 are not measured; phase B sets the threshold from our renders vs the refs (tighten, or skip with the measured reason)",
-  "defer_phase": "B"
+  }
  },
  {
   "id": "R49",
@@ -513,10 +511,12 @@
   "id": "R50",
   "source": "docs/designs/2026-12-05-ref-full-study.md (cause 3, step 8)",
   "lesson": "Hard cuts, not soft fades: refs 20.6 hard cuts/min vs 1.0 fades/min; our card swap is a 4-frame cross-fade (.web fade .35s); transitions from a closed set, one family per film.",
-  "gate": null,
-  "why_no_gate": "fades per minute and fade length in frames from the render (trn.py-style) vs ref band; count of card swaps that fade out",
-  "defer": "card swaps are 4-frame cross-fades by design of render.mjs; changing every transition to a hard cut is a look change for Kamil to see in phase B, not a silent gate",
-  "defer_phase": "B"
+  "gate": {
+   "file": "style_diff.py",
+   "token": "cuts.per_min",
+   "kind": "style_diff"
+  },
+  "closed": "phase B 2026-12-05: shorts cut hard between cards (gen B no_fade_in/no_fade_out); style_diff --plan fails a render below the refs' hard-cut band (p10 3.9/min); the long keeps its fades (another loop)"
  },
  {
   "id": "R51",
@@ -616,10 +616,23 @@
  {
   "id": "R61",
   "source": "docs/designs/2026-12-05-clone-method.md (v2, stop rule)",
-  "lesson": "Clone coverage >= 70 % on 27 ref shorts and within 5 points on 33 holdout; Kamil's corrections per short fall from ~28 to <= 10.",
-  "gate": null,
-  "why_no_gate": "count NOTES_LOG correction rows per short and coverage share from the side-by-side critic (tools/clone_test.py not built)",
-  "defer": "clone coverage is phase B (rubric comparison vs refs), measured on renders by the side-by-side critic, not a per-short gate",
-  "defer_phase": "B"
+  "lesson": "Clone coverage >= 70 % on 27 ref shorts and within 5 points on 33 holdout; Kamil's corrections per short fall from ~28 to <= 10. Gated per short only as: every style_diff metric in the refs' band or waived (phase B); the 70 % / holdout / corrections numbers stay a catalogue study, not gated.",
+  "gate": {
+   "file": "style_diff.py",
+   "token": "gate",
+   "kind": "style_diff"
+  },
+  "closed": "phase B 2026-12-05, requirement narrowed (pg-review product-3): per short = every style_diff metric inside the refs' band or waived with a reason (style_ok). The lesson's 70 % coverage on 27 refs / holdout +-5 and corrections <= 10 per short are NOT gated: a catalogue study (tools/clone_test.py not built)"
+ },
+ {
+  "id": "R62",
+  "source": "docs/designs/2026-12-05-phase-b-rubric-score.md (per-ref table, contact sheets of the_distilledai / marcinkrupinski / arjay_the_dev vs short 3)",
+  "lesson": "A ref frame is never near empty: a card fills the band from its first second; short 3 had 3.3 s of one small form over an empty lower band and 2.2 s of one chip ('AI kończy'). In 9:16 the pieces already in fill >= 45 % of the band (= FILL_MIN), a card may build for at most 1.5 s.",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "emptyProblems",
+   "kind": "scene_check",
+   "enforced": true
+  }
  }
 ]

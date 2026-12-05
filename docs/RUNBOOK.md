@@ -64,6 +64,9 @@ Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_s
 - `FAIL accepted`: `accepted.log` ma linie `REGRESSION NOTES_LOG <wiersz> (<uwaga Kamila>): <co>`. Popraw `gen.py` (plan/specs)
   albo plik słów (`base.cw.json`, np. koniec słowa sklejonego przez ASR), nie regułę. Reguła zmienia się tylko z nowym wierszem
   NOTES_LOG i słowami Kamila.
+- `FAIL film_check` na `short.standalone` (NOTES_LOG 55): `python3 content_review.py <work> short`, potem arkusz
+  `content_review_short.md` dostaje subagent ze świeżym kontekstem (tylko ten plik, nie sesja, która cięła shorta); wpisuje
+  `__standalone__`: hook, thought, payoff, verdict, why, reader. Każda zmiana cięcia = nowy odczyt (hash słów).
 - `FAIL scene_check`: `scene_check.log` linie `CLASH`: przesuń element, skróć tekst, wcześniej wejście / dłuższa karta.
 
 ## Muzyka z ACE-Step przed publikacją (ADR-0039)

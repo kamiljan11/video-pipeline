@@ -677,6 +677,13 @@
    "why": "Round 2 S6 (Sinek 3/3): the last sentence comes back to the hook (a number or noun of the first sentence or the hook); shorts.py scores it +1.5 when choosing clips. Phase A 2026-12-05: a failing gate of the shorts loop (run_short.sh runs film_check), not advice."
   },
   {
+   "id": "short.standalone",
+   "fmt": "short",
+   "metric": "standalone_reviewed",
+   "op": "true",
+   "why": "Kamil 2026-11-28 'musimy mieć shorty, które same w sobie niosą jakąś wartość i są autonomiczne' (NOTES_LOG 55, readiness K61/N55, phase B): a stranger reads only the words of the cut (content_review.py, __standalone__) and names hook, one complete thought and payoff; the first sentence does not lean back (shorts.LEANS_BACK); a changed cut is read again"
+  },
+  {
    "id": "short.changes",
    "fmt": "short",
    "metric": "changes_per_min",

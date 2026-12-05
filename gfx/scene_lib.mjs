@@ -117,7 +117,7 @@ const MOTION = {
     chatStep: 0.5, outLine: 'scfade .15s', msg: 'scup .4s cubic-bezier(.2,.9,.2,1)', draw: EASE_MOVE, lineDraw: 'cubic-bezier(.4,0,.2,1)',
     strike: EASE_MOVE, gone: 'scgone .35s ease-in', out: 'scblurout .18s ease-in', fadeOut: 'scfadeout .3s ease-in' },
   tokens: { anims: { pop: `scpop ${sec(F.base)}s ${EASE.pop}`, up: `scup ${sec(F.base)}s ${EASE.land}`, fade: `scfade ${sec(F.fast)}s ${EASE.land}`,
-    left: `scleft ${sec(F.base)}s ${EASE.land}`, right: `scright ${sec(F.base)}s ${EASE.land}`, drop: `scdrop ${sec(F.base)}s ${EASE.pop}`,
+    left: `scleft ${sec(F.base)}s ${EASE.land}`, right: `scright ${sec(F.base)}s ${EASE.land}`, drop: `scdrop ${sec(F.base)}s ${EASE.land}`,  // R48: a card falls in and settles, no bounce (pop peaked 1.10)
     blur: `scblur ${sec(F.base)}s ${EASE.land}` },
     mark: `scpop ${sec(F.base)}s ${EASE.pop}`, hl: `scgrow ${sec(F.base)}s ${EASE.land}`, rowStep: sec(STAGGER.step), lineStep: sec(STAGGER.word),
     chatStep: sec(STAGGER.object), outLine: `scfade ${sec(F.micro)}s ${EASE.land}`, msg: `scup ${sec(F.base)}s ${EASE.land}`, draw: EASE.land,

@@ -340,6 +340,35 @@ class ShortResearchTest(unittest.TestCase):
         self.assertTrue(self.short(WORDS).callback_end()[0])
         self.assertFalse(self.short([*WORDS[:-4], "Tak", "to", "wygląda", "zawsze."]).callback_end()[0])
 
+    def test_short_standalone_read_by_a_stranger(self):
+        """NOTES_LOG 55 (Kamil 2026-11-28, readiness K61/N55): no read, a thin read, a changed cut or an opener that leans
+        back fail; the stranger's full read passes"""
+        f = self.short(WORDS)
+        ok, detail = f.standalone_reviewed()
+        self.assertFalse(ok); self.assertIn("content_review.py", detail)  # the old case: short 3 rendered with no read
+        h = film_check.spoken_hash(" ".join(WORDS))
+        full = {"verdict": "ok", "hash": h, "hook": "who checks the changes", "thought": "most changes go unreviewed",
+                "payoff": "a gate that checks before merge", "why": "clear without the long film",
+                "reader": "fresh-context subagent, sheet only"}
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: full}))
+        self.assertTrue(self.short(WORDS).standalone_reviewed()[0])
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: {**full, "payoff": "ok"}}))
+        self.assertIn("without payoff", self.short(WORDS).standalone_reviewed()[1])
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: full}))
+        self.assertIn("changed", self.short([*WORDS[:-1], "inaczej."]).standalone_reviewed()[1])
+        ok, detail = self.short(["Jak", "mówiłem,", *WORDS]).standalone_reviewed()
+        self.assertFalse(ok); self.assertIn("leans back", detail)
+
+    def test_content_review_sheet_asks_the_stranger(self):
+        """content_review.py writes the short's whole text and a todo "__standalone__" entry the gate reads"""
+        import content_review
+        self.short(WORDS)
+        self.assertEqual(content_review.main([str(self.d), "s1"]), 0)
+        rev = json.loads((self.d / "content_review_s1.json").read_text())
+        self.assertEqual(rev[film_check.STANDALONE_KEY]["verdict"], "todo")
+        self.assertEqual(rev[film_check.STANDALONE_KEY]["hash"], film_check.spoken_hash(" ".join(WORDS)))
+        self.assertIn("92% zmian idzie", (self.d / "content_review_s1.md").read_text())
+
     def test_s7_changes_per_minute(self):
         ovs = [{"id": f"k{i}", "at": i * 5, "dur": 2} for i in range(8)]
         v, _ = self.short(WORDS, ovs, [{"id": f"k{i}", "type": "kw"} for i in range(8)]).changes_per_min()
