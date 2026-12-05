@@ -75,6 +75,8 @@ Rule: card = wide (fills the slot), prop = small (<= 0.35 W) inside or on its ca
 Open for Kamil (do not block on it): 2D paper vs Zedan 3D+2D A/B; EffectCraft next test; engine installs.
 
 ## Open items carried over (read before each iteration; tick them off in the files)
+- docs/designs/2026-12-05-ref-format-shares.md: refs spend ~23 % on the full face (ours 3 %), ~40 % tile, ~35 % full
+  explanation; start on the tile, end on the full face; full-face shots ~2 s with at most one punch-in. Next iteration target.
 - docs/designs/2026-12-05-video1-review-carryover.md: VIDEO 1 reviewers + content critic. The critic REFUTED 3 claims of the
   ref-study step plan (reveal = word START not end; VjT3 count lands 3.75-5.50 s on 120,000; mascot moves nearly every frame,
   not "2-3 poses per beat") and lists uncovered parts: ending/loop, hook content, face grade, music choice, memes, b-roll source.
