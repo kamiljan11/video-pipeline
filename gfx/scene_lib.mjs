@@ -23,7 +23,9 @@ export const PIP_ZONE = { x: W - 600 - 72 - 60, y: H - 600 - 72 - 20 - 60 };
 export const SIDE = { x: 1640, y: 150, w: 820, h: 1000 };
 // layout "full" (screen only, 27-37 % of a reference Short, C1): no face, the band runs down to the captions (MarginV 540 -> y 1380)
 // layout "split_full" (the references' speaker at the bottom: face over the bottom half, captions on the seam at y 960): 130..890
-export const sceneSafe = sp => (sp.canvas === 'v' ? { x: 60, y: 130, w: 960, h: { corner: 1010, full: 1170, split_full: 760 }[sp.layout] ?? 930 }
+// sp.safe_h: a short with one caption level (plan caption_level) lets a full-screen scene fill down to just above the caption
+// band (build_edl checks 130 + safe_h stays above it); without it the heights below, as before
+export const sceneSafe = sp => (sp.canvas === 'v' ? { x: 60, y: 130, w: 960, h: (typeof sp.safe_h === 'number' && sp.safe_h >= 300 && sp.safe_h <= 1700 ? sp.safe_h : null) ?? { corner: 1010, full: 1170, split_full: 760 }[sp.layout] ?? 930 }
   : sp.layout === 'side' ? { x: SIDE.x + 40, y: SIDE.y + 40, w: SIDE.w - 80, h: SIDE.h - 80 }
   : sp.pip === false ? { x: 120, y: 100, w: W - 240, h: H - 200 } : { x: 110, y: 100, w: PIP_ZONE.x - 140, h: H - 200 });
 export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '#f5b84a', blue: '#6ea8fe', orange: '#ff8a3d', mute: '#8b9096',

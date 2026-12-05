@@ -8,7 +8,7 @@
 // acts and the idle float never fight over the same transform; the track is time-absolute (0 = scene start), so seeking works.
 
 const SIDES = { left: [-1300, 0], right: [1300, 0], top: [0, -1500], bottom: [0, 1500] };
-const DUR = { enter: 0.6, move: 0.6, hop: 0.45, strike: 0.5, roll: 0.9, shake: 0.4, spin: 0.6, exit: 0.5 };
+export const DUR = { enter: 0.6, move: 0.6, hop: 0.45, strike: 0.5, roll: 0.9, shake: 0.4, spin: 0.6, exit: 0.5 };
 export const ACTS = Object.keys(DUR);
 const OUT = 'cubic-bezier(.2,.9,.3,1.15)', INOUT = 'cubic-bezier(.65,0,.35,1)', IN = 'cubic-bezier(.5,0,.9,.4)', LIN = 'linear';
 

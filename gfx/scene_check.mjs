@@ -10,6 +10,7 @@ import fs from 'fs'; import path from 'path';
 import { camKeyframes, colFollow, frameStops, drawnEls, PIP_ZONE, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
+import { DUR as ACT_DUR } from './prop_acts.mjs';
 import { motionProblems, staggerProblems } from './motion_tokens.mjs';
 import { esc, icon } from './html_lib.mjs';
 import { isMain } from './cli.mjs';
@@ -279,6 +280,27 @@ export function readProblems(sp, texts, cam) {
   return out;
 }
 
+// every drawn piece, words or not, stays up long enough for the eye: a ring, a tick, a prop or the mascot that comes in 0.25 s
+// before its card ends is drawn and never seen (Kamil 2026-12-05 short "zrobione" i3: "zostawiasz element na 0.25 sekundy i nie
+// da się realnie oczami zobaczyć"; READ_MIN_S covered only pieces with words). SEEN_MIN_S from its first moment to "gone" (or the
+// card's end); a tick that turns into an X ("x_at") keeps the X up >= SEEN_AFTER_S, the change is the point of the piece;
+// a prop's act (gfx/prop_acts.mjs: enter, move, hop ...) ends >= SEEN_AFTER_S before the piece goes, so its result HOLDS
+// (ref study 2026-12-05 cause 2: objects do the verb and then hold; i3 had the broom's sweep end 0.40 s after its card).
+export const SEEN_MIN_S = 0.8, SEEN_AFTER_S = 0.6;
+export function seenProblems(sp) {
+  const out = [];
+  (sp.els ?? []).forEach((e, i) => {
+    const [a0, a1] = window_(e, sp.dur), n = `${sp.id}: ${e.id ?? `#${i}`} (${e.k})`;
+    if (a1 - a0 < SEEN_MIN_S - 1e-6) out.push(`${n} is on screen ${(a1 - a0).toFixed(2)} s, at least ${SEEN_MIN_S}: bring it in earlier, keep it longer or drop it`);
+    else if (typeof e.x_at === 'number' && a1 - e.x_at < SEEN_AFTER_S - 1e-6) out.push(`${n} turns into an X at ${e.x_at} s and is gone ${(a1 - e.x_at).toFixed(2)} s later, at least ${SEEN_AFTER_S}: the X must be seen`);
+    for (const a of (e.acts ?? []).filter(x => x.do !== 'exit')) {  // an exit's result is the piece gone: nothing to hold
+      const end = (typeof a.at === 'number' ? a.at : a0) + (a.d ?? ACT_DUR[a.do] ?? 0);
+      if (a1 - end < SEEN_AFTER_S - 1e-6) out.push(`${n}: its "${a.do}" ends at ${end.toFixed(2)} s, ${(a1 - end).toFixed(2)} s before it goes (at least ${SEEN_AFTER_S}): the result must hold, start the act earlier or keep the piece longer`);
+    }
+  });
+  return out;
+}
+
 // band fill (observe, 2026-12-01, house-style 9): in 9:16 the references fill the band above the face with their cards
 // (EricWTech card 940x680 in a 960x930 band = 0.72 of it); one wide card 300 px tall in that band reads as a slide. The
 // share = drawn pieces' box x the largest camera scale, over the free area. Below FILL_MIN: narrower pieces (the camera
@@ -532,7 +554,7 @@ async function main() {
       fill.push(...holeProblems(all, rects));
       bad.push(...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
       fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
-      bad.push(...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
+      bad.push(...seenProblems(sp), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();
     }
     for (const sp of floats) {  // the html as render.mjs puts it on the page

@@ -43,7 +43,9 @@ that we can honestly say "cloned", with drawings that follow what is said, not 2
 - A marker/underline never comes before its text. Real facts -> screenshot of the source, zoom/highlight.
 - Music per short, >= 20 dB under voice; SFX on visual events. Retakes always cut.
 - Short stands alone: full thought + payoff without the long.
-- Captions never on faces or under the title.
+- Captions never on faces or under the title. CAPS (v13, accepted), one line, ONE height for the whole short (plan
+  caption_level, 864..1190: refs' band and above every platform UI; 1090 now); "as said" from the ref study was a regression for Kamil
+  (2026-12-05), do not switch case again without his word.
 - Face zoom / punch-in ONLY while the face is full screen; never under a split card (Kamil 2026-12-05 "nikt tak nie robi";
   enforced by framing.flat_under_cards in build_edl).
 - The speaker is cut out: tile at the bottom + head breaking out over its top edge (spec keys face_box/breakout, breakout.py).
@@ -81,4 +83,7 @@ Open for Kamil (do not block on it): 2D paper vs Zedan 3D+2D A/B; EffectCraft ne
 | i3 | speaker tile + head breakout (RVM), zoom only on full face (gate), Obsidian logo, sparse SFX (7), as-said captions, hard cuts, face-only beat, ambient music, guru 170 px | 11 thoughts, 10 ideas, sync 100 %, template 20 %, 1 face-only | sent 2026-12-05 03:57 |
 | i2b | regression check vs v13/D3: guru SVGs were stale (pre-4cedbaf) -> regenerated; face punch-ins (seg_zoom) were missing -> added | same | sent |
 
-Regression checklist before every send: guru/props regenerated from current code (never copied from an old work dir); plan keys vs the last accepted plan (seg_zoom, music palette, end card, no_fade_in); scene_map 0 problems.
+| i4 | captions back to v13 CAPS, one level for the whole short (caption_level), 13 clashes fixed, acts end >= 0.6 s before their piece goes (scene_check seenProblems), run_short.sh + accepted.py | 11 thoughts, 10 ideas, sync 100 %, template 20 % | sent 04:24 with captions at 1740: "za nisko, niewidoczne na social media" -> i4b at 1090 |
+
+Run every short with `run_short.sh <work dir>` (scene_check is a step there; a work dir's own run.sh skipped it in i3).
+Regression checklist before every send: guru/props regenerated from current code (never copied from an old work dir); plan keys vs the last accepted plan (seg_zoom, music palette, end card, no_fade_in, caption_case, caption_y); scene_check 0 clashes; scene_map 0 problems; frames checked at 10-12 fps for captions on faces and pieces that flash.

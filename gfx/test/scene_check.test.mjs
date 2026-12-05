@@ -1,7 +1,7 @@
 // node --test gfx/test/*.test.mjs   (scene_check.mjs: pieces of a scene that cover each other while both are on screen)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clashes, fillProblems, FILL_MIN, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, stampProblems, window_ } from '../scene_check.mjs';
+import { clashes, fillProblems, FILL_MIN, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -239,4 +239,27 @@ test('FILL: in 9:16 one short wide card fills too little of the band above the f
   assert.deepEqual(fillProblems({ ...sp([card]), canvas: undefined }, [{ i: 0, x: 0, y: 0, w: 10, h: 10 }], [[0, 1]], safe), []);  // 16:9: not checked
   assert.deepEqual(fillProblems(sp([mark]), [{ i: 0, x: 0, y: 0, w: 10, h: 10 }], [[0, 1]], safe), []);  // overlays alone: nothing to fill
   assert.equal(FILL_MIN, 0.45);
+});
+
+// Kamil 2026-12-05 short "zrobione" i3: a piece up 0.25 s is drawn and never seen (any kind, not only words)
+test('seenProblems: a ring up 0.25 s before the card ends is named, one up for the whole card is not', () => {
+  const sp = { id: 's', dur: 3, els: [{ k: 'ring', id: 'ul', at: 2.75 }, { k: 'prop', id: 'p', at: 0.2 }] };
+  const out = seenProblems(sp);
+  assert.equal(out.length, 1); assert.match(out[0], /ul \(ring\) is on screen 0\.25 s/);
+});
+test('seenProblems: "gone" ends the window; exactly SEEN_MIN_S passes', () => {
+  assert.equal(seenProblems({ id: 's', dur: 9, els: [{ k: 'prop', at: 1, gone: 1 + SEEN_MIN_S }] }).length, 0);
+  assert.equal(seenProblems({ id: 's', dur: 9, els: [{ k: 'prop', at: 1, gone: 1.5 }] }).length, 1);
+});
+test('seenProblems: a tick whose X is gone 0.3 s after it appears is named', () => {
+  const out = seenProblems({ id: 's', dur: 9, els: [{ k: 'check', id: 'ok', at: 0, x_at: 1.7, gone: 2.0 }] });
+  assert.equal(out.length, 1); assert.match(out[0], /X must be seen/);
+});
+test('seenProblems: an act that ends after the card (cut mid-move) is named, one that holds 0.6 s is not', () => {
+  const late = seenProblems({ id: 's', dur: 7, els: [{ k: 'prop', id: 'miotla', at: 6, acts: [{ do: 'move', at: 6.9, d: 0.45 }] }] });
+  assert.equal(late.length, 1); assert.match(late[0], /"move" ends at 7\.35 s/);
+  assert.equal(seenProblems({ id: 's', dur: 7, els: [{ k: 'prop', at: 5, acts: [{ do: 'hop', at: 5.95 }] }] }).length, 0);
+});
+test('seenProblems: an exit act may end with its card (the piece is gone, nothing to hold)', () => {
+  assert.equal(seenProblems({ id: 's', dur: 3, els: [{ k: 'prop', at: 0, acts: [{ do: 'exit', at: 2.5 }] }] }).length, 0);
 });

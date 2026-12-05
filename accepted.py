@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""accepted.py <work dir>: the shorts loop's regression gate. Every look Kamil accepted or corrected is a rule here, checked on
+plan.json, edl.json, gfx_specs.json and captions.ass BEFORE the render, so a later iteration cannot quietly undo it (Kamil
+2026-12-05 "jak upewnimy się, żeby nie było regresu", after i3 brought back as-said captions, zoom under split cards and
+pieces that clash or flash). Each rule names its style/NOTES_LOG.md row; changing a rule = a new NOTES_LOG row with Kamil's
+words, then the rule here. Exit 1 with every broken rule named; 0 when clean. run_short.sh runs it after build_edl.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+SPLIT_ZOOM = 1.0  # framing.flat_under_cards: the face under a split card is never zoomed
+PROP_MAX_W = 420  # world px: "nie lubię, że jest taki jebitnie duży" (props ~220-340, guru 170)
+CAP_MAX_CHARS = 18  # build_edl groups at most 18 characters: one line at Montserrat 92 on 1080 px
+
+
+def _caps(ass: str) -> list[tuple[str, str]]:
+    """(position tag or '', bare text) of every caption line (style Cap)"""
+    out = []
+    for ln in ass.splitlines():
+        if ln.startswith("Dialogue:") and ",Cap," in ln:
+            txt = ln.split(",", 9)[9]
+            pos = re.search(r"\\pos\(540,(\d+)\)", txt)
+            out.append((pos.group(1) if pos else "", re.sub(r"\{[^}]*\}", "", txt)))
+    return out
+
+
+def r_case(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    return [f"caption_case {plan['caption_case']!r}: captions are CAPS (v13)"] if plan.get("caption_case", "upper") != "upper" else []
+
+
+def r_one_level(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    if plan.get("caption_level") is None:
+        return ["no plan caption_level: the captions follow each layout's own height (one level for the whole short)"]
+    ys = {y for y, _ in _caps(ass)}
+    return [] if ys == {str(plan["caption_level"])} else [f"captions at heights {sorted(ys)}, plan caption_level {plan['caption_level']}"]
+
+
+CAP_BAND = (864, 1190)  # 45-62 % of 1920: refs' caption band (audit C2-G5: 45-56 % over a card, 66-70 % over a face) cut at
+# the platforms' bottom UI (title, buttons, progress bar cover the lowest ~third on TikTok / Reels / Shorts)
+
+
+def r_level_visible(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    lv = plan.get("caption_level")
+    return [f"caption_level {lv}: outside {CAP_BAND[0]}..{CAP_BAND[1]}, under the platforms' UI or off the refs' band"] if lv is not None and not CAP_BAND[0] <= lv <= CAP_BAND[1] else []
+
+
+def r_one_line(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    bad = [t for _, t in _caps(ass) if "\\N" in t or len(t) > CAP_MAX_CHARS]
+    return [f"{len(bad)} caption lines break or exceed {CAP_MAX_CHARS} characters, e.g. {bad[0]!r}"] if bad else []
+
+
+def r_three_formats(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """face full screen (no overlay), speaker cut out at the bottom (split_full + breakout), full-screen explanation (no face)"""
+    out = []
+    for o in edl.get("overlays", []):
+        sp = next((s for s in specs if s.get("id") == o["id"]), {})
+        if sp.get("type") == "end":
+            continue
+        if o.get("split") and not (o.get("layout") == "split_full" and o.get("breakout")):
+            out.append(f"{o['id']}: a split card without the cut-out speaker (layout split_full + breakout)")
+        if o.get("corner"):
+            out.append(f"{o['id']}: the face in a corner circle is not one of the three formats")
+    return out
+
+
+def r_no_zoom_under_split(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    wins = [(o["at"], o["at"] + o["dur"]) for o in edl.get("overlays", []) if o.get("split")]
+    t, out = 0.0, []
+    for s in edl.get("segments", []):
+        d = s["out"] - s["in"]
+        z = s.get("zoom", 1.0)
+        zmax = max(float(z.get("a", 1.0)), float(z.get("b", 1.0))) if isinstance(z, dict) else float(z)  # a ramp: {"a", "b", "t0", "t1"}
+        if zmax > SPLIT_ZOOM and any(a < t + d and t < b for a, b in wins):
+            out.append(f"segment at {t:.2f} s zoom {zmax:g} under a split card")
+        t += d
+    return out
+
+
+def r_flat_props(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    out = []
+    for sp in specs:
+        for e in sp.get("els", []):
+            if e.get("k") != "prop":
+                continue
+            src = str(e.get("src", ""))
+            if src.startswith("file:") and not src.endswith(".svg"):
+                out.append(f"{sp['id']}.{e.get('id')}: prop {src} is not a flat SVG (no rendered 3D)")
+            if float(e.get("w", 0)) > PROP_MAX_W:
+                out.append(f"{sp['id']}.{e.get('id')}: prop w {e['w']} > {PROP_MAX_W} (too big)")
+    return out
+
+
+def r_no_mascot(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05: "wywalmy tę maskotkę, ona jest wsadzona na siłę" (guru props from gfx/guru_rig.mjs, g/*.svg)"""
+    return [f"{sp['id']}.{e.get('id')}: mascot prop {e.get('src')}" for sp in specs for e in sp.get("els", [])
+            if e.get("k") == "prop" and (str(e.get("id", "")).startswith("guru") or "/g/" in str(e.get("src", "")) or str(e.get("src", "")).startswith("file:g/"))]
+
+
+TAIL_S, GAP_S = 0.8, 0.25  # s: the end of a cut looked at; a pause this long followed by voice = a new word begins
+
+
+def tail_onsets(rms: list[float], step: float, quiet: float) -> float | None:
+    """rms per step over the last TAIL_S before a cut: the time from the end at which voice starts again after a pause of at
+    least GAP_S (the cut keeps the start of the next word), or None"""
+    run = 0.0
+    for i, v in enumerate(rms):
+        if v < quiet:
+            run += step
+        elif run >= GAP_S - 1e-9:
+            return round((len(rms) - i) * step, 2)
+        else:
+            run = 0.0
+    return None
+
+
+def _rms(src: str, t0: float, d: float, step: float = 0.05) -> list[float]:
+    import subprocess
+
+    import numpy as np
+    a = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t0:.3f}", "-t", f"{d:.3f}", "-i", src, "-ac", "1", "-ar", "16000",
+                        "-f", "s16le", "-"], capture_output=True, check=True).stdout
+    x = np.frombuffer(a, np.int16).astype(float)
+    n = int(16000 * step)
+    return [float(np.sqrt((x[i:i + n] ** 2).mean())) for i in range(0, len(x) - n + 1, n)]
+
+
+def r_clean_ends(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05: "uciąłeś na końcu słowo czyli, to psuje autonomiczność shorta" (ASR glued "czyli" to the last word,
+    the cut kept its start). Every cut ends on silence or the tail of a word, never on a new word after a pause."""
+    out, srcs = [], edl.get("sources", {})
+    for k, s in enumerate(edl.get("segments", [])):
+        src = srcs.get(s.get("src"))
+        if not src or not Path(src).exists() or s["out"] - s["in"] < TAIL_S:
+            continue
+        rms = _rms(src, s["out"] - TAIL_S, TAIL_S)
+        quiet = max(300.0, 0.08 * max(rms or [0.0]))
+        if (back := tail_onsets(rms, 0.05, quiet)) is not None:
+            out.append(f"segment {k} (source {s['in']:.2f}-{s['out']:.2f} s) ends {back:.2f} s into a new word after a pause: "
+                       "end the keep earlier (fix the word's end in the words file)")
+    return out
+
+
+def r_end_card(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    return [] if any(s.get("type") == "end" for s in specs) else ["no end card (Obejrzyj pełny odcinek + @kamiljan11)"]
+
+
+# (NOTES_LOG row, Kamil's words in short, check)
+RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
+    (86, "napisy jak w v13 (CAPS)", r_case),
+    (89, "napisy w jednej linii na jednym poziomie", r_one_level),
+    (89, "napisy w jednej linii", r_one_line),
+    (91, "napisy widoczne na każdym social media", r_level_visible),
+    (89, "3 formaty: twarz full, wycięty na dole, full tłumaczenie", r_three_formats),
+    (85, "zoom tylko na pełnej twarzy", r_no_zoom_under_split),
+    (82, "bez 3D, nie jebitnie duże", r_flat_props),
+    (13, "plansza końcowa", r_end_card),
+    (92, "bez maskotki na siłę", r_no_mascot),
+    (93, "żadne cięcie nie łapie początku nowego słowa", r_clean_ends),
+]
+
+
+def check(work: Path) -> list[str]:
+    plan = json.loads((work / "plan.json").read_text())
+    edl = json.loads((work / plan.get("edl_out", "edl.json")).read_text())
+    specs = json.loads((work / plan.get("gfx_specs", "gfx_specs.json")).read_text())
+    ass = (work / plan["ass_out"]).read_text() if plan.get("ass_out") else ""
+    return [f"NOTES_LOG {row} ({why}): {p}" for row, why, fn in RULES for p in fn(plan, edl, specs, ass)]
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 1:
+        print("usage: accepted.py <work dir>", file=sys.stderr)
+        return 2
+    bad = check(Path(argv[0]))
+    for b in bad:
+        print("REGRESSION", b)
+    print(f"accepted: {len(RULES)} rules, {len(bad)} broken")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

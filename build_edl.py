@@ -28,9 +28,13 @@ from gfx_types import CORNER, DEFINE, NOTE, SIDE_BOX, SPLIT, SPLIT_FULL, beside,
 
 # keys of the face box under a 9:16 card (assemble.py): caption line y in px, face point in the box height, picture scale
 # (< 1 = smaller picture on its blurred copy; 0 divides by zero in assemble.py, film 2 review 2026-11-04)
+SCENE_GAP = 40  # px between a drawing's bottom and the caption line
+CAP_HALF, HEAD_UP, CHIN = 50, 300, 250  # px: half a caption line (Montserrat 92, outline 7); the head above / below the face point
 BOX_KEYS = (("caption_y", 0, 1920), ("face_anchor", 0.0, 1.0), ("face_zoom", 0.4, 1.0), ("breakout", 0, 400))  # breakout: assemble.py + breakout.py
 
 P = json.loads(Path(sys.argv[1]).read_text())
+if P.get("caption_level") is not None and not (type(P["caption_level"]) is int and 100 <= P["caption_level"] <= 1820):
+    sys.exit(f"caption_level: whole px 100..1820, got {P['caption_level']!r}")
 # one person or two (content_kind.py measured the recording, Kamil 2026-11-22): a plan without "podcast" follows the
 # measurement, so a two-person talk gets the podcast rules (podcast.py framing, word punches) without a hand key
 if (said := kind.from_plan(P)) is not None: print(f"kind: {'talk' if said else 'solo'} (plan key \"podcast\")")
@@ -268,6 +272,18 @@ for g in P.get("gfx", []):
             o[k] = sp[k]
         if o.get("breakout") and (float(o.get("face_zoom", 1.0)) < 1.0 or o["breakout"] > (o.get("face_box") or SPLIT["face_box"])[1]):
             sys.exit(f"{g['id']}: breakout needs face_zoom 1.0 and room above the box (breakout <= face_box y), got {o['breakout']} over {o.get('face_box') or SPLIT['face_box']}")
+        # captions never on the face or the hair (Kamil 2026-12-05 short "zrobione" i3: caption_y 1640 sat on the beard in the
+        # tile, "znowu regres z napisami"). The head is estimated from the tile geometry: the face point sits at face_anchor of
+        # the tall box (face_box y - breakout .. box bottom, framing.tall_crop); the head spans HEAD_UP above it to CHIN below
+        # (calibrated on i3: the line at 1640 covered the beard). The caption line (CAP_HALF each way) stays out of it.
+        fb_ = o.get("face_box") or SPLIT["face_box"]
+        cy_ = P.get("caption_level", o.get("caption_y", SPLIT["caption_y"]))
+        top_ = fb_[1] - (o.get("breakout") or 0)
+        fp_ = top_ + float(o.get("face_anchor", SPLIT_FULL["face_anchor"])) * (fb_[1] + fb_[3] - top_)
+        seam_ = not o.get("breakout") and cy_ <= fb_[1]  # on or above the box's top edge with no breakout: the seam (v13)
+        if not seam_ and fp_ - HEAD_UP < cy_ + CAP_HALF and cy_ - CAP_HALF < fp_ + CHIN:
+            sys.exit(f"{g['id']}: captions at y {cy_} sit on the speaker's head (about {fp_ - HEAD_UP:.0f}..{fp_ + CHIN:.0f} in face box "
+                     f"{fb_}, breakout {o.get('breakout', 0)}): plan caption_level or the card's caption_y above or below it")
     if vert and sp.get("face_corner") and not o.get("split"): o["corner"] = True  # full card (web "full" or float): face in the corner circle
     if sp.get("no_fade_out"): o["no_fade_out"] = True  # cut, not faded: the face box/circle stays to the last frame too
     if vert and sp.get("type") in ("float", "scene", "meme") and sp.get("layout") == "corner": o["corner"] = True
@@ -577,6 +593,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if type(cv) is not int or not 300 <= cv <= 900: sys.exit(f"caption_v: whole px 300..900, got {cv!r}")
         hdr = re.sub(r"^(Style: Cap,(?:[^,]*,){20})\d+,", rf"\g<1>{cv},", hdr, flags=re.MULTILINE)
     # captions pause under a card in their own zone (a "pill" hook card, STYL-SHORTOW R3): never two texts on one spot
+    # one caption level (plan caption_level) is a band no drawing may reach: a 9:16 scene draws from y 130 down 130 + its safe
+    # height (gfx/scene_lib.mjs sceneSafe, "safe_h" or the layout's default); the line (CAP_HALF each way) stays under it
+    for o in ovs:  # "safe_h" (gfx/scene_lib.mjs sceneSafe): a number 300..1700, else the scene would quietly fall back
+        sh = specs.get(o["id"], {}).get("safe_h")
+        if sh is not None and not (type(sh) in (int, float) and 300 <= sh <= 1700):
+            sys.exit(f"{o['id']}: safe_h = drawing height 300..1700 px, got {sh!r}")
+    if P.get("caption_level") is not None:
+        for o in ovs:
+            sp = specs.get(o["id"], {})
+            if sp.get("type") != "scene" or sp.get("canvas") != "v":
+                continue
+            sh = sp["safe_h"] if "safe_h" in sp else {"corner": 1010, "full": 1170, "split_full": 760}.get(sp.get("layout"), 930)
+            if 130 + sh > P["caption_level"] - CAP_HALF - SCENE_GAP:
+                sys.exit(f"{o['id']}: the drawing reaches y {130 + sh:.0f}, the captions sit at {P['caption_level']}: safe_h <= "
+                         f"{P['caption_level'] - CAP_HALF - SCENE_GAP - 130} keeps a {SCENE_GAP} px gap over the caption band")
     for o in ovs:  # the pill css exists only for a 9:16 maxim: anything else would silence captions under nothing
         sp = specs.get(o["id"], {})
         if "pill" in sp and (type(sp["pill"]) is not bool or sp["pill"] and (sp.get("type"), sp.get("canvas")) != ("maxim", "v")):
@@ -589,6 +620,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     CAP_ACC = themes.ass_color(THEME["acc"]) if THEME else "&HC4E22D"  # spoken word in the accent colour
     # caption_case "as_said": words as transcribed (sentence case) instead of CAPS; caption_ahead "dim": a word of the line not
     # said yet stands grey and turns white when said (REF-shorts-proof-cards.md, "Napisy"); both default to the old look
+    # caption_level: ONE height (\\pos y) for every caption line of the short, whatever the layout (Kamil 2026-12-05: "napisy
+    # powinny być w jednej linii na jednym poziomie, inaczej chaos"; ref IVRhHcmFAcE keeps one level). Unset = per layout, as before.
+    LEVEL = P.get("caption_level")  # checked where the plan is read
     CASE = P.get("caption_case", "upper")
     if CASE not in ("upper", "as_said"): sys.exit(f"caption_case: \"upper\" or \"as_said\", got {CASE!r}")
     AHEAD = P.get("caption_ahead", "same")
@@ -647,7 +681,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             e = min([end, w[1] + 0.6] + [q0 for q0, _ in quiet if q0 > w[0]] + [q for sw in split_win for q in sw if q > w[0] + 0.05])
             s = max([w[0]] + [q1 for q0, q1 in quiet if q0 - 0.05 <= w[0] < q1])  # 0.05: card "at" is rounded to ms, the word is not
             if s > w[0] and e - s < PILL_MIN_LEFT: continue  # said under the pill: a line still on when it leaves shows from then, no blank gap
-            cy = next((y for q0, q1, y in cap_pos if q0 - 0.05 <= s < q1), None)
+            cy = LEVEL if LEVEL is not None else next((y for q0, q1, y in cap_pos if q0 - 0.05 <= s < q1), None)
             if cy is not None: txt = f"{{\\an5\\pos(540,{cy})}}" + txt
             ev.append(f"Dialogue: 0,{ts(s, '.')[1:-1]},{ts(e, '.')[1:-1]},Cap,,0,0,0,,{txt}")
     if P.get("hook_text"):

@@ -6,6 +6,7 @@ checks "layout"; assemble.py draws the face box over the card with rounded top c
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -117,6 +118,30 @@ class BuildEdlSplitTest(unittest.TestCase):
             with self.subTest(extra=extra):
                 o = self.overlay({"canvas": "v", **keys, **extra})
                 self.assertEqual({k: o[k] for k in keys}, keys)
+
+    def test_captions_on_the_speaker_are_a_named_error(self):  # Kamil 2026-12-05 i3: caption_y 1640 sat on the beard in the tile
+        tile = {"canvas": "v", "face_box": [90, 1330, 900, 590], "breakout": 340}
+        for cy in (1640, 1300):  # on the beard (i3); on the face
+            with self.subTest(caption_y=cy):
+                r = self.build({**tile, "caption_y": cy})
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("on the speaker's head", r.stderr)
+        self.assertEqual(self.overlay({**tile, "caption_y": 930})["caption_y"], 930)  # above the head
+        self.assertEqual(self.overlay({**tile, "caption_y": 1740})["caption_y"], 1740)  # under the chin (ref IVRhHcmFAcE)
+        self.assertEqual(self.overlay({"canvas": "v", "face_box": [0, 960, 1080, 960], "caption_y": 960})["caption_y"], 960)  # the seam (v13)
+
+    def test_caption_level_puts_every_line_at_one_height_and_is_gated(self):  # Kamil 2026-12-05 "w jednej linii na jednym poziomie"
+        tile = {"canvas": "v", "face_box": [90, 1330, 900, 590], "breakout": 340, "face_anchor": 0.45, "caption_y": 930}
+        r = self.build(tile, caption_level=1740)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ys = set(re.findall(r"\\pos\(540,(\d+)\)", (self.d / "c.ass").read_text()))
+        self.assertEqual(ys, {"1740"})  # the card's own caption_y gives way to the one level
+        r = self.build(tile, caption_level=1640)
+        self.assertNotEqual(r.returncode, 0); self.assertIn("head", r.stderr)
+        for bad in ("x", 2000, 930.5, True):
+            with self.subTest(caption_level=bad):
+                r = self.build({"canvas": "v"}, caption_level=bad)
+                self.assertNotEqual(r.returncode, 0); self.assertIn("caption_level", r.stderr)
 
     def test_a_box_value_ffmpeg_cannot_use_is_a_named_error(self):  # face_zoom 0 divided by zero in assemble.py
         for k, bad in (("face_zoom", 0), ("face_zoom", 1.5), ("face_anchor", 2), ("caption_y", "x"), ("caption_y", True)):

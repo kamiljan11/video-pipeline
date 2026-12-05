@@ -4245,6 +4245,28 @@
     "long": "report",
     "short": "report"
    }
+  },
+  {
+   "id": "plan.caption_level",
+   "kind": "plan",
+   "name": "caption_level",
+   "owner": "montazysta",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "opt.safe_h",
+   "kind": "opt",
+   "name": "safe_h",
+   "owner": "motion-designer",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
   }
  ]
 }

@@ -1,0 +1,71 @@
+"""accepted.py: the shorts loop's regression gate (Kamil 2026-12-05 "jak upewnimy się, żeby nie było regresu")."""
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+import accepted
+
+NOTES = Path(__file__).resolve().parent.parent / "style" / "NOTES_LOG.md"
+TILE = {"split": True, "layout": "split_full", "breakout": 340}
+
+
+def cap(y, t):
+    return f"Dialogue: 0,0:00:00.00,0:00:00.50,Cap,,0,0,0,,{{\\an5\\pos(540,{y})}}{t}"
+
+
+class AcceptedTest(unittest.TestCase):
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp())
+        self.plan = {"edl_out": "edl.json", "gfx_specs": "s.json", "ass_out": "c.ass", "caption_level": 1090}
+        self.edl = {"overlays": [{"id": "a", "at": 0, "dur": 2, **TILE}], "segments": [{"in": 0, "out": 2, "zoom": 1.0}, {"in": 5, "out": 7, "zoom": 1.15}]}
+        self.specs = [{"id": "a", "type": "scene", "els": [{"k": "prop", "id": "p", "src": "file:pp/box.svg", "w": 300}]}, {"id": "e", "type": "end"}]
+        self.ass = "\n".join([cap(1090, "AI MÓWI"), cap(1090, "ZROBIONE")])
+
+    def run_check(self):
+        (self.d / "plan.json").write_text(json.dumps(self.plan)); (self.d / "edl.json").write_text(json.dumps(self.edl))
+        (self.d / "s.json").write_text(json.dumps(self.specs)); (self.d / "c.ass").write_text(self.ass)
+        return accepted.check(self.d)
+
+    def test_the_accepted_look_passes(self):
+        self.assertEqual(self.run_check(), [])  # the zoom at 2-4 s is on the full face, not under the card
+
+    def test_each_regression_is_named_with_its_notes_log_row(self):
+        cases = [
+            (lambda: self.plan.update(caption_case="as_said"), "NOTES_LOG 86"),
+            (lambda: setattr(self, "ass", self.ass + "\n" + cap(930, "INNY POZIOM")), "captions at heights"),
+            (lambda: self.plan.pop("caption_level"), "no plan caption_level"),
+            (lambda: (self.plan.update(caption_level=1740), setattr(self, "ass", cap(1740, "NISKO"))), "platforms' UI"),
+            (lambda: setattr(self, "ass", cap(1090, "ZA DŁUGA LINIA NAPISU TU")), "exceed 18"),
+            (lambda: self.edl["overlays"][0].pop("breakout"), "cut-out speaker"),
+            (lambda: self.edl["segments"][0].update(zoom={"a": 1.0, "b": 1.1}), "under a split card"),
+            (lambda: self.specs[0]["els"][0].update(src="file:pp/box.png"), "flat SVG"),
+            (lambda: self.specs[0]["els"][0].update(w=600), "too big"),
+            (lambda: self.specs.pop(), "end card"),
+        ]
+        for change, want in cases:
+            with self.subTest(want=want):
+                self.setUp(); change()
+                got = self.run_check()
+                self.assertEqual(len(got), 1, got); self.assertIn(want, got[0])
+
+    def test_a_mascot_prop_is_a_regression(self):
+        self.specs[0]["els"].append({"k": "prop", "id": "guru_ok", "src": "file:g/smile.svg", "w": 170})
+        got = self.run_check()
+        self.assertEqual(len(got), 1, got); self.assertIn("NOTES_LOG 92", got[0])
+
+    def test_tail_onsets_finds_a_new_word_after_a_pause_only(self):
+        loud, q = 3000.0, 90.0
+        self.assertEqual(accepted.tail_onsets([loud] * 6 + [q] * 6 + [loud] * 4, 0.05, 300), 0.2)  # "czyli" after 0.3 s pause
+        self.assertIsNone(accepted.tail_onsets([loud] * 10 + [q] * 6, 0.05, 300))  # word ends, silence to the cut
+        self.assertIsNone(accepted.tail_onsets([loud] * 6 + [q] * 3 + [loud] * 7, 0.05, 300))  # 0.15 s dip inside a word
+
+    def test_every_rule_points_at_an_existing_notes_log_row(self):
+        rows = {int(m.group(1)) for m in re.finditer(r"^\| (\d+) \|", NOTES.read_text(), re.MULTILINE)}
+        for row, _, _ in accepted.RULES:
+            self.assertIn(row, rows)
+
+
+if __name__ == "__main__":
+    unittest.main()
