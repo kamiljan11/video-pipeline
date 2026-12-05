@@ -118,6 +118,50 @@ class LongResearchTest(unittest.TestCase):
         self.assertTrue(self.film([], [bad]).scenes_valid()[0])  # a scene the film does not show is not its problem
         self.assertEqual(self.film([], []).scenes_valid(), (True, "no drawn scene"))
 
+    def test_ref_lessons_first_word_reset_and_screen_types(self):  # phase A 2026-12-05: R1, R5, R38
+        said = {0: "AI"}
+        self.assertTrue(self.film([], [], said=said, length=20).first_word_s()[0])  # word at 0.0 s
+        late = self.film([], [], said=said, length=20)
+        late._fw = [(0.6, "AI")]
+        self.assertFalse(late.first_word_s()[0])
+        sc = {"id": "sc", "type": "scene", "els": [{"k": "chip", "id": "a", "at": 0.5}, {"k": "chip", "id": "b", "at": 4.2}]}
+        self.assertTrue(self.film([{"id": "sc", "at": 0.3, "dur": 8}], [sc], length=20).attention_reset()[0])  # piece b at 4.5 s
+        still = {**sc, "els": [{"k": "chip", "id": "a", "at": 0.5}]}
+        ok, detail = self.film([{"id": "sc", "at": 0.3, "dur": 8}], [still], length=20).attention_reset()
+        self.assertFalse(ok); self.assertIn("between 4.0 and 5.0", detail)
+        kinds = ["fan", "flow", "code", "form", "prop"]
+        specs = [{"id": f"s{i}", "type": "scene", "els": [{"k": k}]} for i, k in enumerate(kinds)]
+        ovs = [{"id": f"s{i}", "at": 10 * i, "dur": 8} for i in range(5)]
+        self.assertTrue(self.film(ovs, specs, length=60).screen_types()[0])
+        same = [{"id": f"s{i}", "type": "scene", "els": [{"k": "flow" if i < 3 else k}]} for i, k in enumerate(kinds)]
+        ok, detail = self.film(ovs, same, length=60).screen_types()
+        self.assertFalse(ok); self.assertIn("scene:flow 60%", detail)
+        self.assertTrue(self.film([], [], length=20, sfx_density="sparse").sfx_sparse()[0])
+        self.assertFalse(self.film([], [], length=20).sfx_sparse()[0])
+        self.assertTrue(self.film([], [], length=20, music_moods=[[0, "calm"], [10, "calm"]]).one_bed()[0])
+        self.assertFalse(self.film([], [], length=20, music_moods=[[0, "calm"], [10, "tense"]]).one_bed()[0])
+
+    def test_a_new_film_needs_new_music_and_an_ace_bed_is_judged_by_its_caption(self):  # Kamil 2026-12-04, phase A
+        from unittest import mock
+        led = self.d / "ledger.json"
+        led.write_text(json.dumps({"x::s": {"work": "/elsewhere", "film": "s", "name": "lofi", "key": 2, "at": "2026-12-05T08:00:00",
+                                            "caption": "calm ambient pads"}}))
+        ace = {"name": "ace", "caption": "Calm ambient pads"}
+        with mock.patch.object(film_check, "LEDGER", led):
+            self.assertFalse(self.film([], [], length=20, music_palette={"name": "lofi", "key": 2}).music_palette_new()[0])
+            self.assertTrue(self.film([], [], length=20, music_palette={"name": "lofi", "key": 3}).music_palette_new()[0])
+            self.assertFalse(self.film([], [], length=20, music_palette={"name": "lofi", "key": 3}, music_engine=ace).music_palette_new()[0])
+            new = {**ace, "caption": "warm piano, slow"}
+            self.assertTrue(self.film([], [], length=20, music_palette={"name": "lofi", "key": 2}, music_engine=new).music_palette_new()[0])
+
+    def test_a_scene_with_a_file_prop_finds_it_in_the_work_dir(self):  # short "bramka" 2026-12-05: from a temp dir it was "missing"
+        (self.d / "pp").mkdir()
+        (self.d / "pp/box.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>')
+        sc = {"id": "sc", "type": "scene", "dur": 6, "els": [{"k": "prop", "id": "p", "x": 400, "y": 600, "w": 200, "src": "file:pp/box.svg", "at": 1}]}
+        ok, detail = self.film([{"id": "sc", "at": 10, "dur": 6}], [sc]).scenes_valid()
+        self.assertTrue(ok, detail)
+        self.assertEqual(sorted(p.name for p in self.d.glob(".fc-scenes-*")), [])  # the spec file is gone after the check
+
     def test_a_scene_check_that_cannot_run_or_says_nothing_fails_with_a_reason(self):  # pg-review T3 2026-11-09
         from unittest import mock
         good = {"id": "sc", "type": "scene", "dur": 6, "els": [{"k": "chip", "id": "c", "x": 0, "y": 500, "text": "exit 2", "tone": "bad", "at": 2}]}

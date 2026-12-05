@@ -11,6 +11,8 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | przystanek kamery (`cam`) | `{t, on}`: co kamera kadruje w chwili `t` |
 | rozdział / `chap` | część filmu z `story.json`; karta `chap` otwiera ją na ekranie (do 3 s od pierwszego słowa części) |
 | bramka | sprawdzenie, które zatrzymuje render z nazwą: `edl_guard`, `scene_check`, `film_check` |
+| gotowość (readiness) | `readiness.py`: każda uwaga Kamila i lekcja z refów to pozycja; **done** = bramka w kodzie, uzbrojona i uruchamiana przez `run_short.sh`; **deferred** = bramka przyjdzie z formą fazy B/C; **skipped** = odrzucona z powodem (ADR-0040, `docs/PRODUCTION-READINESS.md`) |
+| fazy A-D | dyrektywa Kamila 2026-12-05 (`docs/DIRECTION.md`): A gotowość bramek, B porównanie z refami, C paleta form, D pełna produkcja shortów |
 | lista kontrolna (checklist) | `style/checklist.json`: co każdy long, short i folder `out/` musi mieć; `skip` w planie = pominięcie z powodem |
 | paleta (muzyki) | `music_palette {name, key}`: inny utwór na każdy film; rejestr w `render/music_ledger.json` |
 | behind | karta za postacią: tekst między tłem a mówiącym (`behind.py`, ADR-0005) |

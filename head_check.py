@@ -21,12 +21,14 @@ if edl:
     skip = [(o["at"], o["at"] + o["dur"]) for o in edl.get("overlays", []) if is_full(specs.get(o["id"], {}))]
     skip += [(b["at"], b["at"] + b["dur"]) for b in edl.get("broll", [])]  # stock b-roll: full frame, no speaker
 cap = cv2.VideoCapture(v); W = cap.get(3); H = cap.get(4); n = cap.get(7); fps = cap.get(5) or 30; dur = n / fps
+if not cap.isOpened() or n <= 0:  # an unreadable video is no pass, whatever the EDL skips (pg-review 2026-12-05 code-1)
+    print(f"head_check: {v} could not be read: nothing measured"); sys.exit(2)
 sw, sh = (360, 640) if H > W else (640, 360)
 det = cv2.FaceDetectorYN.create(str(Path(__file__).resolve().parent / "models" / "face_detection_yunet_2023mar.onnx"), "", (sw, sh), 0.6)
-bad, none, checked = [], [], 0; t = 0.5
+bad, none, checked, tried = [], [], 0, 0; t = 0.5
 while t < dur - 0.5:
     if not any(a - 0.3 <= t <= b + 0.3 for a, b in skip):
-        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000); ok, fr = cap.read()
+        tried += 1; cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000); ok, fr = cap.read()
         if ok:
             checked += 1; _, f = det.detect(cv2.resize(fr, (sw, sh)))
             if f is None or not len(f): none.append(round(t, 1))
@@ -38,3 +40,12 @@ while t < dur - 0.5:
 print(f"C10 {v.split('/')[-1]}: sprawdzono {checked} klatek, głowa przy krawędzi: {len(bad)}, brak twarzy: {len(none)}")
 for b in bad[:15]: print("  krawędź t={:.1f}s (lewo {:.3f}, góra {:.3f}, prawo {:.3f})".format(*b))
 if none: print("  brak twarzy t=", none[:20])
+# a head cut by the frame edge fails the short (run_short.sh step head_check, phase A 2026-12-05: it only printed);
+# frames with no face (b-roll, a card the EDL does not name) are listed, not failed. Nothing measured is no pass (pg-review
+# 2026-12-05, like music_check / loudness_check exit 2): no frame read outside full cards, or no face in any checked frame
+# (a broken model or video), exits 2; a film that is full cards from start to end has nothing to check and passes
+if checked == 0 and tried:  # frames outside the full cards existed but none could be read
+    print("head_check: no frame could be read: nothing measured"); sys.exit(2)
+if checked and len(none) == checked:
+    print(f"head_check: no face in any of {checked} checked frames: the detector or the video is broken"); sys.exit(2)
+sys.exit(1 if bad else 0)

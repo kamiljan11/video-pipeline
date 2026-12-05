@@ -58,6 +58,29 @@ class StyleDiffTest(unittest.TestCase):
             self.assertEqual(style_diff.main([str(d / "ours.mp4"), "--bands", str(d / "b.json"), "--creator", "nobody"]), 2)
         self.assertEqual(style_diff.main(["x.mp4", "--bands", str(d / "missing.json")]), 2)
 
+    def test_plan_mode_fails_an_unwaived_out_metric(self):  # phase A 2026-12-05: "bramka" went to Kamil 3/15 OUT, exit 0
+        d = Path(tempfile.mkdtemp())
+        band = {"layout.share_of_time.full_face": {"p10": 0.1, "p50": 0.2, "p90": 0.3, "n": 9}}
+        (d / "b.json").write_text(json.dumps({"bands": {"all": band}}))
+        fake = mock.MagicMock()
+        fake.analyse.return_value = measured(0.03)
+        plan = d / "plan.json"
+        with mock.patch.dict(sys.modules, {"style_measure": fake}), mock.patch("builtins.print"):
+            plan.write_text("{}")
+            self.assertEqual(style_diff.main(["x.mp4", "--bands", str(d / "b.json"), "--plan", str(plan)]), 1)
+            self.assertEqual(style_diff.main(["x.mp4", "--bands", str(d / "b.json")]), 0)  # no plan: report only
+            plan.write_text(json.dumps({"style_ok": {"layout.share_of_time.full_face": "ok"}}))  # no reason
+            self.assertEqual(style_diff.main(["x.mp4", "--bands", str(d / "b.json"), "--plan", str(plan)]), 1)
+            plan.write_text(json.dumps({"style_ok": {"layout.share_of_time.full_face": "a screen-only explainer, face in the corner"}}))
+            self.assertEqual(style_diff.main(["x.mp4", "--bands", str(d / "b.json"), "--plan", str(plan)]), 0)
+        rows = style_diff.compare(style_diff.metrics(measured(0.03)), band)
+        bad, notes = style_diff.gate(rows, {})
+        self.assertEqual(len(bad), 1); self.assertIn("layout.share_of_time.full_face", bad[0])
+        self.assertTrue(any("no verdict" in n for n in notes))  # metrics with no band are named, not failed
+        lost = {k: v for k, v in style_diff.metrics(measured(0.2)).items() if k != "layout.share_of_time.full_face"}
+        bad, _ = style_diff.gate(style_diff.compare(lost, band), {})
+        self.assertEqual(len(bad), 1); self.assertIn("not measured", bad[0])  # a measure that broke is no pass
+
     def test_one_creator_with_several_channels_is_named_once(self):
         band = {"cuts.per_min": {"p10": 10, "p50": 15, "p90": 20, "n": 9}}
         allb = {"all": band, "chan_a": band, "chan_b": band, "other": {"cuts.per_min": {"p10": 1, "p50": 2, "p90": 3, "n": 9}}}

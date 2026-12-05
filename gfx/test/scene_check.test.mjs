@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { spawnSync } from 'child_process';
-import { itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
+import { itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -369,4 +369,27 @@ test('itemProblems: a tag names one card of a fan, and every card of the fan get
   assert.match(itemProblems(sc([{ k: 'tag', id: 't', to: 'fan.x', text: 'a' }])).join('\n'), /points at "fan\.x"/);
   const flow = [{ type: 'scene', id: 'f', els: [{ k: 'flow', id: 'fl', steps: [{ text: 'a' }, { text: 'b' }] }, { k: 'tag', id: 't', to: 'fl', text: 'x' }] }];
   assert.equal(itemProblems(flow).length, 1);
+});
+
+test('a 9:16 scene with no hero word fails like a clash; the 16:9 long keeps hole and hero as advice (phase A 2026-12-05)', async () => {
+  const { failsOnHoleAndHero } = await import('../scene_check.mjs');
+  assert.equal(failsOnHoleAndHero({ canvas: 'v' }), true);
+  assert.equal(failsOnHoleAndHero({}), false);
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-hero-'));
+  try {
+    const f = path.join(d, 's.json');
+    fs.writeFileSync(f, JSON.stringify([{ type: 'scene', id: 'small', dur: 4, canvas: 'v', look: 'paper', layout: 'full', motion: 'tokens',
+      cam: [{ t: 0, x: 0, y: 0, z: 1 }], els: [{ k: 'chip', id: 'c', x: 100, y: 400, text: 'mały napis', at: 0.2 }] }]));
+    const r = spawnSync('node', [path.join(import.meta.dirname, '..', 'scene_check.mjs'), f], { encoding: 'utf8' });
+    assert.match(r.stdout, /CLASH small: no hero word/, r.stdout + r.stderr);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('markBeforeText: a ring drawn before the text it marks fails; after it, or around nothing, passes (Kamil 2026-12-04)', () => {
+  const s = at => sp([{ k: 'chip', id: 'cena', text: '40 zł', at: 2 }, { k: 'ring', id: 'r', w: 300, h: 120, at }, { k: 'chip', id: 'far', text: 'x', at: 0 }]);
+  const rects = [{ i: 0, x: 100, y: 100, w: 260, h: 100 }, { i: 1, x: 80, y: 90, w: 300, h: 120 }, { i: 2, x: 900, y: 900, w: 100, h: 80 }];
+  const out = markBeforeText(s(1), rects);
+  assert.equal(out.length, 1); assert.match(out[0], /ring r at 1\.00 s marks cena, which enters at 2\.00 s/);
+  assert.deepEqual(markBeforeText(s(2.3), rects), []);
 });

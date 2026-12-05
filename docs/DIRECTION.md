@@ -6,6 +6,9 @@ direction survives compaction and new sessions.
 ## Current directive (Kamil 2026-12-05 ~09:30, via orchestrator) — phases in order, none skipped
 Full text: `~/.config/Claude/side-session-notes/local_5ee5e675-fce9-4fa1-af48-d5f47a0e4b25/2026-12-05-video2-full-production.md`.
 A. `docs/PRODUCTION-READINESS.md`: every Kamil remark + every lesson of the creator analyses -> a gate with proof; no gate = not done.
+   Gates built 2026-12-05 (ADR-0040; the deferred items (count: `python3 readiness.py --check`) go to B/C with `defer_phase`; a deferred Kamil remark closes only with a gate in the shorts loop, or a skip with `measure_proof`; phase D starts only at `readiness.py --phase D` = 0): `python3 readiness.py` writes it; `run_short.sh` runs `readiness.py --check` first; `--phase D`
+   fails while an item is "deferred" (its gate comes with a phase B/C form). A new Kamil remark: NOTES_LOG row -> gate + test
+   -> item in `style/readiness_kamil.json`.
 B. Rubric score vs refs (`style/REF-style-clone-rubric.md`): equal or better -> go on, worse -> fix first.
 C. Creative palette in numbers: forms of showing an idea now; new ones from iconography / infographics turned into animations driven
    by the sentence's meaning; ideation may branch to subagents / side sessions; no template repeats within a short.

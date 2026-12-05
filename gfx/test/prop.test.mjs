@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { propSource, resolveProps } from '../prop_lib.mjs';
 import { checkScene, scene } from '../scene_lib.mjs';
-import { checkActs, partTrack, propName } from '../prop_acts.mjs';
+import { actsTrack, checkActs, partTrack, propName } from '../prop_acts.mjs';
 import { propArtSvg } from '../prop_art.mjs';
 import { esc, icon } from '../html_lib.mjs';
 
@@ -60,7 +60,13 @@ test('prop acts: checked, turned into one time-absolute keyframe track with impa
   assert.match(tr.css, /^@keyframes pa1\{0\.000%\{transform:translate\(-1300px,0px\)/);   // off frame until it enters
   assert.match(tr.css, /100\.000%\{transform:translate\(0px,0px\) rotate\(0deg\)/);         // back home after the strike
   assert.equal(tr.style, 'animation:pa1 2.00s linear 0s both');
-  assert.deepEqual(tr.bursts.map(t => +t.toFixed(2)), [1.85]);
+  assert.deepEqual(tr.bursts.map(t => +t.toFixed(2)), [1.6]);                              // the hit lands 0.1 s after "at"
+});
+
+test('a strike has no wind-up turn before the hit', () => {  // ref lesson R49: 0 of 13 ref acts anticipate (readiness R49 gate)
+  const tr = actsTrack([{ do: 'enter', from: 'left', at: 0.5 }, { do: 'strike', at: 1.5 }], 'pa1');
+  assert.doesNotMatch(tr.css, /rotate\(-\d/);
+  assert.match(tr.css, /rotate\(\d/);  // the strike still turns (forward), so the check above is not vacuous
 });
 
 test('a prop with acts is drawn inside its act wrapper; bad acts fail the scene check', () => {
@@ -69,7 +75,7 @@ test('a prop with acts is drawn inside its act wrapper; bad acts fail the scene 
   assert.deepEqual(checkScene(sp), []);
   const html = scene(sp, esc, icon);
   assert.match(html, /<div class="pra pp\w+" style="animation:pa\w+ 1\.90s linear 0s both"><div class="prw"/);
-  assert.match(html, /class="prb"[^>]*scburst \.45s [^"]* 1\.75s both/);
+  assert.match(html, /class="prb"[^>]*scburst \.45s [^"]* 1\.50s both/);
   assert.match(checkScene({ ...sp, els: [{ ...sp.els[0], acts: [{ do: 'strike', at: 9 }] }] }).join(''), /"at" = seconds 0\.\.dur/);
 });
 

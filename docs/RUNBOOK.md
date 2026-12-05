@@ -52,8 +52,15 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 
 Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_short.sh`, Kamil akceptuje), potem long z ich zaakceptowanych scen.
 - Uruchom: `systemd-run --user --unit=short-<it> -p MemoryMax=14G --working-directory=<work> bash -c "~/Dane/video-pipeline/run_short.sh . > run.log 2>&1"`.
-  Kroki: gen -> scene_check -> edl -> accepted -> beds -> gfx -> asm; każdy z limitem `STEP_TIMEOUT` (domyślnie 5400 s), wolne
+  Kroki: readiness -> gen -> scene_check -> edl -> accepted -> film_check -> beds -> gfx -> asm -> kontrole renderu; każdy z limitem `STEP_TIMEOUT` (domyślnie 5400 s), wolne
   miejsce >= 8 GB na dysku katalogu roboczego, na końcu `DONE <plik> <w,h> <długość>` albo `FAIL <krok>` + ogon logu.
+- `FAIL readiness` (krok 1): bramka uwagi Kamila albo lekcji z refów zniknęła, przestała failować albo wypadła z pętli;
+  `python3 readiness.py --check` nazywa pozycję. Nowa uwaga Kamila: wiersz NOTES_LOG -> bramka + test (fail na starym
+  przypadku) -> pozycja w `style/readiness_kamil.json` (`gate`, albo `skip` z powodem, albo `defer` + `defer_phase`) ->
+  `python3 readiness.py` (pisze `docs/PRODUCTION-READINESS.md`; odrzucone uwagi Kamila są na jego liście na górze).
+  Pełna produkcja tylko gdy `python3 readiness.py --phase D` = 0 (ADR-0040).
+- Po renderze: `music_check`, `loudness_check` (-14 +-1 LUFS), `head_check` (exit 2 = nic nie zmierzone), `retake_check`,
+  `style_diff --plan` (OUT bez `style_ok` z powodem w planie = FAIL).
 - `FAIL accepted`: `accepted.log` ma linie `REGRESSION NOTES_LOG <wiersz> (<uwaga Kamila>): <co>`. Popraw `gen.py` (plan/specs)
   albo plik słów (`base.cw.json`, np. koniec słowa sklejonego przez ASR), nie regułę. Reguła zmienia się tylko z nowym wierszem
   NOTES_LOG i słowami Kamila.

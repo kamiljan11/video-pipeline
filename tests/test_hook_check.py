@@ -29,7 +29,9 @@ class KillerTest(unittest.TestCase):
                 self.assertEqual(H.problems(hook), [])
 
     def test_length_and_the_first_frame(self):
-        self.assertIn("14 words (max 12)", H.problems("Jak przez rok traciłem czas na pisanie kodu, który AI pisze za mnie dziś"))
+        self.assertIn("14 words (max 8)", H.problems("Jak przez rok traciłem czas na pisanie kodu, który AI pisze za mnie dziś"))
+        # NOTES_LOG 56 (Kamil 2026-11-15, K60): <= 8 words; a 10-word lite hook ("Szlaban, nie tabliczka...") was weaker
+        self.assertIn("10 words (max 8)", H.problems("Szlaban, nie tabliczka: tak trzymam AI w ryzach 3 razy"))
         self.assertTrue(any(b.startswith("no text") for b in H.problems(GOOD[0], on_screen=False)))
         self.assertEqual(H.problems("   "), ["empty hook"])
 

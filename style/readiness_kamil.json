@@ -1,0 +1,970 @@
+[
+ {
+  "id": "K1",
+  "quote": "znowu regres z napisami czytanymi, sprawdź jak to wcześniej było",
+  "date": "2026-12-05",
+  "notes_log": 86,
+  "requirement": "Captions stay CAPS as in the accepted v13 look (no as-said case)",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_case",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K2",
+  "quote": "napisy transkryptu powinny być w jednej linii na jednym poziomie, bo inaczej chaos",
+  "date": "2026-12-05",
+  "notes_log": 89,
+  "requirement": "Every caption is one line and all lines sit at one height (plan caption_level)",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_one_level",
+   "kind": "accepted"
+  },
+  "note": "line length: r_one_line in same file"
+ },
+ {
+  "id": "K3",
+  "quote": "te napisy dałeś tak nisko, że na każdym social media nie będą widoczne",
+  "date": "2026-12-05",
+  "notes_log": 91,
+  "requirement": "Caption level lies in the band visible above the TikTok/Reels/Shorts UI (864..1190 px)",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_level_visible",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K4",
+  "quote": "znowu regres z napisami czytanymi",
+  "date": "2026-12-05",
+  "notes_log": 86,
+  "requirement": "Captions and title never sit over the speaker's face or beard",
+  "gate": {
+   "file": "tests/test_vertical_web.py",
+   "token": "test_captions_on_the_speaker_are_a_named_error",
+   "kind": "test",
+   "covers": "build_edl.py"
+  },
+  "note": "build_edl.py CAP_HALF raises the named error at plan time"
+ },
+ {
+  "id": "K5",
+  "quote": "czy dalej trzymasz się 3 typów formatu",
+  "date": "2026-12-05",
+  "notes_log": 89,
+  "requirement": "Only 3 formats: full face, speaker cut out at the bottom, full-screen explanation (no corner circle)",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_three_formats",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K6",
+  "quote": "miałem być wycięty na ekranie i nie jestem wycięty",
+  "date": "2026-12-05",
+  "notes_log": 83,
+  "requirement": "A split card shows the speaker cut out with head breakout (split_full + breakout)",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_three_formats",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K7",
+  "quote": "zoomy na podzielonym ekranie ... nikt tak nie robi ... kolejny regres",
+  "date": "2026-12-05",
+  "notes_log": 85,
+  "requirement": "Face zoom / punch-in only on the full-screen face, never under a card",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_no_zoom_under_split",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K8",
+  "quote": "tam nie było takiego dziwnego 3d ... nie lubię, że jest taki jebitnie duży",
+  "date": "2026-12-05",
+  "notes_log": 82,
+  "requirement": "Props are flat 2D paper SVG, not rendered 3D, and not huge (width cap)",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_flat_props",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K9",
+  "quote": "tez są ogromne, zobacz sobie jak oni to rozwiązali - myśl o kompozycji",
+  "date": "2026-12-05",
+  "notes_log": 82,
+  "requirement": "Stacked content must not make the scene camera zoom out so everything is tiny (grow_zmax <= 1.3, camera scale < ~1.6)",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "readProblems",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K10",
+  "quote": "wywalmy tę maskotkę, ona jest wsadzona widzę na siłę",
+  "date": "2026-12-05",
+  "notes_log": 92,
+  "requirement": "No guru/mascot prop in shorts until Kamil asks again",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_no_mascot",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K11",
+  "quote": "wspominam nazwę własną obsydian, to normalne by było, żeby logo wstawić",
+  "date": "2026-12-05",
+  "notes_log": 84,
+  "requirement": "A named product shown on screen carries its official logo at the word",
+  "gate": null,
+  "why_no_gate": "NOTES_LOG 84 is 'do zrobienia'; a gate would fail a scene_map thought whose words name a known brand (style/brand.json list) with no logo/img piece",
+  "defer_phase": "C",
+  "defer": "phase C: the logo-at-the-word form with a names-with-logos list per recording (style/brand.json, like cetus_logo); whisper proper nouns are not found reliably without that list"
+ },
+ {
+  "id": "K12",
+  "quote": "a na shortach ogladnij pelny odcinek cos typu co mielismy i nasze konto yt itp",
+  "date": "2026-12-04",
+  "notes_log": null,
+  "requirement": "Short ends with the full-screen end card 'obejrzyj pełny odcinek' + our YT channel",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_end_card",
+   "kind": "accepted"
+  },
+  "note": "film_check short.end (ends_on_the_last_word) blocks an end board unless plan end_card + waiver; r_end_card only checks that an end spec exists, not its text"
+ },
+ {
+  "id": "K13",
+  "quote": "czasami się dziwnie nakładają niektóre elementy, czy możemy dodać jakąś świadomość kompozycji?",
+  "date": "2026-12-05",
+  "notes_log": 87,
+  "requirement": "No pieces overlapping or clashing in a scene; scene_check is a mandatory run_short step",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "clashes",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K14",
+  "quote": "pracuj głębiej nad zasadami kompozycji",
+  "date": "2026-12-05",
+  "notes_log": 96,
+  "requirement": "Neighbouring pieces keep AIR = 24 px between them; touching is a clash",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "AIR",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K15",
+  "quote": "zostawiasz element na 0,25 sekundy i nie da się realnie oczami zobaczyć",
+  "date": "2026-12-05",
+  "notes_log": 88,
+  "requirement": "Every piece stays >= 0.8 s on screen and a prop act ends >= 0.6 s before the piece goes",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "seenProblems",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K16",
+  "quote": "elementy znikają, zanim da się je przeczytać",
+  "date": "2026-11-05",
+  "notes_log": 4,
+  "requirement": "A piece with words stays on screen at least reading time (0.6 s + 0.25 s/word, min 1.2 s)",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "readProblems",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K17",
+  "quote": "tablice boczne za małe na telefon",
+  "date": "2026-11-05",
+  "notes_log": 15,
+  "requirement": "Text after camera scale >= 30 px (9:16) on the frame so it reads on a phone",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "MIN_TEXT_PX",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K18",
+  "quote": "stempel musi siedzieć na rzeczy, którą ocenia",
+  "date": "2026-11-05",
+  "notes_log": 16,
+  "requirement": "A stamp sits on or within 40 px of the piece it judges",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "stampProblems",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K19",
+  "quote": "podkreślenie w kółku nie w tym miejscu",
+  "date": "2026-11-08",
+  "notes_log": 18,
+  "requirement": "Rings, underlines and arrows hit their target (anchored by id, not hand coordinates)",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "drawProblems",
+   "kind": "scene_check"
+  },
+  "note": "handPlaced also fails hand-placed marks"
+ },
+ {
+  "id": "K20",
+  "quote": "ucięłeś na końcu słowo czyli i to psuje trochę autonomiczność shorta, brzydko jest",
+  "date": "2026-12-05",
+  "notes_log": 93,
+  "requirement": "No cut ends on the start of a new word after a pause",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_clean_ends",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K21",
+  "quote": "jak masz pełny ekran, to nie używasz pełnego ekranu ... pod tymi napisami rysować i pisać",
+  "date": "2026-12-05",
+  "notes_log": 94,
+  "requirement": "A full-screen explanation draws above AND below the caption band, only the band stays free",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "bandProblems",
+   "kind": "scene_check"
+  },
+  "note": "accepted.py r_full_earned checks the same split on the specs"
+ },
+ {
+  "id": "K22",
+  "quote": "kiedy pisze gotowe - poproś o dowód - to mogło być śmiało na jednym ekranie",
+  "date": "2026-12-05",
+  "notes_log": 100,
+  "requirement": "Format follows how much there is to show: full screen only with pieces on both sides of captions, else the speaker tile",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_full_earned",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K23",
+  "quote": "tutaj masz 0.25 s jest moja gęba, źle się chyba zaczyna",
+  "date": "2026-12-05",
+  "notes_log": 95,
+  "requirement": "No format blink: the bare face never shows < 0.5 s between or before cards",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_no_flash",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K24",
+  "quote": "wypełniaj pustkę nowymi formami, a nie przesuwaj te, co były przystosowane do ciasnej formy",
+  "date": "2026-12-05",
+  "notes_log": 98,
+  "requirement": "The space under the captions carries a NEW form that adds to the sentence, not the old pieces spread apart",
+  "gate": null,
+  "why_no_gate": "Only emptiness and both-sides placement are gated (bandProblems, r_full_earned); a gate would check that pieces below the band are new ids/kinds that the thought introduces (scene_map pieces) and none were moved from above",
+  "defer": "'a NEW form under the captions' needs the form catalogue of phase C (creative palette); bandProblems + r_full_earned hold emptiness and placement today",
+  "defer_phase": "C"
+ },
+ {
+  "id": "K25",
+  "quote": "ten znak się obraca 360, to jest strasznie chujowe",
+  "date": "2026-12-05",
+  "notes_log": 99,
+  "requirement": "No prop turns around itself (roll/spin acts); a prop does the spoken verb and holds",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_no_spin",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K26",
+  "quote": "jaka różnica potężna jakościowa … ma animacje przy tych kartach",
+  "date": "2026-12-05",
+  "notes_log": 105,
+  "requirement": "Every scene carries 1-3 hero words/numbers at 70-110 px like the refs",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "failsOnHoleAndHero",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K27",
+  "quote": "między przejściami ekranów nie zostaje coś na mikrosekundy ale widoczne dla oka",
+  "date": "2026-12-05",
+  "notes_log": 102,
+  "requirement": "No stray frames at card transitions: card held to its window, matte reset at jump cuts",
+  "gate": {
+   "file": "tests/test_breakout.py",
+   "token": "test_clean_edges_never_mixes_two_shots",
+   "kind": "test",
+   "covers": "breakout.py"
+  },
+  "note": "framing.card_hold has no own test; no frame-by-frame check on the final render"
+ },
+ {
+  "id": "K28",
+  "quote": "powinieneś wskazać ekran, bo to źródło",
+  "date": "2026-12-05",
+  "notes_log": 104,
+  "requirement": "When the speaker talks about a thing he saw, the card is the REAL screenshot with a source chip",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "SOURCE_CUES",
+   "kind": "other"
+  },
+  "note": "run_short.sh step scene_map exits 1 when the cue has no source/source_why"
+ },
+ {
+  "id": "K29",
+  "quote": "a tez jak o prawdziwych faktach mowi to czy jestesmy w stanie pokazac nagranie ekranu ... i podkreslic zoomwac fakty?",
+  "date": "2026-12-04",
+  "notes_log": null,
+  "requirement": "Facts get a screenshot/screen recording and the fact is highlighted and zoomed",
+  "gate": null,
+  "why_no_gate": "scene_map source_problem only demands a source screenshot or a reason; no check that a highlight/zoom piece (ring/camera stop) lands on the fact",
+  "defer": "a fact screenshot needs the real source screen; scene_map source_problem demands one or a reason; the highlight/zoom on it is part of the phase C screenshot form",
+  "defer_phase": "C"
+ },
+ {
+  "id": "K30",
+  "quote": "dwa razy wrzucasz GOTOWE, ładujesz od nowa",
+  "date": "2026-12-05",
+  "notes_log": 106,
+  "requirement": "A chat that goes on is one screen: next bubble added, not redrawn after a cut",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "replayProblems",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K31",
+  "quote": "to, co mówię, dopisz w czacie, to jest jeden prompt, a ty to na dwa podzieliłeś",
+  "date": "2026-12-05",
+  "notes_log": 107,
+  "requirement": "A prompt said in one breath is one code block (no two blocks with the same title in a scene)",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "replayProblems",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K32",
+  "quote": "transkrypcja logicznie sensowna, napisałeś OBSIDIANĘ, a ma być OBSYDIANA",
+  "date": "2026-12-05",
+  "notes_log": 108,
+  "requirement": "Known mis-hearings are corrected from style/terms.json before captions",
+  "gate": {
+   "file": "build_edl.py",
+   "token": "terms.fix",
+   "kind": "build_edl"
+  },
+  "note": "auto-fix in build_edl (terms.fix), not a failing check; one row per Kamil spelling fix"
+ },
+ {
+  "id": "K33",
+  "quote": "nie pilnujesz kompozycji, y się nie mieści w okienku",
+  "date": "2026-12-05",
+  "notes_log": 110,
+  "requirement": "Text never cut by its own box (> 2 px of a letter)",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "clippedWords",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K34",
+  "quote": "to wychodzi poza ekran - pilnuj tego, napraw tutaj i pilnuj, żeby następnym razem nie działo się tak",
+  "date": "2026-12-05",
+  "notes_log": 113,
+  "requirement": "No card or word cut by the frame edge while the camera rests or zooms (>= 0.5 s)",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "cutProblems",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K35",
+  "quote": "na tym tle białym dodać subtelne tło, żeby się coś ruszało, falowało, w stylu kamiljan.com",
+  "date": "2026-12-05",
+  "notes_log": 111,
+  "requirement": "Every drawn scene has the subtle moving bg 'flow' behind it",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_moving_bg",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K36",
+  "quote": "strzałka nie do końca wskazuje to, co trzeba, i drugi tekst powinien wskazywać na drugą kartę",
+  "date": "2026-12-05",
+  "notes_log": 112,
+  "requirement": "A pointer at a fan/flow names one item, and a fan has a tag on every card or none",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "itemProblems",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K37",
+  "quote": "muzyka jest trochę rozpraszająca, może lekko za głośna",
+  "date": "2026-12-05",
+  "notes_log": 114,
+  "requirement": "Short bed at music_db <= -12 and a calm ACE caption (no busy words)",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_calm_music",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K38",
+  "quote": "animacja szlabanu: logicznie szlaban powinien się zamykać",
+  "date": "2026-12-05",
+  "notes_log": 115,
+  "requirement": "A prop with affordances must use one on its word (barrier closes/opens), a gesture alone fails",
+  "gate": {
+   "file": "gfx/prop_acts.mjs",
+   "token": "checkActs",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K39",
+  "quote": "stop wraca do poprawek: powinna być strzałka, która jest rysowana",
+  "date": "2026-12-05",
+  "notes_log": 116,
+  "requirement": "A way-back in a flow is a drawn arrow ('back'), not a word saying it",
+  "gate": null,
+  "why_no_gate": "flow 'back' is a feature only; a gate would fail a flow/sequence thought whose words say 'wraca/z powrotem' with no back stroke in the spec",
+  "defer": "flow 'back' exists since NOTES_LOG 116; telling a way-back sentence from the words needs the thought->form mapping of phase C (scene_map), not a word list",
+  "defer_phase": "C"
+ },
+ {
+  "id": "K40",
+  "quote": "jak upewnimy się, żeby nie było regresu",
+  "date": "2026-12-05",
+  "notes_log": 90,
+  "requirement": "Every accepted look is a rule naming its NOTES_LOG row, run by run_short.sh before the render",
+  "gate": {
+   "file": "tests/test_accepted.py",
+   "token": "test_every_rule_points_at_an_existing_notes_log_row",
+   "kind": "test",
+   "covers": "accepted.py"
+  },
+  "note": "accepted.py RULES + run_short.sh step accepted"
+ },
+ {
+  "id": "K41",
+  "quote": "sie mylilem na video czy celowo pominąłes ucięcie pomyłek przez to że testujesz?",
+  "date": "2026-12-04",
+  "notes_log": 30,
+  "requirement": "Retakes and slips are always cut, the better take kept",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.retakes",
+   "kind": "film_check"
+  },
+  "note": "film_check retakes_left runs in run_v4.sh; run_short.sh (shorts loop) does NOT call film_check or retake_check"
+ },
+ {
+  "id": "K42",
+  "quote": "tez dla kazdego shorta powinna byc inna muzyka",
+  "date": "2026-12-04",
+  "notes_log": null,
+  "requirement": "Each short has its own music (palette), not the default bed",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.music_palette",
+   "kind": "film_check"
+  },
+  "note": "checks only that music_palette is set; 'differs from the last film' (music_palette_new) is long-only; not called by run_short.sh"
+ },
+ {
+  "id": "K43",
+  "quote": "muzyka tez sie zemienia dziwnie pare razy w krotkim video",
+  "date": "2026-12-04",
+  "notes_log": null,
+  "requirement": "One ambient bed per short, no mood switches inside a short",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.one_bed",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "K44",
+  "quote": "widze ze masz tendencje robienia muzyki w jednym danym stylu jakims syncbeat",
+  "date": "2026-12-04",
+  "notes_log": null,
+  "requirement": "Music style varies with the short's content, not always syncbeat",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.music_new",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "K45",
+  "quote": "muzyka za cicha",
+  "date": "2026-11-05",
+  "notes_log": 21,
+  "requirement": "Music is audible but quiet: voice 20-28 dB over the bed, no speech window under 10 dB",
+  "gate": {
+   "file": "music_check.py",
+   "token": "MIN_DB",
+   "kind": "other"
+  },
+  "note": "run_v4.sh runs it (long); run_short.sh does not"
+ },
+ {
+  "id": "K46",
+  "quote": "widze ze jak podkreslasz to najpierw idzie podkreslenie a potem tekst dziwnie to wyglada",
+  "date": "2026-12-04",
+  "notes_log": 49,
+  "requirement": "A marker/underline never appears before the text it marks",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "markBeforeText",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K47",
+  "quote": "i co kreatynosc i różnorodnosc tego rysowania jest tak samo duża i wyjatkowa jak na tych filmikach?",
+  "date": "2026-12-04",
+  "notes_log": 59,
+  "requirement": "Drawing variety: at least 4 main piece kinds per film, no two thoughts in a row with the same shape and kind",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "MIN_KINDS",
+   "kind": "other"
+  },
+  "note": "short.scene_unique / short.scene_visual in checklist are only warn"
+ },
+ {
+  "id": "K48",
+  "quote": "musimy znalesc sposob zeby on realnie sluchal i rysowal do tego co mowily a nie mial sztywne 2-3 sposoby",
+  "date": "2026-12-01",
+  "notes_log": null,
+  "requirement": "Pieces are drawn from the spoken words and land within 0.6 s before / 1.2 s after their word",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "SYNC_LATE",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "K49",
+  "quote": "co do ikon ty ich nie animowales ich ruch tylko po prostu one sobie wiszą zawieszone",
+  "date": "2026-12-05",
+  "notes_log": null,
+  "requirement": "Icons/graphics act (real action/animation), not hang or float",
+  "gate": null,
+  "why_no_gate": "checkActs covers only props that declare affordances; a gate would fail an icon/prop piece in a scene with no act, enter and motion beyond float",
+  "defer": "object-specific acts are phase C (prop actions for 9 props, ref lesson R46); checkActs holds props that declare affordances",
+  "defer_phase": "C"
+ },
+ {
+  "id": "K50",
+  "quote": "teksty nawet w filmikach maja taka głebie jak je ludzie robią nie sa takie płaskie",
+  "date": "2026-12-05",
+  "notes_log": null,
+  "requirement": "Text has depth and real animation, not flat",
+  "gate": null,
+  "why_no_gate": "Visual quality, no measurable check defined",
+  "defer": "'depth and real animation' of text has no measure; phase B compares our render with the refs side by side",
+  "defer_phase": "B"
+ },
+ {
+  "id": "K51",
+  "quote": "czasami potrafisz usunac jeden element i zostawic dzire na kompozycji",
+  "date": "2026-12-05",
+  "notes_log": null,
+  "requirement": "Removing one piece must not leave a hole in the composition",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "failsOnHoleAndHero",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "K52",
+  "quote": "zanim przedstawimy cala idee to czasami sa rzeczy zamazane i w trakcie video je odkrywamy",
+  "date": "2026-12-05",
+  "notes_log": null,
+  "requirement": "Some videos blur parts and reveal them as the idea unfolds",
+  "gate": null,
+  "why_no_gate": "Feature wish, no spec or check",
+  "defer": "blur-and-reveal is a phase C form (withhold-and-reveal, ref lesson R45); its gate comes with the form",
+  "defer_phase": "C"
+ },
+ {
+  "id": "K53",
+  "quote": "a tu zobacz jak na dole fajnie gosc jest wyciety i jak fajnie to wspolgra jak calego go pokazuje",
+  "date": "2026-12-05",
+  "notes_log": null,
+  "requirement": "Fixed-zone composition: speaker head breaks out of a rounded tile at the bottom",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_three_formats",
+   "kind": "accepted"
+  },
+  "note": "same gate as the cut-out speaker row; tests/test_breakout.py for the matte"
+ },
+ {
+  "id": "K54",
+  "quote": "jak mnie pokazujesz w jakimś okienku na ekranie w shorcie to musisz to robić tak żebym cały się mieścił w kadrze",
+  "date": "2026-11-15",
+  "notes_log": 57,
+  "requirement": "Face window shows the whole head (forehead and chin) inside its frame",
+  "gate": {
+   "file": "head_check.py",
+   "token": "YuNet",
+   "kind": "other"
+  },
+  "note": "post-render tool, not called by run_short.sh/film_check; film_check metric for window head fit does not exist"
+ },
+ {
+  "id": "K55",
+  "quote": "kółko w shorcie to ultra zbliżenie twarzy",
+  "date": "2026-11-05",
+  "notes_log": 9,
+  "requirement": "Corner circle is cut from the recording around the head (head and shoulders)",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.head_track",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "K56",
+  "quote": "memy źle dobierane są brakuje nam jakiegoś zrozumienia memów wg kontekstu",
+  "date": "2026-11-15",
+  "notes_log": 44,
+  "requirement": "Memes off unless the plan asks (nie uzywaj memow bo nie umiesz); fit and freshness reviewed",
+  "gate": {
+   "file": "tests/test_meme.py",
+   "token": "test_memes_are_off_unless_the_plan_asks",
+   "kind": "test",
+   "covers": "build_edl.py"
+  },
+  "note": "film_check short.meme_review / short.meme_fresh cover fit and freshness"
+ },
+ {
+  "id": "K57",
+  "quote": "strzalkami pokazujesz kolejnosc przeplywu a to w cale nie o to chodzilo",
+  "date": "2026-11-24",
+  "notes_log": 75,
+  "requirement": "Flow arrows only for order or cause; relations use node + line without arrowheads",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "SHAPES",
+   "kind": "other"
+  },
+  "note": "partial: flow also fits 'list' shape, so a list thought with arrows still passes"
+ },
+ {
+  "id": "K58",
+  "quote": "nie ma potrzebuy tego ekranu tutaj dwac dlaczego?",
+  "date": "2026-11-24",
+  "notes_log": 76,
+  "requirement": "A scene must carry content not in the speech; pointless screens are dropped",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.meaning",
+   "kind": "film_check"
+  },
+  "note": "meaning_reviewed = content_review pass; scene_map requires every piece to belong to a thought; not called by run_short.sh"
+ },
+ {
+  "id": "K59",
+  "quote": "tutaj sie paleta barw zmienia to blad",
+  "date": "2026-11-22",
+  "notes_log": 66,
+  "requirement": "Face/wall colour and exposure stay stable across a take (color_ref gains)",
+  "gate": {
+   "file": "tests/test_color_ref.py",
+   "token": "test_a_drift_is_taken_back_to_the_median",
+   "kind": "test",
+   "covers": "color_ref.py"
+  },
+  "note": "correction applied in assemble.py colour(), no failing gate on the final render"
+ },
+ {
+  "id": "K60",
+  "quote": "wcześniej te shorty miały taki tytuł jednak jako hook catchy a teraz już jest mniej",
+  "date": "2026-11-15",
+  "notes_log": 56,
+  "requirement": "Hook is catchy, <= 8 words, conflict/paradox, on screen from the first frame",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.hook_lint",
+   "kind": "film_check",
+   "expect": {
+    "file": "style/hook_lint.json",
+    "key": "max_words",
+    "max": 8
+   }
+  },
+  "note": "hook_check.py (tests/test_hook_check.py); also short.hook, short.hook_early",
+  "gap": "hook_lint holds <= 8 words (style/hook_lint.json max_words, expect) and the 6 killers; 'conflict/paradox' has no measure yet: phase C hook forms add it",
+  "defer_phase": "C"
+ },
+ {
+  "id": "K61",
+  "quote": "musimy miec shorty ktore same w sobie niosą jakas wartosci i sa autonomiczne",
+  "date": "2026-11-28",
+  "notes_log": 55,
+  "requirement": "Each short is autonomous: hook + one complete thought + payoff, understandable with zero context",
+  "gate": null,
+  "why_no_gate": "Only team/roles/scout-shortow.md text; a gate would be a judge step on the cut (hook, full thought, payoff, no reference to 'earlier') that fails the plan",
+  "defer_phase": "B",
+  "defer": "phase B: the side-by-side critic judges each short with zero context (hook + one complete thought + payoff); the measure it proves becomes the gate, short.callback and short.meaning hold parts today"
+ },
+ {
+  "id": "K62",
+  "quote": "na yt thumbnaile pod shorty nie poustawiałeś, sprawdzaj może coś jeszcze pominąłeś",
+  "date": "2026-11-15",
+  "notes_log": 54,
+  "requirement": "At least 2 thumbnail variants for the long and a cover for every short",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "out.thumbs",
+   "kind": "film_check"
+  },
+  "note": "a short's cover is checked, but not that it matches the short's style",
+  "skip": "thumbnails and covers are the publishing package (film_check --out out.thumbs, A/B rule), checked when the out folder is built; the shorts loop renders the film only and publishing stays Kamil's",
+  "scope": "publishing"
+ },
+ {
+  "id": "K63",
+  "quote": "jak opracujesz styl to mozes ztez dopicowac dla shorta thumbnaila zeby sie zgrywalo ladnie stylowo",
+  "date": "2026-12-04",
+  "notes_log": null,
+  "requirement": "The short's thumbnail matches the short's visual style",
+  "gate": null,
+  "why_no_gate": "No style-match check between cover and scene look (theme, palette, fonts)",
+  "skip": "covers are the publishing package (film_check --out), not the shorts render loop; publishing stays Kamil's",
+  "scope": "publishing"
+ },
+ {
+  "id": "K64",
+  "quote": "musisz sobie wiecej na sekunde klatek wrzucac bo omijasz ten caly ruch cala żywa animacje",
+  "date": "2026-12-05",
+  "notes_log": null,
+  "requirement": "Reference studies use many refs and 12 fps strips so motion is not missed",
+  "gate": null,
+  "why_no_gate": "Process only (ledger check exit 0 before 'research used'); a gate would require N refs and fps >= 12 in the ledger entry",
+  "skip": "a research process rule (ledger.py check before 'research used'), not a property of a rendered short",
+  "scope": "research"
+ },
+ {
+  "id": "K65",
+  "quote": "Bez długich myślników (—) nigdzie, także w tekstach na kartach i hookach",
+  "date": "2026-10-31",
+  "notes_log": null,
+  "requirement": "No long dashes anywhere, also on cards and hooks",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_no_long_dash",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K66",
+  "quote": "Logo Cetus Automation to wieloryb z zębatką, nigdy gwiazda z zipa",
+  "date": "2026-10-31",
+  "notes_log": 119,
+  "requirement": "Cetus Automation logo is the whale with a gear, never the star from the zip",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_brand_logo",
+   "kind": "accepted"
+  },
+  "why_no_gate": "Only ZASADY text; a gate would hash-check logo files used by end/logo specs against style/brand.json"
+ },
+ {
+  "id": "K67",
+  "quote": "TÜV NORD nie pojawia się nigdzie",
+  "date": "2026-10-31",
+  "notes_log": null,
+  "requirement": "TÜV NORD appears nowhere in a short",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_forbidden_names",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "N6",
+  "quote": "narysuj zamiast pisać (szlaban)",
+  "notes_log": 6,
+  "requirement": "a scene draws the thought, not only writes it",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.scene_visual",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "N7",
+  "quote": "więcej ruchu, nic nie stoi",
+  "notes_log": 7,
+  "requirement": "no drawn scene stands still > 2.5 s",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.scene_beat",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "N17",
+  "quote": "animuj akcję zamiast pisać werdykt (ODMOWA)",
+  "notes_log": 17,
+  "requirement": "the action is drawn, not a verdict word",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.scene_visual",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "N20",
+  "quote": "dubel ujęcia schowany przez dryf transkrypcji",
+  "notes_log": 20,
+  "requirement": "a retake the cut kept is heard in the cut itself",
+  "gate": {
+   "file": "retake_check.py",
+   "token": "silencedetect",
+   "kind": "render"
+  }
+ },
+ {
+  "id": "N22",
+  "quote": "research ma zmienić wygląd, nie tylko czasy",
+  "notes_log": 22,
+  "requirement": "research items reach the render",
+  "gate": null,
+  "skip": "a research process rule (ledger.py: every finding has a status, todo per form = 0 before a render), not a property of one short",
+  "scope": "research"
+ },
+ {
+  "id": "N41",
+  "quote": "plan kroku 4.4 snap_tail + entry_check",
+  "notes_log": 41,
+  "requirement": "a long-pipeline plan step",
+  "gate": null,
+  "skip": "long only; shorts first (ADR-0038), the long returns after the shorts loop",
+  "scope": "long"
+ },
+ {
+  "id": "N43",
+  "quote": "etap B dopiero po zaakceptowanym longu",
+  "notes_log": 43,
+  "requirement": "stage B after the long is accepted",
+  "gate": null,
+  "skip": "long only; shorts first (ADR-0038)",
+  "scope": "long"
+ },
+ {
+  "id": "N47",
+  "quote": "muzyka podobna do tej z pierwszego filmu",
+  "notes_log": 47,
+  "requirement": "the long's music like the first film",
+  "gate": null,
+  "skip": "a wish for the long's bed; shorts hold short.music_new and r_calm_music",
+  "scope": "long"
+ },
+ {
+  "id": "N54",
+  "quote": "thumbnaile pod shorty",
+  "notes_log": 54,
+  "requirement": "a cover for every short",
+  "gate": null,
+  "skip": "the publishing package (film_check --out out.thumbs), not the render loop; publishing stays Kamil's",
+  "scope": "publishing"
+ },
+ {
+  "id": "N55",
+  "quote": "short autonomicznie nic nie wnosi",
+  "notes_log": 55,
+  "requirement": "each short autonomous with a payoff",
+  "gate": null,
+  "defer_phase": "B",
+  "defer": "phase B: the side-by-side critic judges each short with zero context (hook + one complete thought + payoff); the measure it proves becomes the gate, short.callback and short.meaning hold parts today"
+ },
+ {
+  "id": "N56",
+  "quote": "hook jako catchy tytuł",
+  "notes_log": 56,
+  "requirement": "a catchy hook on screen from frame one",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.hook_lint",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "N64",
+  "quote": "tragiczny chaos w rysowaniu",
+  "notes_log": 64,
+  "requirement": "no clashes, holes or text on text in a drawing",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "clashes",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "N68",
+  "quote": "rysowania z większym przyłożeniem",
+  "notes_log": 68,
+  "requirement": "drawing quality like the refs",
+  "gate": null,
+  "defer": "no single measure; phase B (side-by-side vs refs) and phase C (palette) carry it",
+  "defer_phase": "B"
+ },
+ {
+  "id": "N73",
+  "quote": "napisy ciągle na longu",
+  "notes_log": 73,
+  "requirement": "the long's captions",
+  "gate": null,
+  "skip": "long only; shorts first (ADR-0038)",
+  "scope": "long"
+ }
+]

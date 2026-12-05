@@ -94,9 +94,9 @@ export function actsTrack(acts, name) {
       key(t + d * 0.85, { ...home, sy: 0.9 }, 'ease-out');            // land
       key(t + d, home, LIN);
     } else if (a.do === 'strike') {
-      key(t + d * 0.55, { ...home, r: home.r - 38 }, IN);             // wind up
-      key(t + d * 0.7, { ...home, r: home.r + 16, y: home.y + 10 }, 'ease-out');  // hit
-      bursts.push(t + d * 0.7);
+      // no wind-up: 0 of 13 measured ref acts anticipate (ref lesson R49, phase A 2026-12-05); the hit lands on the word
+      key(t + d * 0.2, { ...home, r: home.r + 16, y: home.y + 10 }, 'ease-out');  // hit
+      bursts.push(t + d * 0.2);
       key(t + d, home, LIN);
     } else if (a.do === 'roll') {
       key(t + d * 0.45, { ...home, y: home.y - 160, r: home.r + 400 }, 'ease-in');

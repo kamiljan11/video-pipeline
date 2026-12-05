@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import accepted
 
@@ -49,12 +50,18 @@ class AcceptedTest(unittest.TestCase):
             (lambda: self.specs[0].update(bg="grid"), "NOTES_LOG 111"),
             (lambda: self.plan.update(music_db=-9), "NOTES_LOG 114"),  # short "bramka" i5: "lekko za głośna"
             (lambda: self.plan["music_engine"].update(caption="calm electronic, plucked arpeggio, light glitchy percussion"), "busy bed"),
+            (lambda: setattr(self, "ass", cap(1090, "AI \u2014 MÓWI")), "NOTES_LOG 117"),  # ZASADY: no long dash anywhere
+            (lambda: self.specs[0]["els"].append({"k": "chip", "id": "t", "text": "certyfikat tuv nord"}), "NOTES_LOG 118"),  # folded case
         ]
         for change, want in cases:
             with self.subTest(want=want):
                 self.setUp(); change()
                 got = self.run_check()
                 self.assertEqual(len(got), 1, got); self.assertIn(want, got[0])
+
+    def test_names_and_paths_of_a_spec_are_not_shown_text(self):  # pg-review 2026-12-05: id "tuv" is not on screen
+        self.specs[0]["els"].append({"k": "chip", "id": "tuv", "note": "a \u2014 b", "text": "certyfikat"})
+        self.assertEqual(self.run_check(), [])
 
     def test_a_card_ending_on_the_cut_is_not_under_the_next_piece(self):
         self.edl["overlays"][0]["dur"] = 2 + 1e-9  # float dust of summed piece lengths: touching, not over the zoomed piece
@@ -112,6 +119,26 @@ class AcceptedTest(unittest.TestCase):
         cat = "".join(f"[a{i}]" for i in range(len(parts))) + f"concat=n={len(parts)}:v=0:a=1"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-filter_complex", src + cat, str(f)], check=True)
         return str(f)
+
+    def test_the_cetus_logo_is_the_whale_never_the_star(self):  # NOTES_LOG 119 (K66): the star from the zip passed before
+        star = self.d / "logo_star.svg"; star.write_text("<svg>star</svg>")
+        whale = self.d / "cetus_whale.svg"; whale.write_text("<svg>whale</svg>")
+        other = self.d / "obsidian.svg"; other.write_text("<svg>obsidian</svg>")
+        def sha(f): return accepted.hashlib.sha256(f.read_bytes()).hexdigest()
+        brand = self.d / "brand.json"
+        brand.write_text(json.dumps({"cetus_logo": {"forbidden_sha256": [sha(star)], "approved_sha256": []}}))
+        plan: dict = {}
+        with mock.patch.object(accepted, "BRAND", brand), mock.patch.object(accepted, "SPECS_DIR", self.d):
+            self.assertIn("is the star", accepted.r_brand_logo(plan, {}, [{"id": "end", "logo": "logo_star.svg"}], "")[0])
+            renamed = self.d / "logo.svg"; renamed.write_bytes(star.read_bytes())  # pg-review r5 code-1: same bytes, no "cetus" in the name
+            self.assertIn("is the star", accepted.r_brand_logo(plan, {}, [{"id": "end", "logo": "logo.svg"}], "")[0])
+            prop = [{"id": "s", "type": "scene", "els": [{"k": "prop", "src": "file:logo.svg"}]}]  # the star as a prop
+            self.assertIn("is the star", accepted.r_brand_logo(plan, {}, prop, "")[0])
+            self.assertIn("not approved", accepted.r_brand_logo(plan, {}, [{"id": "end", "logo": "cetus_whale.svg"}], "")[0])
+            self.assertIn("not approved", accepted.r_brand_logo(plan, {}, [{"id": "end", "logo": "obsidian.svg"}], "")[0])  # fail closed
+            self.assertEqual(accepted.r_brand_logo(plan, {}, [{"id": "s", "type": "scene", "els": [{"k": "prop", "src": "file:obsidian.svg"}]}], ""), [])
+            brand.write_text(json.dumps({"cetus_logo": {"forbidden_sha256": [sha(star)], "approved_sha256": [sha(whale)]}}))
+            self.assertEqual(accepted.r_brand_logo(plan, {}, [{"id": "end", "logo": "cetus_whale.svg"}], ""), [])
 
     def test_clean_ends_on_real_audio(self):
         bad = {"sources": {"A": self.wav([(1.0, True), (0.4, False), (0.3, True)])}, "segments": [{"src": "A", "in": 0, "out": 1.7}]}

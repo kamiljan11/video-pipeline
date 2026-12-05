@@ -7,10 +7,12 @@ words, then the rule here. Exit 1 with every broken rule named; 0 when clean. ru
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
@@ -253,6 +255,82 @@ def r_calm_music(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     return out
 
 
+LONG_DASH = "\u2014"  # the em dash; Kamil: "bez długich myślników nigdzie, także w tekstach na kartach i hookach"
+FORBIDDEN = Path(__file__).resolve().parent / "style" / "forbidden_names.json"
+BRAND = Path(__file__).resolve().parent / "style" / "brand.json"
+SPECS_DIR = Path()  # the specs file's folder, set by check(): card logo paths are relative to it
+
+
+# spec keys a viewer never reads: names, file paths, kinds, enum values (pg-review 2026-12-05: an id "tuv" or a note with a
+# dash in it is no text on the screen)
+HIDDEN_KEYS = {"id", "k", "type", "src", "icon", "tone", "anim", "motion", "look", "layout", "bg", "canvas", "to", "from",
+               "shape", "lang", "note", "notes", "_doc", "extends", "on", "do", "kind", "font", "ease", "side", "theme"}
+
+
+def spec_strings(v: object) -> list[str]:
+    """the string values of a spec tree, outside HIDDEN_KEYS"""
+    if isinstance(v, str): return [v]
+    if isinstance(v, dict): return [s for k, x in v.items() if k not in HIDDEN_KEYS for s in spec_strings(x)]
+    if isinstance(v, list): return [s for x in v for s in spec_strings(x)]
+    return []
+
+
+def shown_text(plan: dict, specs: list, ass: str) -> str:
+    """every text a viewer can read in the render: the cards' words, the captions, the plan's hook"""
+    return "\n".join([*spec_strings(specs), ass, str(plan.get("hook_text") or "")])
+
+
+def r_no_long_dash(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """ZASADY-KAMILA-SHORTY (NOTES_LOG 117): no em dash on a card, in a caption or the hook"""
+    n = shown_text(plan, specs, ass).count(LONG_DASH)
+    return [f"{n} long dash(es) in the shown text: a comma, a colon or a full stop instead"] if n else []
+
+
+def fold(t: str) -> str:
+    return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower()
+
+
+def r_forbidden_names(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """ZASADY-KAMILA-SHORTY (NOTES_LOG 118): a name of style/forbidden_names.json appears nowhere in a short"""
+    text = fold(shown_text(plan, specs, ass))
+    hit = [n for n in json.loads(FORBIDDEN.read_text())["names"] if re.search(rf"(?<!\w){re.escape(fold(n))}(?!\w)", text)]
+    return [f"forbidden name(s) in the shown text: {', '.join(hit)}"] if hit else []  # one problem, every name it matched
+
+
+def spec_files(specs: list) -> list[tuple[str, str, bool]]:
+    """(card id, file, is an end-card logo) of every file a card shows: an end-card "logo" and every "file:<path>" source (props, images)"""
+    out = []
+    def walk(sid: str, v: object) -> None:
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if k == "logo" and isinstance(x, str): out.append((sid, x, True))
+                elif isinstance(x, str) and x.startswith("file:"): out.append((sid, x[5:], False))
+                else: walk(sid, x)
+        elif isinstance(v, list):
+            for x in v: walk(sid, x)
+    for s in specs: walk(str(s.get("id", "?")), s)
+    return out
+
+
+def r_brand_logo(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """ZASADY-KAMILA-SHORTY (NOTES_LOG 119, Kamil 2026-10-31): the Cetus logo is the whale with a gear, never the star from
+    cetus-automation-logo.zip. Judged by the file's bytes, never its name (pg-review r5 code-1: the star saved as logo.svg
+    passed): any file a card shows whose sha256 is a file of that zip fails, and an end-card "logo" passes only when its
+    sha256 is approved in style/brand.json cetus_logo.approved_sha256 (fail closed: a new logo is hashed in on purpose)"""
+    cfg = json.loads(BRAND.read_text())["cetus_logo"]
+    bad = []
+    for sid, rel, is_logo in spec_files(specs):
+        f = SPECS_DIR / rel
+        if not f.is_file():
+            continue  # render.mjs and prop_lib stop on a missing file by name
+        sha = hashlib.sha256(f.read_bytes()).hexdigest()
+        if sha in cfg["forbidden_sha256"]:
+            bad.append(f"{sid}: {rel} is the star from cetus-automation-logo.zip, not the Cetus whale with a gear")
+        elif is_logo and sha not in cfg["approved_sha256"]:
+            bad.append(f"{sid}: logo {rel} (sha256 {sha[:12]}) is not approved: add it to style/brand.json cetus_logo.approved_sha256")
+    return bad
+
+
 # (NOTES_LOG row, Kamil's words in short, check)
 RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (86, "napisy jak w v13 (CAPS)", r_case),
@@ -270,6 +348,9 @@ RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (93, "żadne cięcie nie łapie początku nowego słowa", r_clean_ends),
     (111, "subtelne ruchome tło pod rysunkiem", r_moving_bg),
     (114, "muzyka nie rozprasza, nie za głośna", r_calm_music),
+    (117, "bez długich myślników nigdzie", r_no_long_dash),
+    (118, "TÜV NORD nie pojawia się nigdzie", r_forbidden_names),
+    (119, "logo Cetus to wieloryb z zębatką, nigdy gwiazda z zipa", r_brand_logo),
 ]
 
 
@@ -278,6 +359,8 @@ def check(work: Path) -> list[str]:
     edl = json.loads((work / plan.get("edl_out", "edl.json")).read_text())
     specs = json.loads((work / plan.get("gfx_specs", "gfx_specs.json")).read_text())
     ass = (work / plan["ass_out"]).read_text() if plan.get("ass_out") else ""
+    global SPECS_DIR
+    SPECS_DIR = (work / plan.get("gfx_specs", "gfx_specs.json")).parent  # logo paths are relative to the specs file
     return [f"NOTES_LOG {row} ({why}): {p}" for row, why, fn in RULES for p in fn(plan, edl, specs, ass)]
 
 

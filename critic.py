@@ -26,6 +26,7 @@ from itertools import pairwise
 from pathlib import Path
 
 import edges
+import loudness_check
 import timeline
 from gfx_types import SIDE_BOX, beside
 
@@ -141,10 +142,9 @@ for o in ov:
         else: add("C9", "error", f"grafika {o['id']} zawiera liczby, brak w verified_claims")
 # C7/C8
 if video:
-    out = subprocess.run(["ffmpeg", "-i", video, "-af", "ebur128=peak=true:framelog=quiet", "-f", "null", "-"], check=False, capture_output=True, text=True).stderr
-    I = re.findall(r"I:\s+(-?[\d.]+) LUFS", out); Pk = re.findall(r"Peak:\s+(-?[\d.]+) dBFS", out)
-    if I and abs(float(I[-1]) + 14) > 1: add("C7", "warn", f"głośność {I[-1]} LUFS (cel -14±1)")
-    if Pk and float(Pk[-1]) > -1: add("C7", "error", f"szczyt {Pk[-1]} dBFS (> -1)")
+    m = loudness_check.measure(video)  # the same measure as the shorts loop's loudness_check step
+    if m and abs(m[0] - loudness_check.TARGET) > loudness_check.TOL: add("C7", "warn", f"głośność {m[0]} LUFS (cel -14±1)")
+    if m and m[1] > loudness_check.PEAK_MAX: add("C7", "error", f"szczyt {m[1]} dBFS (> -1)")
     exp = P["edl_out"].replace(".json", ".txt")
     r = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "verify_cut.py"), exp, video], check=False, capture_output=True, text=True).stdout
     for line in r.splitlines():

@@ -1,5 +1,6 @@
 #!/bin/bash
-# run_short.sh <work dir> [dry]: one short of the shorts loop (docs/DIRECTION.md): gen -> scene_check -> edl -> beds -> gfx -> assemble.
+# run_short.sh <work dir> [dry]: one short of the shorts loop (docs/DIRECTION.md): gen -> scene_check -> edl -> accepted + film_check
+# -> beds -> gfx -> assemble -> music_check, loudness_check, head_check, retake_check, style_diff on the render.
 # Full 1080x1920 unless "dry". The work dir holds gen.py (writes gfx_specs.json, scene_map.json, plan.json).
 # scene_check is a step, not an option: a work dir's own run.sh skipped it and short "zrobione" i3 went to Kamil with 13 clashes
 # and acts cut by the card's end (Kamil 2026-12-05 "dziwnie się nakładają", "element na 0.25 sekundy").
@@ -18,6 +19,9 @@ step() {  # a hung step is killed (TERM, KILL 30 s later for Chrome children) an
   [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] && echo "FAIL $n: TIMEOUT (step limit ${STEP_TIMEOUT:-5400} s or the step's own timeout, rc $rc)" || echo "FAIL $n (rc $rc)"
   tail -n 8 "$n.log"; exit 1
 }
+# the gates themselves before any work: a gate renamed, deleted or left only reporting turns its item open (readiness.py,
+# docs/PRODUCTION-READINESS.md, ADR-0040)
+step readiness python3 "$P/readiness.py" --check
 step gen python3 gen.py
 step scene_check timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json
 # scene_map: the drawing held to the words (sync, one thought per piece, the real source screen, NOTES_LOG 104); a short whose
@@ -33,6 +37,11 @@ if grep -q 'card_clock' gen.py; then
   step edl2 nice python3 "$P/build_edl.py" plan.json
 fi
 step accepted python3 "$P/accepted.py" .  # Kamil's accepted look (style/NOTES_LOG rows): no regression before the render
+# film_check (style/checklist.json "short.*": hook killers, reading time, held pieces, gfx lead, every card read for meaning,
+# capabilities): it ran only in the long's loop, so 26 creator lessons and Kamil's short rules failed nothing here (phase A
+# 2026-12-05, docs/PRODUCTION-READINESS.md). A short's plan is plan.json; film_check reads plan_<film>.json
+ln -sf plan.json plan_short.json
+step film_check python3 "$P/film_check.py" . short
 step beds systemd-run --user --scope -q -p MemoryMax=6G nice python3 "$P/music/make_beds.py" edl.json .
 step gfx env STILLS=off systemd-run --user --scope -q -p MemoryMax=12G nice node "$P/gfx/render.mjs" gfx_specs.json gfx
 step asm systemd-run --user --scope -q -p MemoryMax=8G nice python3 "$P/assemble.py" edl.json . ${2:+--dry}
@@ -41,4 +50,13 @@ dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$out") || { ec
 python3 -c "import sys; sys.exit(0 if float('$dur') > 1 else 1)" 2>/dev/null || { echo "FAIL $out has no length ($dur)"; exit 1; }
 probe=$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$out" | tr '\n' ' ')
 probe="$probe $dur"
+# on the render itself: the bed heard under the voice and not over it (Kamil 2026-12-05 "muzyka rozprasza"), the head inside
+# the frame, no retake the cut kept (whisper over the cut's own utterances)
+step music_check python3 "$P/music_check.py" assemble.audio.args.json
+step loudness_check python3 "$P/loudness_check.py" "$out"  # -14 +- 1 LUFS, true peak <= -1 dBTP (ref lesson R58)
+step head_check python3 "$P/head_check.py" "$out" edl.json
+step retake_check python3 "$P/retake_check.py" "$out" plan.json
+# the render against the 90 ref shorts, metric by metric (pacing, format shares, end state): an OUT metric fails unless the
+# plan names why in "style_ok" (Kamil's bar: equal or better than the refs, phase B of docs/DIRECTION.md)
+step style_diff python3 "$P/style_diff.py" "$out" --plan plan.json
 echo "DONE $out $probe"

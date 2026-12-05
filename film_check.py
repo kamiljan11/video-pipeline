@@ -548,6 +548,11 @@ class Film:
                   and not (Path(str(v.get("work") or "/nowhere")) / "FRAGMENT.json").exists()]
         if not others: return True, ""
         last = max(others, key=lambda v: v.get("at", ""))
+        eng = self.plan.get("music_engine")
+        if isinstance(eng, dict) and eng.get("name") == "ace" and last.get("caption"):
+            # an ACE bed is made from its caption; the synth palette under it is only the fallback (make_beds ledger "caption")
+            same = str(eng.get("caption", "")).strip().lower() == str(last["caption"]).strip().lower()
+            return not same, f"same ACE caption as the last film ({last.get('work')}, {last.get('film')})" if same else "a new ACE caption"
         same = (last.get("name"), last.get("key", 0)) == (pal.get("name"), pal.get("key", 0))
         return not same, f"same palette and key as the last film ({last.get('work')}, {last.get('film')})" if same else ""
 
@@ -591,11 +596,13 @@ class Film:
         used = {o["id"] for o in self.ovs}
         scenes = [sp for i, sp in self.specs.items() if i in used and sp.get("type") == "scene"]
         if not scenes: return True, "no drawn scene"
-        with tempfile.TemporaryDirectory(prefix="fc-scenes-") as d:
-            f = Path(d) / "scenes.json"
-            f.write_text(json.dumps(scenes, ensure_ascii=False))
+        # the file sits in the work dir: scene_check resolves prop files ("file:pp/barrier.svg") next to the spec file
+        # (short "bramka" 2026-12-05: from a temp dir every file prop was "missing")
+        with tempfile.NamedTemporaryFile("w", dir=self.work, prefix=".fc-scenes-", suffix=".json", encoding="utf-8") as fh:
+            fh.write(json.dumps(scenes, ensure_ascii=False))
+            fh.flush()
             try:
-                r = subprocess.run(["node", str(ROOT / "gfx" / "scene_check.mjs"), str(f)], capture_output=True, text=True,
+                r = subprocess.run(["node", str(ROOT / "gfx" / "scene_check.mjs"), fh.name], capture_output=True, text=True,
                                    timeout=900, check=False)
             except (OSError, subprocess.TimeoutExpired) as e:
                 return False, f"gfx/scene_check.mjs did not run: {e}"
@@ -1185,6 +1192,59 @@ class Film:
         n = len(punches(self.edl)) + len(zoom_steps(self.edl)) + len(self.ovs)
         v = round(n / max(self.len / 60, 1e-9), 1)
         return (v if sc < scene_share else 99.0), f"{n} changes in {self.len:.0f} s" + (f", scene {sc:.0%} (not counted)" if sc >= scene_share else "")
+
+    def one_bed(self):
+        """Kamil 2026-12-04 (short feedback): one ambient bed a short, no mood switch inside it (plan "music_moods" holds
+        at most one mood)"""
+        moods = self.plan.get("music_moods") or []
+        kinds = {m[1] for m in moods if isinstance(m, list | tuple) and len(m) > 1}
+        return len(kinds) <= 1, f"music moods {sorted(kinds)}" if kinds else "one bed"
+
+    def sfx_sparse(self):
+        """ref lesson R56 (133 refs: locked SFX per 10 s p50 0, no risers): the short's sound effects follow the refs'
+        grammar, music/make_beds.py "sfx_density": "sparse" (no card or punch whoosh; one pop a scene + its hits)"""
+        v = self.plan.get("sfx_density")
+        return v == "sparse", f'sfx_density {v!r} (want "sparse")'
+
+    def first_word_s(self, at_most: float = 0.3):
+        """ref lesson R1 (30 ref shorts: first word at 0.05 s, max 0.22 s): the short starts talking, no silent lead-in"""
+        fw = self.film_words()
+        if not fw: return False, "no words"
+        return fw[0][0] <= at_most, f"first word {fw[0][1]!r} at {fw[0][0]:.2f} s (want <= {at_most} s)"
+
+    def picture_events(self) -> list[float]:
+        """film times something new lands on the picture: punch-ins, framing jumps, card starts, the pieces of a drawn scene"""
+        ev = punches(self.edl) + zoom_steps(self.edl) + [o["at"] for o in self.ovs]
+        for o in self.ovs:
+            for el in self.specs.get(o["id"], {}).get("els") or []:
+                if isinstance(el, dict) and isinstance(el.get("at"), int | float):
+                    ev.append(o["at"] + el["at"])
+        return sorted(ev)
+
+    def attention_reset(self, lo: float = 4.0, hi: float = 5.0):
+        """ref lesson R5 (Zack, refs): after the hook an attention reset lands 4-5 s in (a punch, a new graphic or piece)"""
+        hit = [round(t, 2) for t in self.picture_events() if lo <= t <= hi]
+        return bool(hit), f"picture events at {hit} s" if hit else f"nothing new on the picture between {lo} and {hi} s"
+
+    def card_kind(self, o: dict) -> str:
+        """a screen type: the card's type, for a drawn scene the kind of its first element (fan, flow, code, prop, bars...)"""
+        sp = self.specs.get(o["id"], {})
+        if sp.get("type") != "scene": return sp.get("type") or "?"
+        els = [e for e in sp.get("els") or [] if isinstance(e, dict)]
+        return f"scene:{els[0].get('k', '?')}" if els else "scene:empty"
+
+    def screen_types(self, min_types: int = 5, max_share: float = 0.43, min_cards: int = 5):
+        """ref lesson R38 (120-short catalogue): >= 5 distinct screen types a short, one type <= 43 % of the card time
+        (scene_variety, Kamil 24.11, counts the main kinds of drawn scenes in a row; this one weighs the time on screen);
+        a short with fewer than min_cards cards is judged by scene_unique alone"""
+        if len(self.ovs) < min_cards: return True, f"{len(self.ovs)} cards (< {min_cards}): not judged"
+        t: dict[str, float] = {}
+        for o in self.ovs:
+            k = self.card_kind(o); t[k] = t.get(k, 0.0) + o["dur"]
+        tot = sum(t.values()) or 1e-9
+        top = max(t, key=lambda k: t[k])
+        ok = len(t) >= min_types and t[top] / tot <= max_share
+        return ok, f"{len(t)} types ({', '.join(sorted(t))}), {top} {t[top] / tot:.0%} of card time (want >= {min_types}, <= {max_share:.0%})"
 
     def last_line_on_face(self):
         """round 2 S15: the last sentence is said on the face: no full-screen card or split over it (skip: end_hold)"""

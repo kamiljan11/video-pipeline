@@ -12,7 +12,11 @@ The creators differ on purpose (Kamil 2026-12-05: "style się trochę różnią,
 możliwości, które są składową wszystkich twórców"): --creator compares with one style; without it the table also names the
 creator whose band ours fits best.
 
-Report only (exit 0 after a measured run; 2 = usage / bands missing): a new gate starts in observe (proportionality rule).
+  python3 style_diff.py <short.mp4> --plan plan.json                  the gate of the shorts loop (run_short.sh): exit 1 while a
+                                                                       metric is OUT and the plan does not name why in
+                                                                       "style_ok": {"<metric path>": "<reason, >= 10 chars>"}
+Without --plan it reports only (exit 0 after a measured run; 2 = usage / bands missing). Phase A 2026-12-05: as a report it
+failed nothing, so short "bramka" went to Kamil 3/15 OUT; Kamil's bar is "equal or better than the refs" (DIRECTION.md).
 """
 from __future__ import annotations
 
@@ -111,6 +115,24 @@ def compare(ours: dict[str, Any], band: dict[str, Any]) -> list[tuple[str, str, 
     return rows
 
 
+WAIVE_MIN = 10  # a reason shorter than this is not a reason (film_check SKIP_MIN)
+
+
+def gate(rows: list[tuple[str, str, str, str]], waive: dict) -> tuple[list[str], list[str]]:
+    """(failures, notes) over compare()'s rows (METRICS order). A failure: an OUT row, or a metric of ours that was not
+    measured (pg-review 2026-12-05: a measure that broke passed silently), the plan not waiving it with a reason. A note:
+    a metric with no ref band or too few refs ("?"), printed so the gap is seen, not failed (the band is the refs' gap)"""
+    bad, notes = [], []
+    for (path, _), (what, v, band, verdict) in zip(METRICS, rows, strict=True):
+        why = str(waive.get(path) or "")
+        waived = len(why.strip()) >= WAIVE_MIN
+        if (verdict == "OUT" or v == "not measured") and not waived:
+            bad.append(f"{path} ({what}): ours {v}, refs {band}" + (f"; waiver {why!r} is no reason" if why else ""))
+        elif verdict == "?":
+            notes.append(f"{path} ({what}): ours {v}, refs {band}: no verdict")
+    return bad, notes
+
+
 def band_txt(b: dict) -> str:
     return f"{b['p10']:g} / {b['p50']:g} / {b['p90']:g}" if "p10" in b else str(b.get("share"))
 
@@ -167,6 +189,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="style_diff.py")
     ap.add_argument("video"); ap.add_argument("--bands", default=str(BANDS)); ap.add_argument("--json", help="write ours here")
     ap.add_argument("--creator", default="all", help="one creator's band (folder name of its refs), default all refs")
+    ap.add_argument("--plan", help="gate mode: the short's plan.json (its \"style_ok\" waivers); exit 1 on an unwaived OUT")
     a = ap.parse_args(argv)
     if not Path(a.bands).exists():
         print(f"style_diff: no bands at {a.bands} (style_diff.py bands <ref.mp4>...)", file=sys.stderr)
@@ -183,7 +206,14 @@ def main(argv: list[str]) -> int:
     near = closest(ours, allb, creators())
     if near:
         print("closest styles (metrics inside the band): " + near)
-    return 0
+    if not a.plan:
+        return 0
+    bad, notes = gate(compare(ours, allb[a.creator]), json.loads(Path(a.plan).read_text()).get("style_ok") or {})
+    for n in notes:
+        print(f"NOTE style {n}")
+    for b in bad:
+        print(f"FAIL style {b}")
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

@@ -119,6 +119,23 @@ export function handPlaced(sp) {
   return out;
 }
 
+// Kamil 2026-12-04 (short feedback): "marker po tekście": a ring / underline / box that marks a text piece is drawn after the
+// piece is there, never before it (the eye reads an empty circle). The marked piece = a non-overlay piece the ring's box
+// covers by at least half of the smaller box; the ring must start no earlier than that piece.
+export function markBeforeText(sp, rects) {
+  const out = [];
+  for (const R of rects.filter(r => sp.els[r.i]?.k === 'ring')) {
+    const [m0] = window_(sp.els[R.i], sp.dur);
+    for (const T of rects.filter(r => r !== R && !OVERLAY_KINDS.has(sp.els[r.i]?.k))) {
+      const ix = Math.min(R.x + R.w, T.x + T.w) - Math.max(R.x, T.x), iy = Math.min(R.y + R.h, T.y + T.h) - Math.max(R.y, T.y);
+      if (ix <= 0 || iy <= 0 || ix * iy < 0.5 * Math.min(R.w * R.h, T.w * T.h)) continue;
+      const [t0] = window_(sp.els[T.i], sp.dur);
+      if (m0 < t0 - 0.02) out.push(`${sp.id}: ring ${sp.els[R.i].id ?? R.i} at ${m0.toFixed(2)} s marks ${sp.els[T.i].id ?? T.i}, which enters at ${t0.toFixed(2)} s: the marker after the text (Kamil 2026-12-04)`);
+    }
+  }
+  return out;
+}
+
 // a stamp judges a piece, so it sits on it or right against it (NOTES_LOG 16, Kamil 2026-11-05: "ZABLOKOWANE floated in empty
 // space"; still in 9 scenes on the 2026-11-08 sheet): its box overlaps or comes within NEAR px of a piece on screen with it
 export function stampProblems(sp, rects) {
@@ -347,6 +364,9 @@ export function bandProblems(sp, rects) {
 // A 9:16 scene whose tallest text line, after the largest camera scale, is under HERO_LINE_PX (~70 px type: 60 px glyph box
 // at line-height 1.2) has no hero. Printed as FILL (observe), not counted as a clash.
 export const HERO_LINE_PX = 84;
+// phase A 2026-12-05: on a 9:16 scene (the shorts loop) a hole and a missing hero word fail the scene like a clash (Kamil
+// "usunąć jeden element i zostawić dziurę", NOTES_LOG 101 hero type); the 16:9 long keeps them as FILL advice
+export const failsOnHoleAndHero = sp => sp.canvas === 'v';
 export function heroProblems(sp, texts, cam) {
   if (sp.canvas !== 'v' || !texts.length) return [];
   const k = Math.max(1e-9, ...cam.map(c => c[1])), top = Math.max(...texts.map(T => T.h)) * k;
@@ -699,10 +719,11 @@ async function main() {
       const { rects, texts, paths } = await page.evaluate(measurePieces);
       // the measured index runs over the pieces as drawn: kept pieces of "extends" first, a side column sorted (drawnEls)
       const all = { ...sp, els: drawnEls(sp).els };
-      bad.push(...clashes(all, rects), ...drawProblems(all, rects, texts), ...stampProblems(all, rects));
-      fill.push(...holeProblems(all, rects));
+      bad.push(...clashes(all, rects), ...drawProblems(all, rects, texts), ...stampProblems(all, rects), ...markBeforeText(all, rects));
+      (failsOnHoleAndHero(sp) ? bad : fill).push(...holeProblems(all, rects));
       bad.push(...clippedWords(all, texts), ...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
-      fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)), ...heroProblems(all, texts, cam));
+      fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
+      (failsOnHoleAndHero(sp) ? bad : fill).push(...heroProblems(all, texts, cam));
       bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();
     }
