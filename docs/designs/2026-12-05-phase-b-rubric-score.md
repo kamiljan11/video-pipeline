@@ -77,9 +77,14 @@ fixes below come before phase C.
 
 Readiness after phase B: done 104, deferred 16 (all phase C), open 0 of 142.
 
-## Why no re-render of short 3 in phase B
-Every "worse" angle above is now a failing gate in the shorts loop (`short.hook_lint`, `short.callback`, `short.scene_beat`,
-`short.panel_moves`, `short.max_gap`, `short.gfx_lead`, `short.last_face`, `short.stills`, `short.meaning`,
-`short.standalone`, `style_diff --plan`). A short that is worse than the refs on any of them stops before the render, so
-the proof of "equal or better" is the first phase D short passing run_short.sh, not a patched short 3 (memory: fix on the
-pre-render, one render at the end).
+## Why no re-render of short 3 in phase B (measured 2026-12-05, fresh copy, moved to ~/Dane/_to_delete/2026-12-05/work_short3b_2026-12-05)
+The unchanged short 3 run through the pre-render half of run_short.sh after the phase B gates: scene_check 3 CLASH (no hero
+word, `stop` near empty 0-2.2 s, `formularz` near empty 0-3.4 s), film_check 17 FAIL (scene_beat, scene_visual, stills,
+hook_lint, captions, reading, gfx_lead, music_new, callback, standalone, attention_reset, last_face, scene_hold,
+panel_moves, meaning, capabilities, scenes). So every "worse" point of the table stops this short before the render:
+the pipeline fix of phase B is that refusal. A re-authored short that passes is not made here because
+(1) `short.stills` needs Kamil's look at the stills sheet (stills.py accept), a phase D step;
+(2) G, H, J (card variety, motion inside a card, proof screens) need the phase C forms (K29 proof screen, R42 morph,
+R45 withhold-and-reveal, R46 prop acts), so a short authored now would be authored again after C.
+The proof of "equal or better" on a render is the first phase D short: run_short.sh + `style_diff --creator` for the 3
+refs above, reported per angle.
