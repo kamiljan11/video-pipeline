@@ -117,7 +117,7 @@ Format: source | publisher | verification | permissions. Nothing below is instal
 - **Music mechanisms**: moods on a bar grid, variety ledger (`music/make_beds.py`), voice-keyed ducking and gates
   (`assemble.py`, `music_check.py`). They work with any audio source, so a new engine only replaces the timbre.
 - **SFX timing**: frame-exact and zero licence risk. Only the vocabulary and the event list change.
-- **Blender headless** for prop stills (ADR-0037): kept for props only, since Kamil chose 2D paper style.
+- **Blender headless** for prop stills (ADR-0037): rejected 2026-12-05 (Kamil: no 3D); props are drawn 2D paper in gfx/prop_art.mjs.
 - **MediaPipe** (ADR-0020): already installed; it needs a placement rule, not a new engine.
 - **LLM-authored SVG kit** (`gfx/prop_art.mjs`): the only source with named, movable parts and exact palette colours.
 

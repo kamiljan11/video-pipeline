@@ -53,4 +53,4 @@ that we can honestly say "cloned", with drawings that follow what is said, not 2
 | it | change | numbers (scene_map) | Kamil |
 |---|---|---|---|
 | i1 | new fragment, Blender 3D props, column 560 (zoom 2.6), scene SFX 39 | 10 ideas, sync 100 %, template 20 % | rejected: 3D + too big |
-| i2 | paper props drawn in prop_art (box, brain, broom, question, shield, report), zoom <= 1.3 | same + style back | sent 2026-12-05 03:18 |
+| i2 | paper props drawn in prop_art (box, brain, broom, question, shield, report), zoom <= 1.3 | 10 ideas, sync 100 %, template 20 %, 39 SFX | sent 2026-12-05 03:18 |

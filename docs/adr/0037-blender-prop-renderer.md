@@ -1,6 +1,10 @@
 # ADR-0037 — Blender (headless) renders library icons as 3D props
 
-Data: 2026-12-04 | Status: proponowane | Drzwi: dwukierunkowe | Przeglad: 2026-12-18
+Data: 2026-12-04 | Status: odrzucone 2026-12-05 (zastapione stylem paper 2D, gfx/prop_art.mjs) | Drzwi: dwukierunkowe | Przeglad: 2026-12-18
+
+**Wynik przegladu 2026-12-05:** Kamil po shorcie "zrobione" i1 (propsy z Blendera): "straciłeś styl, tam nie było takiego
+dziwnego 3d". Propsy rysujemy w gfx/prop_art.mjs (paper B, ten sam styl co guru); gfx/blender_prop.py zostaje tylko jako
+narzedzie bake-offu, nie w filmach. Zasada w docs/DIRECTION.md.
 
 **Kontekst:** drawing bake-off (docs/designs/2026-12-04-drawing-bakeoff.md): flat library icons (B, ADR-0036) look corporate and
 empty; the same icons extruded and lit in Blender (E, E2, E4) look like the 3D toy icons of the reference shorts.

@@ -58,3 +58,16 @@ def test_malformed_element_loses_its_sounds_not_the_render(capsys):
     out = scene_sfx.events(spec)
     assert all(t >= 2 for t, _ in out) and out
     assert "bad" in capsys.readouterr().err
+
+
+def test_constants_match_renderer_and_mixer():
+    import re
+    root = Path(__file__).resolve().parent.parent
+    m = re.search(r"const DUR = \{([^}]*)\}", (root / "gfx/prop_acts.mjs").read_text())
+    assert m, "gfx/prop_acts.mjs: const DUR not found"
+    dur = dict(re.findall(r"(\w+): ([\d.]+)", m.group(1)))
+    assert {k: float(v) for k, v in dur.items()} == scene_sfx.ACT_DUR  # sound timing follows the renderer's act lengths
+    card = (root / "music/make_beds.py").read_text()
+    names = {n for n in scene_sfx.ENTER.values() if n} | {n for _, n in scene_sfx.ACT_AT.values()} | {"pen", "pencil", "type", "click", "pop"}
+    for n in names:  # every emitted name is a CARD_SFX key (make_beds would KeyError otherwise)
+        assert re.search(rf'"{n}": ', card), n
