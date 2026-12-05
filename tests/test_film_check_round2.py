@@ -191,6 +191,16 @@ class LongResearchTest(unittest.TestCase):
             new = {**ace, "caption": "warm piano, slow"}
             self.assertTrue(self.film([], [], length=20, music_palette={"name": "lofi", "key": 2}, music_engine=new).music_palette_new()[0])
 
+    def test_music_values_make_beds_refuses_fail_before_the_render(self):  # D7 2026-12-05: failed only at the beds step
+        from unittest import mock
+        ace = {"name": "ace", "caption": "calm ambient, soft kalimba notes", "bpm": 78, "key": "C major", "seed": 46}
+        with mock.patch.object(film_check, "LEDGER", self.d / "none.json"):
+            self.assertTrue(self.film([], [], length=20, music_palette={"name": "ambient", "key": 2}, music_engine=ace).music_palette_new()[0])
+            ok, why = self.film([], [], length=20, music_palette={"name": "ambient", "key": 9}, music_engine=ace).music_palette_new()
+            self.assertFalse(ok); self.assertIn("-6..6", why)
+            ok, why = self.film([], [], length=20, music_palette={"name": "ambient", "key": 2}, music_engine={**ace, "key": "B flat major"}).music_palette_new()
+            self.assertFalse(ok); self.assertIn("music_engine.key", why)
+
     def test_a_scene_with_a_file_prop_finds_it_in_the_work_dir(self):  # short "bramka" 2026-12-05: from a temp dir it was "missing"
         (self.d / "pp").mkdir()
         (self.d / "pp/box.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>')

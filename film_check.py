@@ -13,6 +13,7 @@ Outputs (story.json, clips.json, posts.json) come from the editorial team, team/
 from __future__ import annotations
 
 import datetime
+import importlib
 import inspect
 import itertools
 import json
@@ -566,6 +567,15 @@ class Film:
     def music_palette_new(self):
         pal = self.plan.get("music_palette")
         if not isinstance(pal, dict): return False, "no music_palette in the plan: the old bed, the same in every film"
+        # the values make_beds refuses, refused before the render (D7 2026-12-05: "B flat major" + key 9 failed only at beds)
+        if type(pal.get("key", 0)) is not int or not -6 <= pal.get("key", 0) <= 6:
+            return False, f"music_palette.key: whole semitones -6..6 (music/gen_music.py --key), got {pal.get('key')!r}"
+        eng = self.plan.get("music_engine")
+        if isinstance(eng, dict) and eng.get("name") == "ace":
+            if str(ROOT / "music") not in sys.path: sys.path.insert(0, str(ROOT / "music"))
+            ace_bed = importlib.import_module("ace_bed")  # the ACE-Step request make_beds sends: its checks, run before the render
+            try: ace_bed.request(eng, 30.0)
+            except ValueError as e: return False, f"{e} (make_beds would drop the ACE bed for the synth fallback)"
         led = load(LEDGER, "music ledger (render/music_ledger.json, written by make_beds.py)") if LEDGER.exists() else {}
         if not isinstance(led, dict): bad_input(f"music ledger {LEDGER}: an object of entries, got {type(led).__name__}")
         # a fragment test folder is a piece of a film, not the last film (2026-11-14: the fragment of this long refused the long)

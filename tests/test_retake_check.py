@@ -50,6 +50,17 @@ class RetakeTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "no pause heard"):
                 retake_check.hear(f)
 
+    def test_a_tight_cut_with_only_short_gaps_is_still_measured(self):  # D4 2026-12-05: no 0.25 s pause in 25 s of rough.mkv
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            f = f"{d}/tight.wav"  # 20 x (0.9 s voice-like tone + 0.13 s silence) = 20.6 s, no 0.25 s pause anywhere
+            src = "aevalsrc='if(lt(mod(t,1.03),0.9),0.5*sin(2*PI*220*t),0)':s=16000:d=20.6"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, f], check=True)
+            self.assertGreater(max(b - a for a, b in retake_check.utterances(retake_check.silences(f), 20.6)), 15)
+            spans = retake_check.speech_spans(f, 20.6)
+            self.assertLessEqual(max(b - a for a, b in spans), retake_check.MAX_UTTER_S)
+
     def test_utterances_join_short_pieces_and_drop_blips(self):
         sil = [("start", 1.2), ("end", 1.6), ("start", 2.5), ("end", 3.8), ("start", 3.85), ("end", 9.0), ("start", 12.0), ("end", 12.3)]
         # speech 0-1.2 + 1.6-2.5 (joined: under 3 s together), 3.8-3.85 blip, 9-12, 12.3-15 (joined would be 6 s: apart)
