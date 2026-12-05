@@ -1,0 +1,61 @@
+"""style_diff.py: bands per creator from measured refs, OUT outside p10..p90, the first / last format of a short.
+
+  python3 -m unittest tests.test_style_diff   (no video, no model: the measurements are given)
+"""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import style_diff  # after the path insert: the scripts are not a package
+
+
+def measured(full: float, start: str = "split", end: str = "full_face") -> dict:
+    """what style_measure.analyse gives, cut down to what style_diff reads"""
+    samples = [{"t": i * 0.25, "state": start if i < 8 else end} for i in range(16)]
+    return {"layout": {"share_of_time": {"full_face": full, "split": 0.5, "graphic": 0.5 - full}}, "cuts": {"per_min": 15},
+            "_samples": samples}
+
+
+class StyleDiffTest(unittest.TestCase):
+    def test_edge_states_are_the_first_and_last_second(self):
+        m = style_diff.metrics(measured(0.2))
+        self.assertEqual((m["start_state"], m["end_state"]), ("split", "full_face"))
+        self.assertIsNone(style_diff.edge_state([], True))
+
+    def test_bands_and_out_of_band(self):
+        b = style_diff.bands([style_diff.metrics(measured(x)) for x in (0.1, 0.2, 0.25, 0.3)])
+        self.assertEqual(b["layout.share_of_time.full_face"]["n"], 4)
+        self.assertEqual(b["start_state"]["share"], {"split": 1.0})
+        rows = {r[0]: r for r in style_diff.compare(style_diff.metrics(measured(0.03, start="graphic")), b)}
+        self.assertEqual(rows["share of time: face full screen"][3], "OUT")  # ours 3 % (i5) under the band
+        self.assertEqual(rows["share of time: speaker tile at the bottom"][3], "ok")
+        self.assertEqual(rows["format of the first second"][3], "OUT")  # no ref opens on the explanation
+        self.assertEqual(rows["hard cuts per minute"][3], "ok")
+        self.assertEqual(rows["median tile shot, s"][2:], ("no band", "?"))  # neither side measured it: named, not passed
+
+    def test_main_writes_per_creator_bands_and_names_the_closest_style(self):
+        d = Path(tempfile.mkdtemp())
+        refs = {d / "saraev" / "a.mp4": measured(0.22), d / "saraev" / "b.mp4": measured(0.24), d / "arjay" / "c.mp4": measured(0.02)}
+        fake = mock.MagicMock()
+        fake.analyse.side_effect = lambda p: refs[Path(p)] if Path(p) in refs else measured(0.23)
+        with mock.patch.dict(sys.modules, {"style_measure": fake}):
+            self.assertEqual(style_diff.main(["bands", *map(str, refs), "-o", str(d / "b.json")]), 0)
+            got = json.loads((d / "b.json").read_text())["bands"]
+            self.assertEqual(set(got), {"all", "saraev", "arjay"})
+            with mock.patch("builtins.print") as pr:
+                self.assertEqual(style_diff.main([str(d / "ours.mp4"), "--bands", str(d / "b.json")]), 0)
+            out = "\n".join(str(c.args[0]) for c in pr.call_args_list)
+            self.assertIn("closest styles", out); self.assertIn("saraev", out)
+            self.assertEqual(style_diff.main([str(d / "ours.mp4"), "--bands", str(d / "b.json"), "--creator", "nobody"]), 2)
+        self.assertEqual(style_diff.main(["x.mp4", "--bands", str(d / "missing.json")]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -75,6 +75,10 @@ Rule: card = wide (fills the slot), prop = small (<= 0.35 W) inside or on its ca
 Open for Kamil (do not block on it): 2D paper vs Zedan 3D+2D A/B; EffectCraft next test; engine installs.
 
 ## Open items carried over (read before each iteration; tick them off in the files)
+- docs/designs/2026-12-05-clone-test.md: 9 top shorts rebuilt with our pieces. The gap common to all is SIZE: refs have a
+  word >= 60 px in ~50 % of frames (28-89 %), ours 5 % (text_scale.py). Next iteration i7: hero type (70-110 px) per scene,
+  no zoom-out under 1 when a second piece enters. Then the composite capability list (light skin ground, logos, option stack,
+  number tile, band headline, line chart, 2x2 matrix).
 - docs/designs/2026-12-05-ref-format-shares.md: refs spend ~23 % on the full face (ours 3 %), ~40 % tile, ~35 % full
   explanation; start on the tile, end on the full face; full-face shots ~2 s with at most one punch-in. Next iteration target.
 - docs/designs/2026-12-05-video1-review-carryover.md: VIDEO 1 reviewers + content critic. The critic REFUTED 3 claims of the
@@ -97,7 +101,8 @@ Open for Kamil (do not block on it): 2D paper vs Zedan 3D+2D A/B; EffectCraft ne
 
 | i4 | captions back to v13 CAPS, one level for the whole short (caption_level), 13 clashes fixed, acts end >= 0.6 s before their piece goes (scene_check seenProblems), run_short.sh + accepted.py | 11 thoughts, 10 ideas, sync 100 %, template 20 % | sent 04:24 with captions at 1740: "za nisko, niewidoczne na social media" -> i4b at 1090 |
 
-| i5 | composition air 24 px between neighbours (scene_check), full-screen scenes draw above AND under the captions (caption_band, fixed camera) with NEW forms under them (flow, bars, table), bare-face flash fixed (snap_to_cuts + r_no_flash) | 11 thoughts, 13 ideas (flow, bars, table new), sync 100 % | rendering |
+| i5 | composition air 24 px between neighbours (scene_check), full-screen scenes draw above AND under the captions (caption_band, fixed camera) with NEW forms under them (flow, bars, table), bare-face flash fixed (snap_to_cuts + r_no_flash) | 11 thoughts, 13 ideas (flow, bars, table new), sync 100 % | sent 2026-12-05 |
+| i6 / i6b | no spin (r_no_spin), s6 on one screen (chat goes on: Gotowe! -> Pokaż dowód. -> the prompt typed, cps 20), shield + unsaid table removed | 11 thoughts, 12 ideas, sync 100 %, accepted 13/13 | sent 2026-12-05 |
 
 Run every short with `run_short.sh <work dir>` (scene_check is a step there; a work dir's own run.sh skipped it in i3).
 Regression checklist before every send: guru/props regenerated from current code (never copied from an old work dir); plan keys vs the last accepted plan (seg_zoom, music palette, end card, no_fade_in, caption_case, caption_y); scene_check 0 clashes; scene_map 0 problems; frames checked at 10-12 fps for captions on faces and pieces that flash.

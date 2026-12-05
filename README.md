@@ -583,6 +583,13 @@ minutę, odstęp między zmianami na ekranie, najdłuższy bezruch, hak (pierwsz
 Porównaj z pasmami w `docs/designs/house-style.md`. Potrzebuje `models/face_detection_yunet_2023mar.onnx` (`install/fetch_models.sh`),
 ffmpeg, cv2. Tylko shorty 1-180 s (cały klip idzie do RAM). Test: `tests/test_style_measure.py`.
 
+**Nasz short vs refy (`style_diff.py`, 2026-12-05):** `python3 style_diff.py bands <ref.mp4>...` mierzy refy przez
+`style_measure` i zapisuje p10/p50/p90 per metryka do `style/ref_bands.json` (`all` + każdy twórca = folder refu);
+`python3 style_diff.py short.mp4 [--creator NAZWA]` = tabela nasze vs pasmo, OUT poza p10..p90, plus twórcy, do których
+nam najbliżej. Tylko raport (exit 0; 2 = brak pasm). Test: `tests/test_style_diff.py`.
+**Wielkość słów (`text_scale.py`, test klonu 2026-12-05, `docs/designs/2026-12-05-clone-test.md`):** tesseract na klatce co 1 s,
+najwyższe słowo p50/p90 i udział klatek ze słowem >= 60 px (refy ~50 %, nasz i6b 5 %). Tylko raport. Test: `tests/test_text_scale.py`.
+
 ## Motyw (kolory kart, napisów i ramki PiP)
 Kolory są danymi, nie kodem: `work/theme.json` `{"theme": "cetus"}` wybiera `style/themes/cetus.json`. Bez `theme.json` wszystko
 zostaje jak było (kolory z `gfx/template.html`, bit w bit).
