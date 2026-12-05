@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { spawnSync } from 'child_process';
-import { clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
+import { itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -103,6 +103,14 @@ test('a line of words half cut by the frame or the board while the camera rests 
   assert.deepEqual(cutProblems(sp, [{ i: 1, t: 5, s: 'old', frac: 0.5 }]), []);  // gone at 3 s
   assert.match(cutProblems({ ...sp, layout: undefined }, [cut]).join('\n'), /edge of the frame/);
   assert.equal(cutProblems(sp, [cut, { ...cut, t: 7 }]).length, 1);  // once per line
+  // NOTES_LOG 113: a moving camera (grow zoom) that holds a line cut 0.5 s or more is reported; a quick pan is not
+  const mv = t => ({ ...cut, t, moving: true });
+  assert.match(cutProblems(sp, [5, 5.1, 5.2, 5.3, 5.4, 5.5].map(mv)).join('\n'), /for 0\.5 s or more while the camera zooms/);
+  assert.deepEqual(cutProblems(sp, [5, 5.1, 5.2].map(mv)), []);  // a pan across the edge
+  assert.deepEqual(cutProblems(sp, [5, 5.1, 5.2, 5.5, 5.6].map(mv)), []);  // two short passes, not one held cut
+  // a card's box: a few px of border off the frame count (97.5 % shows), the same share of a line of words does not
+  assert.match(cutProblems(sp, [{ ...cut, s: "[the card's box]", frac: 0.975, box: true }]).join('\n'), /"\[the card's box\]" \(chip\) is cut/);
+  assert.deepEqual(cutProblems(sp, [{ ...cut, frac: 0.975 }]), []);
 });
 
 test('a piece the camera hides for the whole card is named (s14 "AI", 2026-11-08)', () => {
@@ -345,4 +353,20 @@ test('scene_check: the back and the face of one flipped fan card are not text on
     assert.match(r.stdout, /scene_check: 1 scenes/, r.stdout + r.stderr);  // it measured the scene (a crash prints no summary)
     assert.doesNotMatch(r.stdout + r.stderr, /printed over each other/, r.stdout + r.stderr);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('itemProblems: a tag names one card of a fan, and every card of the fan gets one (NOTES_LOG 112)', () => {
+  const fan = { k: 'fan', id: 'fan', cards: [{ text: 'testy' }, { text: 'drugie AI' }] };
+  const sc = els => [{ type: 'scene', id: 's', els: [fan, ...els] }];
+  const whole = itemProblems(sc([{ k: 'tag', id: 't', to: 'fan', text: 'test = sprawdzenie' }]));
+  assert.equal(whole.length, 1); assert.match(whole[0], /points at the whole fan "fan": name the item it means \("fan.0" .. "fan.1"\)/);
+  const one = itemProblems(sc([{ k: 'tag', id: 't', to: 'fan.0', text: 'a' }]));
+  assert.equal(one.length, 1); assert.match(one[0], /card 1 has no tag while card 0 has one/);
+  assert.deepEqual(itemProblems(sc([{ k: 'tag', id: 't', to: 'fan.0', text: 'a' }, { k: 'tag', id: 'u', to: 'fan.1', text: 'b' }])), []);
+  assert.deepEqual(itemProblems(sc([{ k: 'tag', id: 't', to: [10, 10], text: 'a' }])), []);  // a point, not a piece
+  // pg-review 2026-12-05: an item that is not there (fan.7 on two cards, fan.x) is named, not silently anchored to nothing
+  assert.match(itemProblems(sc([{ k: 'tag', id: 't', to: 'fan.7', text: 'a' }])).join('\n'), /points at "fan\.7": fan "fan" has items "fan\.0" \.\. "fan\.1"/);
+  assert.match(itemProblems(sc([{ k: 'tag', id: 't', to: 'fan.x', text: 'a' }])).join('\n'), /points at "fan\.x"/);
+  const flow = [{ type: 'scene', id: 'f', els: [{ k: 'flow', id: 'fl', steps: [{ text: 'a' }, { text: 'b' }] }, { k: 'tag', id: 't', to: 'fl', text: 'x' }] }];
+  assert.equal(itemProblems(flow).length, 1);
 });

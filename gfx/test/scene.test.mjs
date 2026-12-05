@@ -305,3 +305,26 @@ test('bg "flow": grid + aurora + three sliding waves behind the world; a scene w
   assert.doesNotMatch(plain, /flowbg|flwd|flau1/);
   assert.ok(checkScene(ok(els, { bg: 'waves' })).some(b => b.includes('"bg" one of')));
 });
+
+test('code / term: a typed line keeps its full width from the start, so the card is framed at its final size (NOTES_LOG 113)', () => {
+  const h = scene(ok([{ k: 'code', id: 'k', x: 0, y: 0, w: 480, lang: 'py', title: 'AI pisze program', lines: ['def wyslij(form):', "    return 'ok'"] }], { look: 'paper' }), esc, icon);
+  assert.match(h, /<div class="cdl" style="min-width:17ch">/);
+  assert.match(h, /<div class="cdl" style="min-width:15ch">/);
+  const t = scene(ok([{ k: 'term', id: 't', x: 0, y: 0, cmd: 'npm test' }]), esc, icon);
+  assert.match(t, /<div class="cl" style="min-width:10ch">/);
+});
+
+test('flow "back": the way back is drawn under the row from a later step to an earlier one, with its words (NOTES_LOG 116)', () => {
+  const fl = { k: 'flow', id: 'f', x: 0, y: 0, dir: 'row', steps: [{ text: 'AI', at: 0 }, { text: 'bramka', at: 0.2 }, { text: 'gotowe', at: 0.4 }] };
+  const sp = ok([{ ...fl, back: [{ at: 1.5, from: 1, to: 0, text: 'do poprawek' }] }], { look: 'paper' });
+  assert.deepEqual(checkScene(sp), []);
+  const h = scene(sp, esc, icon);
+  assert.match(h, /<div class="fbk" style="width:1160px">/);
+  assert.match(h, /path d="M580 14 L580 64 Q580 104 540 104 L190 104 Q150 104 150 64 L150 20"/);  // under step 1 back to step 0
+  assert.match(h, /animation:scdraw 0\.70s [^"]+ 1\.50s forwards/);
+  assert.match(h, /class="fbt" style="left:365px[^"]*">do.poprawek</);
+  const bad = b => checkScene(ok([{ ...fl, ...b }], { look: 'paper' })).join('\n');
+  assert.match(bad({ back: [{ at: 1, from: 0, to: 1 }] }), /"back" = /);  // forward is not back
+  assert.match(bad({ back: [{ at: 1, from: 2, to: 0 }], dir: 'col' }), /under a row/);
+  assert.doesNotMatch(scene(ok([fl], { look: 'paper' }), esc, icon), /class="fbk"/);
+});

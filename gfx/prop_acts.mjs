@@ -7,6 +7,19 @@
 // Every act has an optional "d" (seconds). The list becomes ONE keyframe track on a wrapper around the idle loop, so the
 // acts and the idle float never fight over the same transform; the track is time-absolute (0 = scene start), so seeking works.
 
+// PROP_CAN: what a prop can do with its own parts (Kamil 2026-12-05: "szlaban logicznie by się zamykał ... brakuje kontekstu,
+// jak dana grafika powinna się zachowywać, jakie ma możliwości", NOTES_LOG 115). A prop's art marks a moving part with
+// class="pp-<part>"; an act {"do": "<affordance>", "at": s} turns that part between two poses on the word. A prop listed
+// here must use at least one of its affordances in a scene (checkActs, given the prop's name): a barrier that only hops
+// shows nothing of what a barrier does. To give a prop an affordance: draw the part in its rest pose inside <g class="pp-x">
+// (prop_art.mjs) and add {part, origin (svg units, the pivot), poses {name: transform}, acts {act: [from pose, to pose, s]}}.
+export const PROP_CAN = {
+  barrier: { part: 'arm', origin: '82px 196px', poses: { up: 'rotate(-72deg)', down: 'rotate(0deg)' },
+    acts: { close: ['up', 'down', 0.55], open: ['down', 'up', 0.55] }, words: 'stop, zatrzymuje, blokuje, nie przepuszcza' },
+};
+export const propName = src => (typeof src === 'string' ? (/([\w-]+)\.svg$/.exec(src) || [])[1] : undefined);
+const affordance = (prop, a) => PROP_CAN[prop]?.acts[a?.do];
+
 const SIDES = { left: [-1300, 0], right: [1300, 0], top: [0, -1500], bottom: [0, 1500] };
 export const DUR = { enter: 0.6, move: 0.6, hop: 0.45, strike: 0.5, roll: 0.9, shake: 0.4, spin: 0.6, exit: 0.5 };
 export const ACTS = Object.keys(DUR);
@@ -16,15 +29,23 @@ const f2 = v => (Math.round(v * 100) / 100).toFixed(2);
 const num = v => typeof v === 'number' && Number.isFinite(v);
 
 // problems with an act list (empty = fine); n = piece name for the message
-export function checkActs(acts, n, dur) {
-  if (acts === undefined) return [];
+export function checkActs(acts, n, dur, prop) {
+  const can = PROP_CAN[prop];
+  if (acts === undefined) return can ? [`${n}: prop "${prop}" can ${Object.keys(can.acts).join(' / ')} (its ${can.part}); use it on the word (${can.words}), not only a gesture`] : [];
   if (!Array.isArray(acts) || !acts.length) return [`${n}: "acts" = a list of {"do", "at"}`];
   const bad = [];
-  let end = -1;
+  let end = -1, partEnd = -1;
   for (const [i, a] of acts.entries()) {
     const m = `${n} act ${i + 1}`;
     if (i > 0 && acts[i - 1]?.do === 'exit') { bad.push(`${m}: nothing after "exit" (the prop is off the frame)`); break; }
-    if (!ACTS.includes(a?.do)) { bad.push(`${m}: "do" = ${ACTS.join(', ')}`); continue; }
+    if (affordance(prop, a)) {  // a part act: the prop stays where it is, only its part turns; one at a time (partTrack)
+      if (!num(a.at) || a.at < 0 || (num(dur) && a.at >= dur)) bad.push(`${m}: "at" = seconds 0..dur`);
+      if (a.d !== undefined && !(num(a.d) && a.d > 0.05 && a.d < 5)) bad.push(`${m}: "d" = seconds 0.05..5`);
+      if (num(a.at) && a.at < partEnd - 1e-6) bad.push(`${m}: starts before the previous ${can.part} act ends (${f2(partEnd)} s)`);
+      if (num(a.at)) partEnd = a.at + (a.d ?? can.acts[a.do][2]);
+      continue;
+    }
+    if (!ACTS.includes(a?.do)) { bad.push(`${m}: "do" = ${[...ACTS, ...Object.keys(can?.acts ?? {})].join(', ')}`); continue; }
     if (!num(a.at) || a.at < 0 || (num(dur) && a.at >= dur)) bad.push(`${m}: "at" = seconds 0..dur`);
     if (a.d !== undefined && !(num(a.d) && a.d > 0.05 && a.d < 5)) bad.push(`${m}: "d" = seconds 0.05..5`);
     if (['enter', 'exit'].includes(a.do) && !SIDES[a.do === 'enter' ? a.from : a.to]) bad.push(`${m}: "${a.do === 'enter' ? 'from' : 'to'}" = left, right, top or bottom`);
@@ -33,7 +54,23 @@ export function checkActs(acts, n, dur) {
     if (num(a.at) && a.at < end - 1e-6) bad.push(`${m}: starts before the previous act ends (${f2(end)} s)`);
     if (num(a.at)) end = a.at + (a.d ?? DUR[a.do]);
   }
+  if (can && !acts.some(a => affordance(prop, a))) bad.push(`${n}: prop "${prop}" can ${Object.keys(can.acts).join(' / ')} (its ${can.part}); use it on the word (${can.words}), not only a gesture`);
   return bad;
+}
+
+// the part acts of a prop -> CSS for its part inside the piece (sel = a selector unique to the piece), '' when none. Before the
+// first act the part holds that act's first pose (a barrier comes in open and closes on the word).
+export function partTrack(acts, prop, sel, name) {
+  const can = PROP_CAN[prop], own = (acts ?? []).filter(a => affordance(prop, a)).sort((a, b) => a.at - b.at);
+  if (!can || !own.length) return '';
+  const pts = [];
+  for (const a of own) {
+    const [from, to, d0] = can.acts[a.do], d = a.d ?? d0;
+    pts.push([a.at, can.poses[from], OUT], [a.at + d, can.poses[to], LIN]);
+  }
+  const span = Math.max(pts.at(-1)[0], 0.01);
+  const frames = [[0, pts[0][1], LIN], ...pts].map(([t, tf, e]) => `${(t / span * 100).toFixed(3)}%{transform:${tf};animation-timing-function:${e}}`).join('');
+  return `@keyframes ${name}{${frames}}${sel} .pp-${can.part}{transform-box:view-box;transform-origin:${can.origin};animation:${name} ${f2(span)}s linear 0s both}${sel} svg{overflow:visible}`;
 }
 
 // act list -> { css, style, bursts }: css = one @keyframes, style = the wrapper's animation, bursts = [seconds] of impacts
@@ -42,6 +79,7 @@ export function actsTrack(acts, name) {
   const pts = [];
   const key = (t, q, ease) => { pts.push([t, { ...q }, ease]); p = { ...q }; };
   const bursts = [];
+  acts = acts.filter(a => ACTS.includes(a.do));  // part acts (PROP_CAN) are drawn by partTrack
   if (acts[0]?.do === 'enter') { const [x, y] = SIDES[acts[0].from]; p = { ...p, x, y }; }
   key(0, p, LIN);
   for (const a of acts) {

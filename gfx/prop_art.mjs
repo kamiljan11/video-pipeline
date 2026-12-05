@@ -28,9 +28,10 @@ export const PROPS = {
   barrier: () => shadow(200, 362, 170)
     + solid('M44 330 L120 330 L120 356 L44 356 Z', '#3a3f47', '#16181d', 4, 5)                  // base
     + solid('M66 150 L98 150 L98 330 L66 330 Z', '#e8e3dc', '#b9b2a3', 5, 6)                    // post
-    + solid('M82 176 L376 176 L376 214 L82 214 Z', '#fffdf7', '#d8d2c4', 4, 7)                   // arm
+    // the arm is a part (PROP_CAN in prop_acts.mjs: "close" / "open" turn it on the hinge at 82 196); drawn closed
+    + `<g class="pp-arm">` + solid('M82 176 L376 176 L376 214 L82 214 Z', '#fffdf7', '#d8d2c4', 4, 7)   // arm
     + [118, 192, 266, 340].map(x => `<path d="M${x} 176 L${x + 36} 176 L${x + 36} 214 L${x} 214 Z" fill="#ff5f57"/>`).join('')
-    + `<path d="M82 176 L376 176 L376 214 L82 214 Z" fill="none" ${S()}/>`
+    + `<path d="M82 176 L376 176 L376 214 L82 214 Z" fill="none" ${S()}/></g>`
     + `<circle cx="82" cy="196" r="24" fill="#3a3f47" ${S()}/>`                                  // hinge
     + solid('M54 60 L110 60 L130 84 L130 120 L110 140 L54 140 L34 120 L34 84 Z', '#ff5f57', '#b4442e', 4, 5)  // stop sign
     + `<path d="M58 100 L106 100" stroke="#fff" stroke-width="14" stroke-linecap="round"/>`,

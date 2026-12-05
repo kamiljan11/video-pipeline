@@ -38,8 +38,10 @@ test('the lint names an ease-in-out entrance once per curve, and leaves moves an
 // keeps a piece in frame while it is being read (scene_check hiddenWhileRead); no visible change, only the markup
 // golden moved 2026-11-15: the ring's circle is revealed along pathLength 1 and hidden until its "at" (keyframe scon), Kamil
 // note 49 "jakby ktoś markerem zaznaczył, gdzie kółko będzie"; compared with the old output: only the ring path and the CSS block differ
-test('a card without "motion" is drawn byte for byte as before tokens (golden: sha1 of the fixture, scene_lib.mjs 2026-11-15)', () => {
-  assert.equal(crypto.createHash('sha1').update(scene(ALL, esc, icon)).digest('hex'), '59e562bb9551bd934d971b6baaad8a445ff8f806');
+// golden moved 2026-12-05 (NOTES_LOG 113): a typed code / term line keeps its full width (style="min-width:Nch"); with those
+// attributes taken out the output hashes to the old 59e562bb... (checked)
+test('a card without "motion" is drawn byte for byte as before tokens (golden: sha1 of the fixture, scene_lib.mjs 2026-12-05)', () => {
+  assert.equal(crypto.createHash('sha1').update(scene(ALL, esc, icon)).digest('hex'), '81b872b2915f37646bda33a27dd74da4445e6301');
 });
 
 test('a card without "motion" keeps the old timings (and the old check draw eases both ways); "tokens" passes the lint', () => {

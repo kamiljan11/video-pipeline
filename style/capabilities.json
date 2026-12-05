@@ -3491,6 +3491,17 @@
    }
   },
   {
+   "id": "pfx.back",
+   "kind": "pfx",
+   "name": "back",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
    "id": "pfx.fail",
    "kind": "pfx",
    "name": "fail",

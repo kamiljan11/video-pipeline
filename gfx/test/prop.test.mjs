@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { propSource, resolveProps } from '../prop_lib.mjs';
 import { checkScene, scene } from '../scene_lib.mjs';
+import { checkActs, partTrack, propName } from '../prop_acts.mjs';
+import { propArtSvg } from '../prop_art.mjs';
 import { esc, icon } from '../html_lib.mjs';
 
 test('ph/tb icons resolve to inline svg coloured by currentColor; unknown names stop', () => {
@@ -66,7 +68,7 @@ test('a prop with acts is drawn inside its act wrapper; bad acts fail the scene 
     acts: [{ do: 'enter', from: 'top', at: 0.5 }, { do: 'strike', at: 1.4 }] }] }], '.')[0];
   assert.deepEqual(checkScene(sp), []);
   const html = scene(sp, esc, icon);
-  assert.match(html, /<div class="pra" style="animation:pa\w+ 1\.90s linear 0s both"><div class="prw"/);
+  assert.match(html, /<div class="pra pp\w+" style="animation:pa\w+ 1\.90s linear 0s both"><div class="prw"/);
   assert.match(html, /class="prb"[^>]*scburst \.45s [^"]* 1\.75s both/);
   assert.match(checkScene({ ...sp, els: [{ ...sp.els[0], acts: [{ do: 'strike', at: 9 }] }] }).join(''), /"at" = seconds 0\.\.dur/);
 });
@@ -80,4 +82,34 @@ test('a piece that leaves alone while others stay is a hole; a swap or a card ch
   assert.deepEqual(holeProblems(swap, r), []);
   const together = { id: 's', dur: 6, els: [{ k: 'head', id: 'h', at: 0, gone: 2 }, { k: 'chat', id: 'c', at: 0, gone: 2 }] };
   assert.deepEqual(holeProblems(together, r.slice(0, 2)), []);
+});
+
+test('PROP_CAN: the barrier closes its arm on the word; a barrier with only gestures fails (Kamil 2026-12-05, NOTES_LOG 115)', () => {
+  assert.deepEqual(checkActs([{ do: 'close', at: 1.2 }], 'bar', 5, 'barrier'), []);
+  assert.match(checkActs([{ do: 'hop', at: 1 }], 'bar', 5, 'barrier').join('\n'), /prop "barrier" can close \/ open \(its arm\)/);
+  assert.match(checkActs(undefined, 'bar', 5, 'barrier').join('\n'), /can close \/ open/);
+  assert.deepEqual(checkActs(undefined, 'g', 5, 'gavel'), []);  // a prop with no parts needs no act
+  assert.match(checkActs([{ do: 'close', at: 1 }], 'g', 5, 'gavel').join('\n'), /"do" = enter/);  // a gavel has no "close"
+  const css = partTrack([{ do: 'enter', from: 'right', at: 0.2 }, { do: 'close', at: 1.5 }], 'barrier', '.ppX', 'ppX');
+  assert.match(css, /\.ppX \.pp-arm\{transform-box:view-box;transform-origin:82px 196px;animation:ppX 2\.05s linear 0s both\}/);
+  assert.match(css, /0\.000%\{transform:rotate\(-72deg\)/);  // open until the word
+  assert.match(css, /100\.000%\{transform:rotate\(0deg\)/);  // closed after it
+  assert.equal(partTrack([{ do: 'hop', at: 1 }], 'barrier', '.x', 'x'), '');
+  // pg-review 2026-12-05: a part act has the same "d" range and one-at-a-time order as a gesture
+  assert.match(checkActs([{ do: 'close', at: 1, d: -2 }], 'bar', 5, 'barrier').join('\n'), /"d" = seconds/);
+  assert.match(checkActs([{ do: 'close', at: 1 }, { do: 'open', at: 1.2 }], 'bar', 5, 'barrier').join('\n'), /starts before the previous arm act ends \(1\.55 s\)/);
+  assert.deepEqual(checkActs([{ do: 'hop', at: 1 }, { do: 'close', at: 1.2 }], 'bar', 5, 'barrier'), []);  // a gesture and the arm may overlap
+  assert.match(propArtSvg('barrier'), /<g class="pp-arm">/);
+  assert.equal(propName('file:pp/barrier.svg'), 'barrier');
+});
+
+test('a file prop that moves its parts is inline SVG (CSS reaches its arm); others stay an <img> (short "bramka" i6, NOTES_LOG 115)', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'));
+  fs.writeFileSync(path.join(d, 'barrier.svg'), propArtSvg('barrier'));
+  const one = acts => resolveProps([{ type: 'scene', id: 's', els: [{ k: 'prop', id: 'b', src: 'file:barrier.svg', acts }] }], d)[0].els[0];
+  const moving = one([{ do: 'close', at: 1 }]);
+  assert.match(moving.svg, /^<svg class="pri" [^>]*>.*<g class="pp-arm">/s);
+  assert.equal(moving.img, undefined);
+  assert.match(one([{ do: 'hop', at: 1 }]).img, /^data:image\/svg\+xml;base64,/);
+  assert.match(one(undefined).img, /^data:image\/svg\+xml;base64,/);
 });

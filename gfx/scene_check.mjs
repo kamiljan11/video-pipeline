@@ -378,16 +378,26 @@ export function fillProblems(sp, rects, cam, safe) {
 // cuts = [{i, t, s, frac}]: a line of words partly inside the visible area (the frame, or the board of a side scene) at a
 // moment the camera rests, measured in the page. A word half cut by the edge for a still moment reads as a mistake (stills
 // 2026-11-08: "ój kod pisze AI" in s01, "zamiast nadpis" at the board edge in s16); while the camera moves it is a pan.
-export const CUT_MIN = 0.02, CUT_MAX = 0.97;
+// While the camera moves a cut is a pan, unless the same line stays cut for CUT_HOLD_S in a row (a slow zoom that holds a
+// card past the frame edge: short "bramka" 2026-12-05 "AI pisze program", NOTES_LOG 113).
+export const CUT_MIN = 0.02, CUT_MAX = 0.97, CUT_BOX_MAX = 0.995, CUT_HOLD_S = 0.5, CUT_STEP_S = 0.1;  // a card's box: its border shows a cut of a few px
 export function cutProblems(sp, cuts) {
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(), runs = new Map();
+  const ok = c => { const [a0, a1] = window_(sp.els[c.i], sp.dur); return !(c.t < a0 + 0.35 || c.t > a1 || c.frac <= CUT_MIN || c.frac >= (c.box ? CUT_BOX_MAX : CUT_MAX)); };
+  const held = new Set();  // "i|s|t" of moving samples inside a run of at least CUT_HOLD_S
+  for (const c of [...cuts].filter(c => ok(c)).sort((a, b) => a.t - b.t)) {
+    const key = `${c.i}|${c.s}`, r = runs.get(key);
+    if (r && c.t - r.last <= CUT_STEP_S + 1e-6) { r.last = c.t; r.items.push(c); } else runs.set(key, { first: c.t, last: c.t, items: [c] });
+    const cur = runs.get(key);
+    if (cur.last - cur.first >= CUT_HOLD_S - 1e-6) cur.items.forEach(x => held.add(x));
+  }
   for (const c of cuts) {
-    const [a0, a1] = window_(sp.els[c.i], sp.dur);
-    if (c.t < a0 + 0.35 || c.t > a1 || c.frac <= CUT_MIN || c.frac >= CUT_MAX) continue;  // 0.35 s: its own entrance
+    if (!ok(c)) continue;  // 0.35 s: its own entrance
+    if (c.moving && !held.has(c)) continue;
     const key = `${c.i}|${c.s}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(`${sp.id}: "${String(c.s ?? '').slice(0, 30)}" (${sp.els[c.i].k}) is cut by the edge of the ${sp.layout === 'side' ? 'board' : 'frame'} at ${c.t.toFixed(1)} s (${Math.round(c.frac * 100)} % shows) while the camera rests: frame it whole or leave it out`);
+    out.push(`${sp.id}: "${String(c.s ?? '').slice(0, 30)}" (${sp.els[c.i].k}) is cut by the edge of the ${sp.layout === 'side' ? 'board' : 'frame'} at ${c.t.toFixed(1)} s (${Math.round(c.frac * 100)} % shows) ${c.moving ? `for ${CUT_HOLD_S} s or more while the camera zooms` : 'while the camera rests'}: frame it whole or leave it out`);
   }
   return out;
 }
@@ -490,6 +500,10 @@ function sampleCamera(dur) {
 function sampleView([dur, pip]) {
   const world = document.querySelector('.scene .world');
   const camAnims = document.getAnimations().filter(a => a.effect?.target === world);
+  // every other animation of the page too (typing, entrances, growing bars): a box that grows while its text is typed was
+  // framed at its first size and ran off the frame (short "bramka" 2026-12-05, NOTES_LOG 113); seeking only the camera
+  // measured the pieces as they happened to be when the page loaded
+  const restAnims = document.getAnimations().filter(a => a.effect?.target !== world && !String(a.animationName ?? '').startsWith('solo_'));
   const soloAnims = document.getAnimations().filter(a => String(a.animationName ?? '').startsWith('solo_'));
   // words partly inside the visible area while the camera rests (cutProblems): the frame, or a side scene's board
   const sc = document.querySelector('.scene'), vr = sc.getBoundingClientRect(), ins = (getComputedStyle(sc).clipPath.match(/inset\(([^)]*)\)/) || [])[1];
@@ -506,14 +520,27 @@ function sampleView([dur, pip]) {
       lines.push({ i, n, el, clips });
     }
   });
+  // the card itself (its .pi box: border, background) cut by the frame, not only its words: the code card's border ran off
+  // the frame while all its words were inside (short "bramka" 2026-12-05, Kamil: "to wychodzi poza ekran", NOTES_LOG 113)
+  const boxes = [...world.querySelectorAll(':scope > .p')].map(el => ({ el, i: [...world.querySelectorAll(':scope > .p, :scope > svg.ln')].indexOf(el), pi: el.querySelector(':scope > .pi') }))
+    .filter(b => b.pi && /\b(code|term|win|file|form|chat|card|node|chip|panel|steps|flow|fan|stat|table|quiz|timeline)\b/.test(b.el.className));
   const cuts = [], under = [], hid = [], soloEls = soloAnims.map(a => a.effect.target);
   let prev = null;
   for (let t = 0; t <= dur + 1e-6; t += 0.1) {
-    for (const a of [...camAnims, ...soloAnims]) { a.pause(); a.currentTime = t * 1000; }
+    for (const a of [...camAnims, ...soloAnims, ...restAnims]) { a.pause(); a.currentTime = t * 1000; }
     soloEls.forEach(el => { const i = [...world.querySelectorAll(':scope > .p, :scope > svg.ln')].indexOf(el); if (i >= 0 && +getComputedStyle(el).opacity < 0.05) hid.push({ i, t: +t.toFixed(2) }); });
     const tf = getComputedStyle(world).transform, rest = prev !== null && tf === prev;
     prev = tf;
-    if (!rest) continue;
+    // cuts are taken in motion too (moving: true): a slow "grow" zoom never rests, and it held a code card cut by the frame
+    // for seconds (short "bramka" 2026-12-05, Kamil: "wychodzi poza ekran"); cutProblems tells a pan from a held cut
+    for (const { el, i, pi } of boxes) {
+      if (+getComputedStyle(el).opacity < 0.05 || +getComputedStyle(pi).opacity < 0.05) continue;
+      const r = pi.getBoundingClientRect(), rw = r.width, rh = r.height;
+      if (rw <= 2 || rh <= 2) continue;
+      const w = Math.max(0, Math.min(r.right, vis.x1) - Math.max(r.left, vis.x0)), h = Math.max(0, Math.min(r.bottom, vis.y1) - Math.max(r.top, vis.y0));
+      const frac = (w * h) / (rw * rh);
+      if (frac > 0.02 && frac < 0.995) cuts.push({ i, t: +t.toFixed(2), s: `[the card's box]`, frac: +frac.toFixed(3), moving: !rest, box: true });
+    }
     for (const { i, n, el, clips } of lines) {
       if (+getComputedStyle(el).opacity < 0.05) continue;  // hidden for this stop
       const rg = document.createRange(); rg.selectNodeContents(n);
@@ -525,7 +552,8 @@ function sampleView([dur, pip]) {
         if (rw <= 2 || rh <= 2) continue;
         const w = Math.max(0, Math.min(r.right, vis.x1) - Math.max(r.left, vis.x0)), h = Math.max(0, Math.min(r.bottom, vis.y1) - Math.max(r.top, vis.y0));
         const frac = (w * h) / (rw * rh);
-        if (frac > 0.02 && frac < 0.97) cuts.push({ i, t: +t.toFixed(2), s: n.textContent.trim(), frac: +frac.toFixed(3) });
+        if (frac > 0.02 && frac < 0.97) cuts.push({ i, t: +t.toFixed(2), s: n.textContent.trim(), frac: +frac.toFixed(3), moving: !rest });
+        if (!rest) continue;  // the face window check stays on a resting camera
         if (pip) {  // the part of the line under the face window (it reaches the right and bottom edges of the frame)
           const uw = Math.max(0, Math.min(r.right, vis.x1) - Math.max(r.left, vr.left + pip.x)), uh = Math.max(0, Math.min(r.bottom, vis.y1) - Math.max(r.top, vr.top + pip.y));
           if (uw * uh > 0) under.push({ i, t: +t.toFixed(2), s: n.textContent.trim(), frac: +((uw * uh) / (rw * rh)).toFixed(3) });
@@ -537,6 +565,7 @@ function sampleView([dur, pip]) {
   // a piece hidden for the whole card is reported once (hiddenProblems); hiddenWhileRead still checks every other piece
   const hidden = soloAnims.filter(a => a.effect.getKeyframes().every(k => +k.opacity === 0)).map(a => pieceEls.indexOf(a.effect.target)).filter(i => i >= 0);
   for (const a of [...camAnims, ...soloAnims]) a.cancel();
+  for (const a of restAnims) { a.currentTime = 0; a.play(); }  // the pieces' own animations go on as before (measurePieces)
   return { cuts, under, hidden, hid };
 }
 
@@ -596,6 +625,34 @@ function measurePieces() {
 // chat on ONE screen, its next bubble added by "at"; redrawn after a cut it moves, comes in again and loses its marks. One prompt
 // is one code block: two blocks with the same title one after the other read as a prompt cut in two
 const said = g => (typeof g?.t === 'string' ? g.t.trim() : '');
+// a pointer at a piece made of items names ONE item; on a fan, a card that gets a label means every card gets one
+// (Kamil 2026-12-05, short "bramka" 0:20: "strzałka nie do końca wskazuje to, co trzeba, i drugi tekst powinien wskazywać na
+// drugą kartę, brakuje", NOTES_LOG 112): the tag went to the fan's middle and card 2 had no label
+const ITEMS = { fan: e => (e.cards ?? []).length, flow: e => (e.steps ?? []).length };
+const POINTERS = { tag: ['to'], line: ['from', 'to'], ring: ['on'], stamp: ['on'], check: ['on'] };
+export function itemProblems(specs) {
+  const out = [];
+  for (const sp of specs) {
+    if (sp.type !== 'scene') continue;
+    const els = sp.els ?? [], byId = Object.fromEntries(els.filter(e => e.id).map(e => [e.id, e]));
+    const labelled = {};
+    for (const e of els) for (const key of POINTERS[e.k] ?? []) {
+      const ref = e[key];
+      if (typeof ref !== 'string') continue;
+      const [id, n] = ref.split('.'), tgt = byId[id];
+      if (!tgt || !ITEMS[tgt.k]) continue;
+      if (n === undefined) out.push(`${sp.id}: ${e.k} "${e.id ?? '?'}" points at the whole ${tgt.k} "${id}": name the item it means ("${id}.0" .. "${id}.${ITEMS[tgt.k](tgt) - 1}")`);
+      else if (!/^\d+$/.test(n) || +n >= ITEMS[tgt.k](tgt)) out.push(`${sp.id}: ${e.k} "${e.id ?? '?'}" points at "${ref}": ${tgt.k} "${id}" has items "${id}.0" .. "${id}.${ITEMS[tgt.k](tgt) - 1}"`);
+      else if (e.k === 'tag' && tgt.k === 'fan') (labelled[id] ??= new Set()).add(+n);
+    }
+    for (const [id, got] of Object.entries(labelled)) {
+      const miss = [...Array(ITEMS.fan(byId[id])).keys()].filter(i => !got.has(i));
+      if (miss.length) out.push(`${sp.id}: fan "${id}": card ${miss.join(', ')} has no tag while card ${[...got].join(', ')} has one: label every card or none`);
+    }
+  }
+  return out;
+}
+
 export function replayProblems(specs) {
   const bad = [];
   for (let i = 1; i < specs.length; i++) {
@@ -622,7 +679,7 @@ async function main() {
   const specs = resolveProps(resolveExtends(file), path.dirname(path.resolve(specFile))).filter(s => s.type === 'scene' && (!only.length || only.includes(s.id)));
   const floats = file.filter(s => s.type === 'float' && typeof s.html === 'string' && (!only.length || only.includes(s.id)));
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
-  const hand = specs.flatMap(handPlaced);  // before the ids become numbers
+  const hand = [...specs.flatMap(handPlaced), ...itemProblems(specs)];  // before the ids become numbers (resolveAnchors)
   try { await resolveAnchors(specs, opener(browser), esc, icon); } catch (e) { await browser.close(); console.log(`CLASH ${e.message}`); process.exit(1); }
   const bad = [...hand, ...replayProblems(specs)], fill = [], motion = specs.flatMap(motionLint), legacy = specs.filter(s => s.motion !== 'tokens').length;
   try {

@@ -3,6 +3,14 @@
 Source: Kamil 2026-12-04 / 2026-12-05 (brief `2026-12-05-video2-brief.md` of the orchestrator session). Kept here so the
 direction survives compaction and new sessions.
 
+## Current directive (Kamil 2026-12-05 ~09:30, via orchestrator) — phases in order, none skipped
+Full text: `~/.config/Claude/side-session-notes/local_5ee5e675-fce9-4fa1-af48-d5f47a0e4b25/2026-12-05-video2-full-production.md`.
+A. `docs/PRODUCTION-READINESS.md`: every Kamil remark + every lesson of the creator analyses -> a gate with proof; no gate = not done.
+B. Rubric score vs refs (`style/REF-style-clone-rubric.md`): equal or better -> go on, worse -> fix first.
+C. Creative palette in numbers: forms of showing an idea now; new ones from iconography / infographics turned into animations driven
+   by the sentence's meaning; ideation may branch to subagents / side sessions; no template repeats within a short.
+D. Only after A-C: full production of shorts at full quality, each through every gate, each to Kamil (+ 3 lines). 3 report lines per phase.
+
 ## Goal in one line
 Shorts made first from Kamil's recordings (the long comes after them, ADR-0038), edited so close to the reference creators (arjay_the_dev, morensaraev, David Zedan)
 that we can honestly say "cloned", with drawings that follow what is said, not 2-3 fixed drawing modes.

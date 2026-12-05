@@ -10,7 +10,7 @@
 import { EASE, F, STAGGER, sec } from './motion_tokens.mjs';
 import { keepTogether as kt } from './html_lib.mjs';  // a short Polish word stays with its neighbour when a line wraps (side column)
 import { annotation, autoShape, seedOf } from './rough_lib.mjs';  // rough box / underline (visual upgrade item 3)
-import { actsTrack, checkActs } from './prop_acts.mjs';  // prop acts: enter, move, strike, roll... on the spoken word (Kamil 2026-12-05)
+import { actsTrack, checkActs, partTrack, propName } from './prop_acts.mjs';  // prop acts: enter, move, strike, roll... on the spoken word (Kamil 2026-12-05)
 
 export const W = 2560, H = 1440;
 // the PiP circle (assemble.py: pip_size 600, margin 72, 20 px up) + its 40 px frame, with some air
@@ -214,7 +214,7 @@ const EXPLAIN_CHECKS = {
     if (e.idle !== undefined && !['float', 'tilt', 'pulse', 'none'].includes(e.idle)) bad.push(`${n}: "idle" = float, tilt, pulse or none`);
     if (e.label !== undefined && typeof e.label !== 'string') bad.push(`${n}: "label" = text under the prop`);
     if (e.over !== undefined && typeof e.over !== 'string') bad.push(`${n}: "over" = the id of the piece the prop is laid on`);
-    bad.push(...checkActs(e.acts, n, dur));
+    bad.push(...checkActs(e.acts, n, dur, propName(e.src)));
   },
   table(e, { n, bad, sec0 }) {
     const nc = Array.isArray(e.cols) ? e.cols.length : 0;
@@ -289,6 +289,12 @@ const EXPLAIN_CHECKS = {
     evs('lit', ns, 'step'); evs('packet', Math.max(ns - 1, 0), 'step it leaves');
     evs('fail', ns, 'step its arrow goes into');
     if ((e.fail ?? []).some(x => Array.isArray(x) && x[1] === 0)) bad.push(`${n}: "fail" names the step the broken arrow goes into (1..${ns - 1}); step 0 has no arrow in`);
+    // "back": the way back (NOTES_LOG 116, Kamil 2026-12-05 "wraca do poprawek = strzałka, która się rysuje")
+    for (const b of [].concat(e.back ?? [])) {
+      if (!(b && sec0(b.at) && Number.isInteger(b.from) && Number.isInteger(b.to) && b.from > b.to && b.to >= 0 && b.from < ns && (b.text === undefined || str(b.text))))
+        bad.push(`${n}: "back" = [{"at", "from", "to", "text"}]: an arrow drawn under the row from step "from" back to an earlier step "to" (0..${ns - 1})`);
+    }
+    if (e.back !== undefined && e.dir === 'col') bad.push(`${n}: "back" is drawn under a row ("dir": "row")`);
   },
   grid(e, { n, bad, sec0, at0 }) {
     if (!(Number.isInteger(e.n) && e.n >= 1 && e.n <= 400)) bad.push(`${n}: "n" = how many tiles, 1..400 (one tile = one thing)`);
@@ -556,7 +562,7 @@ const PIECES = {
     const lines = (e.out ?? []).map((l, i) => `<div class="ol${(e.hl ?? []).includes(i) ? ' hot' : ''}" style="animation:${m.outLine} ${f2(outAt + i * m.lineStep)}s both">`
       + `${readBand(rd[i])}${(e.hl ?? []).includes(i) ? `<span class="rhl" style="background:${tn};animation:${m.hl} ${f2(num(e.hl_at, outAt + (e.out.length) * m.lineStep + 0.4))}s both"></span>` : ''}<span>${esc(l)}</span></div>`).join('');
     return { inner: `<div class="tb"><i></i><i></i><i></i><span class="ti">${esc(e.title ?? 'terminal')}</span></div>`
-      + `<div class="bd"><div class="cl"><span class="ps">${esc(e.prompt ?? '$')}</span> <span class="cmd" style="--n:${e.cmd.length};animation:sctype ${f2(Math.max(typed, 0.1))}s steps(${Math.max(e.cmd.length, 1)}) ${f2(cmdAt)}s both">${esc(e.cmd)}</span></div>${lines}</div>` };
+      + `<div class="bd"><div class="cl" style="min-width:${(e.prompt ?? '$').length + 1 + e.cmd.length}ch"><span class="ps">${esc(e.prompt ?? '$')}</span> <span class="cmd" style="--n:${e.cmd.length};animation:sctype ${f2(Math.max(typed, 0.1))}s steps(${Math.max(e.cmd.length, 1)}) ${f2(cmdAt)}s both">${esc(e.cmd)}</span></div>${lines}</div>` };
   },
   chip: (e, { esc, icon, tn, m }) => ({ inner: `<span class="ci" style="background:${tn}">${icon(e.icon ?? 'zap')}</span><span>${e.set ? swap(setVals(e, esc(kt(e.text)), v => esc(kt(v))), m) : esc(kt(e.text))}</span>` }),
   node: (e, { esc, icon, tn }) => {
@@ -696,7 +702,9 @@ const PIECES = {
       const typedAt = ph => (typed ? starts[i] + Math.max(l.indexOf(ph), 0) / cps + ph.length / cps : starts[i]);
       const band = (marks[i] ?? []).map(([mt, ph]) => `<i class="cdm" style="left:${l.indexOf(ph)}ch;width:${ph.length}ch;animation:scgrow .35s ${EASE_IN} ${f2(Math.max(mt, typedAt(ph)))}s both"></i>`).join('');
       const anim = typed ? `sctype ${f2(Math.max(l.length / cps, 0.05))}s steps(${Math.max(l.length, 1)}) ${f2(starts[i])}s both` : `${m.outLine} ${f2(starts[i])}s both`;
-      return `<div class="cdl">${band}<span class="cdt" style="--n:${l.length};animation:${anim}">${codeHtml(l, lang, esc) || ' '}</span></div>`;
+      // the line keeps its typed width from the start (--n ch): the card is framed at its final size, it does not grow while
+      // typed and run off the frame (short "bramka" 2026-12-05, NOTES_LOG 113)
+      return `<div class="cdl" style="min-width:${l.length}ch">${band}<span class="cdt" style="--n:${l.length};animation:${anim}">${codeHtml(l, lang, esc) || ' '}</span></div>`;
     }).join('');
     return { inner: `${e.title ? `<div class="cdh">${esc(e.title)}</div>` : ''}<div class="bd">${lines}</div>` };
   },
@@ -709,9 +717,9 @@ const PIECES = {
     const art = e.svg ?? `<img class="pri" src="${esc(e.img)}" alt="">`;
     let body = `<div class="prw" style="${loop}">${art}</div>`;
     if (Array.isArray(e.acts) && e.acts.length) {  // acts (gfx/prop_acts.mjs): one track on a wrapper, impacts get a burst ring
-      const tr = actsTrack(e.acts, `pa${uid(e)}`);
+      const tr = actsTrack(e.acts, `pa${uid(e)}`), parts = partTrack(e.acts, propName(e.src), `.pp${uid(e)}`, `pp${uid(e)}`);
       const rings = tr.bursts.map(t => `<i class="prb" style="border-color:${tn};animation:scburst .45s ${EASE_IN} ${f2(t)}s both"></i>`).join('');
-      body = `<style>${tr.css}</style><div class="pra" style="${tr.style}">${body}${rings}</div>`;
+      body = `<style>${tr.css}${parts}</style><div class="pra pp${uid(e)}" style="${tr.style}">${body}${rings}</div>`;
     }
     return { style: `color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};`,
       inner: `${body}${e.label ? `<div class="prl">${esc(kt(e.label))}</div>` : ''}` };
@@ -811,6 +819,19 @@ const PIECES = {
   // arjay qH2kD: Server -> 1. db transaction -> 2. read outbox -> worker -> 3. mq, "server crashes" on the arrow
   flow: (e, { esc, icon, at, m }) => {
     const col = e.dir === 'col', sAt = e.steps.map((s, i) => num(s.at, at + i * num(e.step, 0.5)));
+    // "back": [{at, from, to, text}] = the way back (fixes, a retry): a U arrow under the row draws from step "from" to step
+    // "to" on the word, a dot runs it, the text sits in its bottom (NOTES_LOG 116). Step centres: 150 + i * 430 px (.fst 300,
+    // .fc 130); the arrow leaves under the icon tiles, so it does not cross the labels
+    const back = col ? '' : [].concat(e.back ?? []).map(b => {
+      const x1 = 150 + b.from * 430, x0 = 150 + b.to * 430, y0 = 14, y1 = 104, r = 40, wide = e.steps.length * 300 + (e.steps.length - 1) * 130;
+      const d = `M${x1} ${y0} L${x1} ${y1 - r} Q${x1} ${y1} ${x1 - r} ${y1} L${x0 + r} ${y1} Q${x0} ${y1} ${x0} ${y1 - r} L${x0} ${y0 + 6}`;
+      const len = Math.round((y1 - y0) * 2 + (x1 - x0)), dd = num(b.d, 0.7), tn = tone(b.tone ?? 'bad');
+      return `<div class="fbk" style="width:${wide}px"><svg viewBox="0 0 ${wide} 130" width="${wide}" height="130" style="overflow:visible">`
+        + `<path d="${d}" fill="none" stroke="${tn}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" style="stroke-dasharray:${len};stroke-dashoffset:${len};animation:scdraw ${f2(dd)}s ${m.lineDraw} ${f2(b.at)}s forwards"/>`
+        + `<g transform="translate(${x0} ${y0})"><path d="M0 -6 L-20 26 L20 26 Z" fill="${tn}" style="transform-box:fill-box;transform-origin:center top;animation:scpop .16s ${EASE_POP} ${f2(b.at + dd - 0.05)}s both"/></g></svg>`
+        + `<i class="pk" style="background:${tn};color:${tn};offset-path:path('${d}');animation:scpath ${f2(dd)}s ${EASE_MOVE} ${f2(b.at + dd)}s both"></i>`
+        + (b.text ? `<span class="fbt" style="left:${(x0 + x1) / 2}px;color:${tn};animation:scfade .25s ${EASE_IN} ${f2(b.at + dd * 0.5)}s both">${esc(kt(b.text))}</span>` : '') + `</div>`;
+    }).join('');
     const ev = k => { const o = {}; for (const [t, i] of e[k] ?? []) (o[i] ??= []).push(t); return o; };
     const lit = ev('lit'), fail = ev('fail'), pk = ev('packet');
     return { inner: `<div class="bd${col ? ' col' : ''}">${e.steps.map((s, i) => {
@@ -822,7 +843,7 @@ const PIECES = {
       const runs = (pk[i - 1] ?? []).map(t => `<i class="fcp" style="animation:scrun${col ? 'v' : ''} ${f2(num(e.packet_d, 0.6))}s ${EASE_MOVE} ${f2(t)}s both"></i>`).join('');
       const brk = (fail[i] ?? []).map(t => `<i class="fcb" style="animation:scfade .2s ${f2(t)}s both"></i><span class="fcx" style="animation:scpop .3s ${EASE_POP} ${f2(t)}s both">${icon('x')}</span>`).join('');
       return `<div class="fc"><i class="fcl" style="animation:scgrow${col ? 'v' : ''} .3s ${EASE_IN} ${f2(c0)}s both"></i>${runs}${brk}</div>${box}`;
-    }).join('')}</div>` };
+    }).join('')}</div>${back}` };
   },
   // a quantity as things you can count: one tile = one answer / request / user (arjay: "144 answers, 1 tile each", waffle 55 %);
   // "show": [[s, n]] = tiles 1..n are there from s (16 x 8 x 4 x 3 grows to 144), "fill": [[s, n, tone]] = the next n turn a colour
@@ -1357,6 +1378,9 @@ const EXPLAIN_CSS = `<style>
 .scene .fsx{position:relative;margin-top:18px;font-weight:700;font-size:46px;line-height:1.15;text-align:center;color:#f1f2f4}
 .scene .fss{position:relative;margin-top:6px;font-size:34px;text-align:center;color:#9aa0a8}
 .scene .fc{position:relative;flex:none;width:130px;height:150px;margin-top:10px}
+.scene .fbk{position:relative;height:150px}
+.scene .fbk .pk{margin:-13px 0 0 -13px}
+.scene .fbt{position:absolute;top:118px;transform:translateX(-50%);white-space:nowrap;font-weight:800;font-size:44px;line-height:1}
 .scene .flow .col .fc{width:150px;height:90px;margin-top:0}
 .scene .fcl{position:absolute;left:8px;right:8px;top:73px;height:5px;border-radius:3px;background:#8b9096;transform-origin:left}
 .scene .flow .col .fcl{left:73px;right:auto;top:6px;bottom:6px;width:5px;height:auto;transform-origin:top}

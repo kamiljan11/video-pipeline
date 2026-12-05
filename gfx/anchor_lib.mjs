@@ -82,6 +82,9 @@ export function measureIds() {
       return { left: L, top: T, width: Math.max(...kids.map(b => b.right)) - L, height: Math.max(...kids.map(b => b.bottom)) - T };
     };
     [...el.querySelectorAll(':scope .bd > :is(.row, .sk, .ol, .trw, .cdl, .fst, .brw, .tll, .qo, .ffd), :scope .msg')].forEach((r, i) => { out[`${id}.${i}`] = rel(span(r)); });
+    // a fan's cards: "<fan id>.<n>" = the whole card (Kamil 2026-12-05 on short bramka: the tag pointed between the cards)
+    // only a fan: a flow's connectors are class "fc" too and would overwrite its steps (pg-review 2026-12-05 code-1)
+    if (el.classList.contains('fan')) [...el.querySelectorAll(':scope .fc')].forEach((r, i) => { out[`${id}.${i}`] = rel(r.getBoundingClientRect()); });
   }
   return out;
 }

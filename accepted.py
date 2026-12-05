@@ -234,6 +234,25 @@ def r_moving_bg(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
             for s in specs if s.get("type") == "scene" and s.get("bg") != "flow"]
 
 
+MUSIC_DB_MAX = -12  # dB: short "bramka" i5 at -9 was "trochę rozpraszająca, lekko za głośna" (Kamil 2026-12-05)
+# words of an ACE caption that ask for a busy bed (notes that move, hits that pull the ear off the voice)
+BUSY = ("arpeggio", "glitch", "percussion", "drum", "beat", "lead", "melody", "plucked", "upbeat", "energetic", "bass drop", "hi-hat", "snare")
+
+
+def r_calm_music(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05: the music distracts and is a bit loud -> quiet (music_db <= MUSIC_DB_MAX) and calm (no busy words)"""
+    out, db = [], plan.get("music_db")
+    if not isinstance(db, (int, float)) or db > MUSIC_DB_MAX:
+        out.append(f"music_db {db!r}: at most {MUSIC_DB_MAX} dB (a quiet bed under the voice)")
+    eng = plan.get("music_engine") or {}
+    cap = str(eng.get("caption", "")).lower() if isinstance(eng, dict) else ""
+    cap = re.sub(r"\b(no|without|bez)\s+[\w-]+", "", cap)  # "no drums" asks for less, not for drums
+    busy = [w for w in BUSY if w in cap]
+    if busy:
+        out.append(f"music_engine caption asks for a busy bed ({', '.join(busy)}): soft pads, slow, no rhythm or melody up front")
+    return out
+
+
 # (NOTES_LOG row, Kamil's words in short, check)
 RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (86, "napisy jak w v13 (CAPS)", r_case),
@@ -250,6 +269,7 @@ RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (95, "żaden format nie miga (twarz 0.25 s na starcie)", r_no_flash),
     (93, "żadne cięcie nie łapie początku nowego słowa", r_clean_ends),
     (111, "subtelne ruchome tło pod rysunkiem", r_moving_bg),
+    (114, "muzyka nie rozprasza, nie za głośna", r_calm_music),
 ]
 
 

@@ -19,7 +19,8 @@ def cap(y, t):
 class AcceptedTest(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp())
-        self.plan = {"edl_out": "edl.json", "gfx_specs": "s.json", "ass_out": "c.ass", "caption_level": 1090}
+        self.plan = {"edl_out": "edl.json", "gfx_specs": "s.json", "ass_out": "c.ass", "caption_level": 1090,
+                     "music_db": -12, "music_engine": {"name": "ace", "caption": "calm ambient, soft synth pads, slow, minimal, no drums, without percussion"}}
         self.edl = {"overlays": [{"id": "a", "at": 0, "dur": 2, **TILE}], "sources": {"A": self.wav([(1.5, True), (0.5, False), (4.5, True), (0.5, False)])},
                     "segments": [{"src": "A", "in": 0, "out": 2, "zoom": 1.0}, {"src": "A", "in": 5, "out": 7, "zoom": 1.15}]}  # both cuts end on silence
         self.specs = [{"id": "a", "type": "scene", "bg": "flow", "els": [{"k": "prop", "id": "p", "src": "file:pp/box.svg", "w": 300}]}, {"id": "e", "type": "end"}]
@@ -46,6 +47,8 @@ class AcceptedTest(unittest.TestCase):
             (lambda: self.specs[0]["els"][0].update(w=600), "too big"),
             (lambda: self.specs.pop(), "end card"),
             (lambda: self.specs[0].update(bg="grid"), "NOTES_LOG 111"),
+            (lambda: self.plan.update(music_db=-9), "NOTES_LOG 114"),  # short "bramka" i5: "lekko za głośna"
+            (lambda: self.plan["music_engine"].update(caption="calm electronic, plucked arpeggio, light glitchy percussion"), "busy bed"),
         ]
         for change, want in cases:
             with self.subTest(want=want):
