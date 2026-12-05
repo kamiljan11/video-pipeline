@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { spawnSync } from 'child_process';
-import { emptyProblems, EMPTY_MAX_S, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_ } from '../scene_check.mjs';
+import { emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -403,4 +403,35 @@ test('EMPTY: a 9:16 scene whose pieces in fill under 45 % of the band for > 1.5 
   assert.deepEqual(emptyProblems(sp(1.2), [form, bubble], [[0, 1]], safe), []);  // under EMPTY_MAX_S: the card is being built
   assert.equal(EMPTY_MAX_S, 1.5);
   assert.deepEqual(emptyProblems({ ...sp(3.33), canvas: undefined }, [form, bubble], [[0, 1]], safe), []);  // 16:9: the long
+});
+
+test('K50/R31 kinetic word: a 9:16 big word has depth and may do its verb on the word; a wrong verb or late verb_at fails', async () => {
+  const { scene, checkScene, KV_D } = await import('../scene_lib.mjs');
+  const { esc: e, icon: i } = await import('../html_lib.mjs');
+  const sp = (big, canvas = 'v') => ({ id: 'k', type: 'scene', canvas, ...(canvas ? { layout: 'full' } : {}), dur: 3, look: 'paper', motion: 'tokens', els: [{ k: 'big', id: 'w', t: 'PĘKA', x: 0, y: 0, at: 0.1, ...big }] });
+  assert.match(scene(sp({}), e, i), /class="bgv bgd"/);  // the old case: a flat word (K50 "płaskie")
+  assert.doesNotMatch(scene(sp({}, null), e, i), /class="bgv bgd"/);  // the long keeps its words as they were
+  assert.match(scene(sp({ verb: 'shake', verb_at: 1 }), e, i), /animation:kvshake 0\.45s linear 1\.00s both/);
+  assert.match(checkScene(sp({ verb: 'melt', verb_at: 1 })).join('\n'), /"verb" = grow/);
+  assert.match(checkScene(sp({ verb: 'fall', verb_at: 2.8 })).join('\n'), /"verb_at"/);
+  assert.equal(Object.keys(KV_D).length, 6);
+});
+
+test('K52/R45 reveal: a piece lands blurred and turns sharp on its word, hidden 0.6-2.5 s', async () => {
+  const { scene, checkScene } = await import('../scene_lib.mjs');
+  const { esc: e, icon: i } = await import('../html_lib.mjs');
+  const sp = el => ({ id: 'r', type: 'scene', canvas: 'v', layout: 'full', dur: 5, motion: 'tokens', els: [{ k: 'big', id: 'w', t: '92%', x: 0, y: 0, at: 0.2, ...el }] });
+  assert.match(scene(sp({ unveil: 1.4 }), e, i), /class="rvl" style="display:block;animation:screveal \.1s linear 1\.40s both"/);
+  assert.deepEqual(checkScene(sp({ unveil: 1.4 })), []);
+  assert.match(checkScene(sp({ unveil: 0.4 })).join('\n'), /"unveil" = seconds in the card, 0\.6-2\.5 s after "at"/);  // a glitch
+  assert.match(checkScene(sp({ unveil: 3.5 })).join('\n'), /"unveil"/);  // hidden too long: a broken card
+});
+
+test('R42 state change: 16 s of 9:16 drawing with no piece changing on the word fails; one set, flip or prop act passes', () => {
+  const sp = els => ({ id: 'st', canvas: 'v', dur: 16, els });
+  assert.match(stateProblems(sp([{ k: 'chip', text: 'a' }, { k: 'chip', text: 'b' }]))[0], /0 state change\(s\), need 1/);
+  assert.deepEqual(stateProblems(sp([{ k: 'big', t: '5', set: [[3, '6']] }])), []);
+  assert.equal(stateEvents({ els: [{ k: 'prop', src: 'file:pp/barrier.svg', acts: [{ do: 'enter', from: 'left', at: 0 }, { do: 'close', at: 2 }] }] }), 1);
+  assert.equal(stateEvents({ els: [{ k: 'fan', cards: [{ flip_at: 1 }, { flip_at: 2 }] }] }), 2);
+  assert.deepEqual(stateProblems({ ...sp([]), dur: 9 }), []);  // under 15 s: no count
 });

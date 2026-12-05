@@ -141,3 +141,11 @@ test('K49: a 9:16 prop with no act only hangs and fails scene_check; one act (ge
   assert.deepEqual(hangingProps(sp([{ do: 'hop', at: 1 }])), []);
   assert.deepEqual(hangingProps({ ...sp(), canvas: undefined }), []);  // the long: not checked
 });
+
+test('R44: a prop label rides inside its act wrapper, so it travels with the prop', async () => {
+  const { scene: draw } = await import('../scene_lib.mjs');
+  const { esc, icon } = await import('../html_lib.mjs');
+  const html = draw({ id: 'l', type: 'scene', canvas: 'v', layout: 'full', dur: 4, els: [{ k: 'prop', id: 'p', x: 100, y: 100, w: 300, svg: '<svg></svg>', label: 'BRAMKA', acts: [{ do: 'enter', from: 'left', at: 0.2 }] }] }, esc, icon);
+  assert.match(html, /class="prw"[^>]*><svg><\/svg><\/div><div class="prl">BRAMKA<\/div><\/div>/);  // prw, label, then pra closes
+  assert.doesNotMatch(html, /<\/div><\/div><div class="prl">/);  // the old case: pra closed before the label
+});

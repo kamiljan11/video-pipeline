@@ -63,6 +63,10 @@ export const cropStyle = e => {
   const anim = typeof e.crop_at === 'number' ? `;animation:pnzoom .8s cubic-bezier(.65,0,.35,1) ${e.crop_at}s both` : '';
   return ` style="max-width:none;width:${pct(1 / w)};margin-left:-${pct(x / w)};margin-top:-${pct(y / w)}${anim}"`;
 };
+// the verbs a big word can do on its word (phase C kinetic word): seconds and curve; "shake" and "fall" end where they say
+export const KV_D = { grow: 0.4, shrink: 0.4, shake: 0.45, fall: 0.55, rise: 0.45, sink: 0.5 };
+const KV_EASE = { grow: 'cubic-bezier(.16,1,.3,1)', shrink: 'cubic-bezier(.16,1,.3,1)', shake: 'linear', fall: 'cubic-bezier(.5,0,.9,.4)', rise: 'cubic-bezier(.16,1,.3,1)', sink: 'cubic-bezier(.16,1,.3,1)' };
+export const REVEAL_HIDDEN = [0.6, 2.5];  // seconds a revealed piece stays blurred (ref lesson R45)
 export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop'];
 // pieces whose shown value can change while the scene is on ("set": [[s, "new value"], ...]): the old value leaves, the
 // new one lands with a lime flash behind it (arjay: "version 5" -> "6" on the word, the same box, not a new card)
@@ -238,8 +242,11 @@ const EXPLAIN_CHECKS = {
       if (!(Array.isArray(m) && sec0(m[0]) && Number.isInteger(m[1]) && typeof m[2] === 'string' && (e.lines?.[m[1]] ?? '').includes(m[2])))
         bad.push(`${n}: "mark" = [[seconds, line, "text on that line"], ...]; ${JSON.stringify(m?.[2])} is not on line ${m?.[1]}`);
   },
-  big(e, { n, bad }) {
+  big(e, { n, bad, dur }) {
     if (!(typeof e.t === 'string' && e.t)) bad.push(`${n}: "t" = the number or word, as text`);
+    if (e.verb !== undefined && !KV_D[e.verb]) bad.push(`${n}: "verb" = ${Object.keys(KV_D).join(', ')}`);
+    if (e.verb !== undefined && !(Number.isFinite(e.verb_at) && e.verb_at >= (Number(e.at) || 0) && (!Number.isFinite(dur) || e.verb_at + KV_D[e.verb] <= dur)))
+      bad.push(`${n}: "verb_at" = seconds in the card, after the word lands and done before the card ends`);
   },
   // card shell (house-style 1b rule 2, C6 G2 6/8): white card, soft shadow, radius ~26, optional accent edge and a real screenshot
   panel(e, { n, bad }) {
@@ -367,6 +374,10 @@ export function checkScene(sp) {
     for (const key of ['click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'x_at', 'type_at', 'sweep_at', 'crop_at', 'follow_at'])
       if (e[key] !== undefined && !(typeof e[key] === 'number' && e[key] >= 0 && e[key] < dur)) bad.push(`${n}: "${key}" = seconds 0..dur, got ${JSON.stringify(e[key])}`);
     if (e.pulse_at !== undefined && ![].concat(e.pulse_at).every(t => typeof t === 'number' && t >= 0 && t < dur)) bad.push(`${n}: "pulse_at" = seconds 0..dur (one or a list)`);
+    // withhold-and-reveal (phase C: Kamil "blur i odkrycie" K52, ref lesson R45: hidden 0.6-2.5 s, sharp in 2-3 frames): the
+    // piece lands blurred and turns sharp on its word; hidden shorter reads as a glitch, longer as a broken card
+    if (e.unveil !== undefined && !(typeof e.unveil === 'number' && e.unveil < dur && e.unveil - num(e.at, 0) >= REVEAL_HIDDEN[0] && e.unveil - num(e.at, 0) <= REVEAL_HIDDEN[1]))
+      bad.push(`${n}: "unveil" = seconds in the card, ${REVEAL_HIDDEN[0]}-${REVEAL_HIDDEN[1]} s after "at" (hidden, then sharp on the word), got ${JSON.stringify(e.unveil)}`);
     if (e.k === 'check' && e.x_at !== undefined && !(e.x_at >= num(e.at, 0) + 0.6)) bad.push(`${n}: "x_at" = after the tick has drawn ("at" + 0.6 s or later)`);
     if (e.out_start !== undefined && e.out_at !== undefined && !(e.out_start < e.out_at)) bad.push(`${n}: "out_start" (the output starts) = before "out_at" (the terminal leaves)`);
     if (e.k === 'toggle' && e.back_at !== undefined && !(e.back_at > num(e.on_at, num(e.at, 0) + 0.8))) bad.push(`${n}: "back_at" = after the switch flips on ("on_at")`);
@@ -715,14 +726,16 @@ const PIECES = {
     const idle = e.idle ?? 'none';
     const loop = idle === 'none' ? '' : `animation:pr${idle} ${idle === 'pulse' ? 1.6 : 3.2}s ease-in-out ${f2(at + 0.5)}s infinite both`;
     const art = e.svg ?? `<img class="pri" src="${esc(e.img)}" alt="">`;
-    let body = `<div class="prw" style="${loop}">${art}</div>`;
+    // the label rides inside the act wrapper (ref lesson R44: labels travel with their prop; a sibling stayed behind when
+    // the prop entered or moved)
+    const label = e.label ? `<div class="prl">${esc(kt(e.label))}</div>` : '';
+    let body = `<div class="prw" style="${loop}">${art}</div>${label}`;
     if (Array.isArray(e.acts) && e.acts.length) {  // acts (gfx/prop_acts.mjs): one track on a wrapper, impacts get a burst ring
       const tr = actsTrack(e.acts, `pa${uid(e)}`), parts = partTrack(e.acts, propName(e.src), `.pp${uid(e)}`, `pp${uid(e)}`);
       const rings = tr.bursts.map(t => `<i class="prb" style="border-color:${tn};animation:scburst .45s ${EASE_IN} ${f2(t)}s both"></i>`).join('');
       body = `<style>${tr.css}${parts}</style><div class="pra pp${uid(e)}" style="${tr.style}">${body}${rings}</div>`;
     }
-    return { style: `color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};`,
-      inner: `${body}${e.label ? `<div class="prl">${esc(kt(e.label))}</div>` : ''}` };
+    return { style: `color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};`, inner: body };
   },
   // "cards": [{text, icon, at?}] (2-6); "w" total width; "tilt" degrees between neighbours (default 6); card i is dealt at
   // its own "at" or at + i * "step" (0.18 s)
@@ -752,8 +765,11 @@ const PIECES = {
     return { style: `width:${W}px;height:${ch + Math.round(mid ** 2 * cw * 0.03) + 30}px;`, inner: `<div class="fan">${cards}</div>` };
   },
   // a big number or word with a label under it (arjay: a red serif "0 rows", "55% got it wrong"); "set" changes it on the word
-  big: (e, { esc, tn, m, pp }) => ({
-    inner: `<div class="bgv" style="font-size:${num(e.size, 220)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
+  // phase C (Kamil 2026-12-05 "teksty ... mają taką głębię jak je ludzie robią, nie są takie płaskie", K50; ref lesson R31
+  // hero word): in a 9:16 scene the word has depth (a 3-step extrusion + a soft drop, .bgd) and may do the verb it says on
+  // the word: "verb" grow / shrink / shake / fall / rise / sink at "verb_at" (seconds in the card)
+  big: (e, { esc, tn, m, pp, v }) => ({
+    inner: `<div class="bgv${v || e.depth ? ' bgd' : ''}" style="font-size:${num(e.size, 220)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'}${e.verb ? `;animation:kv${e.verb} ${KV_D[e.verb]}s ${KV_EASE[e.verb]} ${f2(e.verb_at)}s both` : ''}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
       + `${e.sub ? `<div class="bgs">${esc(kt(e.sub))}</div>` : ''}`,
   }),
   // "crop" [x, y, w] (parts of the screenshot width): the card shows only that detail, zoomed to the card width, so its text reads
@@ -928,16 +944,17 @@ const PIECES = {
 };
 
 // the common box of a piece: place and size, then the drawer's inner HTML wrapped in its entrance and later moves
-function piece(e, esc, icon, m = MOTION.legacy, pp = false) {
+function piece(e, esc, icon, m = MOTION.legacy, pp = false, v = false) {
   const at = pieceAt(e);
   const anim = m.anims[e.anim ?? DEF_ANIM[e.k] ?? 'up'];
   const tn = tone(e.tone);
-  const drawn = PIECES[e.k]?.(e, { esc, icon, at, tn, m, pp }) ?? { inner: '' };
+  const drawn = PIECES[e.k]?.(e, { esc, icon, at, tn, m, pp, v }) ?? { inner: '' };
   if (drawn.html !== undefined) return drawn.html;
   const style = `left:${e.x}px;top:${e.y}px;${e.w ? `width:${e.w}px;` : ''}${e.h ? `height:${e.h}px;` : ''}${drawn.style ?? ''}`;
   let inner = drawn.inner;
   if (e.hl_at !== undefined) inner = `<i class="ghl" style="background:${tn};animation:scgrow .4s ${EASE_IN} ${f2(e.hl_at)}s both"></i><span class="ght">${inner}</span>`;
   if (e.strike_at !== undefined) inner += `<i class="gstrk" style="animation:scgrow .25s ${m.strike} ${f2(e.strike_at)}s both"></i>`;
+  if (e.unveil !== undefined) inner = `<span class="rvl" style="display:block;animation:screveal .1s linear ${f2(e.unveil)}s both">${inner}</span>`;
   const outs = [`${anim} ${f2(at)}s both`];
   for (const t of [].concat(e.pulse_at ?? [])) outs.push(`scpulse .45s ${EASE_POP} ${f2(t)}s`);  // no fill: the entrance's end state stays
   if (e.strike_at !== undefined) outs.push(`scdimh .25s ease-out ${f2(e.strike_at + 0.1)}s forwards`);
@@ -956,7 +973,7 @@ function piece(e, esc, icon, m = MOTION.legacy, pp = false) {
 // must still land before 0; a seeked frame shows its final state. render.mjs and scene_check.mjs call this on the whole
 // specs file; a spec without "extends" comes back as the same object (drawn byte for byte as before).
 const PAST = 600;
-const TIME_KEYS = ['gone', 'dim', 'click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'cmd_at'];
+const TIME_KEYS = ['gone', 'dim', 'click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'cmd_at', 'unveil'];
 export function shiftPiece(e, d) {
   const add = v => (typeof v === 'number' ? +(v + d).toFixed(3) : v), s = JSON.parse(JSON.stringify(e));
   s.at = +(pieceAt(e) + d).toFixed(3);
@@ -1023,9 +1040,10 @@ export function scene(sp, esc, icon) {
   const safeIcon = n => { try { return icon(n); } catch { throw new Error(`"${sp.id}": no icon "${n}" in lucide-static`); } };
   const cam = sp.cam === 'none' ? null : sp.cam ?? [{ t: 0, on: '*' }];
   const side = sp.layout === 'side' && sp.canvas !== 'v', { els, col } = drawnEls(sp), pp = sp.look === 'paper', gl = sp.look === 'glow';
-  const world = els.map(e => piece(e, esc, safeIcon, MOTION[sp.motion ?? 'legacy'], pp)).join('');
+  const world = els.map(e => piece(e, esc, safeIcon, MOTION[sp.motion ?? 'legacy'], pp, sp.canvas === 'v')).join('');
   // extra CSS only for a scene that uses it: every scene without these keys stays byte for byte as before (motion.test golden)
   const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '') + (gl ? GLOW_CSS : '')
+    + (els.some(e => e.k === 'big' && (sp.canvas === 'v' || e.depth || e.verb)) ? KINETIC_CSS : '') + (els.some(e => e.unveil !== undefined) ? REVEAL_CSS : '')
     + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '') + (els.some(e => e.k === 'fan') ? FAN_CSS : '') + (sp.bg === 'flow' ? FLOW_CSS : '');  // only with a [band] / a fan / bg flow: other scenes stay byte for byte
   const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"` : '';
   const bg = side ? `<div class="board" style="left:${SIDE.x}px;top:${SIDE.y}px;width:${SIDE.w}px;height:${SIDE.h}px"></div>`
@@ -1306,6 +1324,14 @@ const SCENE_CSS = `<style>
 </style>`;
 
 // explainer pieces (table, code, big, tag) and "set" values: only in scenes that use them (scene())
+// phase C forms: drawn only into a scene that uses them, so older scenes stay byte for byte (golden test)
+const KINETIC_CSS = `<style>
+.scene .bgd{text-shadow:0 3px 0 rgba(0,0,0,.14),0 6px 0 rgba(0,0,0,.10),0 9px 0 rgba(0,0,0,.07),0 22px 34px rgba(0,0,0,.24)}
+@keyframes kvgrow{to{transform:scale(1.3)}}@keyframes kvshrink{to{transform:scale(.62)}}@keyframes kvrise{to{transform:translateY(-120px)}}
+@keyframes kvsink{to{transform:translateY(70px) scaleY(.86)}}@keyframes kvfall{to{transform:translateY(180px) rotate(9deg);opacity:.35}}
+@keyframes kvshake{0%,100%{transform:none}20%{transform:translateX(-18px)}40%{transform:translateX(16px)}60%{transform:translateX(-12px)}80%{transform:translateX(8px)}}
+</style>`;
+const REVEAL_CSS = '<style>@keyframes screveal{from{filter:blur(16px);opacity:.5}to{filter:none;opacity:1}}</style>';
 const EXPLAIN_CSS = `<style>
 .scene .prw,.scene .pra{transform-origin:50% 85%}.scene .pra{position:relative}.scene .prb{position:absolute;left:10%;top:60%;width:80%;height:40%;border:6px solid;border-radius:50%;opacity:0}.scene .prw .prs,.scene .prw .pri{display:block;width:100%;height:auto}
 .scene .prl{margin-top:18px;width:max-content;max-width:900px;position:relative;left:50%;transform:translateX(-50%);text-align:center;font-size:44px;font-weight:700;line-height:1.15;white-space:nowrap}

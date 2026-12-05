@@ -10,7 +10,7 @@ import fs from 'fs'; import path from 'path';
 import { camKeyframes, colFollow, frameStops, drawnEls, PIP_ZONE, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
-import { DUR as ACT_DUR, hangingProps } from './prop_acts.mjs';
+import { DUR as ACT_DUR, hangingProps, PROP_CAN, propName } from './prop_acts.mjs';
 import { motionProblems, staggerProblems } from './motion_tokens.mjs';
 import { esc, icon } from './html_lib.mjs';
 import { isMain } from './cli.mjs';
@@ -422,6 +422,27 @@ export function emptyProblems(sp, rects, cam, safe) {
   return worst ? [`${sp.id}: the screen is near empty from ${worst[0].toFixed(1)} to ${worst[1].toFixed(1)} s (pieces in fill under ${Math.round(EMPTY_MIN * 100)} % of the band, max ${EMPTY_MAX_S} s): bring the main piece in with the card, or a big word while it comes`] : [];
 }
 
+// state change in the same element (ref lesson R42, arjay "5 -> 6", a row turns red; morph in 12/12 ref channels): a 9:16
+// scene changes what one of its pieces shows at least once per STATE_EVERY seconds: a "set", a form field set / button
+// press / note, a fan card flip, a flow fail or way back, a prop's own act, a big word's verb, an unveil, a strike, a step
+export const STATE_EVERY = 15;
+export function stateEvents(sp) {
+  let n = 0;
+  for (const e of sp.els ?? []) {
+    n += (Array.isArray(e.set) ? e.set.length : 0) + (Array.isArray(e.fail) ? e.fail.length : 0) + (Array.isArray(e.back) ? e.back.length : 0);
+    n += (Array.isArray(e.steps) && e.k === 'steps' ? e.steps.length : 0) + (e.verb ? 1 : 0) + (e.unveil !== undefined ? 1 : 0) + (e.strike_at !== undefined ? 1 : 0);
+    n += (e.fields ?? []).reduce((a, f) => a + (Array.isArray(f?.set) ? f.set.length : 0), 0) + (e.button?.press_at !== undefined ? 1 : 0) + (e.note ? 1 : 0);
+    n += (e.cards ?? []).filter(c => c?.flip_at !== undefined).length;
+    n += (e.acts ?? []).filter(a => PROP_CAN[propName(e.src)]?.acts[a?.do]).length;
+  }
+  return n;
+}
+export function stateProblems(sp) {
+  if (sp.canvas !== 'v' || !(sp.dur >= STATE_EVERY)) return [];
+  const need = Math.floor(sp.dur / STATE_EVERY), have = stateEvents(sp);
+  return have < need ? [`${sp.id}: ${sp.dur.toFixed(1)} s of drawing with ${have} state change(s), need ${need} (one per ${STATE_EVERY} s): change a piece on the word ("set", a field, a flip, a prop's own act, a verb, an unveil) instead of adding pieces (ref lesson R42)`] : [];
+}
+
 // cuts = [{i, t, s, frac}]: a line of words partly inside the visible area (the frame, or the board of a side scene) at a
 // moment the camera rests, measured in the page. A word half cut by the edge for a still moment reads as a mistake (stills
 // 2026-11-08: "ój kod pisze AI" in s01, "zamiast nadpis" at the board edge in s16); while the camera moves it is a pan.
@@ -751,7 +772,7 @@ async function main() {
       bad.push(...clippedWords(all, texts), ...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
       fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
       bad.push(...emptyProblems(all, rects, cam, sceneSafe(sp)));
-      bad.push(...hangingProps(sp));
+      bad.push(...hangingProps(sp), ...stateProblems(sp));
       (failsOnHoleAndHero(sp) ? bad : fill).push(...heroProblems(all, texts, cam));
       bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();

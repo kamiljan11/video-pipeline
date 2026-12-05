@@ -316,12 +316,11 @@
   "lesson": "Hero word: a word >= 60 px in ~50 % of ref frames (ours 5 %); every ref card has 1-3 words at 70-110 px next to small detail.",
   "gate": {
    "file": "gfx/scene_check.mjs",
-   "token": "HERO_LINE_PX",
+   "token": "failsOnHoleAndHero",
    "kind": "scene_check",
-   "enforced": false
+   "enforced": true
   },
-  "defer": "the hero word size is a form of phase C (creative palette: kinetic_word); scene_check HERO_LINE_PX stays a fill hint until that form exists",
-  "defer_phase": "C"
+  "closed": "phase C 2026-12-05: heroProblems fails a 9:16 scene with no line >= 84 px (failsOnHoleAndHero, since phase A); the kinetic word (big + depth + verb) is the form that fills it"
  },
  {
   "id": "R32",
@@ -423,18 +422,19 @@
   "source": "docs/designs/2026-12-05-clone-method.md (catalogue)",
   "lesson": "Screen-type gaps: b-roll in 15 % of ref shorts, screen recordings 4 %, chart 11.7 %, number_stat 17.5 %; we draw all but b-roll (free stock) and screen_recording.",
   "gate": null,
-  "why_no_gate": "per-short count of distinct ref screen types used (ref_catalog.py labels) vs the 120-short catalogue shares",
-  "defer": "a catalogue-level share (b-roll, screen recordings across 120 refs), not a per-short rule; phase C palette adds the missing types",
-  "defer_phase": "C"
+  "skip": "phase C 2026-12-05: a catalogue share over 120 refs, not a per-short rule. B-roll needs footage tied to the recording (paid AI clips rejected, memory no-paid-ai-video-clips; free stock is chosen per film), screen recordings are the proof screen of K29 (scene_map source rule). No per-short gate measures value here"
  },
  {
   "id": "R42",
   "source": "style/REF-shorts-arjay.md (Jak rysuje 2) / docs/designs/2026-12-05-ref-full-study.md (cause 5, step 12)",
   "lesson": "State changes inside the same element on the word (5 -> 6, row turns red, 'not run' -> FAIL); morph in 12/12 channels in 0.17-0.5 s, >= 1 morph or set per 15 s of drawn scene.",
-  "gate": null,
-  "why_no_gate": "spec-level: count of set/morph events per 15 s of a scene card; no morph primitive exists in scene_lib today",
-  "defer": "no morph primitive exists in scene_lib; built in phase C (creative palette), its gate comes with the form",
-  "defer_phase": "C"
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "stateProblems",
+   "kind": "scene_check",
+   "enforced": true
+  },
+  "closed": "phase C 2026-12-05: a 9:16 scene changes a piece on the word at least once per 15 s (set, field, flip, flow fail/back, prop's own act, verb, unveil, strike, step); the morph primitive is \"set\" (SETTABLE chip/text/big/stat)"
  },
  {
   "id": "R43",
@@ -452,19 +452,25 @@
   "id": "R44",
   "source": "docs/designs/2026-12-05-ref-full-study.md (cause 5, step 11)",
   "lesson": "Labels, tags and lines travel with their prop (label centre within 0.1 W of the prop centre at every act key time); prop exits transform or dim instead of leaving the frame.",
-  "gate": null,
-  "why_no_gate": "DOM probe at act key times: label centre vs prop centre <= 0.1 W (.prl is a sibling of .pra in scene_lib.mjs, so the label stays behind)",
-  "defer": "labels of props move with their act wrapper since NOTES_LOG 115 (inline prop parts); a DOM probe at act times is phase C work with the prop actions",
-  "defer_phase": "C"
+  "gate": {
+   "file": "gfx/test/prop.test.mjs",
+   "token": "R44: a prop label rides inside its act wrapper",
+   "kind": "test",
+   "covers": "gfx/scene_lib.mjs"
+  },
+  "closed": "phase C 2026-12-05: the label is drawn inside the act wrapper (.pra), so it moves with every act; a DOM probe is not needed for a structural fix"
  },
  {
   "id": "R45",
   "source": "docs/designs/2026-12-05-ref-full-study.md (cause 8, step 17)",
   "lesson": "Withhold-and-reveal grammar: ghost then lit on the trigger word, numbered empty slots, face-down deck flips; hidden time 0.6-2.5 s, reveal in 2-3 frames.",
-  "gate": null,
-  "why_no_gate": "spec: ghost_at/lit_at/slots times; hidden time in [0.6, 2.5] s and lit_at within 0.15 s of the trigger word end",
-  "defer": "withhold-and-reveal (ghost, slots, flips) is a phase C form; its gate comes with the form",
-  "defer_phase": "C"
+  "gate": {
+   "file": "gfx/test/scene_check.test.mjs",
+   "token": "K52/R45 reveal",
+   "kind": "test",
+   "covers": "gfx/scene_lib.mjs"
+  },
+  "closed": "phase C 2026-12-05: \"unveil\" on any piece (quiz keeps its own \"reveal\"): lands blurred, sharp in 0.1 s on its word; checkScene (run by scene() inside scene_check) fails a hidden time outside 0.6-2.5 s. Face-down fan flips were the other withhold form already"
  },
  {
   "id": "R46",
@@ -563,9 +569,7 @@
   "source": "style/REF-shorts-breakingbreach.md (headline, counter)",
   "lesson": "Kinetic headline word by word with blur-in (~0.3 s per word) and a 'N / total' progress pill that grows with each list item.",
   "gate": null,
-  "why_no_gate": "plan/spec presence of a headline card and a counter on list shorts; list_items only checks item hold time",
-  "defer": "kinetic headline + counter pill are phase C forms (kinetic_word); short.list_items holds list timing today",
-  "defer_phase": "C"
+  "skip": "phase C 2026-12-05: both forms exist: \"say\" lands word by word with blur-in (scword), \"steps\" is the N / total pill growing per item; requiring them on every list short is a form choice (the selector), and short.list_items holds list timing"
  },
  {
   "id": "R56",

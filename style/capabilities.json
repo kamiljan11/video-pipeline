@@ -2491,6 +2491,41 @@
    "why": "the EDL whose frames cut the speaker out (behind.py reads spec[\"behind\"][\"edl\"]); set with behind, nothing to choose"
   },
   {
+   "id": "pfx.depth",
+   "kind": "pfx",
+   "name": "depth",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "infra"
+   },
+   "why": "a 9:16 big word always draws with depth (K50); the long may ask for it by name"
+  },
+  {
+   "id": "pfx.verb",
+   "kind": "pfx",
+   "name": "verb",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.verb_at",
+   "kind": "pfx",
+   "name": "verb_at",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "when the verb plays (the time of its word), not an effect to choose"
+  },
+  {
    "id": "pfx.anim",
    "kind": "pfx",
    "name": "anim",
@@ -3670,6 +3705,17 @@
    "id": "pfx.reveal",
    "kind": "pfx",
    "name": "reveal",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.unveil",
+   "kind": "pfx",
+   "name": "unveil",
    "owner": "motion-designer",
    "check": "gate:gfx/scene_lib.mjs",
    "use": {

@@ -607,10 +607,13 @@
   "date": "2026-12-05",
   "notes_log": null,
   "requirement": "Text has depth and real animation, not flat",
-  "gate": null,
-  "why_no_gate": "Visual quality, no measurable check defined",
-  "defer": "phase B measured it (2026-12-05): paper-look text has no depth layer at all (scene_lib: text-shadow only on glow .fsx), so it is a missing form, not a threshold; phase C builds kinetic_word (R31/R55) with a depth layer and its scene_check rule",
-  "defer_phase": "C"
+  "gate": {
+   "file": "gfx/test/scene_check.test.mjs",
+   "token": "K50/R31 kinetic word",
+   "kind": "test",
+   "covers": "gfx/scene_lib.mjs"
+  },
+  "closed": "phase C 2026-12-05: a 9:16 big word draws with depth (.bgd: 3-step extrusion + soft drop) and may do its verb on the word (grow, shrink, shake, fall, rise, sink); the long keeps flat words"
  },
  {
   "id": "K51",
@@ -630,10 +633,13 @@
   "date": "2026-12-05",
   "notes_log": null,
   "requirement": "Some videos blur parts and reveal them as the idea unfolds",
-  "gate": null,
-  "why_no_gate": "Feature wish, no spec or check",
-  "defer": "blur-and-reveal is a phase C form (withhold-and-reveal, ref lesson R45); its gate comes with the form",
-  "defer_phase": "C"
+  "gate": {
+   "file": "gfx/test/scene_check.test.mjs",
+   "token": "K52/R45 reveal",
+   "kind": "test",
+   "covers": "gfx/scene_lib.mjs"
+  },
+  "closed": "phase C 2026-12-05: \"unveil\" on any piece (quiz keeps its own \"reveal\"): lands blurred, sharp in 0.1 s on its word; checkScene (run by scene() inside scene_check) fails a hidden time outside 0.6-2.5 s. Face-down fan flips were the other withhold form already"
  },
  {
   "id": "K53",
