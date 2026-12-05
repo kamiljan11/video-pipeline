@@ -63,3 +63,24 @@ Goal: catalogue 120/120, coverage >= 70 % on the 27 and on the holdout 33, then 
 **Stop rule and budget (review 2026-12-05 product-5):** budget = the 5 h of CPU above plus at most 2 sessions of critic work.
 After the 27 are cloned and fixed once, the next own short is measured: Kamil's corrections per short must fall from ~28
 (2026-12-05) to <= 10. If they do not fall by half, v2 stops and the method is changed (the decision goes into DIRECTION).
+
+## Catalogue result (2026-12-05, 120 shorts, 3055 screens; `ref_catalog.py report ~/Dane/ref-catalog/2026-12-05`)
+
+| type | % screens | % shorts | we draw it |
+|---|---|---|---|
+| split_graphic_face | 32.5 | 70.8 | yes (split_full tile) |
+| graphic_full | 29.9 | 70.0 | yes (layout full) |
+| face_full | 13.0 | 72.5 | yes |
+| face_text | 4.3 | 22.5 | yes (text / say) |
+| broll | 4.1 | 15.0 | no (free stock only, no paid AI clips) |
+| real_screenshot | 3.9 | 26.7 | yes (panel) — rarely used by us |
+| chart | 2.9 | 11.7 | yes (bars) |
+| list_cards | 2.8 | 17.5 | yes (fan, steps, chip) |
+| diagram_flow | 1.5 | 13.3 | yes (flow) |
+| end_card / number_stat / title_card | 1.3 / 1.2 / 1.2 | 28.3 / 17.5 / 15.8 | yes |
+| code_terminal / screen_recording / chat_ui / meme / other | 0.5 / 0.5 / 0.1 / 0.1 / 0.2 | 7.5 / 4.2 / 2.5 / 2.5 / 1.7 | yes / no / yes / no / – |
+
+Coverage (screens of a type we can draw): ~95 % (gate >= 70 % met). Gaps by shorts reach: broll 15 %, screen_recording
+4 %, meme 2.5 %. Under-used by us although we have it: real_screenshot (27 % of ref shorts; NOTES_LOG 104 source rule).
+Caveat: labels from contact sheets by 6 sonnet passes; split vs graphic_full is a judgement call (agents said so), the
+type list mixes layout and content (one label per screen). Next: clone 27 + holdout 33 per this method.
