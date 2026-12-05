@@ -78,6 +78,7 @@ Open for Kamil (do not block on it): 2D paper vs Zedan 3D+2D A/B; EffectCraft ne
 |---|---|---|---|
 | i1 | new fragment, Blender 3D props, column 560 (zoom 2.6), scene SFX 39 | 10 ideas, sync 100 %, template 20 % | rejected: 3D + too big |
 | i2 | paper props drawn in prop_art (box, brain, broom, question, shield, report), zoom <= 1.3 | 10 ideas, sync 100 %, template 20 %, 39 SFX | sent 2026-12-05 03:18 |
+| i3 | speaker tile + head breakout (RVM), zoom only on full face (gate), Obsidian logo, sparse SFX (7), as-said captions, hard cuts, face-only beat, ambient music, guru 170 px | 11 thoughts, 10 ideas, sync 100 %, template 20 %, 1 face-only | sent 2026-12-05 03:57 |
 | i2b | regression check vs v13/D3: guru SVGs were stale (pre-4cedbaf) -> regenerated; face punch-ins (seg_zoom) were missing -> added | same | sent |
 
 Regression checklist before every send: guru/props regenerated from current code (never copied from an old work dir); plan keys vs the last accepted plan (seg_zoom, music palette, end card, no_fade_in); scene_map 0 problems.
