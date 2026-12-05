@@ -156,3 +156,9 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | `clean_edges(cuts)` | `behind.clean_edges`: średnia maski osoby z kilku klatek, która nie sięga przez cięcie (`cuts` = klatki nowych ujęć); breakout.py zeruje też stan RVM na cięciu i na starcie okna (duch poprzedniego ujęcia, NOTES_LOG 102) |
 | `music_engine` / `music_source` | klucz planu: podkład z ACE-Step 1.5 (`music/ace_bed.py`, ADR-0039); `music_source` w edl i ledgerze = co faktycznie gra ("ace" albo "synth" po awarii) |
 | `fan` | kawałek sceny: 2-6 numerowanych kart w wachlarzu (numer szeryfowy, kafel ikony, etykieta), rozdawane po kolei; pola `cards` [{text, icon, at}], `w`, `tilt`, `step` (NOTES_LOG 105) |
+
+- **fan flip / flip_at** (scene piece `fan`): cards dealt face down (coloured back, big serif number), each turns on its own
+  `flip_at` (default: one after another after the deal). Taken from morenicksaraev1 AHnu2aWEiX0 (NOTES_LOG 109).
+- **replayProblems** (gfx/scene_check.mjs): a chat that goes on after a cut (its first bubble = the bubble the previous screen
+  ended on) and one prompt split into two code blocks of the same title are clashes: one screen, one block (NOTES_LOG 106-107).
+- **terms.fix / style/terms.json**: words whisper mishears, fixed by build_edl before any caption (OBSYDIANA, NOTES_LOG 108).

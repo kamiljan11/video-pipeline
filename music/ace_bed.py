@@ -71,7 +71,7 @@ def generate(req: dict, dest: Path) -> None:
     """ACE-Step venv only: text -> flac at dest"""
     src = ACE_HOME / "src"
     sys.path.insert(0, str(src))
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")  # weights are local; no network at render time (set before the imports read it)
+    os.environ["HF_HUB_OFFLINE"] = "1"  # weights are local; never the network at render time, even if the shell set it to 0 (before the imports read it)
     # loaded by name: the package exists only in ACE's venv (ACE_HOME/src), the pipeline's own python has no torch
     handler, infer, llm_inf = (importlib.import_module(f"acestep.{m}") for m in ("handler", "inference", "llm_inference"))
     AceStepHandler, LLMHandler = handler.AceStepHandler, llm_inf.LLMHandler

@@ -6,7 +6,6 @@ edl.json: {"sources": {"A": "/path.mp4"}, "segments": [{"src":"A","in":1.2,"out"
 Stage 1: each segment -> intermediate (accurate cut, zoom/crop, 12ms audio fades)
 Stage 2: concat + overlays + audio master + grade -> final."""
 import hashlib
-import itertools
 import json
 import os
 import subprocess
@@ -345,7 +344,7 @@ for o in splits: sgroups.setdefault((tuple(o.get("face_box") or gfx_types.SPLIT[
 # The tile and the head come from ONE tall crop (tile + HR rows above it, face_anchor = face point in that tall box); breakout.py
 # (matte/.venv) writes the person matte of that crop, frame for frame with rough.mkv, and the cut-out person goes over the tile.
 BRK = {}  # group index -> matte file
-seg_starts = list(itertools.accumulate((s["out"] - s["in"] for s in edl["segments"][:-1]), initial=0.0))[1:]  # jump cuts in rough.mkv
+seg_starts = starts[1:]  # jump cuts in rough.mkv: the same frame-rounded piece lengths rough.mkv was cut with (seg_len)
 if splits:
     fc.append(f"[{last}]split={len(sgroups) + 1}[vsb]" + "".join(f"[splitsrc{i}]" for i in range(len(sgroups)))); last = "vsb"
     for i, ((bx, by, bw, bh), anc, fz, hr) in enumerate(sgroups):
@@ -399,7 +398,9 @@ if pips:
     pip_x, pip_y = W - PS - M, H - PS - M - 20
 def card_frames(f):
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
-                        "stream=nb_read_packets", "-of", "csv=p=0", f], capture_output=True, text=True, check=True)
+                        "stream=nb_read_packets", "-of", "csv=p=0", f], capture_output=True, text=True, check=False)
+    if r.returncode or not r.stdout.strip().isdigit():
+        sys.exit(f"assemble: card {f}: ffprobe cannot count its frames ({r.stderr.strip()[:200] or 'no output'}); re-render the card")
     return int(r.stdout.strip())
 
 

@@ -16,8 +16,21 @@ _WORD = re.compile(r"^(\s*)([\w-]+)(\W*)$")
 
 @cache
 def table(path: Path = TERMS) -> dict[str, str]:
-    d = json.loads(path.read_text(encoding="utf-8"))
-    return {k.lower(): v for k, v in d.items() if not k.startswith("_") and isinstance(v, str)}
+    """the word -> form table; ValueError names the file and the bad row (a typo there must stop the build, not go silent)"""
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        raise ValueError(f"{path}: cannot read the terms table ({e})") from e
+    out: dict[str, str] = {}
+    for k, v in d.items():
+        if k.startswith("_"):
+            continue
+        if not isinstance(v, str) or not _WORD.match(k) or k.strip() != k:
+            raise ValueError(f"{path}: row {k!r}: the key is one word as heard, the value the form to show (a string)")
+        if k.lower() in out:
+            raise ValueError(f"{path}: row {k!r}: the same word twice (keys are matched without case)")
+        out[k.lower()] = v
+    return out
 
 
 def fix(token: str, terms: dict[str, str] | None = None) -> str:

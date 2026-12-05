@@ -112,3 +112,29 @@ class SceneMapTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SourceScreenTest(unittest.TestCase):
+    """NOTES_LOG 104 (Kamil 2026-12-05, KFC clone): a thing the speaker saw or read is shown by its REAL screenshot."""
+    WORDS = [" w"] * 40
+
+    def run_(self, words, thought=None, b_els=None):
+        m = beats()
+        m["thoughts"][3].update(thought or {})
+        return scene_map.problems(m, specs(b_els=b_els), PLAN, TIMES, words)[0]
+
+    def test_a_seen_thing_without_its_screenshot_fails(self):
+        words = list(self.WORDS); words[21] = " widziałem"
+        bad = self.run_(words)
+        self.assertTrue(any("'widziałem'" in b and '"source"' in b for b in bad), bad)
+
+    def test_the_real_screenshot_on_a_panel_or_a_stated_reason_passes(self):
+        words = list(self.WORDS); words[21] = " post"
+        els = [{"id": "f", "k": "panel", "at": 0.1, "img": "file:///w/src_kfc.png"}, {"id": "c", "k": "code", "at": 5.0}]
+        self.assertEqual(self.run_(words, {"source": "src_kfc.png"}, els), [])
+        self.assertEqual(self.run_(words, {"source": None, "source_why": "no screen exists, the form is ours"}), [])
+        self.assertTrue(self.run_(words, {"source": "other.png"}, els))  # a screenshot the card does not show
+
+    def test_no_cue_no_rule_and_old_callers_unchanged(self):
+        self.assertEqual(self.run_(list(self.WORDS)), [])
+        self.assertEqual(scene_map.problems(beats(), specs(), PLAN, TIMES)[0], [])

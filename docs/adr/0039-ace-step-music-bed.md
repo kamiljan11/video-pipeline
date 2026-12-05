@@ -18,12 +18,13 @@ and licence; (4) Content ID risk.
 | Content ID (15 %) | 5: nothing to match | 2: training data not disclosed, check per published track | 3: known tracks can be claimed |
 | **Suma wazona** | 3.8 | 3.7 | 3.6 |
 
-**Decyzja:** B as a per-film option, `music_engine` in the plan (`music/ace_bed.py`). The weighted sums are close: what decides
-is criterion 1, the one Kamil rejected A on twice. A stays the default and the fallback. Content ID: a film with
+**Decyzja:** B as a per-film option, `music_engine` in the plan (`music/ace_bed.py`). A has the top sum (3.8) but fails
+criterion 1 as a knock-out: Kamil rejected its sound twice (NOTES_LOG 47, 60), so a sound of 2 is not a score but a no;
+of the options that pass it B (3.7) beats C (3.6). A stays the default and the fallback. Content ID: a film with
 `music_source: "ace"` (edl, music ledger) gets a private upload + YouTube Studio Checks before it goes public (Kamil's action,
 RUNBOOK).
 
-**Instalacja (czysta maszyna):** `ACE_HOME` (default `~/Dane/bakeoff/acestep`): `git clone https://github.com/ace-step/ACE-Step-1.5 $ACE_HOME/src`,
+**Instalacja (czysta maszyna):** `ACE_HOME` (default `~/Dane/bakeoff/acestep`): `git clone https://github.com/ace-step/ACE-Step-1.5 $ACE_HOME/src && git -C $ACE_HOME/src checkout ca1e85f` (commit tested 2026-12-05; a newer one = a new A/B listen before it renders a film),
 venv python 3.12 in `$ACE_HOME/.venv`, torch CPU wheel from download.pytorch.org, requirements from `requirements-rocm-linux.txt`,
 the package with `--no-deps`; weights `ACE-Step/Ace-Step1.5` (Hugging Face, MIT, ~9.4 GB) into `$ACE_HOME/src/checkpoints`
 (acestep-v15-turbo, vae, Qwen3-Embedding-0.6B). Generation runs offline (`HF_HUB_OFFLINE=1`). Bakeoff record: research

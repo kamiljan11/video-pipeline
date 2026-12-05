@@ -409,7 +409,8 @@ elementami). U nas to samo, ale z twarzą: karta wypełnia ekran, a `assemble.py
     działają jak dotąd (ta chwila jest wtedy i startem wyjścia, i zniknięciem); podaj `out_start`, żeby je rozdzielić.
     **`out` to prawdziwy wynik polecenia**, przepisany z terminala; skrót oznacz „…”. Nigdy wymyślony.
   - `chip` pigułka z ikoną (`icon` z lucide, `text`), `node` duża ikona z podpisem (`icon`, `text`, `sub`, `size`), `you` osoba („Ty”),
-    `chat` dymki (`msgs: [{who: "me"|"ai", t}]`, `t` = tekst albo `"~70"`), `stamp` pieczątka (`text`, `rot`), `text` napis
+    `chat` dymki (`msgs: [{who: "me"|"ai", t, at}]`, `t` = tekst albo `"~70"`; czat, który trwa dalej, to jeden ekran: kolejny dymek dochodzi przez `at`, scene_check replayProblems),
+    `fan` wachlarz 2-6 kart (`cards: [{text, icon, flip_at}]`, `tilt`, `flip: true` = karty rozdane rewersem z numerem i odwracane na `flip_at`, jak Saraev), `stamp` pieczątka (`text`, `rot`), `text` napis
     (`t`, `*gwiazdki*` = kolor akcentu, `size`, `[nawias]` = słowa szeryfową kursywą na pasie koloru `tone`, jak nagłówki Saraev, test klonu 2026-12-05), `bar` pasek (`label`, `v` 0..1, `d`), `stat` liczba z podpisem (`value`, `label`),
     `line` linia rysowana od `from` do `to` (`curve`, `d` = czas rysowania, `arrow: false` bez kropki na końcu, `head: "arrow"`
     = grot zamiast kropki, `packet_at` + `packet_d` = kropka „pakiet” jadąca po linii).

@@ -20,6 +20,9 @@ step() {  # a hung step is killed (TERM, KILL 30 s later for Chrome children) an
 }
 step gen python3 gen.py
 step scene_check timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json
+# scene_map: the drawing held to the words (sync, one thought per piece, the real source screen, NOTES_LOG 104); a short whose
+# plan has no map is not held to it (older work dirs)
+if grep -q '"scene_map"' plan.json; then step scene_map python3 "$P/scene_map.py" plan.json; fi
 step edl nice python3 "$P/build_edl.py" plan.json
 step accepted python3 "$P/accepted.py" .  # Kamil's accepted look (style/NOTES_LOG rows): no regression before the render
 step beds systemd-run --user --scope -q -p MemoryMax=6G nice python3 "$P/music/make_beds.py" edl.json .

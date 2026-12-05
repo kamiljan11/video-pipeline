@@ -59,3 +59,7 @@ Two different questions, two numbers.
 
 Goal: catalogue 120/120, coverage >= 70 % on the 27 and on the holdout 33, then the own short. Cost: CPU renders ~60 x 5 min
 = 5 h in the background (systemd-run), critic on the subscription; nothing paid.
+
+**Stop rule and budget (review 2026-12-05 product-5):** budget = the 5 h of CPU above plus at most 2 sessions of critic work.
+After the 27 are cloned and fixed once, the next own short is measured: Kamil's corrections per short must fall from ~28
+(2026-12-05) to <= 10. If they do not fall by half, v2 stops and the method is changed (the decision goes into DIRECTION).

@@ -106,6 +106,11 @@ Open for Kamil (do not block on it): 2D paper vs Zedan 3D+2D A/B; EffectCraft ne
 | i7 | hero type (clone test): cam grow_zmax 2.0 + cards 480-540 wide, hero text in full screens (Obsidian = *mózg AI*, *Meldunek* AI), underline on the bubble | text_scale: word >= 60 px in 53 % of frames (i6b 5 %, refs ~50 %), tallest p50 70 px; style_diff i6b 3/15 OUT (full face 3 %, last second graphic) | sent 2026-12-05 |
 | i8 / i8b | face-only shots ("pewnego dnia AI zapisało...", payoff "miałem zepsuty spis i meldunek..." to the camera), s3 split stat / grid, s4 tile, prompt cps 40 + code 600 wide (i8 cut a line: new scene_check clippedWords) | style_diff 1/15 OUT (only the end card, Kamil's), closest the_distilledai 12/15; hero words 34 % of frames; accepted 13/13 | sent 2026-12-05 |
 | i9 | transitions frame-clean (card_hold, cut-aware breakout matte), music bed from ACE-Step 1.5 (lo-fi Rhodes, 84 BPM, D minor) instead of the synth | frames at 14.79 / 19.6 / 30.4 s checked one by one | built, to send |
+| i10-i11 | Kamil on i9/i10: 0:46 'Gotowe' came in twice, one prompt split in two, a letter cut by the box, OBSIDIANĘ -> one screen for the chat (replayProblems), one code block, clippedWords in px, style/terms.json | i11 frames 44-56 s checked, accepted 13/13, style_diff 1/15 out (end card) | sent (i11) |
 
 Run every short with `run_short.sh <work dir>` (scene_check is a step there; a work dir's own run.sh skipped it in i3).
 Regression checklist before every send: guru/props regenerated from current code (never copied from an old work dir); plan keys vs the last accepted plan (seg_zoom, music palette, end card, no_fade_in, caption_case, caption_y); scene_check 0 clashes; scene_map 0 problems; frames checked at 10-12 fps for captions on faces and pieces that flash.
+
+Next (found 2026-12-05 on i12, frames 14.76-14.83 s): the breakout matte leaves a light rim on the hair for ~3 frames after a
+jump cut over the paper background (RVM state settles after Matter.reset); same in i11, so not from the seg_starts fix. Fix
+idea: warm the reset on 6 frames of the new shot before the first written frame, check those frames again.

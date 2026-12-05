@@ -15,12 +15,16 @@ Checks (exit 1 on any):
   - sync: a piece comes in within SYNC_EARLY..SYNC_LATE s of a word of its thought (card time = word time - card start)
   - variety: at least MIN_KINDS main piece kinds per film, no two thoughts in a row with the same shape and main kind
   - every drawn thought names its "picture" (what the sentence makes you see) and "device" (object/comparison/metaphor/literal)
+  - a drawn thought about a thing the speaker saw or read (SOURCE_CUES: "widziałem", "post", "artykuł", "zrzut"...) shows the
+    REAL screen: "source" = the screenshot file one of its panel/post pieces shows, or "source": null + "source_why" (Kamil
+    2026-12-05, KFC clone: "to jest realny screen od autora ... powinieneś wskazać ekran, bo to źródło"; NOTES_LOG 104)
 Prints the metrics: thoughts, distinct ideas, sync %, template drawings % (main piece a chart/diagram template that draws
 any sentence: bars, stat, chip...; lower = drawn from the story), devices, main kinds, face-only thoughts.
 """
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -46,13 +50,37 @@ HELPERS = {"stamp", "ring", "tag", "line", "check", "cursor", "arrow"}  # mark a
 ANY_SHAPE = {"prop"}  # a metaphor object (gfx/prop_lib.mjs) draws whatever the sentence pictures: its "picture" line decides
 SYNC_EARLY, SYNC_LATE = 0.6, 1.2  # s before / after a word of the thought
 MIN_KINDS = 4
+# words of a thing seen or read: its card is the real screenshot, not a redrawn replica (NOTES_LOG 104)
+SOURCE_CUES = re.compile(r"\b(widzia\w*|zobaczy\w*|przeczyta\w*|napisa[łl]\w*|wpis\w*|post\w*|tweet\w*|artyku\w*|zrzut\w*|screen\w*)",
+                         re.IGNORECASE)
+SOURCE_KINDS = {"panel", "post"}
 
 
 def word_times(cw: dict) -> list[float]:
     return [w["offsets"]["from"] / 1000 for w in cw["transcription"]]
 
 
-def problems(smap: dict, specs: list[dict], plan: dict, times: list[float]) -> tuple[list[str], dict]:
+def word_texts(cw: dict) -> list[str]:
+    return [w["text"] for w in cw["transcription"]]
+
+
+def source_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
+    """a thought about a thing seen/read: the real screenshot on one of its panel/post pieces, or a stated reason why not"""
+    cue = SOURCE_CUES.search(said)
+    if not cue:
+        return None
+    src = b.get("source")
+    if src is None and isinstance(b.get("source_why"), str) and b["source_why"].strip():
+        return None
+    shown = [str(els[p].get("img") or els[p].get("src") or "") for p in b.get("pieces", []) if p in els and els[p].get("k") in SOURCE_KINDS]
+    if isinstance(src, str) and src and any(src in x for x in shown):
+        return None
+    return (f"{tag}: the words say a thing seen or read ({cue.group(0)!r}): \"source\" = the real screenshot shown by one of its "
+            f"{'/'.join(sorted(SOURCE_KINDS))} pieces, or \"source\": null + \"source_why\" (no real screen exists, a redraw is meant)")
+
+
+def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
+             words: list[str] | None = None) -> tuple[list[str], dict]:
     out: list[str] = []
     by_id = {s["id"]: s for s in specs}
     start = {}  # card id -> source second of its first frame (word + lead, as build_edl times it)
@@ -82,6 +110,8 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float]) -> t
         if card not in by_id or card not in start:
             out.append(f"{tag}: card {card!r} is not a scene the plan places on a word"); mains.append(""); continue
         els = {e.get("id"): e for e in by_id[card].get("els", []) if e.get("id")}
+        if words is not None and (sp := source_problem(tag, b, els, "".join(words[w[0]:w[1] + 1]))):
+            out.append(sp)
         main = ""
         # a pair of the same thing side by side (two quotes, two forms) draws any contrast/compare: the thought decides, not a menu
         kinds = [els[p].get("k") for p in b.get("pieces", []) if p in els]
@@ -136,8 +166,8 @@ def main(argv: list[str]) -> int:
         print(f"{plan_p}: no \"scene_map\" in the plan"); return 1
     smap = json.loads((d / plan["scene_map"]).read_text())
     specs = json.loads((d / plan["gfx_specs"]).read_text())
-    times = word_times(json.loads((d / plan["words"]).read_text()))
-    bad, m = problems(smap, specs, plan, times)
+    cw = json.loads((d / plan["words"]).read_text())
+    bad, m = problems(smap, specs, plan, word_times(cw), word_texts(cw))
     for b in bad: print("SCENE_MAP", b)
     print(f"scene_map: {m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, template drawings {m['template_pct']} %, "
           f"devices {', '.join(m['devices'])}, main kinds {len(m['main_kinds'])} "
