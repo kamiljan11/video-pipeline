@@ -1,7 +1,7 @@
 // node --test gfx/test/*.test.mjs   (scene_check.mjs: pieces of a scene that cover each other while both are on screen)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clashes, fillProblems, FILL_MIN, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
+import { clashes, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -290,4 +290,15 @@ test('clashes: a stamp may land on a card (file, form, code, chat) but not on lo
   const r = [{ i: 0, x: 0, y: 0, w: 600, h: 300 }, { i: 1, x: 100, y: 100, w: 300, h: 100 }];
   for (const k of ['form', 'code', 'chat']) assert.deepEqual(clashes({ id: 's', dur: 5, els: [{ k, at: 0 }, { k: 'stamp', at: 1 }] }, r), [], k);
   for (const k of ['tag', 'big']) assert.match(clashes({ id: 's', dur: 5, els: [{ k, at: 0 }, { k: 'stamp', at: 1 }] }, r)[0], /a stamp on words/, k);
+});
+
+test('HERO: a 9:16 scene needs one text line >= HERO_LINE_PX after the camera (clone test 2026-12-05, NOTES_LOG 101)', () => {
+  const sp = { id: 's', canvas: 'v', els: [{ k: 'chat' }, { k: 'big' }] };
+  const small = [{ i: 0, h: 52, s: 'Gotowe!' }];
+  assert.match(heroProblems(sp, small, [[0, 1.2]])[0], /no hero word: the tallest text line is 62 px/);
+  assert.deepEqual(heroProblems(sp, small, [[0, 0.8], [2, 1.7]]), []);  // the camera brings the line to 88 px
+  assert.deepEqual(heroProblems(sp, [...small, { i: 1, h: 200, s: '0' }], [[0, 1]]), []);  // a big number is the hero
+  assert.deepEqual(heroProblems({ ...sp, canvas: undefined }, small, [[0, 1]]), []);  // 16:9 not checked
+  assert.deepEqual(heroProblems(sp, [], [[0, 1]]), []);  // a drawing without words
+  assert.equal(HERO_LINE_PX, 84);
 });

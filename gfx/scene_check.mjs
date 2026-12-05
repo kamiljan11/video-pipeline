@@ -342,6 +342,17 @@ export function bandProblems(sp, rects) {
 // (EricWTech card 940x680 in a 960x930 band = 0.72 of it); one wide card 300 px tall in that band reads as a slide. The
 // share = drawn pieces' box x the largest camera scale, over the free area. Below FILL_MIN: narrower pieces (the camera
 // zooms them up) or a second piece stacked under the first. Printed as FILL, not counted as a clash (start in observe).
+// hero type (observe, clone test 2026-12-05, docs/designs/2026-12-05-clone-test.md, NOTES_LOG 101): every ref card carries
+// 1-3 words at 70-110 px next to small detail; a word >= 60 px (OCR box) is in ~50 % of ref frames, 5 % of ours (text_scale.py).
+// A 9:16 scene whose tallest text line, after the largest camera scale, is under HERO_LINE_PX (~70 px type: 60 px glyph box
+// at line-height 1.2) has no hero. Printed as FILL (observe), not counted as a clash.
+export const HERO_LINE_PX = 84;
+export function heroProblems(sp, texts, cam) {
+  if (sp.canvas !== 'v' || !texts.length) return [];
+  const k = Math.max(1e-9, ...cam.map(c => c[1])), top = Math.max(...texts.map(T => T.h)) * k;
+  return top < HERO_LINE_PX ? [`${sp.id}: no hero word: the tallest text line is ${Math.round(top)} px on the frame (refs 70-110 px type, at least ${HERO_LINE_PX} px line): one word or number of the sentence big (big, say, text size >= 70)`] : [];
+}
+
 export const FILL_MIN = 0.45;
 export function fillProblems(sp, rects, cam, safe) {
   if (sp.canvas !== 'v') return [];
@@ -590,7 +601,7 @@ async function main() {
       bad.push(...clashes(all, rects), ...drawProblems(all, rects, texts), ...stampProblems(all, rects));
       fill.push(...holeProblems(all, rects));
       bad.push(...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
-      fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
+      fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)), ...heroProblems(all, texts, cam));
       bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();
     }
