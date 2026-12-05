@@ -39,3 +39,6 @@ linkedin.pdf.part
 linkedin.pdf.html
 # LinkedIn approval tables from dry runs (project data, per film)
 APPROVALS-*.md
+
+# Kamil's preview notes: local queue (public repo); the lessons go to style/readiness_kamil.json (ADR-0041)
+style/kamil_inbox.jsonl

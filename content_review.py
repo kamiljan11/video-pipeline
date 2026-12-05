@@ -100,7 +100,12 @@ def sheet(work: Path, name: str) -> tuple[str, dict]:
     words_file = work / plan["words"]
     raw = json.loads(words_file.read_text(encoding="utf-8"))["transcription"]
     exact = bool(f.edl.get("seg_exact"))
-    W = [(timeline.src2out(x["offsets"]["from"] / 1000, f.edl["segments"], exact), 0.0, x["text"].strip()) for x in raw]
+    # only words the cut keeps: a cut word maps to the next piece's start (timeline.src2out) and landed in "said" of the card
+    # there, so the stranger read the recording's side remarks as the short (D3/D5 2026-12-05: "Zenbook ... Linux" under a
+    # card whose short never says it)
+    segs = f.edl["segments"]
+    kept = [x for x in raw if any(s["in"] <= x["offsets"]["from"] / 1000 < s["out"] for s in segs)]
+    W = [(timeline.src2out(x["offsets"]["from"] / 1000, segs, exact), 0.0, x["text"].strip()) for x in kept]
     W = [w for w in W if w[2]]
     rows, hashes = [], {}
     for o in sorted(f.ovs, key=lambda o: o["at"]):

@@ -394,6 +394,16 @@ class ShortResearchTest(unittest.TestCase):
         self.assertEqual(rev[film_check.STANDALONE_KEY]["hash"], film_check.spoken_hash(" ".join(WORDS)))
         self.assertIn("92% zmian idzie", (self.d / "content_review_s1.md").read_text())
 
+    def test_the_sheet_says_only_words_the_cut_keeps(self):  # D5 2026-12-05: cut side remarks were read as the short
+        import content_review
+        words = ["Zenbook", "Linux", "wycięte.", *WORDS]
+        self.short(words, [{"id": "k", "at": 0.0, "dur": 4.0}], [{"id": "k", "type": "kw", "text": "x"}])
+        edl = json.loads((self.d / "edl_s1.json").read_text()); edl["segments"] = [{"in": 3.0, "out": float(len(words))}]
+        (self.d / "edl_s1.json").write_text(json.dumps(edl))
+        md, _ = content_review.sheet(self.d, "s1")
+        said = next(line for line in md.splitlines() if line.startswith("- said:"))
+        self.assertNotIn("Zenbook", said); self.assertIn(WORDS[0], said)
+
     def test_s7_changes_per_minute(self):
         ovs = [{"id": f"k{i}", "at": i * 5, "dur": 2} for i in range(8)]
         v, _ = self.short(WORDS, ovs, [{"id": f"k{i}", "type": "kw"} for i in range(8)]).changes_per_min()

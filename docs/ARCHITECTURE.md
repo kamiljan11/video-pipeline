@@ -21,11 +21,13 @@ flowchart LR
 | `accepted.py` | Kamil's accepted look, one rule per NOTES_LOG row | `style/brand.json`, `style/forbidden_names.json` |
 | `film_check.py` | the measured film rules (pacing, hook, variety, music) | `style/checklist.json` (thresholds are data), `style/hook_lint.json` |
 | `assemble.py` | turning the EDL into one mp4 (imports `framing`, `color_ref`, starts `breakout.py`) | `edl.json` |
+| `review_player.py hub` | the one preview page (port 8790, unit `vp-review-hub`) and the "Wyślij notatki: popraw" inbox (ADR-0041) | `~/.local/state/vp-review/hub.json`, `style/kamil_inbox.jsonl` (local, gitignored) |
 | render checks | the render itself: bed under the voice, -14 LUFS, head in frame, no retake, pacing vs 90 ref shorts | the mp4, `assemble.audio.args.json`, `style/` bands |
 
 Where to change what:
 - A threshold -> `style/checklist.json` (or the JSON the check names), never the code; readiness `expect` pins thresholds
   that a Kamil remark or a ref lesson sets, so loosening one turns its item open.
 - A new Kamil remark -> NOTES_LOG row -> gate + test -> item in `style/readiness_kamil.json` (docs/RUNBOOK.md, ADR-0040).
+  A note sent from the preview page arrives in `style/kamil_inbox.jsonl`; the item names it in `"inbox"` (ADR-0041).
 - Undo: every gate is a local commit; `git revert <sha>` takes it back, `python3 readiness.py --check` shows which items
   open again.

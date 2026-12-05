@@ -1042,5 +1042,685 @@
    "covers": "review_gate.py"
   },
   "note": "run_short.sh dry opens review_player.py; full run_short.sh runs review_gate.py before beds/gfx/asm"
+ },
+ {
+  "id": "L1",
+  "quote": "okienko PiP nie jest wycentrowane",
+  "date": "2026-11-05",
+  "notes_log": 1,
+  "requirement": "PiP/corner window centred on the speaker's head",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.head_track",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L2",
+  "quote": "za dużo skoków na osobny ekran",
+  "date": "2026-11-05",
+  "notes_log": 2,
+  "requirement": "Full screen only when content needs it; the face returns between full screens",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.speaker_back",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L3",
+  "quote": "napis za nim nieczytelny (WYZNANIE na wysokości głowy)",
+  "date": "2026-11-05",
+  "notes_log": 3,
+  "requirement": "Text behind the person stays readable (max cover share)",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.behind_readable",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L5",
+  "quote": "memy GIF mile widziane, kotki na wszystko",
+  "date": "2026-11-05",
+  "notes_log": 5,
+  "requirement": "Superseded by NOTES_LOG 72 (Kamil 2026-11-23): memes stay off until the plan asks",
+  "gate": {
+   "file": "tests/test_meme.py",
+   "token": "test_memes_are_off_unless_the_plan_asks",
+   "kind": "test",
+   "covers": "build_edl.py"
+  }
+ },
+ {
+  "id": "L8",
+  "quote": "grafika posta LinkedIn sama musi nieść przekaz",
+  "date": "2026-11-05",
+  "notes_log": 8,
+  "requirement": "LinkedIn post graphic carries the message alone",
+  "gate": null,
+  "skip": "post graphic, not the short render",
+  "scope": "publishing"
+ },
+ {
+  "id": "L12",
+  "quote": "zmiana domyślna w assemble/build_edl psuje test zgodności panelu",
+  "date": "2026-11-05",
+  "notes_log": 12,
+  "requirement": "A default change in assemble/build_edl must not break the panel compat test",
+  "gate": null,
+  "skip": "process rule for the panel repo test, outside the shorts render",
+  "scope": "research"
+ },
+ {
+  "id": "L13",
+  "quote": "memy w shortach nieczytelne, plansza końcowa 3 s",
+  "date": "2026-11-05",
+  "notes_log": 13,
+  "requirement": "End card readable (memes: off since NOTES_LOG 72; end card on Kamil's 2026-12-04 word)",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_end_card",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "L14",
+  "quote": "(recenzja) wartość ze speca wstrzyknięta do HTML grafiki posta",
+  "date": "2026-11-05",
+  "notes_log": 14,
+  "requirement": "Spec value injected into post graphic HTML escaped",
+  "gate": null,
+  "skip": "post graphics (gfx/post_gfx.mjs), not shorts",
+  "scope": "publishing"
+ },
+ {
+  "id": "L19",
+  "quote": "memy muszą pasować do zdania i być aktualne",
+  "date": "2026-11-05",
+  "notes_log": 19,
+  "requirement": "Memes fit the sentence and are current",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.meme_review",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L23",
+  "quote": "każdą uwagę zapisuj i organizuj, żeby była przestrzegana",
+  "date": "2026-11-05",
+  "notes_log": 23,
+  "requirement": "Every remark is logged and organized so it is kept",
+  "gate": {
+   "file": "readiness.py",
+   "token": "notes_table",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "L24",
+  "quote": "post kończy się pytaniem (\"dawaj yes\")",
+  "date": "2026-11-07",
+  "notes_log": 24,
+  "requirement": "A post ends with a question",
+  "gate": null,
+  "skip": "post copy, not the short render",
+  "scope": "publishing"
+ },
+ {
+  "id": "L25",
+  "quote": "głupie miny”, „rozmazane”: metryka klatki nie widziała wzroku w bok ani obrotu głowy",
+  "date": "2026-11-08",
+  "notes_log": 25,
+  "requirement": "Thumbnail frame pick sees gaze and head turn",
+  "gate": null,
+  "skip": "thumbnails/covers are the publishing package",
+  "scope": "publishing"
+ },
+ {
+  "id": "L26",
+  "quote": "bramki gfx (scene_check, thumbs, post_gfx) przez symlink kończyły exit 0 i nic nie robiły",
+  "date": "2026-11-08",
+  "notes_log": 26,
+  "requirement": "gfx gates through a symlink must not exit 0 doing nothing",
+  "gate": {
+   "file": "gfx/cli.mjs",
+   "token": "isMain",
+   "kind": "scene_check"
+  }
+ },
+ {
+  "id": "L27",
+  "quote": "18% LECI NA ŚLEPO”: liczba bez podmiotu na okładce",
+  "date": "2026-11-08",
+  "notes_log": 27,
+  "requirement": "Cover number needs a subject (stranger test)",
+  "gate": null,
+  "skip": "cover text check (content_review thumbs)",
+  "scope": "publishing"
+ },
+ {
+  "id": "L28",
+  "quote": "sieroty „w”, „z”, „bez”, „nie” na końcu linii (okładka bloga, posty)",
+  "date": "2026-11-08",
+  "notes_log": 28,
+  "requirement": "No orphan one-letter words at line ends in graphics",
+  "gate": {
+   "file": "gfx/html_lib.mjs",
+   "token": "prose",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "L29",
+  "quote": "liczby w postach niesprawdzane z filmem; opis longa bez ## Źródła / ## Zasoby",
+  "date": "2026-11-08",
+  "notes_log": 29,
+  "requirement": "Numbers in posts verified against the film; description has Sources/Resources",
+  "gate": null,
+  "skip": "posts and description package",
+  "scope": "publishing"
+ },
+ {
+  "id": "L31",
+  "quote": "dlaczego nic? skoro kazałem ci działać do końca?”: zmiana kodu gfx (scene_lib.mjs) po akceptacji stillów unieważniła 67 kart",
+  "date": "2026-11-10",
+  "notes_log": 31,
+  "requirement": "A gfx code change after approving stills invalidates them",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.stills",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L32",
+  "quote": "3 próby gfx z tymi samymi ustawieniami pod obciążeniem ~40 (inny proces): page.screenshot 30 s timeout za każdym razem",
+  "date": "2026-11-10",
+  "notes_log": 32,
+  "requirement": "gfx render does not time out under load",
+  "gate": {
+   "file": "gfx/pace_lib.mjs",
+   "token": "pageCount",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "L33",
+  "quote": "render pełzał 6 h (5 kart) i nikt nie zauważył: watcher reagował tylko na DONE/FAILED, pgrep -f łapał sam siebie",
+  "date": "2026-11-10",
+  "notes_log": 33,
+  "requirement": "A long render needs a monitor with progress, STALL and DISK alarms",
+  "gate": null,
+  "skip": "overnight long render watchdog",
+  "scope": "long"
+ },
+ {
+  "id": "L34",
+  "quote": "i co realnie nie pomijasz rzeczy”: przed renderem sprawdziłem bramkami tylko longa; 18 shortów padło w run_v4 na film_check/research_used (panel_moves 18/18, callback 11, max_gap 6), long na research_used (L21, notka zastąpiona ekranem)",
+  "date": "2026-11-10",
+  "notes_log": 34,
+  "requirement": "Run all gates before a render, not only some",
+  "gate": {
+   "file": "run_short.sh",
+   "token": "film_check.py",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "L35",
+  "quote": "long: „last window has 3488 frames, not 4091” — ostatnie okno zgubiło 20 s filmu (980–1000 s)",
+  "date": "2026-11-10",
+  "notes_log": 35,
+  "requirement": "Long render lost the last window's frames",
+  "gate": null,
+  "skip": "long chunked render (head_track windows)",
+  "scope": "long"
+ },
+ {
+  "id": "L36",
+  "quote": "shorty s01–s03: av_check „56 ms audio packet”, koniec głosu 35 ms za ustami",
+  "date": "2026-11-10",
+  "notes_log": 36,
+  "requirement": "No 56 ms audio packet; voice end aligned with the mouth",
+  "gate": {
+   "file": "tests/test_assemble_mix.py",
+   "token": "LoudnormStampTest",
+   "kind": "test",
+   "covers": "assemble.py"
+  }
+ },
+ {
+  "id": "L37",
+  "quote": "ulepszyles system zeby sie ponownie to nie powtorzylo?”: long wywalił się na words_check cut dopiero po 50 min renderu (ValueError w token_times: keep [w0, w1, {\"t1\"}])",
+  "date": "2026-11-10",
+  "notes_log": 37,
+  "requirement": "words_check plan mode runs before assemble in the long loop",
+  "gate": null,
+  "skip": "run_v4.sh long loop",
+  "scope": "long"
+ },
+ {
+  "id": "L38",
+  "quote": "long: words_check sound — 3 ciche „i” z muzyką 4–9 dB pod głosem (ducking puszcza na cichych sylabach); ig_carousel z względnym --out nie przerysował slajdów (ENOENT); manifest kazał renderować longa od nowa po poprawce narzędzia karuzel",
+  "date": "2026-11-10",
+  "notes_log": 38,
+  "requirement": "Music ducking leaves no quiet syllable with the bed too close",
+  "gate": {
+   "file": "music_check.py",
+   "token": "MIN_DB",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "L39",
+  "quote": "system przebudujemy pozniej na fragmencie long przetestujemy i dopiero jak sie powiedzie to caly long dokonczymy",
+  "date": "2026-11-10",
+  "notes_log": 39,
+  "requirement": "Test the system on a long fragment first",
+  "gate": null,
+  "skip": "long-lite dry run",
+  "scope": "long"
+ },
+ {
+  "id": "L40",
+  "quote": "dalej long ma opoznienie” — a lip_check longa od v5 mierzył 0 kawałków (karty na 1073 z 1086 s) i mówił OK",
+  "date": "2026-11-10",
+  "notes_log": 40,
+  "requirement": "lip_check of the long measured 0 pieces",
+  "gate": null,
+  "skip": "lip_check of the long",
+  "scope": "long"
+ },
+ {
+  "id": "L45",
+  "quote": "czasami za szybko rzeczy znikają co są rysowane",
+  "date": "2026-11-15",
+  "notes_log": 45,
+  "requirement": "Drawn pieces stay long enough",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.scene_hold",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L46",
+  "quote": "mało realnie jest rysowane… więcej elementów, strzałek, jakby ktoś realnie to tłumaczył",
+  "date": "2026-11-15",
+  "notes_log": 46,
+  "requirement": "Drawing is detailed, with arrows, like a real explanation",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.scene_visual",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L48",
+  "quote": "często coś bez sensu trochę rysujesz",
+  "date": "2026-11-15",
+  "notes_log": 48,
+  "requirement": "No pointless drawing; every card read for meaning",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.meaning",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L50",
+  "quote": "zoomowanie elementów jak tłumaczymy, szczególnie na prawo, jest bez sensu… gubimy sporo treści",
+  "date": "2026-11-15",
+  "notes_log": 50,
+  "requirement": "Zoom must not cut off the scene's content",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.scene_whole",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L51",
+  "quote": "może jest jakieś repo na GitHubie, co memy pozwoli dobierać",
+  "date": "2026-11-15",
+  "notes_log": 51,
+  "requirement": "Superseded by NOTES_LOG 72: no meme picking while memes are off",
+  "gate": {
+   "file": "tests/test_meme.py",
+   "token": "test_memes_are_off_unless_the_plan_asks",
+   "kind": "test",
+   "covers": "build_edl.py"
+  }
+ },
+ {
+  "id": "L52",
+  "quote": "to bez sensu bo dzwoneczek nie ma nic wspólnego z pobieraniem tego o czym mówię… subskrybowanie kanału gdzieś możesz w jakimś sensownym momencie wrzucić raz w filmiku też” (CTA „Higher Mind za darmo” z dzwonkiem)",
+  "date": "2026-11-15",
+  "notes_log": 52,
+  "requirement": "CTA icon says the action (bell only on subscribe)",
+  "gate": {
+   "file": "gfx/render.mjs",
+   "token": "bell",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "L53",
+  "quote": "to bez sensu bo dzwoneczek nie ma nic wspólnego z pobieraniem tego o czym mówię… subskrybowanie kanału gdzieś możesz w jakimś sensownym momencie wrzucić raz w filmiku też",
+  "date": "2026-11-15",
+  "notes_log": 53,
+  "requirement": "Subscribe CTA once in a sensible mid moment, not tied to the bell icon",
+  "gate": null,
+  "skip": "long.subscribe_mid is a long checklist rule",
+  "scope": "long"
+ },
+ {
+  "id": "L58",
+  "quote": "wejz sobie sposoby jak rysuje https://www.youtube.com/@arjay_the_dev/shorts… zajebiscie rysuje szczegolowo fajnie jak opowaida… zdefiniuj gdzie my jestesmy slabsi i ulepsz dla longow i shortow",
+  "date": "2026-11-16",
+  "notes_log": 58,
+  "requirement": "Draw in detail like the arjay refs",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.scene_concrete",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L60",
+  "quote": "nie wiem jak z muzyką bo chyba ciagle te sama i jedna muzyke wertujesz w tle zmien to w koncu",
+  "date": "2026-11-22",
+  "notes_log": 60,
+  "requirement": "Music varies, not one track",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.music_palette",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L61",
+  "quote": "jak dajesz zoom na dana osobe co mowi to tez sie mozesz bardziej bawic tymi zoomami jak juz mam skupioną tą osobe delikatnie",
+  "date": "2026-11-22",
+  "notes_log": 61,
+  "requirement": "Slow drift zoom on a single-person 16:9 shot",
+  "gate": null,
+  "skip": "single_drift runs only for non-vertical (16:9 podcast long) shots",
+  "scope": "long"
+ },
+ {
+  "id": "L62",
+  "quote": "jak dajesz zoom na dana osobe co mowi to tez sie mozesz bardziej bawic tymi zoomami jak juz mam skupioną tą osobe delikatnie” (dalej: najazdy na słowa, nie tylko dryf)",
+  "date": "2026-11-22",
+  "notes_log": 62,
+  "requirement": "Word punch-ins on the speaker",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.punch",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L63",
+  "quote": "mowilem ci ze trzeba zmienic spoboj w jaki rysujemy rzeczy przemyslec czy wgl je bedzemy rysowac bo to jest podcast dwoch osob!",
+  "date": "2026-11-22",
+  "notes_log": 63,
+  "requirement": "Podcast of two people: rethink whether to draw at all",
+  "gate": null,
+  "skip": "long.podcast explainer rule",
+  "scope": "long"
+ },
+ {
+  "id": "L65",
+  "quote": "memy bez sensu wybierasz te same memy ciagle... i tez nie pasuja",
+  "date": "2026-11-22",
+  "notes_log": 65,
+  "requirement": "Memes repeat and do not fit",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.meme_fresh",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L67",
+  "quote": "w prawym dolnym powinna byc osoba ktora akurat tlumaczy”, „w video jest blad” (okno między osobami)",
+  "date": "2026-11-22",
+  "notes_log": 67,
+  "requirement": "Corner window shows the head of the person who is explaining",
+  "gate": {
+   "file": "assemble.py",
+   "token": "pip_head",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "L69",
+  "quote": "tlo żółte jest kompletnie bez sensu napisy wychodza z poza niego”, „znowu zolte tlo z dupy usun",
+  "date": "2026-11-23",
+  "notes_log": 69,
+  "requirement": "Yellow background out of place",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_moving_bg",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "L70",
+  "quote": "barwa kolorystyczna sie zmienia ... moja twarz teraz jest bardziej naturalna a wczesniej ... szara",
+  "date": "2026-11-23",
+  "notes_log": 70,
+  "requirement": "Face colour unnatural/grey after colour change",
+  "gate": {
+   "file": "tests/test_color_ref.py",
+   "token": "test_the_exposure_follows_the_faces_the_balance_the_wall",
+   "kind": "test",
+   "covers": "color_ref.py"
+  }
+ },
+ {
+  "id": "L71",
+  "quote": "na dole taki pasek leciutko widoczny od poczatku video",
+  "date": "2026-11-23",
+  "notes_log": 71,
+  "requirement": "A faint progress bar at the bottom from the start",
+  "gate": {
+   "file": "tests/test_assemble_mix.py",
+   "token": "test_progress_fill_grows_with_time",
+   "kind": "test",
+   "covers": "assemble.py"
+  }
+ },
+ {
+  "id": "L72",
+  "quote": "nie uzywaj memow bo nie umiesz ... mem kota tez nie uzywaj",
+  "date": "2026-11-23",
+  "notes_log": 72,
+  "requirement": "Do not use memes",
+  "gate": {
+   "file": "tests/test_meme.py",
+   "token": "test_memes_are_off_unless_the_plan_asks",
+   "kind": "test",
+   "covers": "build_edl.py"
+  }
+ },
+ {
+  "id": "L74",
+  "quote": "8803 bez sensu napisy ciagle na longu nikt tak nie robi",
+  "date": "2026-11-23",
+  "notes_log": 74,
+  "requirement": "No burned captions on a long",
+  "gate": null,
+  "skip": "about a long film; shorts burn captions by design (accepted r_case etc.)",
+  "scope": "long"
+ },
+ {
+  "id": "L77",
+  "quote": "napis nie dokonczyl sie pisac a juz znikna",
+  "date": "2026-11-24",
+  "notes_log": 77,
+  "requirement": "A typed text vanished before it finished typing",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.reading",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L78",
+  "quote": "te rozdzialy powinny bardziej byc napisane jako pytania na ktore odpowaidamy",
+  "date": "2026-11-24",
+  "notes_log": 78,
+  "requirement": "Chapters worded as questions",
+  "gate": null,
+  "skip": "long.chapters_as_questions (long chapters)",
+  "scope": "long"
+ },
+ {
+  "id": "L79",
+  "quote": "system jest tylko zbudowany na 2 typach ekranów trzeba to rozbudowac sensownie”, „znowu ten sam nudny styl rysowania",
+  "date": "2026-11-24",
+  "notes_log": 79,
+  "requirement": "More screen types, not the same drawing style",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.scene_variety",
+   "kind": "film_check"
+  }
+ },
+ {
+  "id": "L80",
+  "quote": "głos 33,0 dB nad muzyką (max 28) przy `music_db` -17; Kamil: jakość ponad cenę",
+  "date": "2026-11-28",
+  "notes_log": 80,
+  "requirement": "Voice-over-bed gap within the music_check window",
+  "gate": {
+   "file": "music_check.py",
+   "token": "MAX_DB",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "L81",
+  "quote": "4 problemy: pojedyncze ciche słowa (\"sobie\", \"taki naprawdę\", \"nie\", \"tak\") z muzyką 7-8,7 dB pod głosem (próg 10 dB) przy medianie 27,6 dB tuż pod limitem 28",
+  "date": "2026-11-28",
+  "notes_log": 81,
+  "requirement": "Quiet single words need a music dip",
+  "gate": {
+   "file": "tests/test_assemble_mix.py",
+   "token": "test_music_dips_lower_the_music_in_their_window_only",
+   "kind": "test",
+   "covers": "assemble.py"
+  }
+ },
+ {
+  "id": "L97",
+  "quote": "zamiast zaczynać od long video i z long do short, zacznijmy z short … dodatkowa bramka jakości … mniejszy kontekst",
+  "date": "2026-12-05",
+  "notes_log": 97,
+  "requirement": "Start with shorts and add an extra quality gate",
+  "gate": {
+   "file": "run_short.sh",
+   "token": "readiness.py",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "L101",
+  "quote": "weź od każdego kreatora po jednym filmiku najwyżej ocenianym ... porównywać i odtwarzać",
+  "date": "2026-12-05",
+  "notes_log": 101,
+  "requirement": "Take the top video of each creator and compare/recreate",
+  "gate": null,
+  "skip": "clone test of reference creators",
+  "scope": "research"
+ },
+ {
+  "id": "L103",
+  "quote": "co tam masz poinstalowane i nie popodpinane … nie chcemy zostawiać rzeczy, które staramy się ulepszyć",
+  "date": "2026-12-05",
+  "notes_log": 103,
+  "requirement": "Do not leave installed-but-unwired things; wire or drop",
+  "gate": null,
+  "skip": "system hygiene process",
+  "scope": "research"
+ },
+ {
+  "id": "L109",
+  "quote": "jaka różnica … animacje przy kartach",
+  "date": "2026-12-05",
+  "notes_log": 109,
+  "requirement": "Cards animate like the ref fan (turn on flip_at)",
+  "gate": {
+   "file": "gfx/scene_lib.mjs",
+   "token": "fanflip",
+   "kind": "other"
+  }
+ },
+ {
+  "id": "L117",
+  "quote": "Bez długich myślników (—) nigdzie, także w tekstach na kartach i hookach",
+  "date": "2026-12-05",
+  "notes_log": 117,
+  "requirement": "No long dash anywhere",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_no_long_dash",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "L118",
+  "quote": "TÜV NORD nie pojawia się nigdzie",
+  "date": "2026-12-05",
+  "notes_log": 118,
+  "requirement": "TUV NORD appears nowhere",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_forbidden_names",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K71",
+  "quote": "jak robisz shorty to pamietaj ze dopisujesz kolejne po prsotu w tym samym local hoscie po prostu opisane ktory jest ktory i dla kazdego osobne okienko wpiswuania komentarzy no i tez zmiejsz rozciagniecie bo podglad jest na pol ekranu bez trybu full screen tez to w systemie zapisz",
+  "date": "2026-12-05",
+  "notes_log": 123,
+  "requirement": "Every short's preview on one localhost page, titled, own note box each; the vertical film not stretched",
+  "gate": {
+   "file": "tests/test_review_player.py",
+   "token": "test_every_short_is_on_one_page_with_its_title_and_own_notes",
+   "kind": "test",
+   "covers": "review_player.py"
+  }
+ },
+ {
+  "id": "K72",
+  "quote": "do local hosta tez dodaj przycisk wyslij notatki popraw (pamietaj zeby ten przycisk mial tez taka moc ze jak zglaszamy poprawki dla danego filmu to caly system sie tez przy okazji uczy zeby takiego bledu juz nie potworzyc",
+  "date": "2026-12-05",
+  "notes_log": 124,
+  "requirement": "Sent preview notes are learned (gate or one_off) before any full render",
+  "gate": {
+   "file": "tests/test_readiness.py",
+   "token": "test_a_note_sent_from_the_preview_blocks_a_full_render_until_learned",
+   "kind": "test",
+   "covers": "readiness.py"
+  }
+ },
+ {
+  "id": "K73",
+  "quote": "czy jakies inne zgloszenia przechodza bez ulepszenia i pilnowania?? jezeli tak to napraw to",
+  "date": "2026-12-05",
+  "notes_log": 124,
+  "requirement": "A NOTES_LOG row marked done without an item naming its gate is open",
+  "gate": {
+   "file": "tests/test_readiness.py",
+   "token": "test_a_done_notes_log_row_with_its_gate_only_in_prose_is_open",
+   "kind": "test",
+   "covers": "readiness.py"
+  }
  }
 ]

@@ -38,7 +38,7 @@ class ReviewGateTest(unittest.TestCase):
     def test_run_short_waits_for_it_on_full_and_opens_it_on_dry(self):
         sh = (ROOT / "run_short.sh").read_text()
         self.assertIn('[ -n "${2:-}" ] || step review_gate', sh)
-        self.assertIn("review_player.py\" . short", sh)
+        self.assertIn("review_player.py\" add . short", sh)  # the dry film goes on the one preview page (NOTES_LOG 123)
         self.assertLess(sh.index("step review_gate"), sh.index("step beds"))  # before the expensive steps
 
     def test_a_bad_notes_file_is_a_named_fail(self):

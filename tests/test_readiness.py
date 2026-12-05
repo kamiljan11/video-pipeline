@@ -54,6 +54,48 @@ class ReadinessTest(unittest.TestCase):
         self.write([{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}}], [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
         self.assertNotIn("NOTES_LOG 2", self.state())
 
+    def test_a_done_notes_log_row_with_its_gate_only_in_prose_is_open(self):  # Kamil 2026-12-05: 56 "zrobione" rows nothing re-checked
+        self.write([{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}}], [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
+        self.assertEqual(self.state()["NOTES_LOG 1"], "open")
+        self.write([{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}},
+                    {"id": "L1", "notes_log": 1, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_old_rule"}}], [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
+        self.assertEqual(self.state()["NOTES_LOG 1"], "open")  # a gate that only sits in a comment does not cover the row
+        self.write([{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}},
+                    {"id": "L1", "notes_log": 1, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_hook_long"}}], [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
+        self.assertNotIn("NOTES_LOG 1", self.state())
+
+    def test_a_note_sent_from_the_preview_blocks_a_full_render_until_learned(self):  # Kamil 2026-12-05, NOTES_LOG 124
+        base = [{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}},
+                {"id": "L1", "notes_log": 1, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_hook_long"}}]
+        refs = [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}]
+        (self.d / "style/kamil_inbox.jsonl").write_text('{"id": "a1", "short": "D1", "t": 3.2, "text": "napis na twarzy"}\nnot json\n'
+                                                     '{"id": "a1", "short": "D1", "t": 3.2, "text": "napis na twarzy"}\n')  # sent twice
+        self.write(base, refs)
+        st = self.state()
+        self.assertEqual(len([k for k in st if k.startswith("INBOX")]), 2)  # the note sent twice is one note (pg-review r2 data-1)
+        bad = next(k[6:] for k in st if k.startswith("INBOX bad"))  # id from the text: a line added above keeps it
+        self.assertEqual((st["INBOX a1"], st["INBOX " + bad]), ("inbox", "inbox"))  # an unreadable line is a note too, not dropped
+        old = readiness.ROOT
+        try:
+            readiness.ROOT = self.d
+            import io
+            from contextlib import redirect_stdout
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(readiness.main(["--check"]), 0)  # a dry run goes on
+                self.assertEqual(readiness.main(["--check", "--full"]), 1)  # a full render waits for the lesson
+        finally:
+            readiness.ROOT = old
+        self.write([*base, {"id": "K9", "quote": "napis na twarzy", "requirement": "r", "inbox": ["a1"], "gate": {"file": "gate.py", "token": "r_renamed"}},
+                    {"id": "K10", "quote": "x", "requirement": "r", "inbox": [bad], "gate": None, "one_off": "a typo in one card"}], refs)
+        self.assertEqual(self.state()["INBOX " + bad], "inbox")  # one_off without the film fixed is not learned (pg-review product-1)
+        self.write([*base, {"id": "K9", "quote": "napis na twarzy", "requirement": "r", "inbox": ["a1"], "gate": {"file": "gate.py", "token": "r_renamed"}},
+                    {"id": "K10", "quote": "x", "requirement": "r", "inbox": [bad], "gate": None, "one_off": "a typo in one card", "fixed": "work_short4 gen.py"}], refs)
+        st = self.state()
+        self.assertEqual(st["INBOX a1"], "inbox")  # its gate does not exist: not learned
+        self.assertNotIn("INBOX " + bad, st); self.assertEqual(st["K10"], "skipped")  # one film's fix, listed for Kamil
+        self.write([*base, {"id": "K9", "quote": "napis na twarzy", "requirement": "r", "inbox": ["a1", bad], "gate": {"file": "gate.py", "token": "r_calm_music"}}], refs)
+        self.assertFalse([k for k in self.state() if k.startswith("INBOX")])
+
     def test_a_token_only_in_a_comment_or_inside_a_longer_name_is_no_gate(self):
         self.write([{"id": "K1", "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_old_rule"}},
                     {"id": "K2", "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_hook"}}])

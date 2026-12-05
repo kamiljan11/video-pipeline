@@ -8,24 +8,31 @@ id) occurs in it, checked here every run, so a gate that is renamed or deleted t
 on paper. An item may be "skipped" only with a reason (listed, never silent).
 
 Items (data, not code):
-  style/NOTES_LOG.md          every row; status "zrobione" + a rule column = gate named in prose (kept as is, counted apart)
+  style/NOTES_LOG.md          every row; "do zrobienia" or "zrobione" with no item in readiness_kamil.json = open (a gate named
+                              only in prose is checked by nothing); "scalone z N" rides on row N
   style/readiness_kamil.json  Kamil's remarks on shorts -> gate   [{"id", "quote", "requirement", "gate": {file, token} | null, "why_no_gate" | "skip"}]
   style/readiness_refs.json   creator lessons -> gate             [{"id", "source", "lesson", "gate": ... | null, ...}]
 
   python3 readiness.py              -> writes docs/PRODUCTION-READINESS.md, exit 1 while any item is open (no gate, no reason)
   python3 readiness.py --check      -> the same check, no file written (run_short.sh runs it first)
   python3 readiness.py --phase D    -> also exit 1 while an item is "deferred" (to phase B/C): the gate before full production
+  python3 readiness.py --check --full -> also exit 1 while a note Kamil sent from the preview page (style/kamil_inbox.jsonl,
+                                       review_player.py "Wyślij notatki: popraw") has no item: the system learns from it before
+                                       any full render (NOTES_LOG 124). An item closes notes with "inbox": [ids] and a gate (the
+                                       lesson for every next short) or "one_off": why the note teaches nothing general + "fixed": where that film was
+                                       fixed (listed for Kamil)
 An item may be "skipped" (rejected) only with a reason, or "deferred" with the phase that builds its gate; both listed.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-STATES = ("missing", "open", "deferred", "skipped", "done")  # report order: what blocks first
+STATES = ("missing", "open", "inbox", "deferred", "skipped", "done")  # report order: what blocks first
 SKIP_SCOPES = ("long", "publishing", "research")  # where a skipped Kamil remark lives instead of the short's render
 DEFER_PHASES = ("B", "C")  # docs/DIRECTION.md: B = rubric vs refs, C = creative palette; D (production) needs none left
 SOURCES = (("kamil", "style/readiness_kamil.json", "quote", "requirement"), ("refs", "style/readiness_refs.json", "source", "lesson"))
@@ -171,17 +178,48 @@ def items(root: Path = ROOT) -> list[dict]:
                 skip, bad = None, f"a Kamil remark skipped with no 'scope' in {SKIP_SCOPES}: a remark on the short is gated or deferred"
             if defer and it.get("defer_phase") not in DEFER_PHASES:
                 defer, bad = None, f"deferred with no 'defer_phase' in {DEFER_PHASES}: nobody closes it"
+            if group == "kamil" and it.get("one_off") and it.get("fixed") and it.get("gate") is None and it.get("inbox"):
+                skip, bad = f"one film's fix only: {it['one_off']}", "one_off"
             state = "done" if bad is None else "skipped" if skip else "deferred" if defer else "open"
             out.append({"group": group, "id": it.get("id", "?"), "what": it.get(what_key, ""), "src": it.get(src_key, ""), "gate": it.get("gate"),
                         "state": state, "scope": it.get("scope", ""), "why": skip or defer or (bad if bad != "no gate" else it.get("why_no_gate", "no gate"))})
-    # a NOTES_LOG row still "do zrobienia" is an open Kamil remark unless a kamil item with that notes_log row gates it
+    # a NOTES_LOG row is an open Kamil remark unless a kamil item with that notes_log row gates it (or skips/defers it with a
+    # reason): "do zrobienia" is plainly open, and "zrobione" with only a rule named in prose is a claim nothing re-checks
+    # (Kamil 2026-12-05 "czy jakieś inne zgłoszenia przechodzą bez ulepszenia i pilnowania?": 56 such rows); "scalone" points
+    # at the row that carries it
     kamil = root / SOURCES[0][1]
     covered = {i.get("notes_log") for i in (json.loads(kamil.read_text()) if kamil.exists() else [])
                if gate_ok(i.get("gate"), root) is None or i.get("skip") or i.get("defer")}
+    why = {"do zrobienia": "NOTES_LOG row still 'do zrobienia' and no item gates it",
+           "zrobione": "NOTES_LOG row 'zrobione' but no item names its gate: the rule is prose only, nothing re-checks it"}
+    # a note Kamil sent from the preview page is a remark too (NOTES_LOG 124): it waits in the inbox until an item turns it
+    # into a gate for every next short, or says why it is one film's fix only ("one_off", listed for him as a rejection)
+    rows_k = json.loads(kamil.read_text()) if kamil.exists() else []
+    learned = {x for i in rows_k if gate_ok(i.get("gate"), root) is None or (i.get("one_off") and i.get("fixed") and i.get("gate") is None)
+               for x in i.get("inbox", [])}
+    for n in inbox(root):
+        if n.get("id") not in learned:
+            out.append({"group": "kamil", "id": f"INBOX {n.get('id')}", "what": f"{n.get('short', '?')} @{n.get('t')}: {n.get('text', '')}",
+                        "src": "style/kamil_inbox.jsonl", "state": "inbox",
+                        "why": "a preview note not learned yet: an item with this inbox id and a gate, or one_off with why + fixed (where the film was fixed)"})
     for row, st, quote in notes_table(root):
-        if st == "do zrobienia" and row not in covered:
-            out.append({"group": "kamil", "id": f"NOTES_LOG {row}", "what": quote, "src": "style/NOTES_LOG.md", "state": "open",
-                        "why": "NOTES_LOG row still 'do zrobienia' and no item gates it"})
+        if st in why and row not in covered:
+            out.append({"group": "kamil", "id": f"NOTES_LOG {row}", "what": quote, "src": "style/NOTES_LOG.md", "state": "open", "why": why[st]})
+    return out
+
+
+def inbox(root: Path = ROOT) -> list[dict]:
+    """the notes Kamil sent from the preview page (review_player.py); a line that does not parse is kept as an open note"""
+    f = root / "style/kamil_inbox.jsonl"
+    out = []
+    seen = set()  # a note sent twice (its marker not saved after the append) counts once (pg-review r2 data-1)
+    for i, line in enumerate(f.read_text().splitlines() if f.exists() else []):
+        if line.strip():
+            try:
+                n = json.loads(line)
+                if n.get("id") not in seen: seen.add(n.get("id")); out.append(n)
+            except ValueError:  # id from the text, not the position: a line added above must not rename it (pg-review code-4)
+                out.append({"id": "bad" + hashlib.sha1(line.encode()).hexdigest()[:10], "text": f"unreadable inbox line {i + 1}"})
     return out
 
 
@@ -209,7 +247,7 @@ def report(its: list[dict], notes: dict) -> str:
     n = {s: sum(1 for i in its if i["state"] == s) for s in STATES}
     L = ["# Production readiness (generated by readiness.py, do not edit by hand)", "",
          "Phase A of docs/DIRECTION.md: every Kamil remark and every creator lesson -> a gate that fails a render or a spec (ADR-0040).",
-         f"Done {n['done']}, open {n['open']}, deferred {n['deferred']}, skipped {n['skipped']}, missing lists {n['missing']}.", "",
+         f"Done {n['done']}, open {n['open']}, preview notes not learned {n['inbox']}, deferred {n['deferred']}, skipped {n['skipped']}, missing lists {n['missing']}.", "",
          ("- **done**: the gate's code holds its token outside comments, it fails (not only reports: checklist level, style_diff --plan) "
           "and run_short.sh runs it (or a script it runs imports or starts it). A gate of kind test names ONE test and the loop file "
           "it pins (`covers`); CI runs the test, not run_short.sh. Done proves the gate is present, armed and in the loop; that it "
@@ -235,15 +273,17 @@ def report(its: list[dict], notes: dict) -> str:
 
 
 def main(argv: list[str]) -> int:
-    its, notes = items(), notes_rows()
+    its, notes = items(ROOT), notes_rows(ROOT)  # read at call time: a test points ROOT at its own tree
     if "--check" not in argv:
         (ROOT / "docs/PRODUCTION-READINESS.md").write_text(report(its, notes) + "\n")
     failing = ("open", "missing", "deferred") if "--phase" in argv and argv[argv.index("--phase") + 1:][:1] == ["D"] else ("open", "missing")
+    if "--full" in argv:  # a full render: every note Kamil sent is learned first (NOTES_LOG 124); a dry run may go on meanwhile
+        failing = (*failing, "inbox")
     bad = [i for i in its if i["state"] in failing]
     for i in bad:
         print(f"{i['state'].upper()} {i['group']} {i['id']}: {i['what']} -> {i['why']}")
     n = {s: sum(1 for i in its if i["state"] == s) for s in STATES}
-    print(f"readiness: done {n['done']}, deferred {n['deferred']}, skipped {n['skipped']}, open {n['open']}, missing {n['missing']} "
+    print(f"readiness: done {n['done']}, deferred {n['deferred']}, skipped {n['skipped']}, open {n['open']}, inbox {n['inbox']}, missing {n['missing']} "
           f"of {len(its)}; NOTES_LOG {notes}")
     return 1 if bad else 0
 

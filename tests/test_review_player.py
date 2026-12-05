@@ -78,7 +78,7 @@ class ServerTest(unittest.TestCase):
         with urllib.request.urlopen(self.url + "/work") as r:
             self.assertEqual(r.read().decode(), str(self.d.resolve()))
         sh = (Path(__file__).resolve().parent.parent / "run_short.sh").read_text()
-        self.assertIn('"http://127.0.0.1:$port/work")" = "$here"', sh)  # the probe asks who answers, not only that someone does
+        self.assertIn('"http://127.0.0.1:$port/s/$id/work")" = "$here"', sh)  # the probe asks who answers, not only that someone does
 
     def test_the_video_is_served_in_ranges_so_the_player_can_seek(self):
         req = urllib.request.Request(self.url + "/video", headers={"Range": "bytes=256-259"})
@@ -109,6 +109,114 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(got["badRate"], [1, 2])  # a broken stored speed: 1x, notes still listed (code review 2026-11-23)
         self.assertEqual(got["speed"], [1.5, "BODY"])  # Kamil 2026-11-23 "nie moge kliknac zeby szybciej sluchac"; button not focused
         self.assertEqual(sorted(n["text"] for n in json.loads((self.d / "review_notes_long.json").read_text())["notes"]), ["druga", "pierwsza"])
+
+
+class HubTest(unittest.TestCase):
+    """Kamil 2026-12-05 (NOTES_LOG 123, 124): every short on one page, each with its title and own notes; the send button
+    = Gotowe + every note into the learning inbox once"""
+
+    def short(self, name):
+        d = self.d / name; d.mkdir(exist_ok=True)
+        (d / "w.json").write_text(json.dumps({"transcription": WORDS}))
+        (d / "plan_short.json").write_text(json.dumps({"words": "w.json"}))
+        (d / "edl_short.json").write_text(json.dumps(EDL))
+        v = d / "preview_final.mp4"; v.write_bytes(bytes(range(256)) * 4)
+        return rp.register(d, "short", v, f"{name.upper()} · temat", hub=self.hub)
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp()); self.hub = self.d / "hub.json"; self.inbox = self.d / "inbox.jsonl"
+        self.a, self.b = self.short("d1"), self.short("d2")
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), rp.hub_handler(rp.Hub(self.hub, self.inbox)))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+
+    def tearDown(self):
+        self.srv.shutdown(); self.srv.server_close()
+
+    def post(self, path, body):
+        r = urllib.request.urlopen(urllib.request.Request(self.url + path, data=json.dumps(body).encode(), method="POST"))
+        return json.loads(r.read())
+
+    def test_every_short_is_on_one_page_with_its_title_and_own_notes(self):
+        page = urllib.request.urlopen(self.url + "/").read().decode()
+        self.assertIn("D1 · temat", page); self.assertIn("D2 · temat", page)
+        self.assertLess(page.index("D2 · temat"), page.index("D1 · temat"))  # the newest short on top
+        self.post(f"/s/{self.b}/note", {"t": 2.5, "text": "dla drugiego"})
+        self.assertEqual(json.loads((self.d / "d1/review_notes_short.json").read_text() if (self.d / "d1/review_notes_short.json").exists() else '{"notes": []}')["notes"], [])
+        self.assertEqual([n["text"] for n in json.loads((self.d / "d2/review_notes_short.json").read_text())["notes"]], ["dla drugiego"])
+        self.assertEqual(urllib.request.urlopen(f"{self.url}/s/{self.a}/work").read().decode(), str((self.d / "d1").resolve()))
+        with self.assertRaises(urllib.error.HTTPError): urllib.request.urlopen(self.url + "/s/00000000/notes")
+        self.short("d1")  # a new dry run of d1 replaces its entry, no second one
+        self.assertEqual(len(rp.hub_entries(self.hub)), 2)
+
+    def test_the_send_button_marks_done_and_puts_each_note_in_the_inbox_once(self):
+        self.post(f"/s/{self.a}/note", {"t": 1.0, "text": "napis na twarzy"})
+        st = self.post(f"/s/{self.a}/done", {})
+        self.assertTrue(st["done"]); self.assertEqual(st["sent"], 1)
+        self.post(f"/s/{self.a}/note", {"t": 2.0, "text": "za mała ikona"})
+        st = self.post(f"/s/{self.a}/done", {})
+        self.assertEqual(st["sent"], 1)  # only the new note
+        lines = [json.loads(x) for x in self.inbox.read_text().splitlines()]
+        self.assertEqual([(x["short"], x["text"]) for x in lines], [("D1 · temat", "napis na twarzy"), ("D1 · temat", "za mała ikona")])
+        self.assertEqual(len({x["id"] for x in lines}), 2)
+        self.assertTrue(all(n.get("inbox") for n in st["notes"]))
+
+    def test_a_page_under_another_host_name_may_not_read_or_write(self):  # pg-review security-1: DNS rebinding
+        port = self.srv.server_address[1]
+        for path, data in ((f"/s/{self.a}/notes", None), (f"/s/{self.a}/done", b"{}")):
+            req = urllib.request.Request(self.url + path, data=data, method="POST" if data else "GET",
+                                         headers={"Host": f"evil.example:{port}", "Origin": f"http://evil.example:{port}"})
+            with self.assertRaises(urllib.error.HTTPError) as e: urllib.request.urlopen(req)
+            self.assertEqual(e.exception.code, 403)
+        req = urllib.request.Request(f"{self.url}/s/{self.a}/done", data=b"{}", method="POST", headers={"Origin": "http://evil.example"})
+        with self.assertRaises(urllib.error.HTTPError): urllib.request.urlopen(req)
+        self.assertFalse(self.inbox.exists())
+        req = urllib.request.Request(f"{self.url}/s/0000beef/done", data=b"{}", method="POST", headers={"Origin": "http://evil.example"})
+        with self.assertRaises(urllib.error.HTTPError) as e: urllib.request.urlopen(req)
+        self.assertEqual(e.exception.code, 403)  # refused before the short is looked up, not 404 (pg-review r2 security-1)
+        req = urllib.request.Request(f"{self.url}/s/{self.a}/note", data=json.dumps({"t": 1, "text": "x"}).encode(), method="POST",
+                                     headers={"Host": f"localhost:{port}", "Origin": f"http://localhost:{port}"})
+        self.assertEqual(urllib.request.urlopen(req).status, 200)  # the page opened as localhost still works
+
+    def test_a_failed_inbox_write_leaves_the_notes_unsent_for_the_next_press(self):  # pg-review code-1 / data-1
+        self.post(f"/s/{self.a}/note", {"t": 1.0, "text": "napis na twarzy"})
+        self.inbox.mkdir()  # a directory: the append fails
+        with self.assertRaises(urllib.error.HTTPError) as e: self.post(f"/s/{self.a}/done", {})
+        self.assertEqual(e.exception.code, 500)
+        self.inbox.rmdir()
+        st = self.post(f"/s/{self.a}/done", {})
+        self.assertEqual(st["sent"], 1)
+        self.assertEqual([json.loads(x)["text"] for x in self.inbox.read_text().splitlines()], ["napis na twarzy"])
+
+    def test_the_hub_names_its_code_so_an_old_one_is_restarted(self):  # pg-review code-3
+        got = json.loads(urllib.request.urlopen(self.url + "/hub").read())
+        self.assertEqual(got["code"], rp.CODE); self.assertEqual(len(got["shorts"]), 2)
+        sh = (ROOT / "run_short.sh").read_text()
+        self.assertIn("systemctl --user stop vp-review-hub", sh)
+        self.assertIn("--max-time", sh)
+
+    def test_run_short_checks_on_the_second_pass_and_a_full_render_waits_for_the_inbox(self):  # pg-review code-2
+        sh = (ROOT / "run_short.sh").read_text()
+        at = [sh.index(f"step {k} ") for k in ("edl1", "gen2", "scene_check", "scene_map")]
+        self.assertEqual(at, sorted(at))  # checks read the cards in film seconds, after the first cut exists
+        self.assertIn('full=; [ -n "${2:-}" ] || full=--full', sh)  # no 2nd arg = full render -> readiness --full
+
+    def test_a_broken_hub_list_is_kept_aside_not_overwritten(self):  # pg-review data-2
+        self.hub.write_text("{not json")
+        self.short("d3")
+        self.assertEqual([e["label"] for e in rp.hub_entries(self.hub)], ["D3 · temat"])
+        self.assertTrue(list(self.d.glob("hub.json.broken-*")))
+
+    def test_the_page_in_a_browser_notes_the_active_short_and_does_not_stretch_it(self):
+        if shutil.which("node") is None or not Path("/usr/bin/google-chrome").exists(): self.skipTest("no node or chrome")
+        r = subprocess.run(["node", str(ROOT / "tests" / "review_hub_ui.mjs"), self.url, self.a], capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(got["sections"], 2)
+        self.assertLessEqual(got["videoH"], got["winH"] * 0.75)  # Kamil: "zmniejsz rozciągnięcie, podgląd na pół ekranu"
+        self.assertEqual(got["second"], ["w drugim"]); self.assertEqual(got["first"], [])
+        self.assertIn("wysłane", got["sent"])
+        self.assertEqual([json.loads(x)["text"] for x in self.inbox.read_text().splitlines()], ["w drugim"])
 
 
 if __name__ == "__main__":

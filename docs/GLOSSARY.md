@@ -174,3 +174,10 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **bg "flow"** (scene background): grid + two blurred cyan aurora patches + three thin sliding waves, the kamiljan.com hero
   recipe on paper; required in every drawn scene of a short (accepted.py, NOTES_LOG 111).
 - **terms.fix / style/terms.json**: words whisper mishears, fixed by build_edl before any caption (OBSYDIANA, NOTES_LOG 108).
+- **review hub** (`review_player.py hub`, port 8790): one preview page with every short sent to dry, each with its own
+  notes box and a "Wyślij notatki: popraw" button (ADR-0041, NOTES_LOG 123).
+- **inbox** (`style/kamil_inbox.jsonl`): notes Kamil sent from the hub; readiness state `inbox` until an item learns each
+  one (gate, or `one_off` + `fixed`); a full render waits for it (NOTES_LOG 124).
+- **one_off**: a readiness_kamil item that closes inbox notes fixing one film only (needs `fixed`); listed for Kamil.
+- **K / L / N / R ids**: K = Kamil remark item, L = NOTES_LOG row item (added 2026-12-05), N = NOTES_LOG row in the
+  readiness report, R = creator (reference) lesson.
