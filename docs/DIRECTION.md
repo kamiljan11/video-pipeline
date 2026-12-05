@@ -54,3 +54,6 @@ that we can honestly say "cloned", with drawings that follow what is said, not 2
 |---|---|---|---|
 | i1 | new fragment, Blender 3D props, column 560 (zoom 2.6), scene SFX 39 | 10 ideas, sync 100 %, template 20 % | rejected: 3D + too big |
 | i2 | paper props drawn in prop_art (box, brain, broom, question, shield, report), zoom <= 1.3 | 10 ideas, sync 100 %, template 20 %, 39 SFX | sent 2026-12-05 03:18 |
+| i2b | regression check vs v13/D3: guru SVGs were stale (pre-4cedbaf) -> regenerated; face punch-ins (seg_zoom) were missing -> added | same | sent |
+
+Regression checklist before every send: guru/props regenerated from current code (never copied from an old work dir); plan keys vs the last accepted plan (seg_zoom, music palette, end card, no_fade_in); scene_map 0 problems.
