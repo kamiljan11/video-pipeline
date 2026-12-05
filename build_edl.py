@@ -684,8 +684,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         return t
     while i < len(kept):
         grp = [kept[i]]; i += 1
-        while i < len(kept) and len(grp) < 3 and len(" ".join(x[2] for x in grp + [kept[i]])) <= 18 and not re.search(r"[.?!,]$", grp[-1][2]):
+        while i < len(kept) and len(grp) < 3 and len(" ".join(x[2] for x in grp + [kept[i]])) <= 18 and not re.search(r"[.?!,:]$", grp[-1][2]):
             grp.append(kept[i]); i += 1
+        # a line never ends on the word that opens a quote: '"MAM' alone at the end read as a cut take (D2 frame check 2026-12-05,
+        # note 4c8190ed19); it starts the next line instead
+        if len(grp) > 1 and re.match(r'^["„«]', grp[-1][2]) and not re.search(r'["”»][.?!,:]*$', grp[-1][2]):
+            grp.pop(); i -= 1
         key = key_word(grp) if EMPH_CAP == "key" else None
         keyed[0] += 1; keyed[1] += key is not None
         for j, w in enumerate(grp):  # karaoke-style: current word in accent colour

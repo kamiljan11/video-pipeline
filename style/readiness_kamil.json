@@ -1785,5 +1785,67 @@
    "kind": "check",
    "covers": "build_edl.py"
   }
+ },
+ {
+  "id": "K78",
+  "quote": "zobacz sobie ile bledow myski sie buguja przy kazdym przycisnieciu",
+  "date": "2026-12-05",
+  "notes_log": 129,
+  "requirement": "A drawing that acts counts as the picture moving; no cursor added to pass a gate",
+  "gate": {
+   "file": "gfx_events.py",
+   "token": "drawn_acts",
+   "kind": "check",
+   "covers": "film_check.py"
+  }
+ },
+ {
+  "id": "K79",
+  "quote": "zrob mi realnie chociaz dwa shorty samoczynnie autonomicznie zobaczymy czy ogarnales realnie, i wtedy zapauzuj to ogladne na tym local hoscie",
+  "date": "2026-12-05",
+  "notes_log": 130,
+  "requirement": "Two demo shorts may run with the inbox open, named; every other run waits",
+  "gate": {
+   "file": "readiness.py",
+   "token": "demo_runs",
+   "kind": "check",
+   "covers": "run_short.sh"
+  }
+ },
+ {
+  "id": "K80",
+  "quote": "źle ucięte jest powtórzenie nie pisz mam",
+  "date": "2026-12-05",
+  "inbox": [
+   "4c8190ed19"
+  ],
+  "requirement": "D2: the aborted take 'Nie pisz, mam świet…' is not in the cut",
+  "gate": null,
+  "one_off": "whisper merged an aborted take with the good one in this recording; the general gates exist (retake_check tight jump cuts, film_check short.swallowed / short.retakes)",
+  "fixed": "~/Dane/work_short13_2026-12-05/TRANSCRIPT_FIX.md + gen.py KEEPS: the cut opens at the good take (6.45 s)"
+ },
+ {
+  "id": "K81",
+  "quote": "tutaj powines przekreslic ta niewlasciwa odpowiedz i tą wlasciwa podkreslic na zielono",
+  "date": "2026-12-05",
+  "inbox": [
+   "0e10f23bd2"
+  ],
+  "requirement": "D2: the wrong message is struck, the right one underlined green",
+  "gate": null,
+  "one_off": "a direction for this one card (which message is wrong is the film's content, nothing a gate can read)",
+  "fixed": "~/Dane/work_short13_2026-12-05/gen.py card wiadomosci: chat 'zle' strike_at, ring 'zielone' underline ok on dobrze.0"
+ },
+ {
+  "id": "K82",
+  "quote": "miales rysowac kazde na nowo",
+  "date": "2026-12-05",
+  "notes_log": 131,
+  "requirement": "The shared module holds only the look; a thought's drawing is drawn in its short",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.own_drawings",
+   "kind": "film_check"
+  }
  }
 ]

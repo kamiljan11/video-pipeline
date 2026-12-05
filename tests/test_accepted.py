@@ -125,6 +125,10 @@ class AcceptedTest(unittest.TestCase):
         self.assertEqual(accepted.tail_onsets([loud] * 6 + [q] * 6 + [loud] * 4, 0.05, 300), 0.2)  # "czyli" after 0.3 s pause
         self.assertIsNone(accepted.tail_onsets([loud] * 10 + [q] * 6, 0.05, 300))  # word ends, silence to the cut
         self.assertIsNone(accepted.tail_onsets([loud] * 6 + [q] * 3 + [loud] * 7, 0.05, 300))  # 0.15 s dip inside a word
+        # a whole short word after a breath, quiet to the cut: finished, not cut in (D1 2026-12-05 "skąd ... to wie.")
+        self.assertIsNone(accepted.tail_onsets([loud] * 2 + [q] * 5 + [loud] * 6 + [q] * 3, 0.05, 300))
+        self.assertEqual(accepted.tail_onsets([loud] * 2 + [q] * 6 + [loud] * 2 + [q] * 3, 0.05, 300), 0.25)  # a 0.1 s start of a word, dropped
+        self.assertEqual(accepted.tail_onsets([loud] * 2 + [q] * 6 + [loud] * 6 + [q] * 1, 0.05, 300), 0.35)  # voice up to the cut
 
     def wav(self, parts):  # [(seconds, loud?)] -> a mono wav of 440 Hz tone and silence
         f = self.d / "a.wav"

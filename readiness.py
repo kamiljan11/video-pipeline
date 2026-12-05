@@ -25,6 +25,7 @@ An item may be "skipped" (rejected) only with a reason, or "deferred" with the p
 """
 from __future__ import annotations
 
+import datetime
 import fcntl
 import hashlib
 import json
@@ -278,6 +279,34 @@ def report(its: list[dict], notes: dict) -> str:
     return "\n".join(L)
 
 
+DEMO_MAX, DEMO_DAYS = 2, 2  # Kamil 2026-12-05 "zrob mi realnie chociaz dwa shorty ... i wtedy zapauzuj to ogladne": two, not a batch
+
+
+def demo_fresh(date: str, today: datetime.date | None = None) -> bool:
+    """the ask is DEMO_DAYS old at most (an ISO date, not in the future)"""
+    try:
+        age = ((today or datetime.datetime.now().astimezone().date()) - datetime.date.fromisoformat(date.strip())).days
+    except ValueError:
+        return False
+    return 0 <= age <= DEMO_DAYS
+
+
+def demo_runs(root: Path = ROOT) -> dict[str, str]:
+    """style/demo_runs.json: the work dirs Kamil asked to SEE while the inbox is still open (NOTES_LOG 130). A run there goes
+    on with the notes unlearned, named as a demo; every other run still waits (NOTES_LOG 126). {work dir: Kamil's words};
+    an entry without his words and a date, a date older than DEMO_DAYS (or unreadable: the ask has run out, a stale entry
+    never reopens the gate), or a list longer than DEMO_MAX, lets nothing through (a batch is not a demo)"""
+    try:
+        rows = json.loads((root / "style/demo_runs.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(rows, list) or len(rows) > DEMO_MAX:
+        return {}
+    ok = [r for r in rows if isinstance(r, dict) and all(isinstance(r.get(k), str) and r[k].strip() for k in ("work", "quote", "date"))
+          and demo_fresh(r["date"])]
+    return {str(Path(r["work"]).expanduser().resolve()): r["quote"] for r in ok} if len(ok) == len(rows) else {}
+
+
 def main(argv: list[str]) -> int:
     its, notes = items(ROOT), notes_rows(ROOT)  # read at call time: a test points ROOT at its own tree
     if "--check" not in argv:
@@ -286,6 +315,11 @@ def main(argv: list[str]) -> int:
     # every note Kamil left is learned before ANY next run, a dry one too (NOTES_LOG 126): dry runs went on with the inbox open
     # and seven shorts repeated the notes of the first two; "--full" is still accepted and changes nothing
     failing = (*failing, "inbox")
+    demo = demo_runs(ROOT).get(str(Path.cwd().resolve())) if "--check" in argv else None
+    if demo:  # asked for by Kamil before the notes are learned: this work dir only, said out loud in the run's log
+        waiting = sum(1 for i in its if i["state"] == "inbox")
+        print(f"DEMO run (style/demo_runs.json, Kamil: {demo!r}): {waiting} inbox notes not learned yet, they still block every other run")
+        failing = tuple(s for s in failing if s != "inbox")
     bad = [i for i in its if i["state"] in failing]
     for i in bad:
         print(f"{i['state'].upper()} {i['group']} {i['id']}: {i['what']} -> {i['why']}")

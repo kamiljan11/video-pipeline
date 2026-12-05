@@ -13,6 +13,7 @@ Outputs (story.json, clips.json, posts.json) come from the editorial team, team/
 from __future__ import annotations
 
 import datetime
+import hashlib
 import importlib
 import inspect
 import itertools
@@ -304,7 +305,7 @@ def covered(spans: list[tuple[float, float]], end: float) -> float:
 
 def max_gap(edl: dict, end: float) -> float:
     """longest stretch of the film with no card on screen, no punch-in, no b-roll and no framing jump"""
-    moves = [t for o in edl.get("overlays", []) for t in o.get("moves", [])]  # round 2 S14: motion inside a panel (camera, cursor, typing)
+    moves = [t for o in edl.get("overlays", []) for k in ("moves", "acts") for t in o.get(k, [])]  # round 2 S14: motion inside a panel (camera, cursor, typing, the drawing acting)
     spans = cover_spans(edl) + [(t, t) for t in punches(edl) + zoom_steps(edl) + moves]
     gap, t = 0.0, 0.0
     for a, b in sorted(spans):
@@ -961,6 +962,10 @@ class Film:
             pulse = e.get("pulse_at")
             ts += [v for v in map(num, pulse if isinstance(pulse, list) else [pulse]) if v is not None]
             ts += [v for m in e.get("msgs") or [] if isinstance(m, dict) and (v := num(m.get("at"))) is not None]
+            # a prop that acts (hop, move, strike, its own part) and a big word that grows change the picture too (NOTES_LOG 129)
+            ts += [v for m in e.get("acts") or [] if isinstance(m, dict) and (v := num(m.get("at"))) is not None]
+            if (v := num(e.get("verb_at"))) is not None: ts.append(v)
+            ts += gfx_events.drawn_acts([e])  # typed text (each line, each marker), a tick turned X: one list with panel_moves
             for key in ("words", "set", "state", "set_cell", "mark", "read_along", "steps", "lit", "fail", "packet", "show", "fill", "pick", "head"):
                 ts += [v for x in e.get(key) or [] if isinstance(x, list) and x and (v := num(x[0] if key != "words" else x[1])) is not None]
             for key in ("steps", "items", "fields", "lanes"):  # round 2 pieces: a step / bar / field / segment lands or changes
@@ -1000,11 +1005,41 @@ class Film:
         writes it only now and then; at most max_share of its own pieces only write (chip, text, say, big, stat, steps)"""
         bad = []
         for o, sp in self.scene_specs():
-            own = [e.get("k") for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
+            # a prop is the thing it draws (its file, or its own inline drawing): six different drawings are not one trick,
+            # the same drawing on every card still is (NOTES_LOG 129)
+            own = [self.piece_kind(e) for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
             txt = sum(1 for k in own if k in self.TEXT_KINDS)
             if own and txt / len(own) > max_share: bad.append(f"{o['id']} {txt}/{len(own)} pieces only write")
         if not self.scene_specs(): return True, "no drawn scene on screen (nothing to measure)"
         return not bad, "; ".join(bad[:8]) or "scenes draw the thought, not only write it"
+
+    @staticmethod
+    def piece_kind(e: dict) -> str:
+        if e.get("k") != "prop": return str(e.get("k"))
+        if isinstance(e.get("src"), str): return f"prop:{e['src']}"
+        art = e.get("svg") or e.get("img")  # a prop that names no drawing is no drawing: never one kind shared by all of them
+        return f"prop:{hashlib.sha1(str(art).encode()).hexdigest()[:8]}" if art else "prop:none"
+
+    def own_drawings(self):
+        """Kamil 2026-12-05 ("miales rysowac kazde na nowo", "uzywasz tych samych elementow i sposobow i ikon", NOTES_LOG
+        131): a short draws its own thoughts. A prop of this film (its file, or its inline drawing) that another short's
+        work dir beside this one (work_short*/gfx specs) already used is a reused drawing, named with the dir it came from"""
+        mine = {self.piece_kind(e): o["id"] for o, sp in self.scene_specs() for e in sp.get("els") or []
+                if isinstance(e, dict) and e.get("k") == "prop"}
+        mine.pop("prop:none", None)
+        if not mine: return True, "no drawn props (nothing to compare)"
+        bad, seen = [], 0
+        for d in sorted(self.work.parent.glob("work_short*")):
+            f = d / str(self.plan.get("gfx_specs"))
+            if d.resolve() == self.work.resolve() or not f.is_file(): continue
+            try: other = json.loads(f.read_text())
+            except (OSError, ValueError) as err:
+                self.warns.append(("own_drawings", f"{f}: unreadable, not compared ({err})")); continue
+            seen += 1
+            theirs = {self.piece_kind(e) for sp in other if isinstance(sp, dict) for e in sp.get("els") or []
+                      if isinstance(e, dict) and e.get("k") == "prop"}
+            bad += [f"{mine[k]}: {k} already drawn in {d.name}" for k in sorted(mine.keys() & theirs)]
+        return not bad, "; ".join(bad[:6]) or f"{len(mine)} drawings, none in the {seen} other shorts beside this one"
 
     def scene_variety(self, min_scenes: int = 4, max_share: float = 0.4, min_kinds: int = 3, max_run: int = 2):
         """Kamil 24.11 dry8 (24:35 "system jest tylko zbudowany na 2 typach ekranow, trzeba to rozbudowac", 28:54 "znowu ten sam
@@ -1014,7 +1049,9 @@ class Film:
         """
         mains = []
         for o, sp in sorted(self.scene_specs(), key=lambda x: x[0]["at"]):
-            own = [e.get("k") for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
+            # a prop is the thing it draws (its file, or its own inline drawing): six different drawings are not one trick,
+            # the same drawing on every card still is (NOTES_LOG 129)
+            own = [self.piece_kind(e) for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
             if own: mains.append((o["id"], max(dict.fromkeys(own), key=own.count)))
         if len(mains) < min_scenes: return True, f"{len(mains)} drawn scenes (< {min_scenes}: not judged)"
         count: dict[str, int] = {}
@@ -1131,7 +1168,7 @@ class Film:
         for o in self.ovs:
             d = self.ov_dur(o)
             if self.typ(o) not in ("web", "scene") or d < panel: continue
-            ts = [o["at"], *sorted(o.get("moves", [])), o["at"] + d]
+            ts = [o["at"], *sorted([*o.get("moves", []), *o.get("acts", [])]), o["at"] + d]  # "acts": the drawing itself moves (NOTES_LOG 129)
             if (g := max(b - a for a, b in itertools.pairwise(ts))) > every: bad.append(f"{o['id']} still {g:.1f} s")
         return not bad, "; ".join(bad[:6]) or "every panel moves"
 
@@ -1302,10 +1339,8 @@ class Film:
     def picture_events(self) -> list[float]:
         """film times something new lands on the picture: punch-ins, framing jumps, card starts, the pieces of a drawn scene"""
         ev = punches(self.edl) + zoom_steps(self.edl) + [o["at"] for o in self.ovs]
-        for o in self.ovs:
-            for el in self.specs.get(o["id"], {}).get("els") or []:
-                if isinstance(el, dict) and isinstance(el.get("at"), int | float):
-                    ev.append(o["at"] + el["at"])
+        for o in self.ovs:  # a chat message, a prop's act and a growing word land on the picture too (NOTES_LOG 129)
+            ev += [o["at"] + t for t in self.scene_events(self.specs.get(o["id"], {}))]
         return sorted(ev)
 
     def layout_runs(self, step: float = 0.1) -> list[tuple[str, float]]:

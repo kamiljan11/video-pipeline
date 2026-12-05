@@ -734,6 +734,13 @@
    "why": "Kamil 24.11 dry8 'system jest tylko zbudowany na 2 typach ekranow' + 2026-12-01 unique screens per beat, held on the shorts too: >= 3 main kinds over >= 4 scenes, none on > 40 %, <= 2 in a row (phase A 2026-12-05)"
   },
   {
+   "id": "short.own_drawings",
+   "fmt": "short",
+   "metric": "own_drawings",
+   "op": "true",
+   "why": "Kamil 2026-12-05 'miales rysowac kazde na nowo', 'uzywasz tych samych elementow i sposobow i ikon' (NOTES_LOG 131): no prop drawing of this short was already used by another short's work dir beside it"
+  },
+  {
    "id": "short.last_face",
    "fmt": "short",
    "metric": "last_line_on_face",

@@ -1,4 +1,5 @@
 """readiness.py: an item counts as done only while its gate file exists and holds its token (phase A, Kamil 2026-12-05)."""
+import datetime
 import json
 import tempfile
 import unittest
@@ -73,6 +74,40 @@ class ReadinessTest(unittest.TestCase):
         self.write([*base, {"id": "K9", "quote": "cards too small", "requirement": "r", "inbox": ["orch-ref-gaps"], "gate": {"file": "gate.py", "token": "r_calm_music"}}],
                    [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
         self.assertNotIn("INBOX orch-ref-gaps", self.state())
+
+    def test_a_demo_run_kamil_asked_for_goes_on_with_the_inbox_open_and_no_other_run_does(self):  # NOTES_LOG 130
+        import contextlib
+        import io
+        import os
+        self.write([{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}},
+                    {"id": "L1", "notes_log": 1, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_hook_long"}}],
+                   [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
+        (self.d / "style/kamil_inbox.jsonl").write_text('{"id": "n1", "short": "D1", "t": 1, "text": "za male"}\n')
+        demo, other = self.d / "w_demo", self.d / "w_other"
+        demo.mkdir(); other.mkdir()
+
+        def run(cwd, rows):
+            (self.d / "style/demo_runs.json").write_text(json.dumps(rows))
+            old, root = os.getcwd(), readiness.ROOT
+            os.chdir(cwd); readiness.ROOT = self.d
+            try:
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    return readiness.main(["--check"]), out.getvalue()
+            finally:
+                os.chdir(old); readiness.ROOT = root
+        today = datetime.datetime.now().astimezone().date()
+        row = {"work": str(demo), "quote": "zrob mi dwa shorty", "date": today.isoformat()}
+        rc, out = run(demo, [row])
+        self.assertEqual(rc, 0); self.assertIn("DEMO run", out); self.assertIn("1 inbox notes not learned", out)
+        self.assertEqual(run(other, [row])[0], 1)  # every other work dir still waits for the notes
+        self.assertEqual(run(demo, [{"work": str(demo), "date": today.isoformat()}])[0], 1)  # no words of Kamil's: no demo
+        stale = (today - datetime.timedelta(days=readiness.DEMO_DAYS + 1)).isoformat()
+        self.assertEqual(run(demo, [{**row, "date": stale}])[0], 1)  # the ask ran out: a stale entry never reopens the gate
+        self.assertEqual(run(demo, [{**row, "date": "wczoraj"}])[0], 1)
+        self.assertTrue(readiness.demo_fresh("2026-12-05", datetime.date(2026, 12, 7)))
+        self.assertFalse(readiness.demo_fresh("2026-12-08", datetime.date(2026, 12, 7)))  # a date ahead is not an ask
+        self.assertEqual(run(demo, [row, {**row, "work": str(other)}, {**row, "work": str(self.d)}])[0], 1)  # three = a batch
 
     def test_an_inbox_line_without_an_id_is_its_own_note_not_a_crash(self):  # pg-review session data-2
         base = [{"id": "K1", "notes_log": 2, "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_calm_music"}}]

@@ -174,6 +174,7 @@ def r_full_earned(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
 
 
 FFMPEG_S = 60  # s: one tail of audio decodes in well under a second; a hung ffmpeg must not stall the run
+WORD_S, END_QUIET_S = 0.2, 0.15  # s: a voiced run this long that ends this long before the cut is a finished word
 TAIL_S, GAP_S = 0.8, 0.25  # s: the end of a cut looked at; a pause this long followed by voice = a new word begins
 
 
@@ -185,6 +186,12 @@ def tail_onsets(rms: list[float], step: float, quiet: float) -> float | None:
         if v < quiet:
             run += step
         elif run >= GAP_S - 1e-9:
+            # a whole short word after a breath is not a cut-in word: the voice lasted WORD_S and the cut itself falls in
+            # quiet (D1 from zero 2026-12-05: "skąd ... to wie." ended 0.2 s before the cut, read as a new word)
+            voiced = sum(1 for x in rms[i:] if x >= quiet) * step
+            end_quiet = all(x < quiet for x in rms[-round(END_QUIET_S / step):])
+            if end_quiet and voiced >= WORD_S - 1e-9:
+                return None
             return round((len(rms) - i) * step, 2)
         else:
             run = 0.0

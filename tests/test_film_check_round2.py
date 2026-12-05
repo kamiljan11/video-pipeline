@@ -166,6 +166,8 @@ class LongResearchTest(unittest.TestCase):
         still = {**sc, "els": [{"k": "chip", "id": "a", "at": 0.5}]}
         ok, detail = self.film([{"id": "sc", "at": 0.3, "dur": 8}], [still], length=20).attention_reset()
         self.assertFalse(ok); self.assertIn("between 4.0 and 5.0", detail)
+        chat = {**sc, "els": [{"k": "chat", "id": "a", "at": 0.5, "msgs": [{"who": "me", "t": "x", "at": 4.1}]}]}  # NOTES_LOG 129:
+        self.assertTrue(self.film([{"id": "sc", "at": 0.3, "dur": 8}], [chat], length=20).attention_reset()[0])  # a message lands too
         kinds = ["fan", "flow", "code", "form", "prop"]
         specs = [{"id": f"s{i}", "type": "scene", "els": [{"k": k}]} for i, k in enumerate(kinds)]
         ovs = [{"id": f"s{i}", "at": 10 * i, "dur": 8} for i in range(5)]
@@ -630,6 +632,24 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         self.assertFalse(run(["flow", "bars", "grid", "table", "table", "table"])[0])  # 3 in a row
         self.assertIn("not judged", run(["flow", "flow", "flow"])[1])
         self.assertTrue(run(["flow", "table", "flow", "bars"])[0])  # 2 of a kind in a short film is fine
+
+    def test_a_short_draws_its_own_props(self):  # Kamil 2026-12-05: "miales rysowac kazde na nowo" (NOTES_LOG 131)
+        root = self.d / "shorts"; mine, other = root / "work_short2", root / "work_short1"
+        for d in (mine, other, root / "work_short0"): d.mkdir(parents=True)
+        def short(d, svg):
+            (d / "w.json").write_text(json.dumps({"transcription": [{"offsets": {"from": 0, "to": 400}, "text": " a"}]}))
+            (d / "specs.json").write_text(json.dumps([{"id": "s", "type": "scene", "els": [{"k": "prop", "svg": svg}, {"k": "head"}]}]))
+            (d / "edl_long.json").write_text(json.dumps({"segments": [{"in": 0.0, "out": 9.0}], "overlays": [{"id": "s", "at": 0, "dur": 5}]}))
+            (d / "plan_long.json").write_text(json.dumps({"words": "w.json", "gfx_specs": "specs.json"}))
+            return film_check.Film(d, "long")
+        short(other, "<svg>scales</svg>")
+        ok, detail = short(mine, "<svg>scales</svg>").own_drawings()
+        self.assertFalse(ok); self.assertIn("already drawn in work_short1", detail)
+        ok, detail = short(mine, "<svg>robot with a cloud</svg>").own_drawings()
+        self.assertTrue(ok, detail); self.assertIn("none in the 1 other shorts", detail)  # work_short0 has no specs: skipped
+        (other / "specs.json").write_text("{broken")
+        f = short(mine, "<svg>scales</svg>"); self.assertTrue(f.own_drawings()[0])
+        self.assertIn("unreadable", f.warns[0][1])  # a broken neighbour is said, not silently passed
 
     def test_scene_map_holds_the_drawing_to_the_thoughts(self):  # Kamil 2026-12-04: draw what is said, not 2-3 fixed ways
         ovs = [{"id": "s0", "at": 0, "dur": 9}]
