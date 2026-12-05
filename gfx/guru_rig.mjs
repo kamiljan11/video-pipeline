@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { paperSvg } from './paper_style.mjs';
 
 const INK = '#16181d', SKIN = '#f2c29b', SKIN2 = '#dba07a', BEARD = '#f7f7f5', BEARD2 = '#d9dcdf';
 const GEM = '#22D3EE';
@@ -85,12 +86,12 @@ export function guruSvg({ face = 'calm', arms = 'lap', look = 'kamil' } = {}) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = process.argv[2];
-  if (!out) { console.error('usage: node gfx/guru_rig.mjs <out dir>'); process.exit(2); }
+  const out = process.argv[2], look = process.argv.includes('--paper') ? paperSvg : x => x;  // --paper: Kamil's pick
+  if (!out) { console.error('usage: node gfx/guru_rig.mjs <out dir> [--paper]'); process.exit(2); }
   fs.mkdirSync(out, { recursive: true });
   const cells = [];
   for (const face of Object.keys(FACES)) for (const arms of Object.keys(ARMS)) {
-    const svg = guruSvg({ face, arms });
+    const svg = look(guruSvg({ face, arms }));
     fs.writeFileSync(path.join(out, `${face}-${arms}.svg`), svg);
     cells.push(`<figure>${svg}<figcaption>${face} · ${arms}</figcaption></figure>`);
   }

@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { paperSvg } from './paper_style.mjs';
 
 const INK = '#16181d';
 const S = (w = 6) => `stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
@@ -37,9 +38,9 @@ export function propArtSvg(name) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = process.argv[2];
-  if (!out) { console.error('usage: node gfx/prop_art.mjs <out dir>'); process.exit(2); }
+  const out = process.argv[2], look = process.argv.includes('--paper') ? paperSvg : x => x;  // --paper: Kamil's pick
+  if (!out) { console.error('usage: node gfx/prop_art.mjs <out dir> [--paper]'); process.exit(2); }
   fs.mkdirSync(out, { recursive: true });
-  for (const n of Object.keys(PROPS)) fs.writeFileSync(path.join(out, `${n}.svg`), propArtSvg(n));
+  for (const n of Object.keys(PROPS)) fs.writeFileSync(path.join(out, `${n}.svg`), look(propArtSvg(n)));
   console.log(`prop art: ${Object.keys(PROPS).length} -> ${out}`);
 }
