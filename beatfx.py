@@ -184,22 +184,19 @@ class _Selection:
         for sg in segs:
             self.seg_start[sg["in"]] = acc
             acc += sg["out"] - sg["in"]
-        self.seg_zoom = P.get("seg_zoom", {})
-        # manual punches count for spacing only if build_edl will show them (not under a box / a hand-set shot zoom)
+        # manual punches count for spacing only if build_edl will show them (not under a box)
         anchors = [e["word"] if "word" in e else e["near"] for e in self.manual]
         self.punches = [src2out(W[w][0]) for w in anchors if _seg_of(W[w][0], segs) and not self.blocked(w)]
         self.events = [o["at"] for o in ovs] + self.punches
         self.rows, self.chosen = [], []
 
     def blocked(self, w):
-        """Why build_edl would not punch on word w: "manual" (the editor set this shot's zoom in the panel, applied
-        after the punches) or "box" (a side box is on screen from 0.2 s before the word to the end of its shot);
+        """Why build_edl would not punch on word w: "box" (a side box is on screen from 0.2 s before the word to the end
+        of its shot); a hand-set shot zoom (plan "seg_zoom") only moves the punch's base (framing.apply_seg_zoom);
         None = the punch will be visible. Same rules as build_edl, so the report never claims a punch it skips."""
         sg = _seg_of(self.W[w][0], self.segs)
         if sg is None:
             return "cut"
-        if f"{sg['in']:.2f}" in self.seg_zoom:
-            return "manual"
         t = self.seg_start[sg["in"]] + self.W[w][0] - sg["in"]
         end = self.seg_start[sg["in"]] + sg["out"] - sg["in"]
         return "box" if any(a < end and z > t - 0.2 for a, z in self.boxes) else None

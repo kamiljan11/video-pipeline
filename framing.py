@@ -226,6 +226,25 @@ def hook_punch(out: list[dict], boxed: set, at: float, exact: bool, window: floa
     return {"at": None, "why": why}
 
 
+def apply_seg_zoom(segs: list[dict], seg_zoom: dict) -> list[str]:
+    """plan "seg_zoom" {"<source in, 2 decimals>": zoom}: the shot's base level. A punch already on the shot (build_edl emph:
+    {"a", "b", "t0", "t1"}) keeps its push from the new base (D1 2026-12-05: the override replaced the punch with a flat 1.0
+    and short.punch counted 0). Changes segs in place; returns the source in-points it set."""
+    done = []
+    for sg in segs:
+        ov = seg_zoom.get(f"{sg['in']:.2f}")
+        if ov is None: continue
+        z = sg.get("zoom")
+        if isinstance(z, dict) and "a" in z and "b" in z:  # every level of the punch moves by the same step (beat keys too)
+            d = ov - z["a"]
+            sg["zoom"] = {**z, "a": ov, "b": round(z["b"] + d, 4)}
+            if "keys" in z: sg["zoom"]["keys"] = [[t, round(v + d, 4)] for t, v in z["keys"]]
+        else:
+            sg["zoom"] = ov
+        done.append(f"{sg['in']:.2f}")
+    return done
+
+
 def flat_under_cards(segs: list[dict], ovs: list[dict], min_overlap: float = 0.25) -> list[str]:
     """zoom 1.0 on every segment a split, split_full or corner card overlaps (the face is then in a box or a circle: refs zoom
     only the full-screen face, Kamil 2026-12-05); segs in output order, ovs with "at"/"dur" in output time. Returns the

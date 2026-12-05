@@ -426,9 +426,7 @@ if HOOK_POS == "mid":
     HOOK_PUNCH = framing.hook_punch(out, boxed, float(_hd), EXACT)
     print("hook punch", HOOK_PUNCH)
 # manual per-segment zoom from the editing panel: {"<source in, 2 decimals>": zoom}; face_track still clamps to zmax
-for sg in out:
-    ov = P.get("seg_zoom", {}).get(f"{sg['in']:.2f}")
-    if ov is not None: sg["zoom"] = ov
+framing.apply_seg_zoom(out, P.get("seg_zoom", {}))  # a punch on the shot keeps its push from the new base
 # a 9:16 card that comes in a moment after a cut starts ON the cut: the word sits 0.07 s into its keep and the first frames
 # showed the bare face before the card (Kamil 2026-12-05 i4b: "0.25 s jest moja gęba, źle się zaczyna")
 SNAP_S = 0.15  # s: a card start / end this close to a cut moves onto it (a shorter face shot only flashes)
