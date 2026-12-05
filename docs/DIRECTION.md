@@ -44,6 +44,10 @@ that we can honestly say "cloned", with drawings that follow what is said, not 2
 - Music per short, >= 20 dB under voice; SFX on visual events. Retakes always cut.
 - Short stands alone: full thought + payoff without the long.
 - Captions never on faces or under the title.
+- Face zoom / punch-in ONLY while the face is full screen; never under a split card (Kamil 2026-12-05 "nikt tak nie robi";
+  enforced by framing.flat_under_cards in build_edl).
+- The speaker is cut out: tile at the bottom + head breaking out over its top edge (spec keys face_box/breakout, breakout.py).
+- A named product / tool (Obsidian, ChatGPT ...) shows its real logo when it is said (Kamil 2026-12-05).
 
 ## What the reference study measured (docs/designs/2026-12-05-ref-full-study.md, 10 causes; VIDEO 1 transfer 2026-12-05)
 Kamil's 05.12 words: props "2d z głębią ... nie 3d ... są ogromne, myśl o kompozycji"; icons must ACT, not hang; guru = older

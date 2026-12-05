@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""breakout.py: the person matte of the speaker tile's tall crop, so the head breaks out over the tile's top edge
+(ref study 2026-12-05 cause 4, Richard Eve IVRhHcmFAcE: tile x 90, w 900, top 1330, hair 215-261 px above it; Kamil
+2026-12-05 "staraj się mnie wycinać tło na dole" -> "Tak, oba", and again "miałem być wycięty na ekranie").
+
+assemble.py calls it (run with matte/.venv/bin/python) before its filter graph:
+  breakout.py --src rough.mkv --crop W:H:X:Y --size w:h --win a-b[,a-b...] --out matte.mkv
+--crop/--size = the same crop and scale assemble.py applies to rough.mkv for the tall box (tile + headroom above it);
+--win = output seconds the tile is on screen. Writes a gray FFV1 video, frame for frame with rough.mkv: the person's
+alpha (Robust Video Matting, behind.py's Matter, edges cleaned like "behind": {"clean": true}) inside the windows,
+black outside them. A result for the same arguments and the same rough.mkv is reused (the key is in the file name).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+import numpy as np
+
+from behind import (  # next to this script; Matter needs matte/.venv for onnxruntime
+    Matter,
+    clean_edges,
+)
+
+FPS = 30
+RATIO = 0.375  # RVM downsample ratio for a ~900 px wide picture (model card: 0.25-0.5 for HD)
+
+
+def windows(spec: str) -> list[tuple[float, float]]:
+    out = []
+    for part in spec.split(","):
+        a, b = (float(x) for x in part.split("-"))
+        if not 0 <= a < b:
+            raise ValueError(f"window {part!r}: need 0 <= a < b")
+        out.append((a, b))
+    return out
+
+
+def inside(t: float, wins: list[tuple[float, float]], pad: float = 0.2) -> bool:
+    return any(a - pad <= t <= b + pad for a, b in wins)
+
+
+def key(src: Path, args: list[str]) -> str:
+    st = src.stat()
+    return hashlib.sha256("|".join([*args, str(st.st_size), str(int(st.st_mtime))]).encode()).hexdigest()[:12]
+
+
+def frames(src: Path, crop: str, w: int, h: int) -> Iterator[np.ndarray]:
+    with subprocess.Popen(["ffmpeg", "-v", "error", "-protocol_whitelist", "file", "-i", str(src), "-vf",
+                           f"crop={crop},scale={w}:{h}:flags=lanczos", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                          stdout=subprocess.PIPE) as p:
+        assert p.stdout is not None
+        while len(b := p.stdout.read(w * h * 3)) == w * h * 3:
+            yield np.frombuffer(b, np.uint8).reshape(h, w, 3)
+    if p.returncode:
+        raise SystemExit(f"breakout: ffmpeg failed reading {src} (rc {p.returncode})")
+
+
+def mattes(src: Path, crop: str, w: int, h: int, wins: list[tuple[float, float]]) -> Iterator[np.ndarray]:
+    m = Matter(RATIO)
+    zero = np.zeros((h, w), np.float32)
+    for i, fr in enumerate(frames(src, crop, w, h)):
+        yield m(fr) if inside(i / FPS, wins) else zero
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--src", required=True); ap.add_argument("--crop", required=True); ap.add_argument("--size", required=True)
+    ap.add_argument("--win", required=True); ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    src, out = Path(a.src), Path(a.out)
+    w, h = (int(x) for x in a.size.split(":"))
+    if not (0 < w <= 2160 and 0 < h <= 3840) or len(a.crop.split(":")) != 4 or not all(x.isdigit() for x in a.crop.split(":")):
+        raise SystemExit(f"breakout: bad --size {a.size!r} or --crop {a.crop!r}")
+    wins = windows(a.win)
+    k = key(src, [a.crop, a.size, a.win])
+    done = out.with_name(f"{out.stem}.{k}.done")
+    if out.exists() and done.exists():
+        print(f"breakout: reuse {out}")
+        return 0
+    tmp = out.with_name(out.stem + ".part.mkv")
+    enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{w}x{h}", "-r", str(FPS),
+                            "-i", "-", "-c:v", "ffv1", "-pix_fmt", "gray", str(tmp)], stdin=subprocess.PIPE)
+    assert enc.stdin is not None
+    n = 0
+    for mt in clean_edges(mattes(src, a.crop, w, h, wins)):
+        enc.stdin.write((np.clip(mt, 0, 1) * 255).round().astype(np.uint8).tobytes()); n += 1
+    enc.stdin.close()
+    if enc.wait():
+        raise SystemExit(f"breakout: encoding {tmp} failed (rc {enc.returncode})")
+    os.replace(tmp, out)
+    for old in out.parent.glob(f"{out.stem}.*.done"):
+        old.unlink()
+    done.write_text(f"{n} frames\n")
+    print(f"breakout: {n} frames -> {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

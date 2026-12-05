@@ -28,7 +28,7 @@ from gfx_types import CORNER, DEFINE, NOTE, SIDE_BOX, SPLIT, SPLIT_FULL, beside,
 
 # keys of the face box under a 9:16 card (assemble.py): caption line y in px, face point in the box height, picture scale
 # (< 1 = smaller picture on its blurred copy; 0 divides by zero in assemble.py, film 2 review 2026-11-04)
-BOX_KEYS = (("caption_y", 0, 1920), ("face_anchor", 0.0, 1.0), ("face_zoom", 0.4, 1.0))
+BOX_KEYS = (("caption_y", 0, 1920), ("face_anchor", 0.0, 1.0), ("face_zoom", 0.4, 1.0), ("breakout", 0, 400))  # breakout: assemble.py + breakout.py
 
 P = json.loads(Path(sys.argv[1]).read_text())
 # one person or two (content_kind.py measured the recording, Kamil 2026-11-22): a plan without "podcast" follows the

@@ -4234,6 +4234,17 @@
     "long": "report",
     "short": "report"
    }
+  },
+  {
+   "id": "opt.breakout",
+   "kind": "opt",
+   "name": "breakout",
+   "owner": "montazysta",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
   }
  ]
 }

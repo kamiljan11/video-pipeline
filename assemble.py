@@ -342,11 +342,27 @@ splits = [o for o in edl.get("overlays", []) if o.get("split")] if vertical else
 # build_edl.py copies them): a short card leaves room, so the box starts right under it and runs off the bottom edge
 R = gfx_types.SPLIT["radius"]
 sgroups = {}
-for o in splits: sgroups.setdefault((tuple(o.get("face_box") or gfx_types.SPLIT["face_box"]), float(o.get("face_anchor", 0.58)), float(o.get("face_zoom", 1.0))), []).append(o)
+for o in splits: sgroups.setdefault((tuple(o.get("face_box") or gfx_types.SPLIT["face_box"]), float(o.get("face_anchor", 0.58)), float(o.get("face_zoom", 1.0)), int(o.get("breakout", 0))), []).append(o)
+# "breakout": HR px (spec key, ref study cause 4): the box is a tile and the person's head breaks out HR px above its top edge.
+# The tile and the head come from ONE tall crop (tile + HR rows above it, face_anchor = face point in that tall box); breakout.py
+# (matte/.venv) writes the person matte of that crop, frame for frame with rough.mkv, and the cut-out person goes over the tile.
+BRK = {}  # group index -> matte file
 if splits:
     fc.append(f"[{last}]split={len(sgroups) + 1}[vsb]" + "".join(f"[splitsrc{i}]" for i in range(len(sgroups)))); last = "vsb"
-    for i, ((bx, by, bw, bh), anc, fz) in enumerate(sgroups):
-        if fz >= 1.0:
+    for i, ((bx, by, bw, bh), anc, fz, hr) in enumerate(sgroups):
+        if hr > 0:
+            if fz < 1.0: sys.exit("assemble: \"breakout\" needs face_zoom 1.0 (the head comes from the same picture as the tile)")
+            bt = bh + hr; ch = min(round(bt * W / bw / 2) * 2, H)
+            y0 = int(min(max((fy + TY) / 2 * H - ch * anc, 0), H - ch))
+            grp = sgroups[((bx, by, bw, bh), anc, fz, hr)]
+            win = ",".join(f"{o['at']:.3f}-{o['at'] + o['dur']:.3f}" for o in grp)
+            BRK[i] = os.path.join(out, f"breakout_{i}.mkv")
+            mpy = str(Path(__file__).resolve().parent / "matte" / ".venv" / "bin" / "python")
+            subprocess.run([mpy, str(Path(__file__).resolve().parent / "breakout.py"), "--src", rough, "--crop", f"{W}:{ch}:0:{y0}",
+                            "--size", f"{bw}:{bt}", "--win", win, "--out", BRK[i]], check=True)
+            fc.append(f"[splitsrc{i}]crop={W}:{ch}:0:{y0},scale={bw}:{bt}:flags=lanczos,format=yuva444p,split=2[sft{i}][stall{i}]")
+            fc.append(f"[stall{i}]crop={bw}:{bh}:0:{hr}[sf{i}]")
+        elif fz >= 1.0:
             ch = min(round(bh * W / bw / 2) * 2, H)  # source rows that fill the box at its width
             y0 = int(min(max((fy + TY) / 2 * H - ch * anc, 0), H - ch))
             fc.append(f"[splitsrc{i}]crop={W}:{ch}:0:{y0},scale={bw}:{bh}:flags=lanczos,format=yuva444p[sf{i}]")
@@ -411,7 +427,7 @@ for b in BROLL:
 # the card fades out over its last 0.35 s (gfx/count_lib.mjs FADE_OUT); the box goes half-way through, when the card is half
 # transparent, so neither a bare box on the full-frame face nor a box over a gone card shows for more than ~5 frames
 SPLIT_OUT = 0.18
-for i, (((bx, by, bw, bh), anc, fz), grp) in enumerate(sgroups.items()):  # after the cards, so the box sits on the card's background
+for i, (((bx, by, bw, bh), anc, fz, hr), grp) in enumerate(sgroups.items()):  # after the cards, so the box sits on the card's background
     mask = os.path.join(out, f"split_mask_{bw}x{bh}.png")  # white box, top corners rounded (alpha of the face box)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=white:s={bw}x{bh}", "-frames:v", "1", "-vf",
                     f"format=gray,geq=lum='if(lt(Y,{R})*(lt(X,{R})*gt(hypot({R}-X,{R}-Y),{R})+gt(X,{bw - R})*gt(hypot(X-{bw - R},{R}-Y),{R})),0,255)'",
@@ -421,6 +437,11 @@ for i, (((bx, by, bw, bh), anc, fz), grp) in enumerate(sgroups.items()):  # afte
     fc.append(f"[{i_smask}:v]format=gray[sm{i}]")
     fc.append(f"[sf{i}][sm{i}]alphamerge[sbox{i}]")
     fc.append(f"[{last}][sbox{i}]overlay={bx}:{by}:enable={s_en}:shortest=1[vsp{i}]"); last = f"vsp{i}"
+    if i in BRK:  # the cut-out person over the tile: the head above its top edge, the rest lies on the same pixels
+        i_bm = sum(1 for a in inputs if a == "-i"); inputs += ["-i", BRK[i]]
+        fc.append(f"[{i_bm}:v]format=gray[bm{i}]")
+        fc.append(f"[sft{i}][bm{i}]alphamerge[sper{i}]")
+        fc.append(f"[{last}][sper{i}]overlay={bx}:{by - hr}:enable={s_en}:eof_action=pass[vbk{i}]"); last = f"vbk{i}"
 if corners:  # after the cards: a ring in the theme accent, the face circle on it
     D, RG = CN["size"], CN["ring"]; cmask = os.path.join(out, "corner_mask.png"); cring = os.path.join(out, "corner_ring.png")
     r = D / 2
