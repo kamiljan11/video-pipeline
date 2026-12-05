@@ -131,7 +131,7 @@ def main(argv: list[str]) -> int:
         by: dict[str, list[dict]] = {}
         for v in per:
             by.setdefault(Path(v["file"]).parent.name, []).append(v)
-        Path(a.o).write_text(json.dumps({"source": "style_diff.py bands (style_measure.analyse)", "videos": [p["file"] for p in per],
+        Path(a.o).write_text(json.dumps({"source": "style_diff.py bands (style_measure.analyse)", "videos": [f"{Path(p['file']).parent.name}/{Path(p['file']).name}" for p in per],
                                          "bands": {"all": bands(per), **{c: bands(vs) for c, vs in sorted(by.items())}}},
                                         ensure_ascii=False, indent=1) + "\n")
         print(f"bands of {len(per)} refs -> {a.o}")

@@ -19,6 +19,8 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
+from style_diff import pct
+
 HERO_PX = 60  # a word at least this tall (1080-wide frame) = a hero word; refs have one in ~half the frames
 MIN_CONF, MIN_LETTERS = 70.0, 3  # tesseract noise: short or unsure boxes are not words
 
@@ -40,7 +42,8 @@ def word_heights(tsv: str) -> list[int]:
 
 
 def q(xs: Sequence[float], p: float) -> float:
-    return sorted(xs)[int(p * (len(xs) - 1))] if xs else 0
+    """the same percentile as style_diff.pct (linear between ranks), so both tools speak one convention"""
+    return pct(list(xs), p) if xs else 0
 
 
 def summary(frames: list[list[int]]) -> dict:
@@ -56,11 +59,16 @@ def measure(video: str, fps: float = 1.0) -> dict:
     d = Path(tempfile.mkdtemp(prefix="text_scale-"))
     try:
         subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vf", f"fps={fps},scale=1080:-2", str(d / "f_%04d.png")], check=True)
-        frames = [word_heights(subprocess.run(["tesseract", str(f), "-", "--psm", "11", "tsv"], capture_output=True, text=True,
-                                              timeout=60, check=False).stdout) for f in sorted(d.glob("f_*.png"))]
+        frames, failed = [], 0
+        for f in sorted(d.glob("f_*.png")):
+            r = subprocess.run(["tesseract", str(f), "-", "--psm", "11", "tsv"], capture_output=True, text=True, timeout=60, check=False)
+            if r.returncode != 0:  # a crashed OCR is not a frame without words (pg-review 2026-12-05): it is left out and counted
+                failed += 1
+                continue
+            frames.append(word_heights(r.stdout))
     finally:
         shutil.rmtree(d, ignore_errors=True)
-    return summary(frames)
+    return {**summary(frames), "ocr_failed": failed}
 
 
 def main(argv: list[str]) -> int:
@@ -74,7 +82,8 @@ def main(argv: list[str]) -> int:
     print(f"| video | tallest word p50 / p90 px | median word px | frames with a word >= {HERO_PX} px |")
     print("|---|---|---|---|")
     for v, s in rows.items():
-        print(f"| {Path(v).name} | {s['tallest_p50']} / {s['tallest_p90']} | {s['word_p50']} | {round(100 * s['hero_share'])} % |")
+        print(f"| {Path(v).name} | {s['tallest_p50']} / {s['tallest_p90']} | {s['word_p50']} | {round(100 * s['hero_share'])} % |"
+              + (f" OCR failed on {s['ocr_failed']} frames" if s["ocr_failed"] else ""))
     if a.json:
         Path(a.json).write_text(json.dumps(rows, indent=1) + "\n")
     return 0
