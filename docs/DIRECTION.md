@@ -45,6 +45,18 @@ that we can honestly say "cloned", with drawings that follow what is said, not 2
 - Short stands alone: full thought + payoff without the long.
 - Captions never on faces or under the title.
 
+## What the reference study measured (docs/designs/2026-12-05-ref-full-study.md, 10 causes; VIDEO 1 transfer 2026-12-05)
+Kamil's 05.12 words: props "2d z głębią ... nie 3d ... są ogromne, myśl o kompozycji"; icons must ACT, not hang; guru = older
+Kamil with hair, brand colours, acts with a purpose; speaker cut out at the bottom, head breaking out of a rounded tile
+(IVRhHcmFAcE, "Tak, oba"); texts have depth; some ideas withheld and revealed; watch refs at 12 fps, not stills.
+Gaps vs refs, by size: (1) sparse stage: cards ~88 % W in refs, ours 39-56 %, props small inside card slots; (2) objects do the
+spoken verb and then HOLD (79 % vs 0 %); (3) 14-18 hard cuts/min vs our 3.3, no soft cross-fades; (4) speaker tile + head
+breakout; (5) morph in place instead of replace; (6) guru docked on the tile edge, 0.10-0.16 W; (7) no overshoot, settle;
+(8) reveal grammar per film type; (9) captions as said (not CAPS), key word in a second voice, never on hair; (10) SFX sparse:
+<= 0.7 per 10 s, one repeated pop + impacts on physical hits only, no whoosh/riser/ticks/typing.
+Rule: card = wide (fills the slot), prop = small (<= 0.35 W) inside or on its card. Sparse SFX supersedes "sound on every event".
+Open for Kamil (do not block on it): 2D paper vs Zedan 3D+2D A/B; EffectCraft next test; engine installs.
+
 ## Baseline numbers (v13 "AI zmyśla", 2026-12-04, scene_map.py)
 12 thoughts, 9 distinct ideas, sync 100 %, template drawings 37.5 % (22.2 % with Blender props in E2), 8 main kinds,
 3 face-only thoughts. Sent as 360x640 preview; from now on full 1080x1920.
