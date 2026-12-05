@@ -35,8 +35,10 @@ that we can honestly say "cloned", with drawings that follow what is said, not 2
 - Use the whole weekly limit; checkpoint + HANDOVER (side-session-notes) about every 5 % and at 98 %.
 
 ## Standing taste rules (from Kamil's earlier corrections, see memory + style/NOTES_LOG.md)
+- Style = paper B (gfx/paper_style.mjs + gfx/prop_art.mjs + guru). NO Blender 3D props (Kamil 2026-12-05: "straciłeś styl,
+  dziwne 3d"). Not oversized: grow_zmax <= 1.3, props ~220-340 px world ("nie lubię, że jest taki jebitnie duży").
 - Every frame has a drawn element doing something; no empty paper beats; nothing hangs still.
-- Props sit ON what they picture or fill their own beat; big (>= 40 % width) unless laid over a card.
+- Props sit ON what they picture or fill their own beat.
 - Mascot (guru, older Kamil look, paper style B) only with a job tied to the spoken beat; never random.
 - A marker/underline never comes before its text. Real facts -> screenshot of the source, zoom/highlight.
 - Music per short, >= 20 dB under voice; SFX on visual events. Retakes always cut.
@@ -46,3 +48,9 @@ that we can honestly say "cloned", with drawings that follow what is said, not 2
 ## Baseline numbers (v13 "AI zmyśla", 2026-12-04, scene_map.py)
 12 thoughts, 9 distinct ideas, sync 100 %, template drawings 37.5 % (22.2 % with Blender props in E2), 8 main kinds,
 3 face-only thoughts. Sent as 360x640 preview; from now on full 1080x1920.
+
+## Iterations (new fragment "AI: zrobione, a nic nie zrobiło", work ~/Dane/work_short2_2026-12-05)
+| it | change | numbers (scene_map) | Kamil |
+|---|---|---|---|
+| i1 | new fragment, Blender 3D props, column 560 (zoom 2.6), scene SFX 39 | 10 ideas, sync 100 %, template 20 % | rejected: 3D + too big |
+| i2 | paper props drawn in prop_art (box, brain, broom, question, shield, report), zoom <= 1.3 | same + style back | sent 2026-12-05 03:18 |
