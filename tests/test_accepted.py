@@ -57,6 +57,10 @@ class AcceptedTest(unittest.TestCase):
         got = self.run_check()
         self.assertEqual(len(got), 1, got); self.assertIn("NOTES_LOG 95", got[0])
 
+    def test_an_edl_without_overlays_cannot_pass_the_flash_rule(self):
+        del self.edl["overlays"]
+        self.assertTrue(any("NOTES_LOG 95" in g and "no overlays" in g for g in self.run_check()))
+
     def test_a_mascot_prop_is_a_regression(self):
         self.specs[0]["els"].append({"k": "prop", "id": "guru_ok", "src": "file:g/smile.svg", "w": 170})
         got = self.run_check()
@@ -74,9 +78,16 @@ class AcceptedTest(unittest.TestCase):
         got = self.run_check()
         self.assertEqual(len(got), 1, got); self.assertIn("NOTES_LOG 100", got[0]); self.assertIn("without caption_band", got[0])
         full["caption_band"] = [1000, 1180]
+        self.assertIn("fixed camera", self.run_check()[0])
+        full["cam"] = [{"t": 0, "x": 0, "y": 0, "z": 1}]
         self.assertIn("one side", self.run_check()[0])
         full["els"].append({"k": "bars", "id": "b", "y": 1230})
         self.assertEqual(self.run_check(), [])
+        full["cam"] = [{"t": 0, "x": 0, "y": 300, "z": 1}]  # camera 300 lower: the bars sit at frame 930, over the band
+        self.assertIn("one side", self.run_check()[0])
+        full["cam"] = [{"t": 0, "x": 0, "y": 0, "z": 1}]
+        full["els"].append({"k": "tag", "id": "noy"})
+        self.assertIn("no number y", self.run_check()[0])
 
     def test_tail_onsets_finds_a_new_word_after_a_pause_only(self):
         loud, q = 3000.0, 90.0

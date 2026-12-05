@@ -437,6 +437,10 @@ elementami). U nas to samo, ale z twarzą: karta wypełnia ekran, a `assemble.py
     i `out_at`), już w stanie końcowym (wpisane, zaznaczone, policzone, bez ponownego wejścia; także to, co tamta scena
     pokazałaby dopiero po swoim końcu, np. późne wiadomości czatu), i dokłada swoje. Kamera własna
     (może kadrować odziedziczone `id`); `canvas`, `layout`, `pip` też podaj sama (nie dziedziczą się).
+  - `"caption_band": [y0, y1]` na scenie 9:16 `layout: "full"` (NOTES_LOG 94, 100): pas napisów w px kadru, który zostaje pusty;
+    scena rysuje nad nim I pod nim. Wymaga jednej stałej kamery `"cam": [{"t": 0, "x": 0, "y": 0, "z": 1}]` (świat = kadr) i
+    `safe_h` do dolnej krawędzi (np. 1510 = y 1640, nad UI platform). Bramki: scene_check (nic w pasie, AIR 24 px), build_edl
+    (pas obejmuje linię `caption_level` z odstępem 40 px), accepted.py r_full_earned (elementy po obu stronach pasa).
   - `"canvas_zoom": [{"t", "on", "k", "d"}]` na scenie (L17): w `t` kamera zbliża się `k` razy (domyślnie 1,25) na pudełko `on`
     w `d` s (domyślnie 0,4), środek zostaje w miejscu; następny przystanek `cam` rusza z tego kadru. Nie w środku ruchu kamery
     i nie przy `"cam": "none"`. Dwa zoomy bez przystanku `cam` między nimi mnożą się (1,25 × 1,25); w 9:16 element, który po

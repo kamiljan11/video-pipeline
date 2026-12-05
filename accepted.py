@@ -115,6 +115,10 @@ def r_no_spin(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
 OVERLAY_KINDS = {"stamp", "check", "ring", "cursor", "line"}  # = gfx/scene_check.mjs: marks on other pieces, not content
 
 
+def _num(v: object) -> bool:
+    return type(v) in (int, float)
+
+
 def r_full_earned(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     """Kamil 2026-12-05 i5: "może nie trzeba aż full screena dawać, jak nie masz tyle do przekazania", "pustą tarczę na cały
     ekran". A full-screen explanation (9:16 scene, layout full) draws above AND under the caption band (spec caption_band,
@@ -127,7 +131,18 @@ def r_full_earned(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
         if not (isinstance(band, list) and len(band) == 2):
             out.append(f"{sp['id']}: a full screen without caption_band draws only over the captions: fill both bands or use the tile")
             continue
-        ys = [float(e.get("y", 0)) for e in sp.get("els", []) if e.get("k") not in OVERLAY_KINDS]
+        # frame y = (world y - cam y) * cam z, as gfx/scene_check.mjs bandProblems; a piece or camera without numbers cannot be
+        # placed, and a gate never passes what it cannot measure (pg-review 2026-12-05 r2)
+        cam = sp.get("cam")
+        c = cam[0] if isinstance(cam, list) and len(cam) == 1 and isinstance(cam[0], dict) else None
+        if c is None or not all(_num(c.get(k)) for k in ("x", "y", "z")):
+            out.append(f"{sp['id']}: caption_band needs one fixed camera stop {{t, x, y, z}}, the pieces cannot be placed")
+            continue
+        pieces = [e for e in sp.get("els", []) if e.get("k") not in OVERLAY_KINDS]
+        if bad := [str(e.get("id")) for e in pieces if not _num(e.get("y"))]:
+            out.append(f"{sp['id']}: pieces {', '.join(bad)} have no number y, their side of the captions cannot be measured")
+            continue
+        ys = [(e["y"] - c["y"]) * c["z"] for e in pieces]
         if not any(y < band[0] for y in ys) or not any(y >= band[1] for y in ys):
             out.append(f"{sp['id']}: full screen with pieces on one side of the captions only: too little to say, use the tile")
     return out
@@ -192,6 +207,8 @@ FLASH_S = 0.5  # s: a format on screen shorter than this is a blink, not a shot
 def r_no_flash(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     """Kamil 2026-12-05 i4b: "0.25 s jest moja gęba, źle się zaczyna" (the bare face showed 0.07 s before the first card).
     Every stretch without a card (the full face) between cards, or before the first one, lasts >= FLASH_S."""
+    if "overlays" not in edl:
+        return ["edl.json has no overlays list: the format changes cannot be checked"]
     total = sum(s["out"] - s["in"] for s in edl.get("segments", []))
     wins = sorted((o["at"], o["at"] + o["dur"]) for o in edl.get("overlays", []))
     out, t = [], 0.0
