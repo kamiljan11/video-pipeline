@@ -649,10 +649,22 @@ class Film:
         2.18 s, "to" 1.62 s, "pisze" 1.31 s). A kept word >= min_s AND >= per_letter s a letter = takes hidden inside it
         (measured on 805 kept words of our shorts: only those 3 pass both; slow stressed words stay under 0.23 s a letter).
         Fix: find the takes (silencedetect -40 dB 0.12 s on the source), put the words on the best take and cut the rest;
-        a word said slowly on purpose = its index in plan "slow_ok" (with the reason in the NOTES_LOG row)"""
-        raw = load(self.work / self.plan["words"], "words")["transcription"] if self.plan.get("words") else []
+        a word said slowly on purpose = plan "slow_ok" [{"i": index, "word": its text, "why": reason}]; the word must still be
+        at that index (a new transcript shifts indexes: the waiver then fails, it never moves to another word; pg-review r3)"""
+        if not self.plan.get("words"): return False, "plan has no \"words\": nothing measured (the transcript of the cut is needed)"
+        raw = load(self.work / self.plan["words"], "words")["transcription"]
+        slow = self.plan.get("slow_ok", [])
+        norm = lambda t: re.sub(r"[^\wąćęłńóśźż]", "", str(t), flags=re.IGNORECASE).lower()
+        if not isinstance(slow, list): return False, "plan \"slow_ok\" = a list of {\"i\", \"word\", \"why\"}"
+        wrong = [f"slow_ok {e!r}: needs i (a word index), word, why (>= 10 chars)" for e in slow
+                 if not (isinstance(e, dict) and isinstance(e.get("i"), int) and e.get("word") and len(str(e.get("why", "")).strip()) >= 10)]
+        wrong += [f"slow_ok word {e['i']} is {raw[e['i']].get('text', '').strip()!r} now, not {e['word']!r} (new transcript?)" if 0 <= e["i"] < len(raw)
+                  else f"slow_ok word {e['i']} is outside the transcript ({len(raw)} words)"
+                  for e in slow if isinstance(e, dict) and isinstance(e.get("i"), int) and e.get("word")
+                  and not (0 <= e["i"] < len(raw) and norm(raw[e["i"]].get("text", "")) == norm(e["word"]))]
+        if wrong: return False, "; ".join(wrong[:6])
         segs = self.edl["segments"]
-        ok = set(self.plan.get("slow_ok", []))
+        ok = {e["i"] for e in slow}
         bad = []
         for i, w in enumerate(raw):
             t0, t1 = w["offsets"]["from"] / 1000, w["offsets"]["to"] / 1000

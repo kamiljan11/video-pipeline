@@ -1063,7 +1063,7 @@
     "long": "report",
     "short": "report"
    },
-   "why": "word indexes said slowly on purpose; swallowed_words skips them (NOTES_LOG 120)"
+   "why": "words said slowly on purpose, [{i, word, why}]; swallowed_words skips them only while the word is still at i (NOTES_LOG 120)"
   },
   {
    "id": "plan.voice_clean",

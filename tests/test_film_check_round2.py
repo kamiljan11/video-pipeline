@@ -98,6 +98,19 @@ class LongResearchTest(unittest.TestCase):
         (self.d / "w.json").write_text(json.dumps(w))
         self.assertTrue(film_check.Film(self.d, "long").swallowed_words()[0])
         self.assertTrue(f.swallowed_words()[0])  # plain words
+        self.assertFalse(self.film([], [], length=40, slow_ok="10").swallowed_words()[0])  # pg-review r3: not a list
+        w["transcription"][10] = {"offsets": {"from": 10000, "to": 12180}, "text": " samym,"}
+        (self.d / "w.json").write_text(json.dumps(w))
+        def waived(entry):
+            (self.d / "plan_long.json").write_text(json.dumps({"words": "w.json", "gfx_specs": "specs.json", "slow_ok": [entry]}))
+            return film_check.Film(self.d, "long").swallowed_words()
+        self.assertTrue(waived({"i": 10, "word": "samym", "why": "said slowly for the punchline"})[0])
+        self.assertFalse(waived({"i": 10, "word": "samym", "why": "slow"})[0])  # no reason
+        ok, detail = waived({"i": 11, "word": "samym", "why": "said slowly for the punchline"})  # data-2: shifted index
+        self.assertFalse(ok); self.assertIn("is 'słowo' now", detail)
+        self.assertIn("outside the transcript", waived({"i": 99, "word": "samym", "why": "said slowly for the punchline"})[1])
+        (self.d / "plan_long.json").write_text(json.dumps({"gfx_specs": "specs.json"}))
+        self.assertIn("nothing measured", film_check.Film(self.d, "long").swallowed_words()[1])  # no transcript: not a pass
 
     def test_a_retake_the_cut_kept_fails_and_a_named_repeat_passes(self):  # Kamil 2026-11-09: cut the worse take
         fill = {i: f"w{i}" for i in range(40)}  # every other second a different word (the default "słowo" repeats)
