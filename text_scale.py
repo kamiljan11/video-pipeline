@@ -61,7 +61,11 @@ def measure(video: str, fps: float = 1.0) -> dict:
         subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vf", f"fps={fps},scale=1080:-2", str(d / "f_%04d.png")], check=True)
         frames, failed = [], 0
         for f in sorted(d.glob("f_*.png")):
-            r = subprocess.run(["tesseract", str(f), "-", "--psm", "11", "tsv"], capture_output=True, text=True, timeout=60, check=False)
+            try:
+                r = subprocess.run(["tesseract", str(f), "-", "--psm", "11", "tsv"], capture_output=True, text=True, timeout=60, check=False)
+            except subprocess.TimeoutExpired:  # a hung OCR frame is a failed frame, not the end of the measurement
+                failed += 1
+                continue
             if r.returncode != 0:  # a crashed OCR is not a frame without words (pg-review 2026-12-05): it is left out and counted
                 failed += 1
                 continue

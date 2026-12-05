@@ -24,6 +24,7 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 BANDS = HERE / "style" / "ref_bands.json"
+MIN_N = 5  # a numeric band from fewer refs, or with p10 == p90, gives "?" instead of a verdict
 
 # (dotted path in style_measure.analyse output, what it means for Kamil)
 METRICS: list[tuple[str, str]] = [
@@ -102,6 +103,8 @@ def compare(ours: dict[str, Any], band: dict[str, Any]) -> list[tuple[str, str, 
         elif "share" in b:
             s = b["share"].get(v, 0.0)
             rows.append((what, str(v), ", ".join(f"{k} {round(100 * x)} %" for k, x in b["share"].items()), "ok" if s >= 0.2 else "OUT"))
+        elif b["n"] < MIN_N or b["p10"] == b["p90"]:  # too few refs or one value: a band that fails everything else (pg-review data-1)
+            rows.append((what, f"{v:g}", band_txt(b), "?"))
         else:
             rows.append((what, f"{v:g}", band_txt(b), "ok" if b["p10"] <= v <= b["p90"] else "OUT"))
     return rows

@@ -30,15 +30,17 @@ class StyleDiffTest(unittest.TestCase):
         self.assertIsNone(style_diff.edge_state([], True))
 
     def test_bands_and_out_of_band(self):
-        b = style_diff.bands([style_diff.metrics(measured(x)) for x in (0.1, 0.2, 0.25, 0.3)])
-        self.assertEqual(b["layout.share_of_time.full_face"]["n"], 4)
+        b = style_diff.bands([style_diff.metrics(measured(x)) for x in (0.1, 0.2, 0.25, 0.3, 0.22)])
+        self.assertEqual(b["layout.share_of_time.full_face"]["n"], 5)
         self.assertEqual(b["start_state"]["share"], {"split": 1.0})
         rows = {r[0]: r for r in style_diff.compare(style_diff.metrics(measured(0.03, start="graphic")), b)}
         self.assertEqual(rows["share of time: face full screen"][3], "OUT")  # ours 3 % (i5) under the band
-        self.assertEqual(rows["share of time: speaker tile at the bottom"][3], "ok")
+        self.assertEqual(rows["share of time: speaker tile at the bottom"][3], "?")  # 0.5 in every ref: one value, no verdict
         self.assertEqual(rows["format of the first second"][3], "OUT")  # no ref opens on the explanation
-        self.assertEqual(rows["hard cuts per minute"][3], "ok")
-        self.assertEqual(rows["median tile shot, s"][2:], ("no band", "?"))  # neither side measured it: named, not passed
+        self.assertEqual(rows["hard cuts per minute"][3], "?")  # 15 in every ref: one value, no verdict
+        self.assertEqual(rows["median tile shot, s"][2:], ("no band", "?"))
+        one = {"cuts.per_min": {"p10": 15, "p50": 15, "p90": 15, "n": 9}}  # one value in every ref: no verdict (pg-review data-1)
+        self.assertEqual({r[0]: r[3] for r in style_diff.compare({"cuts.per_min": 20}, one)}["hard cuts per minute"], "?")  # neither side measured it: named, not passed
 
     def test_main_writes_per_creator_bands_and_names_the_closest_style(self):
         d = Path(tempfile.mkdtemp())

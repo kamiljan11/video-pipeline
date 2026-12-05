@@ -15,7 +15,7 @@ step() {  # a hung step is killed (TERM, KILL 30 s later for Chrome children) an
   local n=$1 rc; shift
   timeout -k 30 "${STEP_TIMEOUT:-5400}" "$@" > "$n.log" 2>&1; rc=$?
   [ "$rc" -eq 0 ] && { echo "ok $n"; return; }
-  [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] && echo "FAIL $n: TIMEOUT after ${STEP_TIMEOUT:-5400} s (rc $rc)" || echo "FAIL $n (rc $rc)"
+  [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] && echo "FAIL $n: TIMEOUT (step limit ${STEP_TIMEOUT:-5400} s or the step's own timeout, rc $rc)" || echo "FAIL $n (rc $rc)"
   tail -n 8 "$n.log"; exit 1
 }
 step gen python3 gen.py
