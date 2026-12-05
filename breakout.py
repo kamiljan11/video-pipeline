@@ -74,12 +74,14 @@ def frames(src: Path, crop: str, w: int, h: int) -> Iterator[np.ndarray]:
         raise SystemExit(f"breakout: ffmpeg failed reading {src} (rc {p.returncode})")
 
 
-TOP_ROWS, TOP_ALPHA, TOP_SHARE = 4, 0.5, 0.05  # the head may not touch the crop top in more than 5 % of the tile's frames
+TOP_ROWS, TOP_ALPHA = 4, 0.5  # the top rows of the tall crop and the alpha that counts as person there
+TOP_COLS = 0.02  # a frame is cut when > 2 % of the columns carry person in those rows (hair across the edge)
+TOP_SHARE = 0.05  # the head may not touch the crop top in more than 5 % of the tile's frames
 
 
 def head_cut(m: np.ndarray) -> bool:
     """the person reaches the top edge of the tall crop: the hair is cut flat (Kamil 2026-12-05 "uciąłeś mi pół głowy")"""
-    return bool((m[:TOP_ROWS].mean(axis=0) > TOP_ALPHA).mean() > 0.02)
+    return bool((m[:TOP_ROWS].mean(axis=0) > TOP_ALPHA).mean() > TOP_COLS)
 
 
 def mattes(src: Path, crop: str, w: int, h: int, wins: list[tuple[float, float]]) -> Iterator[np.ndarray]:
