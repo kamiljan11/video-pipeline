@@ -484,9 +484,9 @@ if edl.get("progress") == "fill":  # overlay evaluates x on every frame
     # chain, over cards and captions: drawn first it was hidden under every full-screen card (short i9, Kamil 2026-12-05)
     fc.append(f"color=c=0x{themes.bar_hex(THEME)}@0.5:s={W}x6:r=30,format=rgba[pbar]")
     fc.append(f"[{last}][pbar]overlay=x='-w+w*min(t/{body:.3f},1)':y=H-6:shortest=1:enable='lt(t,{body:.3f})'[vbar]"); last = "vbar"
-# with voice_clean "dfn" the default chain has no afftdn and no acompressor: both lowered the measured voice quality (voice_clean.py)
-audio = edl.get("audio", voice_clean.CHAIN if edl.get("voice_clean") == "dfn" else
-                "highpass=f=70,afftdn=nf=-30,acompressor=threshold=-20dB:ratio=3:attack=10:release=150:makeup=2,loudnorm=I=-14:TP=-1.0:LRA=9")
+# the default voice chain is loudness only: the microphone cleans the voice itself and every cleaner lowered the measured
+# quality (voice_clean.py, Kamil 2026-12-05 NOTES_LOG 121); a cleaning chain needs EDL "mic_raw" (edl_guard)
+audio = edl.get("audio", voice_clean.CHAIN)
 # the voice chain's own delay (afftdn 25 ms, an alimiter without latency=1 5 ms) cut off its start, so the voice stays on
 # the lips (film 2026-11-04 long: +40 ms, Kamil 2026-11-09); measured on a test signal, the chain is the plan's data
 _lat = av_latency.chain_ms(audio)

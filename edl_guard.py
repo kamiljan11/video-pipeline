@@ -9,6 +9,8 @@ and its style are pasted inside quotes, so their text has no quote, backslash or
 import itertools
 import re
 
+from voice_clean import ENHANCE
+
 AUDIO = frozenset({"highpass", "lowpass", "bandpass", "equalizer", "afftdn", "anlmdn", "acompressor", "agate", "alimiter",
                    "loudnorm", "dynaudnorm", "volume", "deesser", "anull"})
 VIDEO = frozenset({"eq", "unsharp", "hue", "colorbalance", "vibrance", "colortemperature", "hqdn3d", "null"})  # hqdn3d: sensor grain of a cropped 9:16 frame
@@ -121,6 +123,17 @@ def chain_ok(text, allowed: frozenset) -> bool:
 GATE_MAX_THRESHOLD, GATE_MIN_RANGE = 0.015, 0.3
 
 
+def mic_problems(edl: dict) -> list[str]:
+    """Kamil 2026-12-05 (NOTES_LOG 121): the microphone already removes noise, a quality boost makes it worse. A cleaner in
+    "audio" (voice_clean.ENHANCE) or voice_clean "dfn" needs "mic_raw": why this recording came from a raw microphone"""
+    raw = edl.get("audio")
+    audio = raw if isinstance(raw, str) else ""  # a non-text chain is named by chain_ok
+    used = sorted({m.group(1) for m in FILTER.finditer(audio)} & ENHANCE) + (["voice_clean dfn"] if edl.get("voice_clean") == "dfn" else [])
+    if not used or (isinstance(edl.get("mic_raw"), str) and len(edl["mic_raw"].strip()) >= 10): return []
+    return [(f"audio: {', '.join(used)} boosts a voice the microphone already cleaned (Kamil NOTES_LOG 121); drop it, "
+             "or plan \"mic_raw\": why this recording is a raw microphone")]
+
+
 def gate_ok(text) -> bool:
     """an agate in the voice chain stays gentle: threshold <= 0.015 and range >= 0.3. Film 2026-11-04 had
     threshold=0.035 range=0.1: it ate quiet word starts ("I wtedy" -> "Wtedy"); 0.008 / 0.4 kept them (whisper A/B)"""
@@ -168,6 +181,7 @@ def problems(edl) -> list[str]:
             if k in edl and not chain_ok(edl[k], allowed)]
     if edl.get("voice_clean") not in (None, "dfn"):  # voice_clean.py: the voice through DeepFilterNet before the chain
         out.append("voice_clean: \"dfn\" or absent")
+    out += mic_problems(edl)
     if not gate_ok(edl.get("audio")):
         out.append(f"audio: agate must be gentle (threshold <= {GATE_MAX_THRESHOLD:g}, range >= {GATE_MIN_RANGE:g}): a hard gate eats quiet word starts")
     for o in edl.get("overlays", []):

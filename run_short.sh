@@ -1,7 +1,7 @@
 #!/bin/bash
 # run_short.sh <work dir> [dry]: one short of the shorts loop (docs/DIRECTION.md): gen -> scene_check -> edl -> accepted + film_check
 # -> beds -> gfx -> assemble -> music_check, loudness_check, head_check, retake_check, style_diff on the render.
-# Full 1080x1920 unless "dry". The work dir holds gen.py (writes gfx_specs.json, scene_map.json, plan.json).
+# Full 1080x1920 unless "dry"; dry opens the preview with comments (review_player.py), full waits for it (review_gate.py). The work dir holds gen.py (writes gfx_specs.json, scene_map.json, plan.json).
 # scene_check is a step, not an option: a work dir's own run.sh skipped it and short "zrobione" i3 went to Kamil with 13 clashes
 # and acts cut by the card's end (Kamil 2026-12-05 "dziwnie się nakładają", "element na 0.25 sekundy").
 # Heavy steps run in systemd-run scopes with MemoryMax (memory render-outside-claude-cgroup).
@@ -42,6 +42,9 @@ step accepted python3 "$P/accepted.py" .  # Kamil's accepted look (style/NOTES_L
 # 2026-12-05, docs/PRODUCTION-READINESS.md). A short's plan is plan.json; film_check reads plan_<film>.json
 ln -sf plan.json plan_short.json
 step film_check python3 "$P/film_check.py" . short
+ln -sf edl.json edl_short.json  # review_player.py / review_gate.py read edl_<film>.json
+# no full render Kamil has not watched as a preview (2026-11-15, NOTES_LOG 122): the dry run opens it below, this waits for it
+[ -n "${2:-}" ] || step review_gate python3 "$P/review_gate.py" . short
 step beds systemd-run --user --scope -q -p MemoryMax=6G nice python3 "$P/music/make_beds.py" edl.json .
 step gfx env STILLS=off systemd-run --user --scope -q -p MemoryMax=12G nice node "$P/gfx/render.mjs" gfx_specs.json gfx
 step asm systemd-run --user --scope -q -p MemoryMax=8G nice python3 "$P/assemble.py" edl.json . ${2:+--dry}
@@ -50,6 +53,16 @@ dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$out") || { ec
 python3 -c "import sys; sys.exit(0 if float('$dur') > 1 else 1)" 2>/dev/null || { echo "FAIL $out has no length ($dur)"; exit 1; }
 probe=$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$out" | tr '\n' ' ')
 probe="$probe $dur"
+if [ -n "${2:-}" ] && [ "${PREVIEW:-1}" = 1 ]; then  # the dry film in review_player.py: Kamil comments at the pause, then "Gotowe"
+  key=$(printf '%s' "$PWD" | cksum | cut -d' ' -f1); unit="vp-review-short-$key"  # one unit and port per work dir path
+  cp "$out" "preview_$out"; systemctl --user stop "$unit" 2>/dev/null
+  port=$((8800 + key % 90))
+  ${PREVIEW_RUN-systemd-run --user --collect --quiet --unit "$unit" -p RuntimeMaxSec=1d --working-directory="$PWD"} \
+    python3 "$P/review_player.py" . short --video "$PWD/preview_$out" --port "$port" >> review_short.log 2>&1 &
+  up=0; for _ in $(seq 20); do curl -fs -o /dev/null "http://127.0.0.1:$port/notes" && { up=1; break; }; sleep 0.5; done
+  [ "$up" = 1 ] && echo "PREVIEW http://127.0.0.1:$port/ (notes: review_notes_short.json; full render waits for Gotowe)" \
+    || echo "WARN preview did not start on port $port (review_short.log); the full render still waits for review_gate"
+fi
 # on the render itself: the bed heard under the voice and not over it (Kamil 2026-12-05 "muzyka rozprasza"), the head inside
 # the frame, no retake the cut kept (whisper over the cut's own utterances)
 step music_check python3 "$P/music_check.py" assemble.audio.args.json

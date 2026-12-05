@@ -1072,10 +1072,22 @@
    "owner": "dzwiekowiec",
    "check": "gate:words_check.py",
    "use": {
-    "long": "required",
-    "short": "required"
+    "long": "report",
+    "short": "report"
    },
-   "why": "the voice through DeepFilterNet before the chain (voice_clean.py, Kamil 2026-11-14); words_check.py measures the words stay understood"
+   "why": "the voice through DeepFilterNet before the chain, only for a raw microphone (plan mic_raw; Kamil 2026-12-05 NOTES_LOG 121: the microphone already cleans the voice); words_check.py measures the words stay understood"
+  },
+  {
+   "id": "plan.mic_raw",
+   "kind": "plan",
+   "name": "mic_raw",
+   "owner": "dzwiekowiec",
+   "check": "gate:edl_guard.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "why a recording is a raw microphone; without it edl_guard refuses a cleaning voice chain (NOTES_LOG 121)"
   },
   {
    "id": "plan.music_moods",

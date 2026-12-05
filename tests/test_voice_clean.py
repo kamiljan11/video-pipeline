@@ -67,10 +67,23 @@ class VoiceCleanTest(unittest.TestCase):
 
     def test_the_guard_knows_the_key_and_the_default_chain(self):
         base = {"sources": {"A": "a.mp4"}, "segments": [{"src": "A", "in": 0.0, "out": 1.0}]}
-        self.assertEqual(edl_guard.problems({**base, "voice_clean": "dfn", "audio": voice_clean.CHAIN}), [])
+        self.assertEqual(edl_guard.problems({**base, "voice_clean": "dfn", "audio": voice_clean.CHAIN, "mic_raw": "phone, no noise filter"}), [])
         for bad in ("resemble", True, 1, ""):
             self.assertTrue(any("voice_clean" in p for p in edl_guard.problems({**base, "voice_clean": bad})), bad)
         self.assertNotIn("afftdn", voice_clean.CHAIN); self.assertNotIn("acompressor", voice_clean.CHAIN)
+
+    def test_a_boost_on_a_cleaned_mic_is_refused(self):  # Kamil 2026-12-05 NOTES_LOG 121: the mic already removes noise
+        base = {"sources": {"A": "a.mp4"}, "segments": [{"src": "A", "in": 0.0, "out": 1.0}]}
+        mic = lambda **e: [p for p in edl_guard.problems({**base, **e}) if "NOTES_LOG 121" in p]
+        old = "highpass=f=70,afftdn=nf=-30,acompressor=threshold=-20dB:ratio=3:attack=10:release=150:makeup=2,loudnorm=I=-14:TP=-1.0:LRA=9"
+        self.assertIn("acompressor, afftdn", mic(audio=old)[0])  # the default chain of every short before 2026-12-05
+        self.assertTrue(mic(voice_clean="dfn"))
+        self.assertTrue(mic(audio=old, mic_raw="raw"))  # a reason under 10 chars is no reason
+        self.assertEqual(mic(audio=old, mic_raw="phone recording, no noise filter"), [])
+        self.assertEqual(mic(audio=voice_clean.CHAIN), []); self.assertEqual(mic(), [])
+        self.assertEqual(mic(audio=123), []); self.assertTrue(edl_guard.problems({**base, "audio": ["afftdn"]}))  # r4: named, no crash
+        self.assertFalse(set(voice_clean.ENHANCE) & set(voice_clean.CHAIN.replace("=", ",").split(",")))  # the default is loudness only
+        self.assertNotIn("afftdn", (ROOT / "assemble.py").read_text().split("audio = edl.get(\"audio\"")[1].split("\n")[0])
 
 
 if __name__ == "__main__":

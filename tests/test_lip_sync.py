@@ -125,7 +125,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertGreater(v0, 0.02)  # the layout under test: video after the sound
         edl = {"sources": {"A": str(src)}, "w": 320, "h": 180, "src_w": 320, "src_h": 180, "out_name": "final.mp4",
                "seg_exact": True, "segments": [{"src": "A", "in": 0.51, "out": 3.27}, {"src": "A", "in": 4.02, "out": 7.41}],
-               "audio": "afftdn=nf=-25:tn=1,alimiter=limit=0.79:level=false"}
+               "audio": "afftdn=nf=-25:tn=1,alimiter=limit=0.79:level=false", "mic_raw": "synthetic tone, chain delay under test"}
         self.assertEqual(edl_guard.problems(edl), [])
         (d / "edl.json").write_text(json.dumps(edl))
         r = subprocess.run([sys.executable, str(ROOT / "assemble.py"), str(d / "edl.json"), str(d)],
@@ -158,7 +158,7 @@ class EndToEndTest(unittest.TestCase):
                         "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(src)], check=True)
         edl = {"sources": {"A": str(src)}, "w": 320, "h": 180, "src_w": 320, "src_h": 180, "out_name": "final.mp4",
                "seg_exact": True, "segments": [{"src": "A", "in": 0.51, "out": 3.27, "zoom": 1.0}, {"src": "A", "in": 4.02, "out": 7.41, "zoom": 1.0}],
-               "audio": "afftdn=nf=-25:tn=1,alimiter=limit=0.79:level=false"}
+               "audio": "afftdn=nf=-25:tn=1,alimiter=limit=0.79:level=false", "mic_raw": "synthetic tone, chain delay under test"}
         (d / "edl.json").write_text(json.dumps(edl))
         r = subprocess.run([sys.executable, str(ROOT / "assemble.py"), str(d / "edl.json"), str(d)],
                            capture_output=True, text=True, check=False)

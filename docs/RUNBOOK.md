@@ -54,6 +54,7 @@ Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_s
 - Uruchom: `systemd-run --user --unit=short-<it> -p MemoryMax=14G --working-directory=<work> bash -c "~/Dane/video-pipeline/run_short.sh . > run.log 2>&1"`.
   Kroki: readiness -> gen -> scene_check -> edl -> accepted -> film_check -> beds -> gfx -> asm -> kontrole renderu; każdy z limitem `STEP_TIMEOUT` (domyślnie 5400 s), wolne
   miejsce >= 8 GB na dysku katalogu roboczego, na końcu `DONE <plik> <w,h> <długość>` albo `FAIL <krok>` + ogon logu.
+- Podgląd przed pełnym renderem (NOTES_LOG 122): najpierw `run_short.sh <work> dry` -> `PREVIEW http://127.0.0.1:<port>/` (Kamil komentuje na pauzie, potem „Gotowe”). Każda uwaga w `review_notes_short.json` dostaje `"fixed": "<co zmienione>"`, dopiero wtedy pełny `run_short.sh <work>`. `FAIL review_gate` = brak podglądu, brak „Gotowe”, uwaga bez `fixed` albo cięcie inne niż obejrzane (bez uwag).
 - `FAIL readiness` (krok 1): bramka uwagi Kamila albo lekcji z refów zniknęła, przestała failować albo wypadła z pętli;
   `python3 readiness.py --check` nazywa pozycję. Nowa uwaga Kamila: wiersz NOTES_LOG -> bramka + test (fail na starym
   przypadku) -> pozycja w `style/readiness_kamil.json` (`gate`, albo `skip` z powodem, albo `defer` + `defer_phase`) ->
@@ -78,6 +79,12 @@ Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_s
   `the words go back` -> flow z `back`, albo `back_why`.
 - `FAIL film_check` na `short.hook_lint` z `flat:` (NOTES_LOG 56): hook bez konfliktu; dodaj stratę / „nie” / kontrast,
   pytanie albo „przed -> po”. Słowa: `style/hook_lint.json` `tension`.
+
+## Głos: bez podbijania jakości (NOTES_LOG 121, 2026-12-05)
+Mikrofon Kamila sam usuwa szumy: domyślny łańcuch głosu = tylko głośność (`voice_clean.CHAIN`: highpass 70 Hz + loudnorm -14).
+`EDL refused (audio: ... boosts a voice the microphone already cleaned)` = w planie `audio` z afftdn / acompressor / agate /
+equalizer / deesser / dynaudnorm / anlmdn albo `voice_clean: "dfn"`. Usuń je. Nagranie z surowego mikrofonu (telefon, kamera)
+= `"mic_raw": "<dlaczego>"` w planie, wtedy czyszczenie wolno.
 
 ## Muzyka z ACE-Step przed publikacją (ADR-0039)
 Film z `"music_source": "ace"` w `edl.json` (albo `"source": "ace"` w `render/music_ledger.json`): najpierw prywatny upload i YouTube Studio > Checks (Content ID). Zgłoszenie -> przebuduj podkład z innym `seed`/`caption` albo synth (usuń `music_engine` z planu). Dane treningowe ACE-Step nie są ujawnione, więc sprawdzamy każdy utwór (decyzja Kamila przy publikacji).

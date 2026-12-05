@@ -208,7 +208,7 @@ class AssembleMixTest(unittest.TestCase):
                                 "-f", "null", "-"], capture_output=True, text=True, check=True)
             return float(r.stderr.rsplit("RMS level dB:", 1)[1].split()[0])
         os.environ["VP_DEEP_FILTER"] = str(exe); self.addCleanup(os.environ.pop, "VP_DEEP_FILTER", None)
-        self.assertAlmostEqual(voice_db() - voice_db(voice_clean="dfn"), 20, delta=1.5)
+        self.assertAlmostEqual(voice_db() - voice_db(voice_clean="dfn", mic_raw="raw test tone, cleaner under test"), 20, delta=1.5)
 
     def test_guard_refuses_bad_music_duck(self):
         base = {"sources": {"A": "a.mp4"}, "segments": [{"src": "A", "in": 0.0, "out": 1.0}]}

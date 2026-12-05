@@ -22,6 +22,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import review_gate
 from retime_cards import film_to_source
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>Podgląd: {film}</title>
@@ -100,15 +101,19 @@ def byte_range(header: str | None, size: int) -> tuple[int, int] | None:
 
 class Review:
     def __init__(self, work: Path, film: str, video: Path):
-        self.film, self.video = film, video
+        self.film, self.video, self.work = film, video, work
         self.notes_file = work / f"review_notes_{film}.json"
         self.edl = json.loads((work / f"edl_{film}.json").read_text())
         plan = json.loads((work / f"plan_{film}.json").read_text())
         w = json.loads((work / plan["words"]).read_text())
         self.words = w["transcription"] if isinstance(w, dict) else w
         self.lock = threading.Lock()
-        self.state = json.loads(self.notes_file.read_text()) if self.notes_file.exists() else \
-            {"film": film, "video": str(video), "notes": [], "done": False}
+        sha = review_gate.edl_sha(work, film)
+        self.state = json.loads(self.notes_file.read_text()) if self.notes_file.exists() else {}
+        if self.state and self.state.get("cut_sha") != sha:  # another cut: its own review (review_gate.py, pg-review r4)
+            self.notes_file.replace(self.notes_file.with_name(f"review_notes_{film}.{str(self.state.get('cut_sha') or 'old')[:8]}.json"))
+            self.state = {}
+        self.state = self.state or {"film": film, "video": str(video), "notes": [], "done": False, "cut_sha": sha}
 
     def save(self) -> dict:
         self.state["notes"].sort(key=lambda n: n["t"])
@@ -129,6 +134,7 @@ class Review:
     def done(self) -> dict:
         with self.lock:
             self.state["done"] = True
+            self.state["edl_sha"] = review_gate.edl_sha(self.work, self.film)  # the cut he saw (review_gate.py, NOTES_LOG 122)
             return self.save()
 
 

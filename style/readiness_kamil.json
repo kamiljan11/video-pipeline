@@ -1014,5 +1014,33 @@
    "kind": "film_check"
   },
   "note": "film_check swallowed_words (tests/test_film_check_round2.py test_a_word_hiding_merged_takes_fails); retake_check refuses a span over 15 s and runs on rough.mkv (test_no_pause_for_over_15_s_refuses_to_measure)"
+ },
+ {
+  "id": "K69",
+  "quote": "jak nagrywamy z mikrofonu ktory juz ma usuwanie szumów itp to mozna by boostowanie jakosci audio sobie darowac bo wychodzi efekt odwrotny",
+  "date": "2026-12-05",
+  "notes_log": 121,
+  "requirement": "A voice from a microphone that already removes noise is not cleaned, compressed or equalised; only its loudness is set",
+  "gate": {
+   "file": "tests/test_voice_clean.py",
+   "token": "test_a_boost_on_a_cleaned_mic_is_refused",
+   "kind": "test",
+   "covers": "edl_guard.py"
+  },
+  "note": "assemble.py default chain = voice_clean.CHAIN (loudness only); edl_guard.mic_problems refuses voice_clean.ENHANCE filters or voice_clean dfn without EDL mic_raw (reason >= 10 chars)"
+ },
+ {
+  "id": "K70",
+  "quote": "kolejna rzecz czy juz zapomniales o tym żeby otweirac podglady z mozliwoscia zostawiania komentarzy? przed pelnym renderem?",
+  "date": "2026-12-05",
+  "notes_log": 122,
+  "requirement": "No full render of a short before Kamil watched its dry preview with comments and every note is fixed",
+  "gate": {
+   "file": "tests/test_review_gate.py",
+   "token": "test_a_short_rendered_without_a_preview_is_refused",
+   "kind": "test",
+   "covers": "review_gate.py"
+  },
+  "note": "run_short.sh dry opens review_player.py; full run_short.sh runs review_gate.py before beds/gfx/asm"
  }
 ]
