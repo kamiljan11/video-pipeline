@@ -28,6 +28,18 @@ class LongResearchTest(unittest.TestCase):
         if story: (self.d / "story.json").write_text(json.dumps(story))
         return film_check.Film(self.d, "long")
 
+    def test_layout_rhythm_is_held_to_the_refs_before_the_render(self):  # D2/D5 2026-12-05: one 47 s tile shot
+        specs = [{"id": f"s{i}", "type": "scene", "layout": "split_full"} for i in range(5)] + [{"id": "e", "type": "end"}]
+        butt = [{"id": f"s{i}", "at": i * 9.0, "dur": 9.0} for i in range(5)] + [{"id": "e", "at": 50.0, "dur": 2.0}]
+        ok, detail = self.film(butt, specs, length=50.0).layout_rhythm()
+        self.assertFalse(ok)
+        self.assertIn("split shot median 45.0 s", detail); self.assertIn("ends on graphic", detail); self.assertIn("format changes/min", detail)
+        beats = [{"id": f"s{i}", "at": i * 10.0, "dur": 8.0} for i in range(5)] + [{"id": "e", "at": 50.0, "dur": 2.0}]
+        f = self.film(beats, specs, length=50.0, style_ok={"end_state": "Kamil 2026-12-04: the end card full screen"})
+        self.assertEqual([x for x, _ in f.layout_runs()], ["split", "face"] * 5 + ["graphic"])
+        self.assertTrue(f.layout_rhythm()[0], f.layout_rhythm()[1])  # face beats between the cards, the end card waived
+        self.assertFalse(self.film(beats, specs, length=50.0, style_ok={"end_state": "x"}).layout_rhythm()[0])  # no reason
+
     def test_effects_spent_in_the_first_minutes_are_named(self):  # Kamil 2026-11-10: "potem juz o nich zapominasz"
         specs = [{"id": "s", "type": "scene"}, {"id": "k", "type": "kw"}, {"id": "b", "type": "lower", "behind": {}}, {"id": "w", "type": "web"}]
         card = lambda i, at: {"id": i, "at": float(at), "dur": 3.0}

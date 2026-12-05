@@ -1298,6 +1298,52 @@ class Film:
                     ev.append(o["at"] + el["at"])
         return sorted(ev)
 
+    def layout_runs(self, step: float = 0.1) -> list[tuple[str, float]]:
+        """the film's formats from the cut, before any render: "split" (a split / split_full card), "graphic" (a full card or
+        the end board), "face" (nothing, or a smaller box, over the face); [(format, seconds)] in film order"""
+        marks = []
+        for o in self.edl.get("overlays", []):
+            sp = self.specs.get(o["id"], {})
+            lay = str(sp.get("layout") or "")
+            fmt = "split" if lay.startswith("split") else "graphic" if lay == "full" or sp.get("type") == "end" else None
+            if fmt: marks.append((o["at"], o["at"] + o["dur"], fmt))
+        end = max([self.len] + [b for _, b, _ in marks])
+        runs: list[tuple[str, float]] = []
+        for i in range(round(end / step)):
+            t = (i + 0.5) * step
+            on = [m for m in marks if m[0] <= t < m[1]]
+            fmt = max(on, key=lambda m: m[0])[2] if on else "face"
+            if runs and runs[-1][0] == fmt: runs[-1] = (fmt, runs[-1][1] + step)
+            else: runs.append((fmt, step))
+        return runs
+
+    def layout_rhythm(self, bands_path: Path = ROOT / "style" / "ref_bands.json"):
+        """the layout against the 90 ref shorts BEFORE the render (style_diff.py measures the render 15 min later): format
+        changes a minute >= refs p10, median split / face / graphic shot <= refs p90, the last second on the face like 86 %
+        of the refs. D2/D5 2026-12-05: every card back to back = one 47 s tile shot, found only by style_diff after the
+        render. A metric the plan waives in "style_ok" (same paths and reason rule as style_diff) passes"""
+        b = json.loads(bands_path.read_text())["bands"]["all"]
+        waive = {k: v for k, v in (self.plan.get("style_ok") or {}).items() if isinstance(v, str) and len(v.strip()) >= 10}
+        runs = self.layout_runs()
+        if not runs: return False, "no film"
+        minutes = sum(d for _, d in runs) / 60
+        got = {"layout.switch_per_min": round((len(runs) - 1) / max(minutes, 1e-9), 2)}
+        for fmt, key in (("split", "split"), ("face", "full_face"), ("graphic", "graphic")):
+            ds = sorted(d for f, d in runs if f == fmt)
+            if ds: got[f"layout.state_runs_s.{key}.p50"] = round(ds[len(ds) // 2] if len(ds) % 2 else (ds[len(ds) // 2 - 1] + ds[len(ds) // 2]) / 2, 2)
+        bad = []
+        if got["layout.switch_per_min"] < b["layout.switch_per_min"]["p10"] and "layout.switch_per_min" not in waive:
+            bad.append(f"{got['layout.switch_per_min']} format changes/min < refs p10 {b['layout.switch_per_min']['p10']}")
+        for k, v in got.items():
+            if k.endswith(".p50") and v > b[k]["p90"] and k not in waive:
+                bad.append(f"{k.split('.')[2]} shot median {v} s > refs p90 {b[k]['p90']} s")
+        last = runs[-1][0]
+        if last != "face" and "end_state" not in waive:
+            bad.append(f"ends on {last} (refs end on the face {b['end_state']['share']['full_face']:.0%}): end on the face or "
+                       "waive \"end_state\" in style_ok")
+        txt = ", ".join(f"{k.removeprefix('layout.')} {v}" for k, v in got.items()) + f", ends {last}"
+        return not bad, ("; ".join(bad) + f" ({txt}): put face beats between the cards" if bad else txt)
+
     def attention_reset(self, lo: float = 4.0, hi: float = 5.0):
         """ref lesson R5 (Zack, refs): after the hook an attention reset lands 4-5 s in (a punch, a new graphic or piece)"""
         hit = [round(t, 2) for t in self.picture_events() if lo <= t <= hi]

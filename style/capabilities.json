@@ -2247,6 +2247,18 @@
    "why": "two cards meant to share the screen, named as a pair with a reason; unused = one card at a time (build_edl.py stops on any other overlap over 0.5 s)"
   },
   {
+   "id": "plan.style_ok",
+   "kind": "plan",
+   "name": "style_ok",
+   "owner": "montazysta",
+   "check": "gate:style_diff.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a metric outside the 90 refs' band waived with the reason (>= 10 chars), e.g. end_state for Kamil's full-screen end card; read by style_diff.py on the render and film_check short.layout_rhythm before it; unused = every metric inside the band"
+  },
+  {
    "id": "opt.bookend",
    "kind": "opt",
    "name": "bookend",

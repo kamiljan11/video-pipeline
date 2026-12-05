@@ -699,6 +699,13 @@
    "why": "Ref lesson R1 (30 ref shorts): the first word at 0.05 s, max 0.22 s; ours <= 0.3 s, no silent lead-in (phase A 2026-12-05)"
   },
   {
+   "id": "short.layout_rhythm",
+   "fmt": "short",
+   "metric": "layout_rhythm",
+   "op": "true",
+   "why": "The layout against the 90 ref shorts before the render: >= refs p10 format changes a minute, shot medians <= refs p90, the last second on the face (style_diff finds it only after a 15 min render; D2/D5 2026-12-05 one 47 s tile shot)"
+  },
+  {
    "id": "short.attention_reset",
    "fmt": "short",
    "metric": "attention_reset",
