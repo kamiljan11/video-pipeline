@@ -7,7 +7,7 @@
 // stagger step over 12 frames. Cards without it keep the timings from before tokens and are only counted.
 import { chromium } from 'playwright-core';
 import fs from 'fs'; import path from 'path';
-import { camKeyframes, colFollow, frameStops, drawnEls, PIP_ZONE, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
+import { camKeyframes, NO_UNVEIL, colFollow, frameStops, drawnEls, PIP_ZONE, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
 import { DUR as ACT_DUR, hangingProps, PROP_CAN, propName } from './prop_acts.mjs';
@@ -339,19 +339,25 @@ export function seenProblems(sp) {
 // "caption_band": [y0, y1] in frame px (a short with one caption level, plan caption_level): a full-screen scene draws above
 // AND below the captions, only the band stays free (Kamil 2026-12-05 "pod tymi napisami rysować i pisać"). The camera is one
 // fixed stop {x, y, z} so a piece's frame box is known before the render: frame = (world - (x, y)) * z (camKeyframes).
+// K24 (NOTES_LOG 98, Kamil "wypełniaj pustkę nowymi formami, a nie przesuwaj te, co były przystosowane do ciasnej formy"): what
+// stands under the band is a FORM that adds to the sentence (flow, bars, table, chat, prop...), not loose pieces moved down
+export const LOOSE_KINDS = new Set(['chip', 'tag', 'text', 'say', 'stat', 'check', 'head', 'big', 'stamp', 'ring', 'arrow', 'cursor', 'line', 'icon']);
 export function bandProblems(sp, rects) {
   const b = sp.caption_band;
   if (b === undefined) return [];
   if (!Array.isArray(b) || b.length !== 2 || !b.every(Number.isFinite) || !(b[0] < b[1])) return [`${sp.id}: "caption_band" = [y0, y1] frame px, y0 < y1`];
   const c = Array.isArray(sp.cam) && sp.cam.length === 1 ? sp.cam[0] : null;
   if (!c || ![c.x, c.y, c.z].every(Number.isFinite)) return [`${sp.id}: "caption_band" needs one fixed camera stop {t, x, y, z}, so the pieces' frame boxes are known`];
-  const out = [];
+  const out = [], below = [];
   for (const r of rects) {
     const e = sp.els[r.i];
     if (!e) continue;
     const y0 = (r.y - c.y) * c.z, y1 = (r.y + r.h - c.y) * c.z;
     if (y0 < b[1] && y1 > b[0]) out.push(`${sp.id}: ${e.id ?? `#${r.i}`} (${e.k}) spans y ${Math.round(y0)}..${Math.round(y1)} across the caption band ${b[0]}..${b[1]}: above or below it`);
+    else if (y0 >= b[1]) below.push(e);
   }
+  if (below.length && below.every(e => LOOSE_KINDS.has(e.k)))
+    out.push(`${sp.id}: under the caption band only loose pieces (${below.map(e => e.k).join(', ')}): draw a NEW form there that adds to the sentence (flow, bars, table, chat, prop...), not pieces spread apart (Kamil K24, NOTES_LOG 98)`);
   return out;
 }
 
@@ -430,7 +436,7 @@ export function stateEvents(sp) {
   let n = 0;
   for (const e of sp.els ?? []) {
     n += (Array.isArray(e.set) ? e.set.length : 0) + (Array.isArray(e.fail) ? e.fail.length : 0) + (Array.isArray(e.back) ? e.back.length : 0);
-    n += (Array.isArray(e.steps) && e.k === 'steps' ? e.steps.length : 0) + (e.verb ? 1 : 0) + (e.unveil !== undefined ? 1 : 0) + (e.strike_at !== undefined ? 1 : 0);
+    n += (Array.isArray(e.steps) && e.k === 'steps' ? e.steps.length : 0) + (e.verb ? 1 : 0) + (e.unveil !== undefined && !NO_UNVEIL.includes(e.k) ? 1 : 0) + (e.strike_at !== undefined ? 1 : 0);
     n += (e.fields ?? []).reduce((a, f) => a + (Array.isArray(f?.set) ? f.set.length : 0), 0) + (e.button?.press_at !== undefined ? 1 : 0) + (e.note ? 1 : 0);
     n += (e.cards ?? []).filter(c => c?.flip_at !== undefined).length;
     n += (e.acts ?? []).filter(a => PROP_CAN[propName(e.src)]?.acts[a?.do]).length;
@@ -739,6 +745,23 @@ export function replayProblems(specs) {
   return bad;
 }
 
+// N68 (NOTES_LOG 68, Kamil "rysowania z większym przyłożeniem": scenes clean but small, "kamera nie przybliża jednego
+// elementu"): a short (>= FOCUS_MIN_SCENES 9:16 scenes) has at least one move onto ONE element: a camera stop "on" one piece
+// or zooming >= FOCUS_ZOOM x its first stop, a screenshot push-in ("crop" + "crop_at"), or a big word that grows. Measured
+// 2026-12-05: the 3 closest refs have one in every short (distilledai punch-in, marcinkrupinski card to full screen, arjay
+// cut-out scaled between cuts); our 7 short work dirs have 0 (all "cam": "grow", the whole drawing).
+export const FOCUS_MIN_SCENES = 3, FOCUS_ZOOM = 1.1;
+export const focusMove = sp => {
+  const cam = Array.isArray(sp.cam) ? sp.cam : [], z0 = cam[0]?.z ?? 1;
+  return cam.some((c, i) => i > 0 && ((typeof c.on === 'string' && c.on !== '*') || (Array.isArray(c.on) && c.on.length === 1) || (typeof c.z === 'number' && c.z >= FOCUS_ZOOM * z0)))
+    || (sp.els ?? []).some(e => (e.k === 'panel' && Array.isArray(e.crop) && e.crop_at !== undefined) || (e.k === 'big' && e.verb === 'grow'));
+};
+export function focusProblems(specs) {
+  const v = specs.filter(sp => sp.canvas === 'v');
+  if (v.length < FOCUS_MIN_SCENES || v.some(focusMove)) return [];
+  return [`short: none of ${v.length} scenes moves onto one element (a "cam" stop "on" one piece or zooming >= ${FOCUS_ZOOM}x, a screenshot "crop_at" push-in, a big word that grows): "cam": "grow" frames the whole drawing; the refs zoom to one detail in every short (Kamil N68, NOTES_LOG 68)`];
+}
+
 async function main() {
   const [specFile, ...only] = process.argv.slice(2);
   if (!specFile) { console.error('usage: node gfx/scene_check.mjs <specs.json> [id ...]'); process.exit(2); }
@@ -749,7 +772,7 @@ async function main() {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
   const hand = [...specs.flatMap(handPlaced), ...itemProblems(specs)];  // before the ids become numbers (resolveAnchors)
   try { await resolveAnchors(specs, opener(browser), esc, icon); } catch (e) { await browser.close(); console.log(`CLASH ${e.message}`); process.exit(1); }
-  const bad = [...hand, ...replayProblems(specs)], fill = [], motion = specs.flatMap(motionLint), legacy = specs.filter(s => s.motion !== 'tokens').length;
+  const bad = [...hand, ...replayProblems(specs), ...(only.length ? [] : focusProblems(specs))], fill = [], motion = specs.flatMap(motionLint), legacy = specs.filter(s => s.motion !== 'tokens').length;
   try {
     for (const sp of specs) {
       const v = sp.canvas === 'v';

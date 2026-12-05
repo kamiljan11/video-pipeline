@@ -39,5 +39,5 @@ decided now as a skip, not carried.
 item (~10 min of a session); `readiness.py --check` adds < 1 s to each short; pytest fails while an item is open.
 
 **Limit:** `short.standalone` (phase B) proves a named read of the exact cut (hash of its words, "reader" field), not that the reader was independent: the RUNBOOK gives the sheet to a fresh-context subagent. "done" proves the gate is present, armed and run, not that it catches the problem: that is the gate's test
-(failing on the old case, NOTES_LOG row). **Jak dodać uwagę Kamila:** NOTES_LOG row -> the gate + its test -> an item in
+(failing on the old case, NOTES_LOG row). Phase C (2026-12-05) closed the last 16 deferred items; K29, K39, K60 and K11 rest on word lists in data (`FACT_CUES`, `BACK_CUES`, `style/hook_lint.json` tension, `style/names.json`): a cue the list misses passes, and a cue with another meaning needs the thought's stated reason (`source_why`, `back_why`, `logo_why`). The lists grow with each missed case (NOTES_LOG row). **Jak dodać uwagę Kamila:** NOTES_LOG row -> the gate + its test -> an item in
 `readiness_kamil.json` with `notes_log` -> `python3 readiness.py`.

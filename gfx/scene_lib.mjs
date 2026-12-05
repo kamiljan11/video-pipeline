@@ -67,6 +67,8 @@ export const cropStyle = e => {
 export const KV_D = { grow: 0.4, shrink: 0.4, shake: 0.45, fall: 0.55, rise: 0.45, sink: 0.5 };
 const KV_EASE = { grow: 'cubic-bezier(.16,1,.3,1)', shrink: 'cubic-bezier(.16,1,.3,1)', shake: 'linear', fall: 'cubic-bezier(.5,0,.9,.4)', rise: 'cubic-bezier(.16,1,.3,1)', sink: 'cubic-bezier(.16,1,.3,1)' };
 export const REVEAL_HIDDEN = [0.6, 2.5];  // seconds a revealed piece stays blurred (ref lesson R45)
+// kinds drawn as raw html (no box to wrap): an "unveil" on them would never draw, so checkScene refuses it (pg-review phase C code-1)
+export const NO_UNVEIL = ['tag', 'cursor', 'ring', 'line'];
 export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop'];
 // pieces whose shown value can change while the scene is on ("set": [[s, "new value"], ...]): the old value leaves, the
 // new one lands with a lime flash behind it (arjay: "version 5" -> "6" on the word, the same box, not a new card)
@@ -376,7 +378,8 @@ export function checkScene(sp) {
     if (e.pulse_at !== undefined && ![].concat(e.pulse_at).every(t => typeof t === 'number' && t >= 0 && t < dur)) bad.push(`${n}: "pulse_at" = seconds 0..dur (one or a list)`);
     // withhold-and-reveal (phase C: Kamil "blur i odkrycie" K52, ref lesson R45: hidden 0.6-2.5 s, sharp in 2-3 frames): the
     // piece lands blurred and turns sharp on its word; hidden shorter reads as a glitch, longer as a broken card
-    if (e.unveil !== undefined && !(typeof e.unveil === 'number' && e.unveil < dur && e.unveil - num(e.at, 0) >= REVEAL_HIDDEN[0] && e.unveil - num(e.at, 0) <= REVEAL_HIDDEN[1]))
+    if (e.unveil !== undefined && NO_UNVEIL.includes(e.k)) bad.push(`${n}: "unveil" does not draw on a ${e.k} (no box to blur): put it on the piece it marks`);
+    else if (e.unveil !== undefined && !(typeof e.unveil === 'number' && e.unveil < dur && e.unveil - num(e.at, 0) >= REVEAL_HIDDEN[0] && e.unveil - num(e.at, 0) <= REVEAL_HIDDEN[1]))
       bad.push(`${n}: "unveil" = seconds in the card, ${REVEAL_HIDDEN[0]}-${REVEAL_HIDDEN[1]} s after "at" (hidden, then sharp on the word), got ${JSON.stringify(e.unveil)}`);
     if (e.k === 'check' && e.x_at !== undefined && !(e.x_at >= num(e.at, 0) + 0.6)) bad.push(`${n}: "x_at" = after the tick has drawn ("at" + 0.6 s or later)`);
     if (e.out_start !== undefined && e.out_at !== undefined && !(e.out_start < e.out_at)) bad.push(`${n}: "out_start" (the output starts) = before "out_at" (the terminal leaves)`);
@@ -729,11 +732,13 @@ const PIECES = {
     // the label rides inside the act wrapper (ref lesson R44: labels travel with their prop; a sibling stayed behind when
     // the prop entered or moved)
     const label = e.label ? `<div class="prl">${esc(kt(e.label))}</div>` : '';
-    let body = `<div class="prw" style="${loop}">${art}</div>${label}`;
+    const prw = `<div class="prw" style="${loop}">${art}</div>`;
+    let body = `${prw}${label}`;
     if (Array.isArray(e.acts) && e.acts.length) {  // acts (gfx/prop_acts.mjs): one track on a wrapper, impacts get a burst ring
       const tr = actsTrack(e.acts, `pa${uid(e)}`), parts = partTrack(e.acts, propName(e.src), `.pp${uid(e)}`, `pp${uid(e)}`);
       const rings = tr.bursts.map(t => `<i class="prb" style="border-color:${tn};animation:scburst .45s ${EASE_IN} ${f2(t)}s both"></i>`).join('');
-      body = `<style>${tr.css}${parts}</style><div class="pra pp${uid(e)}" style="${tr.style}">${body}${rings}</div>`;
+      // the rings sit in a box the size of the art, so a label under it does not push them down (pg-review phase C code-3)
+      body = `<style>${tr.css}${parts}</style><div class="pra pp${uid(e)}" style="${tr.style}"><div style="position:relative">${prw}${rings}</div>${label}</div>`;
     }
     return { style: `color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};`, inner: body };
   },

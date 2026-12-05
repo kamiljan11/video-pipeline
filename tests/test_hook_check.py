@@ -48,6 +48,15 @@ class KillerTest(unittest.TestCase):
             with self.subTest(hook):
                 self.assertFalse(any(b.startswith("no stake") for b in H.problems(hook)), H.problems(hook))
 
+    def test_k60_flat_hook_without_conflict_fails(self):  # Kamil NOTES_LOG 56: a hook is a conflict/paradox, not a topic
+        for hook in ("5 lat programowania z AI", "Więcej klientów dzięki AI w 2026", "Szybciej piszę kod z Claude",
+                     "5 lat programowania a AI", "Szybciej piszę kod tylko z Claude", "Więcej klientów nawet w 2026"):  # pg-review code-2: filler words
+            with self.subTest(hook):
+                self.assertTrue(any(b.startswith("flat") for b in H.problems(hook)), H.problems(hook))
+        for hook in ("5 lat z AI. A kod gorszy?", "Szybciej piszę, ale więcej poprawiam", "Kod 2x szybciej -> 3x więcej błędów"):
+            with self.subTest(hook):
+                self.assertFalse(any(b.startswith("flat") for b in H.problems(hook)), H.problems(hook))
+
     def test_a_weak_stake_word_or_the_list_noun_does_not_save_a_list_opener(self):  # review 2026-11-07: "3 błędy w kodzie" passed
         for hook in ("3 błędy w kodzie", "5 błędów w agentach", "5 porad bez nudy", "3 sposoby tylko dla AI"):
             with self.subTest(hook):

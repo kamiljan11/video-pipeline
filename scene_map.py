@@ -18,6 +18,12 @@ Checks (exit 1 on any):
   - a drawn thought about a thing the speaker saw or read (SOURCE_CUES: "widziałem", "post", "artykuł", "zrzut"...) shows the
     REAL screen: "source" = the screenshot file one of its panel/post pieces shows, or "source": null + "source_why" (Kamil
     2026-12-05, KFC clone: "to jest realny screen od autora ... powinieneś wskazać ekran, bo to źródło"; NOTES_LOG 104)
+  - a drawn thought stating a fact (FACT_CUES: "100 razy", "30%", "badanie", "raport") shows its source screen zoomed ("crop")
+    or marked (ring/tag/arrow/stamp), or "source": null + "source_why" (Kamil K29: "pokazac nagranie ekranu ... i podkreslic zoomwac fakty")
+  - a drawn thought whose words go back (BACK_CUES: "z powrotem", "od nowa", "w kółko") draws a flow "back" arrow, or
+    "back_why" (Kamil K39, NOTES_LOG 116: "powinna być strzałka, która jest rysowana")
+  - a thought (drawn or face) naming a product of style/names.json shows its official logo file (plan "logos": {name: file}) on
+    one of its pieces, or "logo_why" (Kamil K11, NOTES_LOG 84: "nazwę własną obsydian ... logo wstawić")
 Prints the metrics: thoughts, distinct ideas, sync %, template drawings % (main piece a chart/diagram template that draws
 any sentence: bars, stat, chip...; lower = drawn from the story), devices, main kinds, face-only thoughts.
 """
@@ -79,6 +85,65 @@ def source_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
             f"{'/'.join(sorted(SOURCE_KINDS))} pieces, or \"source\": null + \"source_why\" (no real screen exists, a redraw is meant)")
 
 
+# a fact (a number with its unit, a study, a report): its real source screen, zoomed or marked on the fact (Kamil K29, readiness_kamil.json)
+FACT_CUES = re.compile(r"\d+\s*(razy|procent\w*|%|x\b|tys\w*|mln|milion\w*|miliard\w*)|\b(badani\w*|raport\w*|według\s+(?:badań|badania|raportu|danych|statystyk\w*|naukowc\w*|GUS\w*)|statystyk\w*|naukowc\w*)",
+                       re.IGNORECASE)
+MARKS = {"ring", "tag", "arrow", "stamp"}  # helper pieces that point at the fact on the screenshot
+# a way back (a step returns, a loop, start again): drawn as a flow "back" arrow, not only said (Kamil K39, NOTES_LOG 116)
+BACK_CUES = re.compile(r"\b(wraca\w*|z powrotem|cofa\w*|cofn\w*|od nowa|od początku|w kółko|pętl\w*|zawraca\w*|zawróci\w*)",
+                       re.IGNORECASE)
+
+
+NAMES_FILE = Path(__file__).resolve().parent / "style" / "names.json"
+LOGO_KEYS = ("img", "src", "icon", "logo")  # piece fields that can show a logo file
+
+
+def name_cues(path: Path = NAMES_FILE) -> dict[str, re.Pattern]:
+    return {k: re.compile(r"\b(" + v["say"] + r")", re.IGNORECASE) for k, v in json.loads(path.read_text())["names"].items()}
+
+
+def logo_problem(tag: str, b: dict, els: dict, said: str, logos: dict, cues: dict[str, re.Pattern]) -> str | None:
+    """a named product said: one of the thought's pieces shows its official logo file (plan "logos"[name]), or a "logo_why" reason"""
+    if isinstance(b.get("logo_why"), str) and b["logo_why"].strip():
+        return None
+    for name, rx in cues.items():
+        if not (cue := rx.search(said)):
+            continue
+        f = logos.get(name)
+        shown = [str(els[p].get(k) or "") for p in b.get("pieces", []) if p in els for k in LOGO_KEYS]
+        if isinstance(f, str) and f and any(f in x for x in shown):
+            continue
+        return (f"{tag}: the words name {name!r} ({cue.group(0)!r}): show its official logo at the word (plan \"logos\": "
+                f"{{\"{name}\": \"<file in the work dir>\"}} on a piece's img/src/icon), or \"logo_why\" (Kamil K11, NOTES_LOG 84)")
+    return None
+
+
+def fact_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
+    """a fact said over a drawing: the source screenshot (panel/post with "source") and on it a zoom ("crop") or a mark piece"""
+    cue = FACT_CUES.search(said)
+    if not cue or (b.get("source") is None and isinstance(b.get("source_why"), str) and b["source_why"].strip()):
+        return None
+    pieces = [els[p] for p in b.get("pieces", []) if p in els]
+    src = b.get("source")
+    shot = [e for e in pieces if e.get("k") in SOURCE_KINDS and isinstance(src, str) and src and src in str(e.get("img") or e.get("src") or "")]
+    if shot and (any(isinstance(e.get("crop"), list) for e in shot) or any(e.get("k") in MARKS for e in pieces)):
+        return None
+    return (f"{tag}: the words state a fact ({cue.group(0)!r}): show its source screen (\"source\" on a "
+            f"{'/'.join(sorted(SOURCE_KINDS))} piece) zoomed (\"crop\") or marked ({', '.join(sorted(MARKS))}) on the fact, "
+            f"or \"source\": null + \"source_why\" (no source exists: say so)")
+
+
+def back_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
+    """a way back said over a drawing: one of its flow pieces draws the "back" arrow"""
+    cue = BACK_CUES.search(said)
+    if not cue or (isinstance(b.get("back_why"), str) and b["back_why"].strip()):
+        return None
+    if any(els[p].get("k") == "flow" and els[p].get("back") for p in b.get("pieces", []) if p in els):
+        return None
+    return (f"{tag}: the words go back ({cue.group(0)!r}): draw it as a flow with \"back\" (the arrow from the step back to "
+            f"where it returns), or \"back_why\" (the words do not mean a way back here)")
+
+
 def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
              words: list[str] | None = None) -> tuple[list[str], dict]:
     out: list[str] = []
@@ -91,6 +156,9 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
                 out.append(f"plan gfx {g['id']!r}: word {g['word']} is not in the transcript ({len(times)} words)"); continue
             start[g["id"]] = times[g["word"]] + g.get("lead", lead)
     owner: dict[tuple[str, str], int] = {}
+    cues = name_cues() if words is not None else {}
+    raw_logos = plan.get("logos")
+    logos: dict = raw_logos if isinstance(raw_logos, dict) else {}
     synced = timed = 0
     mains: list[str] = []
     thoughts = smap.get("thoughts", [])
@@ -100,6 +168,9 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
         if not (isinstance(w, list) and len(w) == 2 and all(isinstance(i, int) for i in w) and 0 <= w[0] <= w[1] < len(times)):
             out.append(f"{tag}: \"w\" = [first word, last word] of the transcript"); mains.append(""); continue
         card = b.get("card")
+        by_card = {e.get("id"): e for e in by_id[card].get("els", []) if e.get("id")} if card in by_id else {}
+        if words is not None and (lp := logo_problem(tag, b, by_card, "".join(words[w[0]:w[1] + 1]), logos, cues)):
+            out.append(lp)
         if card is None:
             mains.append("face"); continue
         if b.get("shape") not in SHAPES:
@@ -112,6 +183,9 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
         els = {e.get("id"): e for e in by_id[card].get("els", []) if e.get("id")}
         if words is not None and (sp := source_problem(tag, b, els, "".join(words[w[0]:w[1] + 1]))):
             out.append(sp)
+        if words is not None:
+            said = "".join(words[w[0]:w[1] + 1])
+            out += [p for p in (fact_problem(tag, b, els, said), back_problem(tag, b, els, said)) if p]
         main = ""
         # a pair of the same thing side by side (two quotes, two forms) draws any contrast/compare: the thought decides, not a menu
         kinds = [els[p].get("k") for p in b.get("pieces", []) if p in els]

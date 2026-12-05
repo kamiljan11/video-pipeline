@@ -74,7 +74,7 @@ test('a prop with acts is drawn inside its act wrapper; bad acts fail the scene 
     acts: [{ do: 'enter', from: 'top', at: 0.5 }, { do: 'strike', at: 1.4 }] }] }], '.')[0];
   assert.deepEqual(checkScene(sp), []);
   const html = scene(sp, esc, icon);
-  assert.match(html, /<div class="pra pp\w+" style="animation:pa\w+ 1\.90s linear 0s both"><div class="prw"/);
+  assert.match(html, /<div class="pra pp\w+" style="animation:pa\w+ 1\.90s linear 0s both"><div style="position:relative"><div class="prw"/);
   assert.match(html, /class="prb"[^>]*scburst \.45s [^"]* 1\.50s both/);
   assert.match(checkScene({ ...sp, els: [{ ...sp.els[0], acts: [{ do: 'strike', at: 9 }] }] }).join(''), /"at" = seconds 0\.\.dur/);
 });
@@ -146,6 +146,9 @@ test('R44: a prop label rides inside its act wrapper, so it travels with the pro
   const { scene: draw } = await import('../scene_lib.mjs');
   const { esc, icon } = await import('../html_lib.mjs');
   const html = draw({ id: 'l', type: 'scene', canvas: 'v', layout: 'full', dur: 4, els: [{ k: 'prop', id: 'p', x: 100, y: 100, w: 300, svg: '<svg></svg>', label: 'BRAMKA', acts: [{ do: 'enter', from: 'left', at: 0.2 }] }] }, esc, icon);
-  assert.match(html, /class="prw"[^>]*><svg><\/svg><\/div><div class="prl">BRAMKA<\/div><\/div>/);  // prw, label, then pra closes
-  assert.doesNotMatch(html, /<\/div><\/div><div class="prl">/);  // the old case: pra closed before the label
+  // prw (in its art-sized box), the label, then pra closes; the old case closed pra before the label
+  assert.match(html, /<div class="pra [^"]*"[^>]*><div style="position:relative"><div class="prw"[^>]*><svg><\/svg><\/div><\/div><div class="prl">BRAMKA<\/div><\/div>/);
+  // pg-review phase C code-3: the impact ring sits in the art box, not in the box that also holds the label
+  const hit = draw({ id: 'l', type: 'scene', canvas: 'v', layout: 'full', dur: 4, els: [{ k: 'prop', id: 'p', x: 100, y: 100, w: 300, svg: '<svg></svg>', label: 'BRAMKA', acts: [{ do: 'strike', at: 0.5 }] }] }, esc, icon);
+  assert.match(hit, /<div style="position:relative"><div class="prw"[^>]*><svg><\/svg><\/div><i class="prb"[^>]*><\/i><\/div><div class="prl">BRAMKA<\/div>/);
 });

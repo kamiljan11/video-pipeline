@@ -13,7 +13,7 @@ const solid = (d, face, side, dx = 7, dy = 9) => `<path d="${d}" fill="${side}" 
 export const PROPS = {
   gavel: () => shadow(200, 372, 130)
     + solid('M60 330 L300 330 L300 356 L60 356 Z', '#c98a55', '#8f5a32')                    // sound block
-    // the hammer is a part (PROP_CAN "strike" / "raise": it turns on the handle's end at 344 104)
+    // the hammer is a part (PROP_CAN "hit" / "raise": it turns on the handle's end at 344 104)
     + `<g class="pp-hammer">` + solid('M178 210 L334 92 L352 116 L196 234 Z', '#c98a55', '#8f5a32')   // handle
     + solid('M96 150 L196 74 L262 162 L162 238 Z', '#a8683b', '#6e4222')                    // head
     + `<path d="M114 160 L200 96" stroke="#e8b98a" stroke-width="7" stroke-linecap="round"/>`

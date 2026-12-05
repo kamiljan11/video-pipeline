@@ -68,6 +68,16 @@ Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_s
   `content_review_short.md` dostaje subagent ze świeżym kontekstem (tylko ten plik, nie sesja, która cięła shorta); wpisuje
   `__standalone__`: hook, thought, payoff, verdict, why, reader. Każda zmiana cięcia = nowy odczyt (hash słów).
 - `FAIL scene_check`: `scene_check.log` linie `CLASH`: przesuń element, skróć tekst, wcześniej wejście / dłuższa karta.
+  `short: none of N scenes moves onto one element` (N68): w jednej scenie stop kamery `{"t": .., "on": "<id>"}` albo zoom
+  >= 1.1x, push-in zrzutu (`crop` + `crop_at`) albo `big` z `"verb": "grow"`. `under the caption band only loose pieces`
+  (K24): pod pasem napisów forma (flow, bars, table, chat, prop), nie same chipy/tagi.
+- `FAIL scene_map` (krok wymagany od fazy C; plan bez `scene_map` też failuje; stary katalog roboczy = najpierw `scene_map.json` z myśli nagrania, potem `"scene_map"` w planie): `the words name 'obsidian'` -> oficjalny plik
+  logo w katalogu roboczym, `"logos": {"obsidian": "logos/obsidian.svg"}` w planie i element z tym plikiem (img/src/icon)
+  w tej myśli, albo `logo_why`; nowa nazwa produktu = wpis w `style/names.json` (pisownie Whispera). `the words state a fact`
+  -> zrzut źródła (`source` na panel/post) z `crop` albo ring/tag/arrow/stamp, albo `source: null` + `source_why`.
+  `the words go back` -> flow z `back`, albo `back_why`.
+- `FAIL film_check` na `short.hook_lint` z `flat:` (NOTES_LOG 56): hook bez konfliktu; dodaj stratę / „nie” / kontrast,
+  pytanie albo „przed -> po”. Słowa: `style/hook_lint.json` `tension`.
 
 ## Muzyka z ACE-Step przed publikacją (ADR-0039)
 Film z `"music_source": "ace"` w `edl.json` (albo `"source": "ace"` w `render/music_ledger.json`): najpierw prywatny upload i YouTube Studio > Checks (Content ID). Zgłoszenie -> przebuduj podkład z innym `seed`/`caption` albo synth (usuń `music_engine` z planu). Dane treningowe ACE-Step nie są ujawnione, więc sprawdzamy każdy utwór (decyzja Kamila przy publikacji).

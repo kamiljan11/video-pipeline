@@ -128,10 +128,14 @@
   "date": "2026-12-05",
   "notes_log": 84,
   "requirement": "A named product shown on screen carries its official logo at the word",
-  "gate": null,
-  "why_no_gate": "NOTES_LOG 84 is 'do zrobienia'; a gate would fail a scene_map thought whose words name a known brand (style/brand.json list) with no logo/img piece",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "logo_problem",
+   "kind": "other"
+  },
   "defer_phase": "C",
-  "defer": "phase C: the logo-at-the-word form with a names-with-logos list per recording (style/brand.json, like cetus_logo); whisper proper nouns are not found reliably without that list"
+  "note": "tests/test_scene_map.py LogoAtTheNameTest (fails on the old scene_map); names = style/names.json (data)",
+  "closed": "phase C 2026-12-05: scene_map logo_problem: a thought (drawn or face) saying a name of style/names.json (Whisper spellings, e.g. 'obsydianę') shows the official logo file of plan \"logos\"[name] on one of its pieces (img/src/icon/logo), or \"logo_why\"; scene_map is required in run_short.sh and short.scene_map fails since phase C. Short 2 thought 2 ('obsydianę', no logo) fails it"
  },
  {
   "id": "K12",
@@ -286,10 +290,14 @@
   "date": "2026-12-05",
   "notes_log": 98,
   "requirement": "The space under the captions carries a NEW form that adds to the sentence, not the old pieces spread apart",
-  "gate": null,
-  "why_no_gate": "Only emptiness and both-sides placement are gated (bandProblems, r_full_earned); a gate would check that pieces below the band are new ids/kinds that the thought introduces (scene_map pieces) and none were moved from above",
-  "defer": "'a NEW form under the captions' needs the form catalogue of phase C (creative palette); bandProblems + r_full_earned hold emptiness and placement today",
-  "defer_phase": "C"
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "LOOSE_KINDS",
+   "kind": "scene_check"
+  },
+  "defer_phase": "C",
+  "note": "gfx/test/scene_check.test.mjs 'K24 band' (fails on the old bandProblems)",
+  "closed": "phase C 2026-12-05: bandProblems (in scene_check's bad set, run by run_short.sh): a scene with a caption band whose pieces under the band are only loose kinds (chip, tag, text, stat, check, big...) fails: under the captions stands a form (flow, bars, table, chat, prop...). Shorts 2 and 3 pass (their under-band pieces are forms)"
  },
  {
   "id": "K25",
@@ -348,10 +356,14 @@
   "date": "2026-12-04",
   "notes_log": null,
   "requirement": "Facts get a screenshot/screen recording and the fact is highlighted and zoomed",
-  "gate": null,
-  "why_no_gate": "scene_map source_problem only demands a source screenshot or a reason; no check that a highlight/zoom piece (ring/camera stop) lands on the fact",
-  "defer": "a fact screenshot needs the real source screen; scene_map source_problem demands one or a reason; the highlight/zoom on it is part of the phase C screenshot form",
-  "defer_phase": "C"
+  "gate": {
+   "file": "scene_map.py",
+   "token": "FACT_CUES",
+   "kind": "other"
+  },
+  "defer_phase": "C",
+  "note": "tests/test_scene_map.py FactAndWayBackTest (fails on the old scene_map)",
+  "closed": "phase C 2026-12-05: scene_map fact_problem: a drawn thought stating a fact (FACT_CUES: a number with razy/%/tys., badanie, raport, według) shows its source screen (\"source\" on a panel/post) zoomed (\"crop\") or marked (ring/tag/arrow/stamp), or \"source\": null + \"source_why\"; run_short.sh step scene_map exits 1. Short 3 thought 11 (\"100 razy\") fails it"
  },
  {
   "id": "K30",
@@ -468,10 +480,14 @@
   "date": "2026-12-05",
   "notes_log": 116,
   "requirement": "A way-back in a flow is a drawn arrow ('back'), not a word saying it",
-  "gate": null,
-  "why_no_gate": "flow 'back' is a feature only; a gate would fail a flow/sequence thought whose words say 'wraca/z powrotem' with no back stroke in the spec",
-  "defer": "flow 'back' exists since NOTES_LOG 116; telling a way-back sentence from the words needs the thought->form mapping of phase C (scene_map), not a word list",
-  "defer_phase": "C"
+  "gate": {
+   "file": "scene_map.py",
+   "token": "BACK_CUES",
+   "kind": "other"
+  },
+  "defer_phase": "C",
+  "note": "tests/test_scene_map.py FactAndWayBackTest (fails on the old scene_map)",
+  "closed": "phase C 2026-12-05: scene_map back_problem: a drawn thought whose words go back (BACK_CUES: z powrotem, od nowa, w kółko, wraca, cofa, pętla) has a flow piece with \"back\", or \"back_why\"; run_short.sh step scene_map exits 1. Short 3 thought 9 (\"stop wraca ... z powrotem\" drawn as a form) fails it"
  },
  {
   "id": "K40",
@@ -750,8 +766,8 @@
    }
   },
   "note": "hook_check.py (tests/test_hook_check.py); also short.hook, short.hook_early",
-  "gap": "hook_lint holds <= 8 words (style/hook_lint.json max_words, expect) and the 6 killers; 'conflict/paradox' has no measure yet: phase C hook forms add it",
-  "defer_phase": "C"
+  "defer_phase": "C",
+  "closed": "phase C 2026-12-05: hook_check killer 7 'flat' (style/hook_lint.json tension): a hook with no loss / no / contrast word, no '?' and no arrow fails short.hook_lint ('5 lat programowania z AI'); all 14 own hooks of hook_bank.json pass (tests/test_hook_check.py test_k60_flat_hook_without_conflict_fails, test_rows_are_whole_typed_unique_and_our_own_are_clean)"
  },
  {
   "id": "K61",
@@ -968,9 +984,14 @@
   "quote": "rysowania z większym przyłożeniem",
   "notes_log": 68,
   "requirement": "drawing quality like the refs",
-  "gate": null,
-  "defer": "phase B rubric (docs/designs/2026-12-05-phase-b-rubric-score.md): drawing look equal to the refs (angle F), the gap is variety and motion (G, H: short.screen_types, short.scene_beat fail); phase C forms (morph, withhold-and-reveal, prop acts) close it with their gates",
-  "defer_phase": "C"
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "focusProblems",
+   "kind": "scene_check"
+  },
+  "defer_phase": "C",
+  "note": "gfx/test/scene_check.test.mjs 'N68 focus' (fails on the old scene_check: no such check)",
+  "closed": "phase C 2026-12-05: NOTES_LOG 68 names two defects: small scenes (held by emptyProblems R62 and the 9:16 hole/hero gates) and 'kamera nie przybliża jednego elementu': focusProblems fails a short (>= 3 9:16 scenes) with no move onto one element (cam stop on one piece or zoom >= 1.1x, screenshot crop_at push-in, big word that grows). Measured: the 3 closest refs have one per short, our 7 short work dirs 0 (all cam grow). Variety and motion inside a card: short.screen_types, short.scene_beat, stateProblems"
  },
  {
   "id": "N73",

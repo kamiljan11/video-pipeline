@@ -135,6 +135,11 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **typ ekranu** — rama jednego rodzaju ekranu (karta cytatu, licznik, wachlarz kart…, 19 typów z C4); treść w środku nowa za każdym razem.
 - **beat** — 1-2 s mowy, na które przypada jedna zmiana obrazu (nowy obiekt albo nowy stan sceny).
 - **myśl (thought, `scene_map`)** — słowa jednej idei, dowolnej długości; w `scene_map.json` ma kształt (`shape`: title, quantity, sequence, relation, list, compare, time, choice, thing, proof, contrast), pomysł (`idea`) i elementy sceny, które ją rysują; myśl bez karty = sam mówca. Myśl to nie beat: myśl może mieć kilka beatów.
+- **unveil** — element sceny ląduje rozmyty i wyostrza się w 0,1 s na swoim słowie (ukryty 0,6–2,5 s; K52/R45). Nie działa na tag/ring/cursor/line (`NO_UNVEIL`). `reveal` to osobne pole quizu (która odpowiedź jest dobra).
+- **kinetic word** — duże słowo (`big`) na kanwie 9:16 z głębią (`depth`) i ruchem znaczenia (`verb`: grow, shrink, rise, sink, fall, shake; `verb_at`), K50.
+- **ruch na jeden element (focus, `focusProblems`)** — short ma choć jedną scenę, w której kamera staje na jednym elemencie (stop `on` albo zoom ≥ 1,1x), zrzut robi push-in (`crop_at`) albo `big` rośnie; `cam: grow` (cały rysunek) się nie liczy (N68).
+- **luźne elementy (`LOOSE_KINDS`)** — chip, tag, text, stat, check, big…: pod pasem napisów same takie = „stare kawałki rozsunięte”, scena odpada (K24).
+- **lista nazw (`style/names.json`)** — produkty z pisowniami Whispera; nazwa powiedziana w myśli wymaga pliku logo z planu (`logos`) na elemencie albo `logo_why` (K11). Obok: `FACT_CUES` (fakt -> zrzut źródła z zoomem/zaznaczeniem, K29) i `BACK_CUES` (powrót -> flow `back`, K39) w `scene_map.py`.
 - **biblia filmu** — świat, rekwizyty i metafory jednego filmu, z których powstają ekrany jego beatów.
 - **pasmo (band) p10/p50/p90** — rozrzut miary w shortach referencyjnych; nasz short zalicza, gdy mieści się w paśmie (`style_measure.py`).
 - **karta cytatu (`quote`)** — scena z cytatem jak powiedziany; fragment w `*gwiazdkach*` dostaje zakreślenie na `sweep_at` (README › Scena).

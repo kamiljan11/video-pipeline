@@ -10,6 +10,8 @@ A hook FAILS on any of:
                    or hype adjectives piled up (2 or more),
   5. no stake      nothing to gain or lose: no number and no stake word (style/hook_lint.json "stake"),
   6. no text       the hook is not on screen from the first frame (when the caller knows: plan hook_text),
+  7. flat          no conflict or paradox: no loss / no / contrast word (style/hook_lint.json "tension"), no "?", no arrow
+                   ("5 lat z AI" has a number but no conflict; Kamil NOTES_LOG 56),
 and when it is longer than max_words. Word lists are data: style/hook_lint.json.
 
 film_check.py runs it as short.hook_lint (the plan's hook_text) and out.hooks (clips.json: >= MIN_VARIANTS hooks per short
@@ -78,6 +80,9 @@ def problems(hook: str, on_screen: bool | None = None, wl: dict | None = None) -
     if (v := _has(words, low, wl["vague"])) and not anchored(hook): bad.append(f"vague: {v[0]!r} with no number, acronym, quote or name")
     if len(h := _has(words, low, wl["hype"])) >= 2: bad.append(f"vague: hype adjectives {h}")
     if not any(c.isdigit() for c in hook) and not _has(words, low, wl["stake"]): bad.append("no stake: nothing to gain or lose (a number or a stake word)")
+    # 7. flat (NOTES_LOG 56, K60): a conflict or paradox, not a topic: a loss / no / contrast word, a question or an arrow
+    if not ("?" in hook or "->" in hook or "\u2192" in hook or _has(words, low, wl["tension"])):
+        bad.append("flat: no conflict or paradox (a no / but / loss word, a question or before -> after; style/hook_lint.json tension)")
     return bad + no_text
 
 

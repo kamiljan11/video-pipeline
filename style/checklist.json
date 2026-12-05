@@ -997,8 +997,7 @@
    "fmt": "short",
    "metric": "scene_map",
    "op": "true",
-   "level": "warn",
-   "why": "Kamil 2026-12-04 'musimy znalesc sposob zeby on realnie sluchal i rysowal do tego co mowil a nie mial sztywne 2-3 sposoby rysowania': thoughts written before the specs, scene_map.py holds every piece to its words (sync 0.6 s before / 1.2 s after, kind fits shape, >= 4 kinds, no shape+kind twice in a row). Warn (observe) until 3 test films"
+   "why": "FAIL in the shorts loop since phase C 2026-12-05 (warn let a short with no map skip the source, fact and way-back rules K28 K29 K39). Kamil 2026-12-04 'musimy znalesc sposob zeby on realnie sluchal i rysowal do tego co mowil a nie mial sztywne 2-3 sposoby rysowania': thoughts written before the specs, scene_map.py holds every piece to its words (sync 0.6 s before / 1.2 s after, kind fits shape, >= 4 kinds, no shape+kind twice in a row). Warn (observe) until 3 test films"
   },
   {
    "id": "long.scene_map",

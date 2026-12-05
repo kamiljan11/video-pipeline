@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { spawnSync } from 'child_process';
-import { emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_ } from '../scene_check.mjs';
+import { focusProblems, emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -280,6 +280,28 @@ test('bandProblems: a piece across the caption band is named, pieces above and b
   assert.match(bandProblems({ ...sp, cam: 'grow' }, [])[0], /fixed camera stop/);
   assert.match(bandProblems({ ...sp, caption_band: [5, 1] }, [])[0], /y0 < y1/);
 });
+test('N68 focus: a short with no move onto one element fails (all "cam": "grow"), one camera stop on a piece passes', () => {
+  const grow = id => ({ id, canvas: 'v', cam: 'grow', els: [{ k: 'chip', id: 'a' }] });
+  assert.match(focusProblems([grow('a'), grow('b'), grow('c')]).join(''), /none of 3 scenes moves onto one element/);
+  const on = { ...grow('d'), cam: [{ t: 0, z: 1 }, { t: 1.2, on: 'a' }] };
+  assert.deepEqual(focusProblems([grow('a'), grow('b'), on]), []);
+  const zoom = { ...grow('e'), cam: [{ t: 0, z: 1 }, { t: 1, z: 1.4 }] }, push = { ...grow('f'), els: [{ k: 'panel', id: 'p', crop: [0, 0, 0.5], crop_at: 0.8 }] };
+  assert.deepEqual(focusProblems([grow('a'), grow('b'), zoom]), []); assert.deepEqual(focusProblems([grow('a'), grow('b'), push]), []);
+  const noz = { ...grow('g'), cam: [{ t: 0, z: 0.9 }, { t: 1, x: 5, y: 0 }] };  // pg-review r2: a stop without z is no zoom
+  assert.match(focusProblems([grow('a'), grow('b'), noz]).join(''), /none of 3/);
+  assert.deepEqual(focusProblems([grow('a'), grow('b')]), []);  // under 3 scenes: one scene checked alone, not a short
+  assert.deepEqual(focusProblems([{ ...grow('a'), canvas: undefined }, grow('b'), grow('c')]), []);  // 16:9 long not held
+});
+test('K24 band: under the captions a NEW form, not loose pieces moved down (NOTES_LOG 98)', () => {
+  const sp = { id: 's', caption_band: [1000, 1180], cam: [{ t: 0, x: 0, y: 0, z: 1 }],
+    els: [{ k: 'flow', id: 'a' }, { k: 'chip', id: 'b' }, { k: 'tag', id: 'c' }] };
+  const top = { i: 0, x: 0, y: 130, w: 900, h: 700 };
+  const spread = bandProblems(sp, [top, { i: 1, x: 0, y: 1250, w: 300, h: 120 }, { i: 2, x: 500, y: 1500, w: 300, h: 120 }]);
+  assert.equal(spread.length, 1); assert.match(spread[0], /only loose pieces \(chip, tag\)/);
+  const form = { ...sp, els: [{ k: 'chip', id: 'a' }, { k: 'bars', id: 'b' }, { k: 'tag', id: 'c' }] };  // bars under the band
+  assert.deepEqual(bandProblems(form, [top, { i: 1, x: 0, y: 1250, w: 900, h: 300 }, { i: 2, x: 0, y: 1600, w: 300, h: 60 }]), []);
+  assert.deepEqual(bandProblems(sp, [top, { i: 1, x: 0, y: 200, w: 300, h: 120 }, { i: 2, x: 0, y: 400, w: 300, h: 120 }]), []);  // nothing below
+});
 test('clashes: pieces next to each other keep AIR px of air: 2 px apart is named, 30 px is not, diagonal neighbours are not (NOTES_LOG 96)', () => {
   const sp = { id: 's', dur: 5, els: [{ k: 'tag', id: 'zost', text: 'zostało 14', at: 0 }, { k: 'tag', id: 'wyp', text: 'wypadło 336', at: 0 }] };
   assert.match(clashes(sp, [{ i: 0, x: 0, y: 0, w: 300, h: 70 }, { i: 1, x: 302, y: 0, w: 300, h: 70 }])[0], /px apart/);
@@ -425,6 +447,10 @@ test('K52/R45 reveal: a piece lands blurred and turns sharp on its word, hidden 
   assert.deepEqual(checkScene(sp({ unveil: 1.4 })), []);
   assert.match(checkScene(sp({ unveil: 0.4 })).join('\n'), /"unveil" = seconds in the card, 0\.6-2\.5 s after "at"/);  // a glitch
   assert.match(checkScene(sp({ unveil: 3.5 })).join('\n'), /"unveil"/);  // hidden too long: a broken card
+  // pg-review phase C code-1: a tag / ring / cursor / line is raw html with no box: an unveil there never drew, yet counted
+  const tag = { ...sp({}), els: [{ k: 'tag', id: 't', x: 10, y: 10, text: 'x', at: 0.2, unveil: 1.4 }] };
+  assert.match(checkScene(tag).join('\n'), /"unveil" does not draw on a tag/);
+  assert.equal(stateEvents(tag), 0);
 });
 
 test('R42 state change: 16 s of 9:16 drawing with no piece changing on the word fails; one set, flip or prop act passes', () => {

@@ -958,6 +958,18 @@
    "why": "the cut itself: which pieces of the recording stay (verify_cut.py checks them against the words)"
   },
   {
+   "id": "plan.logos",
+   "kind": "plan",
+   "name": "logos",
+   "owner": "motion-designer",
+   "check": "gate:scene_map.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "official logo file per named product said in the recording (style/names.json); scene_map fails a name with no logo on screen or logo_why (Kamil K11, NOTES_LOG 84)"
+  },
+  {
    "id": "plan.master",
    "kind": "plan",
    "name": "master",

@@ -138,3 +138,57 @@ class SourceScreenTest(unittest.TestCase):
     def test_no_cue_no_rule_and_old_callers_unchanged(self):
         self.assertEqual(self.run_(list(self.WORDS)), [])
         self.assertEqual(scene_map.problems(beats(), specs(), PLAN, TIMES)[0], [])
+
+
+class FactAndWayBackTest(unittest.TestCase):
+    """Kamil K29 (facts: the real screen, highlighted and zoomed) and K39 (NOTES_LOG 116: a way back is a drawn arrow)."""
+    WORDS = SourceScreenTest.WORDS
+    run_ = SourceScreenTest.run_
+
+    def test_k29_fact_without_a_marked_source_fails(self):  # short 3 thought 11: "100 razy" drawn as a big number, no source
+        words = list(self.WORDS); words[21] = " 100"; words[22] = " razy"
+        bad = self.run_(words)
+        self.assertTrue(any("'100 razy'" in b and '"crop"' in b for b in bad), bad)
+        shot = [{"id": "f", "k": "panel", "at": 0.1, "img": "file:///w/src_study.png"}, {"id": "c", "k": "code", "at": 5.0}]
+        self.assertTrue(any("'100 razy'" in b for b in self.run_(words, {"source": "src_study.png"}, shot)))  # neither zoom nor mark
+        zoomed = [dict(shot[0], crop=[0.1, 0.2, 0.5]), shot[1]]
+        self.assertEqual(self.run_(words, {"source": "src_study.png"}, zoomed), [])
+        marked = shot + [{"id": "r", "k": "ring", "at": 1.0}]
+        self.assertEqual(self.run_(words, {"source": "src_study.png", "pieces": ["f", "r"]}, marked), [])
+        self.assertEqual(self.run_(words, {"source": None, "source_why": "an imagined case, no study behind it"}), [])
+
+    def test_k39_way_back_said_but_not_drawn_fails(self):  # short 3 thought 9: "z powrotem" drawn as a form
+        words = list(self.WORDS); words[21] = " z"; words[22] = " powrotem"
+        bad = self.run_(words)
+        self.assertTrue(any("'z powrotem'" in b and '"back"' in b for b in bad), bad)
+        flow = [{"id": "f", "k": "flow", "at": 0.1, "steps": ["a", "b", "c"], "back": [[2, 0, 1.5]]}, {"id": "c", "k": "code", "at": 5.0}]
+        self.assertEqual(self.run_(words, {"shape": "sequence"}, flow), [])
+        self.assertEqual(self.run_(words, {"back_why": "'wraca' here = he comes back to the topic"}), [])
+
+
+class LogoAtTheNameTest(unittest.TestCase):
+    """Kamil K11, NOTES_LOG 84: "wspominam nazwę własną obsydian, to normalne by było, żeby logo wstawić"."""
+    WORDS = SourceScreenTest.WORDS
+
+    def run_(self, words, thought=None, b_els=None, logos=None, n=3):
+        m = beats()
+        m["thoughts"][n].update(thought or {})
+        plan = dict(PLAN, logos=logos) if logos is not None else PLAN
+        return scene_map.problems(m, specs(b_els=b_els), plan, TIMES, words)[0]
+
+    def test_k11_name_said_without_its_logo_fails(self):  # short 2 thought 2: "obsydianę" with no logo on screen
+        words = list(self.WORDS); words[21] = " obsydianę"
+        self.assertTrue(any("'obsidian'" in b and '"logos"' in b for b in self.run_(words)))
+        face = list(self.WORDS); face[16] = " Obsidian"  # said over the face alone: still no logo
+        self.assertTrue(any("'obsidian'" in b for b in self.run_(face, n=2)))
+        els = [{"id": "f", "k": "form", "at": 0.1, "icon": "file:///w/logos/obsidian.svg"}, {"id": "c", "k": "code", "at": 5.0}]
+        self.assertEqual(self.run_(words, b_els=els, logos={"obsidian": "logos/obsidian.svg"}), [])
+        self.assertTrue(self.run_(words, b_els=els, logos={"obsidian": "logos/other.svg"}))  # the card shows another file
+        self.assertEqual(self.run_(words, {"logo_why": "the app is only named in passing, its screen follows"}), [])
+
+    def test_names_are_data_with_whisper_spellings(self):
+        cues = scene_map.name_cues()
+        self.assertTrue(cues["obsidian"].search(" obsydianę") and cues["chatgpt"].search(" czat GPT"))
+        self.assertFalse(cues["claude"].search(" klocki"))
+        self.assertFalse(cues["claude"].search(" Klaudia"))  # a name, not the model (pg-review r2)
+        self.assertTrue(cues["claude"].search(" klaudem"))

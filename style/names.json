@@ -1,0 +1,53 @@
+{
+ "_doc": "Named products said in a recording -> their official logo on screen at the word (Kamil K11, NOTES_LOG 84: 'wspominam nazwę własną obsydian, to normalne by było, żeby logo wstawić'). \"say\" = a regex of the ways Whisper writes the name (lower case, any inflection); scene_map.py fails a thought that says one unless one of its pieces shows the plan's \"logos\"[name] file (img/src/icon/logo) or the thought has \"logo_why\". Data, not code: add a name when a recording says a new product. Logos are the official files, kept in the work dir (plan \"logos\": {name: path}), never redrawn.",
+ "names": {
+  "obsidian": {
+   "say": "obsydian\\w*|obsidian\\w*"
+  },
+  "claude": {
+   "say": "claude\\w*|klod(?!a)\\w*|klaud(?!i)\\w*"
+  },
+  "chatgpt": {
+   "say": "chat\\s?gpt\\w*|czat\\s?gpt\\w*"
+  },
+  "cursor": {
+   "say": "cursor\\w*"
+  },
+  "github": {
+   "say": "git\\s?hub\\w*"
+  },
+  "lovable": {
+   "say": "lovable\\w*|lowebl\\w*"
+  },
+  "supabase": {
+   "say": "supabase\\w*|supabejs\\w*"
+  },
+  "vercel": {
+   "say": "vercel\\w*|wercel\\w*"
+  },
+  "n8n": {
+   "say": "n8n\\w*|n\\s8\\sn"
+  },
+  "notion": {
+   "say": "notion\\w*|noszyn\\w*"
+  },
+  "gemini": {
+   "say": "gemini\\w*"
+  },
+  "anthropic": {
+   "say": "anthropic\\w*|antropik\\w*"
+  },
+  "openai": {
+   "say": "open\\s?ai\\w*"
+  },
+  "linkedin": {
+   "say": "linkedin\\w*|linkedyn\\w*"
+  },
+  "youtube": {
+   "say": "youtube\\w*|jutub\\w*"
+  },
+  "infisical": {
+   "say": "infisical\\w*|infisikal\\w*"
+  }
+ }
+}

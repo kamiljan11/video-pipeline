@@ -25,15 +25,15 @@ step readiness python3 "$P/readiness.py" --check
 step gen python3 gen.py
 step scene_check timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json
 # scene_map: the drawing held to the words (sync, one thought per piece, the real source screen, NOTES_LOG 104); a short whose
-# plan has no map is not held to it (older work dirs)
-if grep -q '"scene_map"' plan.json; then step scene_map python3 "$P/scene_map.py" plan.json; fi
+# plan has no map fails here (required since phase C 2026-12-05; film_check short.scene_map fails too)
+step scene_map python3 "$P/scene_map.py" plan.json  # required: a short draws from its thoughts (K28 K29 K39, phase C)
 step edl nice python3 "$P/build_edl.py" plan.json
 # card_clock (short "bramka" i1 2026-12-05): a gen.py that times its cards on the film reads the cut it just made, so it runs
 # again on this edl.json and the cut is rebuilt with the film-timed cards (same keeps = same segments)
 if grep -q 'card_clock' gen.py; then
   step gen2 python3 gen.py
   step scene_check2 timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json
-  if grep -q '"scene_map"' plan.json; then step scene_map2 python3 "$P/scene_map.py" plan.json; fi
+  step scene_map2 python3 "$P/scene_map.py" plan.json
   step edl2 nice python3 "$P/build_edl.py" plan.json
 fi
 step accepted python3 "$P/accepted.py" .  # Kamil's accepted look (style/NOTES_LOG rows): no regression before the render
