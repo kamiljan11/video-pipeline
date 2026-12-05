@@ -22,14 +22,17 @@ test('file props become data URLs; scenes without props come back unchanged', ()
   assert.deepEqual(other, { type: 'end' });
 });
 
-test('a prop is checked (src, w, idle) and drawn with its idle loop after landing', () => {
+test('a prop is checked (src, w, idle) and drawn settled by default, float only when asked', () => {
   const sp = { id: 's', type: 'scene', dur: 4, els: [{ k: 'prop', id: 'p', x: 0, y: 0, w: 60, idle: 'spin' }] };
   const bad = checkScene(sp).join('\n');
   assert.match(bad, /"src" = ph:/); assert.match(bad, /"w" = the prop width/); assert.match(bad, /"idle" = float/);
   const ok = resolveProps([{ ...sp, els: [{ k: 'prop', id: 'p', x: 0, y: 0, w: 400, at: 1, src: 'ph:scales', tone: 'bad', label: 'Waga' }] }], '.')[0];
   assert.deepEqual(checkScene(ok), []);
   const html = scene(ok, esc, icon);
-  assert.match(html, /class="prs"/); assert.match(html, /prfloat 3\.2s ease-in-out 1\.50s infinite/); assert.match(html, />Waga</);
+  assert.match(html, /class="prs"/); assert.match(html, />Waga</);
+  assert.doesNotMatch(html, /animation:prfloat/);  // default = settle and hold (Kamil 2026-12-05: props must not hang and float)
+  const fl = scene({ ...ok, els: [{ ...ok.els[0], idle: 'float' }] }, esc, icon);
+  assert.match(fl, /prfloat 3\.2s ease-in-out 1\.50s infinite/);  // float only when asked by name
 });
 
 test('a prop laid "over" its subject is not a clash; over another piece it still is', async () => {

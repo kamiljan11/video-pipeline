@@ -655,9 +655,11 @@ const PIECES = {
     }).join('');
     return { inner: `${e.title ? `<div class="cdh">${esc(e.title)}</div>` : ''}<div class="bd">${lines}</div>` };
   },
-  // a metaphor object: inline library SVG coloured by the tone, or a cut-out picture; "idle" float/tilt/pulse after it lands
+  // a metaphor object: inline library SVG coloured by the tone, or a cut-out picture; "idle" float/tilt/pulse after it lands.
+  // Default = settle and hold ("none"): a prop that floats forever reads as hanging (Kamil 2026-12-05; huashu-art-motion rule:
+  // the subject settles, only the environment keeps moving). Ask for "float" by name when a hover is the point.
   prop: (e, { esc, tn, at, pp }) => {
-    const idle = e.idle ?? 'float';
+    const idle = e.idle ?? 'none';
     const loop = idle === 'none' ? '' : `animation:pr${idle} ${idle === 'pulse' ? 1.6 : 3.2}s ease-in-out ${f2(at + 0.5)}s infinite both`;
     const art = e.svg ?? `<img class="pri" src="${esc(e.img)}" alt="">`;
     let body = `<div class="prw" style="${loop}">${art}</div>`;
