@@ -47,3 +47,14 @@ def test_density_cap_keeps_impacts():
 def test_code_typing_ticks():
     ev = scene_sfx.events(sc([{"k": "code", "at": 0.0, "cps": 10, "lines": ["x" * 30]}]))
     assert [n for _, n in ev].count("type") == 5
+
+
+def test_malformed_element_loses_its_sounds_not_the_render(capsys):
+    # pg-review 2026-12-05: a number where a list belongs raised TypeError and stopped make_beds
+    spec = {"type": "scene", "id": "s", "dur": 4, "els": [
+        {"k": "chip", "id": "bad", "at": 1, "pulse_at": 5},
+        {"k": "chip", "id": "ok", "at": 2},
+    ]}
+    out = scene_sfx.events(spec)
+    assert all(t >= 2 for t, _ in out) and out
+    assert "bad" in capsys.readouterr().err

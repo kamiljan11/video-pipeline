@@ -12,6 +12,7 @@ MAX_PER_S per second on average over the scene. A spec with "sfx_auto": false ma
 from __future__ import annotations
 
 import math
+import sys
 
 MIN_GAP = 0.14  # s between two kept sounds
 MAX_PER_S = 2.2  # average density cap over the scene
@@ -80,8 +81,12 @@ def events(spec: dict) -> list[tuple[float, str]]:
         return []
     raw = []
     for e in spec.get("els") or []:
-        if isinstance(e, dict):
+        if not isinstance(e, dict):
+            continue
+        try:
             raw += _el_events(e)
+        except (TypeError, ValueError) as err:  # a malformed element loses its sounds, never the render (pg-review 2026-12-05)
+            print(f"scene_sfx: skipped sounds of element {e.get('id', '?')} ({e.get('k', '?')}) in scene {spec.get('id', '?')}: {err}", file=sys.stderr)
     dur = _f(spec.get("dur"))
     raw = sorted((t, n) for t, n in raw if t >= 0 and (dur is None or t < dur))
     kept: list[tuple[float, str]] = []
