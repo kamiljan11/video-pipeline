@@ -84,24 +84,38 @@ def head_cut(m: np.ndarray) -> bool:
     return bool((m[:TOP_ROWS].mean(axis=0) > TOP_ALPHA).mean() > TOP_COLS)
 
 
-def mattes(src: Path, crop: str, w: int, h: int, wins: list[tuple[float, float]]) -> Iterator[np.ndarray]:
+def mattes(src: Path, crop: str, w: int, h: int, wins: list[tuple[float, float]], cuts: frozenset[int] = frozenset()) -> Iterator[np.ndarray]:
     m = Matter(RATIO)
     zero = np.zeros((h, w), np.float32)
+    was_in = False
     for i, fr in enumerate(frames(src, crop, w, h)):
-        yield m(fr) if inside(i / FPS, wins) else zero
+        if not inside(i / FPS, wins):
+            yield zero; was_in = False
+            continue
+        if i in cuts or not was_in:
+            m.reset(fr)  # a jump cut, or a window after a gap: the recurrent state still holds an earlier shot
+        was_in = True
+        yield m(fr)
+
+
+def cut_frames(spec: str) -> frozenset[int]:
+    """--cuts "t,t,..." (output seconds where a shot starts) -> frame indices"""
+    return frozenset(round(float(x) * FPS) for x in spec.split(",") if x.strip())
 
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", required=True); ap.add_argument("--crop", required=True); ap.add_argument("--size", required=True)
     ap.add_argument("--win", required=True); ap.add_argument("--out", required=True)
+    ap.add_argument("--cuts", default="", help="output seconds where a new shot starts (rough.mkv's segment starts)")
     a = ap.parse_args(argv)
     src, out = Path(a.src), Path(a.out)
     w, h = (int(x) for x in a.size.split(":"))
     if not (0 < w <= 2160 and 0 < h <= 3840) or len(a.crop.split(":")) != 4 or not all(x.isdigit() for x in a.crop.split(":")):
         raise SystemExit(f"breakout: bad --size {a.size!r} or --crop {a.crop!r}")
     wins = windows(a.win)
-    k = key(src, [a.crop, a.size, a.win])
+    cuts = cut_frames(a.cuts)
+    k = key(src, [a.crop, a.size, a.win, a.cuts])
     done = out.with_name(f"{out.stem}.{k}.done")
     if out.exists() and done.exists():
         print(f"breakout: reuse {out}")
@@ -111,7 +125,7 @@ def main(argv: list[str]) -> int:
                             "-i", "-", "-c:v", "ffv1", "-pix_fmt", "gray", str(tmp)], stdin=subprocess.PIPE)
     assert enc.stdin is not None
     n = cut = shown = 0
-    for mt in clean_edges(mattes(src, a.crop, w, h, wins)):
+    for mt in clean_edges(mattes(src, a.crop, w, h, wins, cuts), cuts):
         if inside(n / FPS, wins, pad=0.0):
             shown += 1; cut += head_cut(mt)
         enc.stdin.write((np.clip(mt, 0, 1) * 255).round().astype(np.uint8).tobytes()); n += 1

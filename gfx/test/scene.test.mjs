@@ -264,3 +264,17 @@ test('text [x] = serif words on a growing band of the tone (clone test 2026-12-0
   assert.match(h, /<b>5<\/b> design skills <span class="tband"><i class="tbg" style="background:#ff8a3d;animation:scgrow .4s [^"]* 1\.20s both"><\/i><em>for gorgeous sites<\/em><\/span>/);
   assert.doesNotMatch(scene(ok([{ k: 'text', id: 't', x: 0, y: 0, t: 'plain' }]), esc, icon), /tband"/);
 });
+
+test('fan: one dealt card per entry, long words break with a hyphen, its CSS only in a scene with a fan', () => {
+  const sp = ok([{ k: 'fan', id: 'f', x: 60, y: 300, w: 940, at: 0.5, cards: [{ text: 'Impeccable', icon: 'zap' }, { text: 'Better UI' }, { text: 'Taste' }] }]);
+  assert.deepEqual(checkScene(sp), []);
+  const h = scene(sp, esc, icon);
+  assert.equal((h.match(/class="fc"/g) || []).length, 3);
+  assert.match(h, /animation:fandeal .55s \S+ 0\.50s both/);
+  assert.match(h, /animation:fandeal .55s \S+ 0\.68s both/);  // the next card one step later
+  assert.match(h, /@keyframes fandeal/);
+  assert.doesNotMatch(h, /Better&shy;/);  // a word that fits is not broken (kt glues "UI" on with a no-break space)
+  assert.doesNotMatch(scene(ok([{ k: 'chip', id: 'c', x: 0, y: 0, text: 'x' }]), esc, icon), /fandeal/);
+  for (const cards of [[], [{ text: 'a' }], Array(7).fill({ text: 'a' }), [{ text: 'a' }, null]])
+    assert.ok(checkScene(ok([{ k: 'fan', id: 'f', x: 0, y: 0, cards }])).some(b => b.includes('"cards" = 2-6')), JSON.stringify(cards));
+});

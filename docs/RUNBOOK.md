@@ -58,3 +58,6 @@ Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_s
   albo plik słów (`base.cw.json`, np. koniec słowa sklejonego przez ASR), nie regułę. Reguła zmienia się tylko z nowym wierszem
   NOTES_LOG i słowami Kamila.
 - `FAIL scene_check`: `scene_check.log` linie `CLASH`: przesuń element, skróć tekst, wcześniej wejście / dłuższa karta.
+
+## Muzyka z ACE-Step przed publikacją (ADR-0039)
+Film z `"music_source": "ace"` w `edl.json` (albo `"source": "ace"` w `render/music_ledger.json`): najpierw prywatny upload i YouTube Studio > Checks (Content ID). Zgłoszenie -> przebuduj podkład z innym `seed`/`caption` albo synth (usuń `music_engine` z planu). Dane treningowe ACE-Step nie są ujawnione, więc sprawdzamy każdy utwór (decyzja Kamila przy publikacji).

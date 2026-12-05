@@ -4278,6 +4278,54 @@
     "long": "report",
     "short": "report"
    }
+  },
+  {
+   "id": "piece.fan",
+   "kind": "piece",
+   "name": "fan",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "clone test 2026-12-05 (morenicksaraev1): numbered option cards dealt one by one; NOTES_LOG 105"
+  },
+  {
+   "id": "plan.music_engine",
+   "kind": "plan",
+   "name": "music_engine",
+   "owner": "dzwiekowiec",
+   "check": "gate:music/ace_bed.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "ADR-0039: ACE-Step bed per film, synth fallback; NOTES_LOG 103"
+  },
+  {
+   "id": "pfx.cards",
+   "kind": "pfx",
+   "name": "cards",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.tilt",
+   "kind": "pfx",
+   "name": "tilt",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
   }
  ]
 }

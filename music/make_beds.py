@@ -233,8 +233,27 @@ pal = edl.get("music_palette")
 if pal is not None and not (isinstance(pal, dict) and isinstance(pal.get("name"), str) and type(pal.get("key", 0)) is int):
     sys.exit(f"music_palette: {{\"name\": <palette>, \"key\": <semitones -6..6>}}, got {pal!r}")
 pal_args = ["--palette", pal["name"], "--key", str(pal.get("key", 0))] if pal else []
-subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "gen_music.py"), os.path.join(od, "music.wav"), f"{total + 1:.2f}",
-                str(edl.get("music_seed", 7)), *([json.dumps(moods)] if moods else []), *pal_args], check=True)
+# "music_engine": {"name": "ace", "caption", "bpm", "key", "seed"} = a bed from ACE-Step 1.5 (music/ace_bed.py: real instruments,
+# any genre; Kamil 2026-12-05 "nie zostawiamy rzeczy bez wprowadzania"). Any failure (no venv, bad field, generation error)
+# is printed and the synth bed below is made instead: the film never waits on the engine.
+eng, ace_ok = edl.get("music_engine"), False
+if isinstance(eng, dict) and eng.get("name") == "ace":
+    sys.path.insert(0, os.path.dirname(__file__))
+    import ace_bed  # next to this script; its plan half needs no torch
+    apy = ace_bed.ACE_HOME / ".venv" / "bin" / "python"
+    try:
+        ace_bed.request(eng, total + 1)
+        if not apy.exists():
+            raise FileNotFoundError(f"no ACE-Step venv {apy} (set ACE_HOME)")
+        subprocess.run([str(apy), os.path.join(os.path.dirname(__file__), "ace_bed.py"), os.path.join(od, "music.wav"), f"{total + 1:.2f}",
+                        json.dumps({k: v for k, v in eng.items() if k != "name"})], check=True, timeout=3600)
+        ace_ok = True
+    except (ValueError, OSError, subprocess.SubprocessError) as e:
+        print(f"make_beds: ACE-Step bed failed, synth bed instead: {e}", file=sys.stderr)
+if not ace_ok:
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "gen_music.py"), os.path.join(od, "music.wav"), f"{total + 1:.2f}",
+                    str(edl.get("music_seed", 7)), *([json.dumps(moods)] if moods else []), *pal_args], check=True)
+edl["music_source"] = "ace" if ace_ok else "synth"  # what the viewer hears, for the report and the ledger
 # the palette this project used: film_check.py keeps the next film from reusing it (Kamil: a new music every film). A fragment
 # test (FRAGMENT.json, fragment.py) is a piece of a film, not a film: 2026-11-14 its entry made the whole long "the same
 # music as the last film", although that entry was a piece of the same long. So a fragment test writes no entry.
@@ -249,7 +268,8 @@ if pal and not (Path(edl_p).resolve().parent / "FRAGMENT.json").exists():
             if not isinstance(led, dict): raise TypeError(f"not an object of entries: {type(led).__name__}")
             work = str(Path(edl_p).resolve().parent)
             led[f"{work}::{edl.get('name', '')}"] = {"work": work, "film": edl.get("name", ""), "name": pal["name"],
-                                                     "key": pal.get("key", 0), "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+                                                     "key": pal.get("key", 0), "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                                     "source": edl["music_source"], **({"caption": eng["caption"]} if ace_ok else {})}
             tmp.write_text(json.dumps(led, indent=1, ensure_ascii=False)); os.replace(tmp, led_p)  # whole file or none
     except (OSError, ValueError, TypeError) as e:  # the ledger only guards the next film; the bed itself is done
         tmp.unlink(missing_ok=True)

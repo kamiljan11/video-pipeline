@@ -1,0 +1,35 @@
+# ADR-0039 — Music bed from ACE-Step 1.5, our synth as the fallback
+
+Data: 2026-12-05 | Status: przyjete (agent; odsłuch Kamila na i9) | Drzwi: dwukierunkowe | Przeglad: 2027-01-05
+
+**Kontekst:** our bed is numpy synthesis (`music/gen_music.py`, 6 palettes). Kamil rejected it twice (NOTES_LOG 47
+2026-11-15 "inne źródło muzyki niż własny syntezator", 60 2026-11-22 "ciągle tę samą muzykę"). The bakeoff 2026-11-22
+(`~/Dane/bakeoff/acestep`, research MUSIC-GAP) installed ACE-Step 1.5 and generated 3 tracks, but nothing wired it in. Kamil
+2026-12-05: "co tam masz poinstalowane i nie popodpinane ... nie chcemy zostawiać rzeczy, które staramy się ulepszyć".
+
+**Kryteria:** (1) the sound (real instruments, a new genre per film); (2) the film never waits on a broken engine; (3) cost
+and licence; (4) Content ID risk.
+
+| Kryterium (waga %) | A: numpy synth only | B: ACE-Step per film, synth fallback | C: library tracks (YouTube Audio Library) |
+|---|---|---|---|
+| Sound (40 %) | 2: sine/saw timbres, rejected twice | 4: produced instrumentals from a text prompt, BPM/key/length | 4: real tracks, fixed length |
+| Never blocks (25 %) | 5 | 4: any failure -> synth bed + message (`make_beds.py`) | 3: manual pick, retarget to length |
+| Cost / licence (20 %) | 5 | 4: MIT code and weights, local CPU ~3 min per 60 s, cached | 4: free, licence per track |
+| Content ID (15 %) | 5: nothing to match | 2: training data not disclosed, check per published track | 3: known tracks can be claimed |
+| **Suma wazona** | 3.8 | 3.7 | 3.6 |
+
+**Decyzja:** B as a per-film option, `music_engine` in the plan (`music/ace_bed.py`). The weighted sums are close: what decides
+is criterion 1, the one Kamil rejected A on twice. A stays the default and the fallback. Content ID: a film with
+`music_source: "ace"` (edl, music ledger) gets a private upload + YouTube Studio Checks before it goes public (Kamil's action,
+RUNBOOK).
+
+**Instalacja (czysta maszyna):** `ACE_HOME` (default `~/Dane/bakeoff/acestep`): `git clone https://github.com/ace-step/ACE-Step-1.5 $ACE_HOME/src`,
+venv python 3.12 in `$ACE_HOME/.venv`, torch CPU wheel from download.pytorch.org, requirements from `requirements-rocm-linux.txt`,
+the package with `--no-deps`; weights `ACE-Step/Ace-Step1.5` (Hugging Face, MIT, ~9.4 GB) into `$ACE_HOME/src/checkpoints`
+(acestep-v15-turbo, vae, Qwen3-Embedding-0.6B). Generation runs offline (`HF_HUB_OFFLINE=1`). Bakeoff record: research
+MUSIC-GAP-2026-11-22 §"Instalacja".
+
+Koszt cykliczny: 0 zł/mies (local CPU, cache `~/.cache/ace-beds`).
+
+**Konsekwencje:** + a new genre per film, real instruments; − 12 GB on disk, ~3 min CPU per minute of music, one more venv
+outside the repo, a Content ID check per published film; moods (`music_moods`) are not followed by ACE yet (one track per film).

@@ -152,3 +152,7 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | `caption_band` | klucz sceny 9:16 [y0, y1] w px kadru: pas napisów, który zostaje pusty; scena pełnoekranowa rysuje nad NIM i POD nim (stała kamera, `safe_h` do y 1640); build_edl sprawdza, że pas obejmuje linię napisów (NOTES_LOG 94) |
 | `snap_to_cuts` | `framing.snap_to_cuts` w build_edl: początek / koniec karty 9:16 bliżej niż 0.15 s od cięcia ląduje na cięciu (bez mignięcia twarzy; nie w shortach podcastu) |
 | `r_no_flash` | reguła `accepted.py`: twarz sama między kartami albo przed pierwszą trwa >= 0.5 s albo wcale (NOTES_LOG 95) |
+| `card_hold` | `framing.card_hold` w assemble: gdy snap_to_cuts wydłużył okno karty, a jej .mov ma długość ze specu, ostatnia klatka karty jest trzymana (tpad) do końca okna; bez tego kafelek twarzy wisiał sam 2-3 klatki (NOTES_LOG 102) |
+| `clean_edges(cuts)` | `behind.clean_edges`: średnia maski osoby z kilku klatek, która nie sięga przez cięcie (`cuts` = klatki nowych ujęć); breakout.py zeruje też stan RVM na cięciu i na starcie okna (duch poprzedniego ujęcia, NOTES_LOG 102) |
+| `music_engine` / `music_source` | klucz planu: podkład z ACE-Step 1.5 (`music/ace_bed.py`, ADR-0039); `music_source` w edl i ledgerze = co faktycznie gra ("ace" albo "synth" po awarii) |
+| `fan` | kawałek sceny: 2-6 numerowanych kart w wachlarzu (numer szeryfowy, kafel ikony, etykieta), rozdawane po kolei; pola `cards` [{text, icon, at}], `w`, `tilt`, `step` (NOTES_LOG 105) |

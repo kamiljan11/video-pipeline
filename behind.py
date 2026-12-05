@@ -13,6 +13,7 @@ Run by gfx/render.mjs after its renders (an EDL that is not built yet = later) a
 --edl: only that film's cards, on its final EDL.
 """
 import ast
+import bisect
 import contextlib
 import hashlib
 import json
@@ -27,7 +28,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from itertools import pairwise
 from pathlib import Path
 
@@ -146,6 +147,12 @@ class Matter:
         self.rec = [np.asarray(r) for r in outs[2:]]
         return np.asarray(outs[1])[0, 0]
 
+    def reset(self, rgb: np.ndarray, warm: int = 3) -> None:
+        """a new shot: forget the recurrent state (it holds the previous shot's person) and settle it on this frame"""
+        self.rec = [np.zeros([1, 1, 1, 1], np.float32)] * 4
+        for _ in range(warm):
+            self(rgb)
+
 
 def _shifted(a: np.ndarray, dy: int, dx: int) -> np.ndarray:
     """a moved by (dy, dx) with its edge pixels repeated: no person comes in from outside the frame"""
@@ -172,20 +179,28 @@ def feather(a: np.ndarray, sigma: float) -> np.ndarray:
     return out
 
 
-def clean_edges(mattes: Iterator[np.ndarray]) -> Iterator[np.ndarray]:
+def clean_edges(mattes: Iterator[np.ndarray], cuts: Iterable[int] = ()) -> Iterator[np.ndarray]:
     """each matte as the mean of CLEAN_FRAMES centred on it (fewer at the start and the end), choked and feathered; one
-    matte of look-ahead, so the stream comes out one frame later and just as long"""
-    half, win = CLEAN_FRAMES // 2, []
+    matte of look-ahead, so the stream comes out one frame later and just as long. `cuts` = frame indices where a new shot
+    starts: the mean never reaches across one (Kamil 2026-12-05 i8b 14.79 s: the first frame after a jump cut carried a
+    grey ghost of the previous shot's matte over the speaker tile)."""
+    half, cut = CLEAN_FRAMES // 2, sorted(set(cuts))
+    def shot(i: int) -> int:
+        return bisect.bisect_right(cut, i)
     def out(m: list[np.ndarray]) -> np.ndarray:
         return np.clip(feather(choke(np.mean(m, axis=0), CHOKE), FEATHER), 0, 1).astype(np.float32)
-    k = 0  # index of the next matte to give
+    win: dict[int, np.ndarray] = {}
+    def give(j: int) -> np.ndarray:
+        r = out([win[i] for i in range(j - half, j + half + 1) if i in win and shot(i) == shot(j)])
+        win.pop(j - half, None)
+        return r
+    n = k = 0  # n = mattes read, k = index of the next matte to give
     for m in mattes:
-        win.append(m)
-        if len(win) - 1 - k >= half:
-            yield out(win[max(0, k - half):k + half + 1]); k += 1
-            if k > half: win.pop(0); k -= 1
-    while k < len(win):
-        yield out(win[max(0, k - half):k + half + 1]); k += 1
+        win[n] = m; n += 1
+        if n - 1 - k >= half:
+            yield give(k); k += 1
+    while k < n:
+        yield give(k); k += 1
 
 
 def cut_out(rgba: np.ndarray, person: np.ndarray | None) -> np.ndarray:

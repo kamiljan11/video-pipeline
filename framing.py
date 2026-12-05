@@ -255,6 +255,15 @@ def tall_crop(w: int, h: int, face_y: float, bw: int, bh: int, hr: int, anc: flo
     return bt, ch, y0
 
 
+def card_hold(dur: float, frames: int, fps: float = 30.0) -> float:
+    """Seconds the card's last frame must be held so its file fills its EDL window. snap_to_cuts moves a start onto the cut
+    and lengthens "dur" by the move, but the .mov was rendered from the spec's shorter dur: the file then ended up to 0.15 s
+    before the face box / captions of its window did (Kamil 2026-12-05 i8b 19.6 s: 3 frames of the split face tile over the
+    full-frame face, "cos glitchuje"). Under half a frame = 0 (rounding)."""
+    gap = dur - frames / fps
+    return round(gap, 3) if gap > 0.5 / fps else 0.0
+
+
 def snap_to_cuts(segs: list[dict], ovs: list[dict], snap: float) -> list[str]:
     """A card ("at", "dur" in output seconds) that starts less than `snap` after a cut (a segment start, 0 included) starts on
     it and keeps its end, and one that ends less than `snap` from a later cut ends on it: the frames between would show

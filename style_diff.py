@@ -24,6 +24,7 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 BANDS = HERE / "style" / "ref_bands.json"
+CREATORS = HERE / "style" / "ref_creators.json"
 MIN_N = 5  # a numeric band from fewer refs, or with p10 == p90, gives "?" instead of a verdict
 
 # (dotted path in style_measure.analyse output, what it means for Kamil)
@@ -121,6 +122,30 @@ def table(rows: list[tuple[str, str, str, str]]) -> str:
     return "\n".join(lines) + f"\n\nstyle_diff: {out} of {len(rows)} metrics outside the refs' band"
 
 
+def creators(path: Path = CREATORS) -> dict[str, str]:
+    """ref folder -> creator (style/ref_creators.json); a folder not in it is its own creator"""
+    if not path.exists():
+        return {}
+    try:
+        m = json.loads(path.read_text())
+    except ValueError as e:  # a broken map only loses the grouping, not the comparison
+        print(f"style_diff: {path} unreadable ({e}): each ref folder counts as its own creator", file=sys.stderr)
+        return {}
+    return {k: v for k, v in m.items() if not k.startswith("_") and isinstance(v, str)} if isinstance(m, dict) else {}
+
+
+def closest(ours: dict[str, Any], allb: dict[str, Any], who: dict[str, str], top: int = 4) -> str:
+    """the creators whose band ours fits best; a creator with several channels counts once, with its best channel"""
+    fit: dict[str, tuple[int, str]] = {}
+    for c, b in allb.items():
+        if c == "all":
+            continue
+        n, name = sum(r[3] == "ok" for r in compare(ours, b)), who.get(c, c)
+        if name not in fit or n > fit[name][0]:
+            fit[name] = (n, c)
+    return ", ".join(f"{name} {n}" + (f" ({c})" if name != c else "") for name, (n, c) in sorted(fit.items(), key=lambda x: -x[1][0])[:top])
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["bands"]:
         ap = argparse.ArgumentParser(prog="style_diff.py bands")
@@ -155,9 +180,9 @@ def main(argv: list[str]) -> int:
         print(f"style_diff: no creator {a.creator!r} in {a.bands}: {', '.join(allb)}", file=sys.stderr)
         return 2
     print(f"## vs {a.creator}\n\n" + table(compare(ours, allb[a.creator])))
-    fit = {c: sum(r[3] == "ok" for r in compare(ours, b)) for c, b in allb.items() if c != "all"}
-    if fit:
-        print("closest styles (metrics inside the band): " + ", ".join(f"{c} {n}" for c, n in sorted(fit.items(), key=lambda x: -x[1])[:4]))
+    near = closest(ours, allb, creators())
+    if near:
+        print("closest styles (metrics inside the band): " + near)
     return 0
 
 

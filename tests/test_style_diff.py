@@ -58,6 +58,14 @@ class StyleDiffTest(unittest.TestCase):
             self.assertEqual(style_diff.main([str(d / "ours.mp4"), "--bands", str(d / "b.json"), "--creator", "nobody"]), 2)
         self.assertEqual(style_diff.main(["x.mp4", "--bands", str(d / "missing.json")]), 2)
 
+    def test_one_creator_with_several_channels_is_named_once(self):
+        band = {"cuts.per_min": {"p10": 10, "p50": 15, "p90": 20, "n": 9}}
+        allb = {"all": band, "chan_a": band, "chan_b": band, "other": {"cuts.per_min": {"p10": 1, "p50": 2, "p90": 3, "n": 9}}}
+        out = style_diff.closest({"cuts.per_min": 15}, allb, {"chan_a": "Nick", "chan_b": "Nick"})
+        self.assertEqual(out.count("Nick"), 1)
+        self.assertTrue(out.startswith("Nick 1 (chan_"))
+        self.assertIn("other 0", out)
+
 
 if __name__ == "__main__":
     unittest.main()

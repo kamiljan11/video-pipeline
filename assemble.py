@@ -6,6 +6,7 @@ edl.json: {"sources": {"A": "/path.mp4"}, "segments": [{"src":"A","in":1.2,"out"
 Stage 1: each segment -> intermediate (accurate cut, zoom/crop, 12ms audio fades)
 Stage 2: concat + overlays + audio master + grade -> final."""
 import hashlib
+import itertools
 import json
 import os
 import subprocess
@@ -319,10 +320,6 @@ pbar = (f",drawbox=x=0:y=ih-8:w=iw*min(t/{body:.3f}\\,1):h=8:color=0x{themes.bar
 TAIL_PAD = f",settb=1/{chunks.FPS},tpad=stop_mode=clone:stop_duration={tail}" if tail else ""
 fc.append(f"[0:v]{grade}" + TAIL_PAD + pbar + "[v0]")
 last = "v0"
-if edl.get("progress") == "fill":  # overlay evaluates x on every frame
-    # barely there: 6 px at half strength (Kamil 2026-11-23 "na dole taki pasek leciutko widoczny od poczatku video")
-    fc.append(f"color=c=0x{themes.bar_hex(THEME)}@0.5:s={W}x6:r=30,format=rgba[pbar]")
-    fc.append(f"[v0][pbar]overlay=x='-w+w*min(t/{body:.3f},1)':y=H-6:shortest=1:enable='lt(t,{body:.3f})'[vbar]"); last = "vbar"
 # stock b-roll (build_edl "broll"): full-frame cutaway under graphics and captions, picture only (the voice goes on);
 # its inputs come after the graphics and the pip images, so their input numbers stay as they were
 BROLL = edl.get("broll", [])
@@ -348,6 +345,7 @@ for o in splits: sgroups.setdefault((tuple(o.get("face_box") or gfx_types.SPLIT[
 # The tile and the head come from ONE tall crop (tile + HR rows above it, face_anchor = face point in that tall box); breakout.py
 # (matte/.venv) writes the person matte of that crop, frame for frame with rough.mkv, and the cut-out person goes over the tile.
 BRK = {}  # group index -> matte file
+seg_starts = list(itertools.accumulate((s["out"] - s["in"] for s in edl["segments"][:-1]), initial=0.0))[1:]  # jump cuts in rough.mkv
 if splits:
     fc.append(f"[{last}]split={len(sgroups) + 1}[vsb]" + "".join(f"[splitsrc{i}]" for i in range(len(sgroups)))); last = "vsb"
     for i, ((bx, by, bw, bh), anc, fz, hr) in enumerate(sgroups):
@@ -360,7 +358,8 @@ if splits:
             mpy = str(Path(__file__).resolve().parent / "matte" / ".venv" / "bin" / "python")
             if not os.path.exists(mpy): sys.exit(f"assemble: \"breakout\" needs the matting venv {mpy} (README: text behind the speaker)")
             subprocess.run([mpy, str(Path(__file__).resolve().parent / "breakout.py"), "--src", rough, "--crop", f"{W}:{ch}:0:{y0}",
-                            "--size", f"{bw}:{bt}", "--win", win, "--out", BRK[i]], check=True)
+                            "--size", f"{bw}:{bt}", "--win", win, "--cuts", ",".join(f"{c:.3f}" for c in seg_starts),
+                            "--out", BRK[i]], check=True)
             fc.append(f"[splitsrc{i}]crop={W}:{ch}:0:{y0},scale={bw}:{bt}:flags=lanczos,format=yuva444p,split=2[sft{i}][stall{i}]")
             fc.append(f"[stall{i}]crop={bw}:{bh}:0:{hr}[sf{i}]")
         elif fz >= 1.0:
@@ -398,11 +397,19 @@ if pips:
     M = 72
     pip_en = "+".join(f"between(t{E},{o['at'] + 0.25:.3f}{E},{o['at'] + o['dur'] - 0.3:.3f})" for o in pips)
     pip_x, pip_y = W - PS - M, H - PS - M - 20
+def card_frames(f):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
+                        "stream=nb_read_packets", "-of", "csv=p=0", f], capture_output=True, text=True, check=True)
+    return int(r.stdout.strip())
+
+
 for k, o in enumerate(edl.get("overlays", [])):
     card_slots.append((len(inputs), o["at"], o.get("dur", float("inf"))))  # no length = on screen in every window
     inputs += [*CARD_IN, "-itsoffset", f"{o['at']:.3f}", "-i", o["file"]]
     sc = f"scale={W}:{H}," if vertical else ""
-    fc.append(f"[{k+1}:v]{sc}format=yuva444p10le[g{k}]")
+    hold = framing.card_hold(o["dur"], card_frames(o["file"]), chunks.FPS) if "dur" in o else 0.0  # framing.card_hold: a card moved
+    hd = f"tpad=stop_mode=clone:stop_duration={hold:.3f}," if hold else ""  # onto its cut ends with its window, not before
+    fc.append(f"[{k+1}:v]{sc}{hd}format=yuva444p10le[g{k}]")
     fc.append(f"[{last}][g{k}]overlay=eof_action=pass:format=auto[v{k+1}]"); last = f"v{k+1}"
 if pips:
     frame = themes.pip_frame(THEME)
@@ -471,6 +478,11 @@ if corners:  # after the cards: a ring in the theme accent, the face circle on i
     fc.append(f"[vcr][cbox]overlay={CN['x']}:{CN['y']}:enable={c_en}:shortest=1[vcc]"); last = "vcc"
 if edl.get("subs"):
     fc.append(f"[{last}]subtitles='{edl['subs']}':force_style='{edl.get('sub_style','')}'[vs]"); last = "vs"
+if edl.get("progress") == "fill":  # overlay evaluates x on every frame
+    # barely there: 6 px at half strength (Kamil 2026-11-23 "na dole taki pasek leciutko widoczny od poczatku video"). Last in the
+    # chain, over cards and captions: drawn first it was hidden under every full-screen card (short i9, Kamil 2026-12-05)
+    fc.append(f"color=c=0x{themes.bar_hex(THEME)}@0.5:s={W}x6:r=30,format=rgba[pbar]")
+    fc.append(f"[{last}][pbar]overlay=x='-w+w*min(t/{body:.3f},1)':y=H-6:shortest=1:enable='lt(t,{body:.3f})'[vbar]"); last = "vbar"
 # with voice_clean "dfn" the default chain has no afftdn and no acompressor: both lowered the measured voice quality (voice_clean.py)
 audio = edl.get("audio", voice_clean.CHAIN if edl.get("voice_clean") == "dfn" else
                 "highpass=f=70,afftdn=nf=-30,acompressor=threshold=-20dB:ratio=3:attack=10:release=150:makeup=2,loudnorm=I=-14:TP=-1.0:LRA=9")

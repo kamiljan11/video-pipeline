@@ -36,8 +36,18 @@ export const TIED = ['line', 'cursor', 'ring', 'stamp', 'check', 'tag'];  // pie
 // text [band] (clone test 2026-12-05): its CSS goes in only when a text piece uses one
 const BAND_CSS = `<style>.scene .text .tband{position:relative;display:inline-block;padding:0 .18em;color:#fff}.scene .text .tband em{position:relative;font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700}
 .scene .text .tbg{position:absolute;inset:4% 0 0 0;transform-origin:left}</style>`;
+// fan (clone test 2026-12-05, morenicksaraev1 AHnu2aWEiX0 "5 design skills"): numbered cards in an overlapping fan, each with a
+// serif italic number, an icon tile and a label, dealt in one by one (drop, overshoot, settle on its own tilt); Kamil 2026-12-05
+// on our flat 5-step row next to his: "jaka różnica potężna jakościowa ... ma animacje przy tych kartach"
+const FAN_MIN = 34;
+const FAN_CSS = `<style>.scene .fan{position:relative}.scene .fan .fc{position:absolute;top:0;box-sizing:border-box;border-radius:22px;background:#fff;
+border:4px solid;box-shadow:0 18px 40px rgba(20,24,30,.16);padding:22px 20px;transform-origin:50% 120%}
+.scene .fan .fn{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;line-height:1}
+.scene .fan .fi{display:flex;align-items:center;justify-content:center;border-radius:18px;margin:14px 0}.scene .fan .fi svg{width:55%;height:55%}
+.scene .fan .fl{font-weight:800;line-height:1.05;color:#16181d;hyphens:manual}
+@keyframes fandeal{0%{opacity:0;transform:translateY(-140px) rotate(calc(var(--r) - 14deg)) scale(.9)}60%{opacity:1;transform:translateY(10px) rotate(calc(var(--r) + 3deg)) scale(1.02)}100%{opacity:1;transform:translateY(0) rotate(var(--r)) scale(1)}}</style>`;
 export const KINDS = ['win', 'file', 'term', 'chip', 'node', 'chat', 'you', 'line', 'stamp', 'text', 'bar', 'stat', 'check', 'cursor', 'ring', 'say', 'toggle', 'steps',
-  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop'];
+  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop', 'fan'];
 // explainer pieces (style/REF-shorts-arjay.md, 2026-11-16): a table with real rows whose cells change, code typed line by line
 // with a marker on the phrase being said, a big number, a callout tag with a leader line; their CSS goes into a scene only
 // when one is used, so scenes without them are drawn byte for byte as before
@@ -332,6 +342,8 @@ export function checkScene(sp) {
     if (e.k === 'toggle' && e.back_at !== undefined && !(e.back_at > num(e.on_at, num(e.at, 0) + 0.8))) bad.push(`${n}: "back_at" = after the switch flips on ("on_at")`);
     if (e.size !== undefined && !(Number.isFinite(e.size) && e.size >= 24))  // 2026-11-28: a node "size": 1.3 (a scale) drew a 1 px icon, no check caught it
       bad.push(`${n}: "size" = pixels (>= 24; node 200, text 64, big 220 by default), got ${JSON.stringify(e.size)}: a scale is not a size`);
+    if (e.k === 'fan' && !(Array.isArray(e.cards) && e.cards.length >= 2 && e.cards.length <= 6 && e.cards.every(c => c && typeof c.text === 'string' && c.text)))
+      bad.push(`${n}: "cards" = 2-6 cards, each {"text", "icon"?, "at"?}`);
     if (e.k === 'ring' && !(e.w > 0 && e.h > 0)) bad.push(`${n}: "w" and "h" = the box to circle`);
     if (e.k === 'ring' && e.shape !== undefined && !['circle', 'box', 'underline'].includes(e.shape)) bad.push(`${n}: "shape" = "circle", "box" or "underline", got ${JSON.stringify(e.shape)}`);
     if (e.k === 'say') {
@@ -679,6 +691,27 @@ const PIECES = {
     return { style: `color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};`,
       inner: `${body}${e.label ? `<div class="prl">${esc(kt(e.label))}</div>` : ''}` };
   },
+  // "cards": [{text, icon, at?}] (2-6); "w" total width; "tilt" degrees between neighbours (default 6); card i is dealt at
+  // its own "at" or at + i * "step" (0.18 s)
+  fan: (e, { esc, icon, tn, at }) => {
+    const cs = Array.isArray(e.cards) ? e.cards : [], n = Math.max(cs.length, 1), W = num(e.w, 940), tilt = num(e.tilt, 6);
+    // tilted cards reach out past their own box: the fan is laid in 88 % of "w", centred, so the outer corners stay in it
+    const cw = Math.round(W * 0.88 / (n * 0.82 + 0.18)), step = cw * 0.82, ch = Math.round(cw * 1.62), mid = (n - 1) / 2, x0 = W * 0.06;
+    const longest = Math.max(4, ...cs.flatMap(c => String(c.text ?? '').split(/\s+/).map(w => w.length)));
+    // the longest word fits the card width, but never under FAN_MIN px (phone floor, scene_check MIN_TEXT_PX): a longer word
+    // breaks with a hyphen (soft hyphens, hyphens: manual) instead of running under the next card
+    const fs = Math.max(FAN_MIN, Math.round(Math.min(cw * 0.17, (cw - 44) / (longest * 0.62)))), fit = Math.max(3, Math.floor((cw - 44) / (fs * 0.62)));
+    const soft = t => esc(kt(String(t).split(' ').map(w => w.length <= fit ? w : w.match(new RegExp(`.{1,${fit - 1}}`, 'g')).join('\u0001')).join(' ')))
+      .replace(/\u0001/g, '&shy;');  // break marks set on the raw words: kt() may glue a short word on with a no-break space
+    const cards = cs.map((c, i) => {
+      const r = (i - mid) * tilt, t = num(c.at, at + i * num(e.step, 0.18)), lift = Math.round(Math.abs(i - mid) ** 2 * cw * 0.03);
+      return `<div class="fc" style="left:${Math.round(x0 + i * step)}px;top:${lift}px;width:${cw}px;height:${ch}px;border-color:${tn};--r:${r}deg;`
+        + `z-index:${i + 1};animation:fandeal .55s ${EASE_IN} ${f2(t)}s both"><div class="fn" style="color:${tn};font-size:${Math.round(cw * 0.3)}px">${i + 1}</div>`
+        + `<div class="fi" style="width:${Math.round(cw * 0.62)}px;height:${Math.round(cw * 0.62)}px;background:color-mix(in srgb,${tn} 14%,#fff);color:${tn}">${icon(c.icon ?? 'sparkles')}</div>`
+        + `<div class="fl" style="font-size:${fs}px">${soft(c.text ?? '')}</div></div>`;
+    }).join('');
+    return { style: `width:${W}px;height:${ch + Math.round(mid ** 2 * cw * 0.03) + 30}px;`, inner: `<div class="fan">${cards}</div>` };
+  },
   // a big number or word with a label under it (arjay: a red serif "0 rows", "55% got it wrong"); "set" changes it on the word
   big: (e, { esc, tn, m, pp }) => ({
     inner: `<div class="bgv" style="font-size:${num(e.size, 220)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
@@ -941,7 +974,7 @@ export function scene(sp, esc, icon) {
   const world = els.map(e => piece(e, esc, safeIcon, MOTION[sp.motion ?? 'legacy'], pp)).join('');
   // extra CSS only for a scene that uses it: every scene without these keys stays byte for byte as before (motion.test golden)
   const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '') + (gl ? GLOW_CSS : '')
-    + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '');  // only with a [band]: other scenes stay byte for byte
+    + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '') + (els.some(e => e.k === 'fan') ? FAN_CSS : '');  // only with a [band] / a fan: other scenes stay byte for byte
   const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"` : '';
   const bg = side ? `<div class="board" style="left:${SIDE.x}px;top:${SIDE.y}px;width:${SIDE.w}px;height:${SIDE.h}px"></div>`
     : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : '';

@@ -30,6 +30,11 @@ class SnapTest(unittest.TestCase):
         self.assertEqual(framing.snap_to_cuts(SEGS, ovs, 0.3), [])
         self.assertEqual(ovs[0]["at"], 1.0)
 
+    def test_card_hold_fills_the_window_a_snap_lengthened(self):
+        self.assertEqual(framing.card_hold(4.84, 142), 0.107)  # i8b spis_350: file 4.733 s, window 4.84 s
+        self.assertEqual(framing.card_hold(4.74, 142), 0.0)  # 4.7333 vs 4.74: under half a frame
+        self.assertEqual(framing.card_hold(2.0, 60), 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
