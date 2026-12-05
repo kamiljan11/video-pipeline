@@ -266,6 +266,8 @@ for g in P.get("gfx", []):
             if not (isinstance(sp[k], (int, float)) and not isinstance(sp[k], bool) and lo <= sp[k] <= hi):
                 sys.exit(f"{g['id']}: {k} = a number from {lo:g} to {hi:g}, got {sp[k]!r}")
             o[k] = sp[k]
+        if o.get("breakout") and (float(o.get("face_zoom", 1.0)) < 1.0 or o["breakout"] > (o.get("face_box") or SPLIT["face_box"])[1]):
+            sys.exit(f"{g['id']}: breakout needs face_zoom 1.0 and room above the box (breakout <= face_box y), got {o['breakout']} over {o.get('face_box') or SPLIT['face_box']}")
     if vert and sp.get("face_corner") and not o.get("split"): o["corner"] = True  # full card (web "full" or float): face in the corner circle
     if sp.get("no_fade_out"): o["no_fade_out"] = True  # cut, not faded: the face box/circle stays to the last frame too
     if vert and sp.get("type") in ("float", "scene", "meme") and sp.get("layout") == "corner": o["corner"] = True

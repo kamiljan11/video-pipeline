@@ -139,3 +139,11 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **rekwizyt (`prop`)** — element sceny rysujący przedmiot z sensu zdania (młotek sędziowski, kostka, lupa) zamiast karty UI; `src`: `ph:`/`tb:` ikona z biblioteki albo `file:` obrazek (3D z Blendera, wycięty obrazek AI); `gfx/prop_lib.mjs`, ADR-0036/0037.
 - **`over` (rekwizyt na obiekcie)** — rekwizyt położony celowo na elemencie, który obrazuje (lupa na odpowiedzi AI); bez etykiety nie jest nakładką w `scene_check`.
 - **bake-off rysunków** — ten sam short w kilku sposobach rysowania (A karty, B ikony, C AI, D maskotka, E Blender 3D), porównany obok siebie; `docs/designs/2026-12-04-drawing-bakeoff.md`, wybór Kamila -> `style/NOTES_LOG.md`.
+
+## Mówca w kafelku (shorty, 2026-12-05)
+| Termin | Znaczenie |
+|---|---|
+| kafelek mówcy (tile) | zaokrąglony prostokąt z mówcą na dole kadru 9:16 (`face_box` karty, wzór IVRhHcmFAcE: x 90, w 900, top 1330) |
+| breakout | klucz karty (px): głowa mówcy wychodzi nad górną krawędź kafelka; jedno wysokie cięcie daje kafelek i głowę, maska osoby z `breakout.py` (RVM); głowa dotykająca góry wycinka zatrzymuje render |
+| zoom tylko na pełnej twarzy | `framing.flat_under_cards`: segment pod kartą split / split_full / corner ma zoom 1.0 (punch-in tylko gdy twarz jest na cały ekran) |
+| `sfx_density: sparse` | gramatyka dźwięku refów: na scenę jeden pop + tylko fizyczne uderzenia, bez whooshy (`music/scene_sfx.py` `events(..., sparse=True)`) |

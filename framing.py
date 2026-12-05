@@ -226,17 +226,30 @@ def hook_punch(out: list[dict], boxed: set, at: float, exact: bool, window: floa
     return {"at": None, "why": why}
 
 
-def flat_under_cards(segs: list[dict], ovs: list[dict]) -> list[str]:
+def flat_under_cards(segs: list[dict], ovs: list[dict], min_overlap: float = 0.25) -> list[str]:
     """zoom 1.0 on every segment a split, split_full or corner card overlaps (the face is then in a box or a circle: refs zoom
     only the full-screen face, Kamil 2026-12-05); segs in output order, ovs with "at"/"dur" in output time. Returns the
-    changed segments' source in-points ("%.2f")."""
+    changed segments' source in-points ("%.2f"). A card that covers less than min_overlap s of the segment (its lead-in
+    in the segment's last frames) leaves the zoom: the face is still full screen for the rest of it."""
     acc, flat = 0.0, []
     for sg in segs:
         d = sg["out"] - sg["in"]
         if sg.get("zoom", 1.0) != 1.0 and any(
-                (o.get("split") or o.get("corner") or o.get("layout") == "split_full") and o["at"] < acc + d and o["at"] + o.get("dur", 0) > acc
+                (o.get("split") or o.get("corner") or o.get("layout") == "split_full")
+                and min(o["at"] + o.get("dur", 0), acc + d) - max(o["at"], acc) >= min(min_overlap, d)
                 for o in ovs):
             sg["zoom"] = 1.0
             flat.append(f"{sg['in']:.2f}")
         acc += d
     return flat
+
+
+def tall_crop(w: int, h: int, face_y: float, bw: int, bh: int, hr: int, anc: float) -> tuple[int, int, int]:
+    """the speaker tile with its head breakout (assemble.py "breakout"): the box bw x bh plus hr rows above it come from
+    ONE crop of the w x h picture, so the tile is the bottom bh rows of the tall picture and the head above it lines up.
+    anc = where the face point (face_y px in the picture) sits in the tall box height. Returns (tall box height, source rows
+    of the crop (even, <= h), crop top (inside the picture))."""
+    bt = bh + hr
+    ch = min(round(bt * w / bw / 2) * 2, h)
+    y0 = int(min(max(face_y - ch * anc, 0), h - ch))
+    return bt, ch, y0

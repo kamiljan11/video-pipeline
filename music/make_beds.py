@@ -21,10 +21,10 @@ segs = edl["segments"]; body = sum(s["out"] - s["in"] for s in segs); total = bo
 specs = {s["id"]: s for s in json.loads(Path(edl["gfx_specs"]).read_text())} if edl.get("gfx_specs") else {}
 rng = np.random.default_rng(3)
 MOODS = ("tension", "story", "upbeat", "resolve", "drop")  # = music/gen_music.py
-v2 = edl.get("sfx_style") == "v2"
+v2 = edl.get("sfx_style") == "v2"  # sounds by motion type (typing ticks, list clicks, riser + impact...); absent or "v1" = the classic set
 # "sfx_density": "sparse" = the refs' grammar (ref study 2026-12-05 cause 10): no card whoosh, no punch whoosh, per scene one pop + hits
 SPARSE = edl.get("sfx_density") == "sparse"
-if edl.get("sfx_density") not in (None, "full", "sparse"): sys.exit(f"sfx_density: \"full\" or \"sparse\", got {edl.get('sfx_density')!r}")  # sounds by motion type (typing ticks, list clicks, riser + impact...); absent or "v1" = the classic set
+if edl.get("sfx_density") not in (None, "full", "sparse"): sys.exit(f"sfx_density: \"full\" or \"sparse\", got {edl.get('sfx_density')!r}")
 if edl.get("sfx_style") not in (None, "v1", "v2"): sys.exit(f'sfx_style: "v1" or "v2", got {edl["sfx_style"]!r}')
 moods = edl.get("music_moods") or None  # [[t_out_seconds, mood], ...]: the bed follows the mood of each moment
 if moods is not None:

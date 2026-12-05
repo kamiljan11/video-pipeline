@@ -16,3 +16,9 @@ def test_zoom_flattened_only_under_box_cards():
 def test_touching_card_does_not_flatten():
     segs = [seg(0, 2, 1.2)]
     assert framing.flat_under_cards(segs, [{"at": 2.0, "dur": 1.0, "split": True}]) == []
+
+
+def test_card_lead_in_at_the_segment_end_keeps_the_zoom():
+    segs = [seg(0, 2, 1.15)]
+    assert framing.flat_under_cards(segs, [{"at": 1.88, "dur": 4.0, "split": True}]) == []
+    assert framing.flat_under_cards(segs, [{"at": 1.5, "dur": 4.0, "split": True}]) == ["0.00"]

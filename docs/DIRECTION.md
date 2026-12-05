@@ -47,7 +47,8 @@ that we can honestly say "cloned", with drawings that follow what is said, not 2
 - Face zoom / punch-in ONLY while the face is full screen; never under a split card (Kamil 2026-12-05 "nikt tak nie robi";
   enforced by framing.flat_under_cards in build_edl).
 - The speaker is cut out: tile at the bottom + head breaking out over its top edge (spec keys face_box/breakout, breakout.py).
-- A named product / tool (Obsidian, ChatGPT ...) shows its real logo when it is said (Kamil 2026-12-05).
+- A named product / tool (Obsidian, ChatGPT ...) shows its real logo when it is said (Kamil 2026-12-05). Manual today: a prop
+  with the official logo file in gen.py (short zrobione: logo_obs); no gate checks it yet.
 
 ## What the reference study measured (docs/designs/2026-12-05-ref-full-study.md, 10 causes; VIDEO 1 transfer 2026-12-05)
 Kamil's 05.12 words: props "2d z głębią ... nie 3d ... są ogromne, myśl o kompozycji"; icons must ACT, not hang; guru = older
@@ -60,6 +61,13 @@ breakout; (5) morph in place instead of replace; (6) guru docked on the tile edg
 <= 0.7 per 10 s, one repeated pop + impacts on physical hits only, no whoosh/riser/ticks/typing.
 Rule: card = wide (fills the slot), prop = small (<= 0.35 W) inside or on its card. Sparse SFX supersedes "sound on every event".
 Open for Kamil (do not block on it): 2D paper vs Zedan 3D+2D A/B; EffectCraft next test; engine installs.
+
+## Open items carried over (read before each iteration; tick them off in the files)
+- docs/designs/2026-12-05-video1-review-carryover.md: VIDEO 1 reviewers + content critic. The critic REFUTED 3 claims of the
+  ref-study step plan (reveal = word START not end; VjT3 count lands 3.75-5.50 s on 120,000; mascot moves nearly every frame,
+  not "2-3 poses per beat") and lists uncovered parts: ending/loop, hook content, face grade, music choice, memes, b-roll source.
+- docs/designs/2026-12-05-video2-regression-audit.md: i3 vs research (captions, guru dock, one accent colour, cut rate,
+  screenshots of real sources, cover/A-B thumbnails, unused approved engines: ComfyUI Z-Image, GSAP MorphSVG/DrawSVG, EffectCraft).
 
 ## Baseline numbers (v13 "AI zmyśla", 2026-12-04, scene_map.py)
 12 thoughts, 9 distinct ideas, sync 100 %, template drawings 37.5 % (22.2 % with Blender props in E2), 8 main kinds,

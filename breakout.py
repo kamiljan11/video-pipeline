@@ -23,6 +23,10 @@ from pathlib import Path
 import numpy as np
 
 from behind import (  # next to this script; Matter needs matte/.venv for onnxruntime
+    CHOKE,
+    CLEAN_FRAMES,
+    FEATHER,
+    MODEL_SHA,
     Matter,
     clean_edges,
 )
@@ -45,9 +49,18 @@ def inside(t: float, wins: list[tuple[float, float]], pad: float = 0.2) -> bool:
     return any(a - pad <= t <= b + pad for a, b in wins)
 
 
+SAMPLE = 8 << 20  # bytes hashed from each end of the source: assemble.py rewrites rough.mkv every run (new mtime, same bytes)
+
+
 def key(src: Path, args: list[str]) -> str:
-    st = src.stat()
-    return hashlib.sha256("|".join([*args, str(st.st_size), str(int(st.st_mtime))]).encode()).hexdigest()[:12]
+    """the source's bytes (size + both ends) and every setting that changes the matte: model, ratio, edge cleaning"""
+    h = hashlib.sha256("|".join([*args, MODEL_SHA, str(RATIO), str((CLEAN_FRAMES, CHOKE, FEATHER))]).encode())
+    size = src.stat().st_size
+    with open(src, "rb") as f:
+        h.update(str(size).encode()); h.update(f.read(SAMPLE))
+        if size > SAMPLE:
+            f.seek(max(SAMPLE, size - SAMPLE)); h.update(f.read(SAMPLE))
+    return h.hexdigest()[:12]
 
 
 def frames(src: Path, crop: str, w: int, h: int) -> Iterator[np.ndarray]:
@@ -59,6 +72,14 @@ def frames(src: Path, crop: str, w: int, h: int) -> Iterator[np.ndarray]:
             yield np.frombuffer(b, np.uint8).reshape(h, w, 3)
     if p.returncode:
         raise SystemExit(f"breakout: ffmpeg failed reading {src} (rc {p.returncode})")
+
+
+TOP_ROWS, TOP_ALPHA, TOP_SHARE = 4, 0.5, 0.05  # the head may not touch the crop top in more than 5 % of the tile's frames
+
+
+def head_cut(m: np.ndarray) -> bool:
+    """the person reaches the top edge of the tall crop: the hair is cut flat (Kamil 2026-12-05 "uciąłeś mi pół głowy")"""
+    return bool((m[:TOP_ROWS].mean(axis=0) > TOP_ALPHA).mean() > 0.02)
 
 
 def mattes(src: Path, crop: str, w: int, h: int, wins: list[tuple[float, float]]) -> Iterator[np.ndarray]:
@@ -87,12 +108,23 @@ def main(argv: list[str]) -> int:
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{w}x{h}", "-r", str(FPS),
                             "-i", "-", "-c:v", "ffv1", "-pix_fmt", "gray", str(tmp)], stdin=subprocess.PIPE)
     assert enc.stdin is not None
-    n = 0
+    n = cut = shown = 0
     for mt in clean_edges(mattes(src, a.crop, w, h, wins)):
+        if inside(n / FPS, wins, pad=0.0):
+            shown += 1; cut += head_cut(mt)
         enc.stdin.write((np.clip(mt, 0, 1) * 255).round().astype(np.uint8).tobytes()); n += 1
+        if n % 300 == 0:
+            print(f"breakout: {n} frames ({n / FPS:.0f} s of picture)", flush=True)  # heartbeat: RVM on the CPU is slow
     enc.stdin.close()
     if enc.wait():
         raise SystemExit(f"breakout: encoding {tmp} failed (rc {enc.returncode})")
+    if n == 0 or (wins and n / FPS < max(b for _, b in wins) - 0.5):
+        tmp.unlink(missing_ok=True)
+        raise SystemExit(f"breakout: {n} frames from {src}, the tile is on screen until {max(b for _, b in wins):.2f} s: source too short")
+    if shown and cut / shown > TOP_SHARE:
+        tmp.unlink(missing_ok=True)
+        raise SystemExit(f"breakout: the head touches the top of the crop in {cut}/{shown} frames (hair cut flat): raise the "
+                         "card's breakout or face_anchor (face lower in the tall box)")
     os.replace(tmp, out)
     for old in out.parent.glob(f"{out.stem}.*.done"):
         old.unlink()

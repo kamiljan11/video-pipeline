@@ -18,6 +18,7 @@ import av_latency  # next to this script: the voice chain's own delay, taken bac
 import chunks  # next to this script: stage 2 in time windows (memory flat in the number of cards)
 import color_ref  # next to this script: the wall held still (exposure, white balance)
 import edl_guard  # next to this script: what an EDL may carry into an ffmpeg command line
+import framing  # next to this script: the speaker tile's tall crop (breakout)
 import gfx_types  # next to this script: where a 9:16 split card puts the face box
 import themes  # next to this script (sys.path[0])
 import timeline  # next to this script: film length of each piece (seg_exact = whole frames)
@@ -352,12 +353,12 @@ if splits:
     for i, ((bx, by, bw, bh), anc, fz, hr) in enumerate(sgroups):
         if hr > 0:
             if fz < 1.0: sys.exit("assemble: \"breakout\" needs face_zoom 1.0 (the head comes from the same picture as the tile)")
-            bt = bh + hr; ch = min(round(bt * W / bw / 2) * 2, H)
-            y0 = int(min(max((fy + TY) / 2 * H - ch * anc, 0), H - ch))
+            bt, ch, y0 = framing.tall_crop(W, H, (fy + TY) / 2 * H, bw, bh, hr, anc)
             grp = sgroups[((bx, by, bw, bh), anc, fz, hr)]
             win = ",".join(f"{o['at']:.3f}-{o['at'] + o['dur']:.3f}" for o in grp)
             BRK[i] = os.path.join(out, f"breakout_{i}.mkv")
             mpy = str(Path(__file__).resolve().parent / "matte" / ".venv" / "bin" / "python")
+            if not os.path.exists(mpy): sys.exit(f"assemble: \"breakout\" needs the matting venv {mpy} (README: text behind the speaker)")
             subprocess.run([mpy, str(Path(__file__).resolve().parent / "breakout.py"), "--src", rough, "--crop", f"{W}:{ch}:0:{y0}",
                             "--size", f"{bw}:{bt}", "--win", win, "--out", BRK[i]], check=True)
             fc.append(f"[splitsrc{i}]crop={W}:{ch}:0:{y0},scale={bw}:{bt}:flags=lanczos,format=yuva444p,split=2[sft{i}][stall{i}]")
@@ -438,7 +439,7 @@ for i, (((bx, by, bw, bh), anc, fz, hr), grp) in enumerate(sgroups.items()):  # 
     fc.append(f"[sf{i}][sm{i}]alphamerge[sbox{i}]")
     fc.append(f"[{last}][sbox{i}]overlay={bx}:{by}:enable={s_en}:shortest=1[vsp{i}]"); last = f"vsp{i}"
     if i in BRK:  # the cut-out person over the tile: the head above its top edge, the rest lies on the same pixels
-        i_bm = sum(1 for a in inputs if a == "-i"); inputs += ["-i", BRK[i]]
+        i_bm = sum(1 for a in inputs if a == "-i"); aligned.append(len(inputs)); inputs += ["-i", BRK[i]]  # frame for frame with rough.mkv
         fc.append(f"[{i_bm}:v]format=gray[bm{i}]")
         fc.append(f"[sft{i}][bm{i}]alphamerge[sper{i}]")
         fc.append(f"[{last}][sper{i}]overlay={bx}:{by - hr}:enable={s_en}:eof_action=pass[vbk{i}]"); last = f"vbk{i}"
