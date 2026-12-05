@@ -1,6 +1,8 @@
 // node --test gfx/test/*.test.mjs   (scene_check.mjs: pieces of a scene that cover each other while both are on screen)
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'fs'; import os from 'os'; import path from 'path';
+import { spawnSync } from 'child_process';
 import { clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, window_ } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
@@ -327,4 +329,20 @@ test('clippedWords: a few hidden pixels of a long line count too (Kamil 2026-12-
   const sp = { id: 's', els: [{ k: 'code' }] };
   assert.match(clippedWords(sp, [{ i: 0, s: 'Do każdego punktu z mojej prośby', clip: 0.005, w: 963 }]).join(), /cut off by its own box/);
   assert.deepEqual(clippedWords(sp, [{ i: 0, s: 'ok', clip: 0.001, w: 963 }]), []);  // under 1 px: antialiasing, not a cut
+});
+
+// short "bramka" 2026-12-05: a flipped fan card shows its back (the number) and then its face, never both, so the number
+// and the card's words are not "printed over each other"; two cards' faces still are checked against each other
+test('scene_check: the back and the face of one flipped fan card are not text on text', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fanflip-'));
+  try {
+    const f = path.join(d, 'specs.json');
+    const sc = { type: 'scene', id: 'ff', canvas: 'v', look: 'paper', layout: 'full', dur: 4, motion: 'tokens', cam: [{ t: 0, x: 0, y: 0, z: 1 }],
+      els: [{ k: 'fan', id: 'fan', x: 90, y: 300, w: 900, at: 0.05, flip: true,
+        cards: [{ text: 'testy', icon: 'flask-conical', flip_at: 1 }, { text: 'drugie AI', icon: 'eye', flip_at: 2 }] }] };
+    fs.writeFileSync(f, JSON.stringify([sc]));
+    const r = spawnSync('node', [path.join(import.meta.dirname, '..', 'scene_check.mjs'), f], { encoding: 'utf8' });
+    assert.match(r.stdout, /scene_check: 1 scenes/, r.stdout + r.stderr);  // it measured the scene (a crash prints no summary)
+    assert.doesNotMatch(r.stdout + r.stderr, /printed over each other/, r.stdout + r.stderr);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

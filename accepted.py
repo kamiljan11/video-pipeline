@@ -15,6 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 SPLIT_ZOOM = 1.0  # framing.flat_under_cards: the face under a split card is never zoomed
+TOUCH_S = 1 / 60  # half a frame at 30 fps: two times closer than this touch, they do not overlap
 PROP_MAX_W = 420  # world px: "nie lubię, że jest taki jebitnie duży" (props ~220-340, guru 170)
 CAP_MAX_CHARS = 18  # build_edl groups at most 18 characters: one line at Montserrat 92 on 1080 px
 
@@ -76,7 +77,9 @@ def r_no_zoom_under_split(plan: dict, edl: dict, specs: list, ass: str) -> list[
         d = s["out"] - s["in"]
         z = s.get("zoom", 1.0)
         zmax = max(float(z.get("a", 1.0)), float(z.get("b", 1.0))) if isinstance(z, dict) else float(z)  # a ramp: {"a", "b", "t0", "t1"}
-        if zmax > SPLIT_ZOOM and any(a < t + d and t < b for a, b in wins):
+        # a card ending ON the cut is not over the next piece: film seconds summed from source pieces miss by float dust
+        # (short "bramka" i2: card end 30.26 vs piece start 30.259999 read as an overlap); half a frame of slack
+        if zmax > SPLIT_ZOOM and any(a < t + d - TOUCH_S and t < b - TOUCH_S for a, b in wins):
             out.append(f"segment at {t:.2f} s zoom {zmax:g} under a split card")
         t += d
     return out
@@ -225,6 +228,12 @@ def r_end_card(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     return [] if any(s.get("type") == "end" for s in specs) else ["no end card (Obejrzyj pełny odcinek + @kamiljan11)"]
 
 
+def r_moving_bg(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05: a subtle moving background (kamiljan.com waves + aurora) under every drawn scene, more dopamine"""
+    return [f"{s['id']}: bg {s.get('bg')!r}, not \"flow\" (subtle waves + aurora behind the drawing)"
+            for s in specs if s.get("type") == "scene" and s.get("bg") != "flow"]
+
+
 # (NOTES_LOG row, Kamil's words in short, check)
 RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (86, "napisy jak w v13 (CAPS)", r_case),
@@ -240,6 +249,7 @@ RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (100, "pełny ekran tylko gdy jest co pokazać nad i pod napisem", r_full_earned),
     (95, "żaden format nie miga (twarz 0.25 s na starcie)", r_no_flash),
     (93, "żadne cięcie nie łapie początku nowego słowa", r_clean_ends),
+    (111, "subtelne ruchome tło pod rysunkiem", r_moving_bg),
 ]
 
 

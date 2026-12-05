@@ -562,8 +562,12 @@ function measurePieces() {
       if (!n.textContent.trim()) continue;
       const rg = document.createRange(); rg.selectNodeContents(n);
       // a "set" value (scene_lib swap: values stacked in one cell, one after another): its cell and its slot in it
-      const sv = n.parentElement?.closest('.swv'), sw = sv ? cellId(sv.parentElement) : null;
-      const swv = sv ? [...sv.parentElement.children].filter(c => c.classList.contains('swv')).indexOf(sv) : null;
+      const sv = n.parentElement?.closest('.swv');
+      let sw = sv ? cellId(sv.parentElement) : null;
+      let swv = sv ? [...sv.parentElement.children].filter(c => c.classList.contains('swv')).indexOf(sv) : null;
+      // a flipped fan card (.fcf): its back (.fb, the number) goes before its face shows, so the two are slots of one cell too
+      const fc = sv ? null : n.parentElement?.closest('.fcf');
+      if (fc) { sw = cellId(fc); swv = n.parentElement.closest('.fb') ? 1 : 0; }
       // a box of the piece that hides overflow and draws no ellipsis cuts the line off mid-word (i8 code card 2026-12-05)
       const own = [];
       for (let a = n.parentElement; a && a !== el.parentElement; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.overflow !== 'visible' && cs.textOverflow !== 'ellipsis') own.push(a.getBoundingClientRect()); }

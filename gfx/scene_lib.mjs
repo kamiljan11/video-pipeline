@@ -82,7 +82,26 @@ const ANIMS = { pop: 'scpop .5s cubic-bezier(.2,1.4,.4,1)', up: 'scup .55s cubic
 // motion budget (render/ref/research/motion.md › 9): word blur-in 0.3 s power3.out, phrase out 0.18 s, cursor move 0.7 s,
 // press 0.09 s, ripple 0.5 s, check ring 0.28 s + tick 0.22 s + burst 0.4 s, highlighter 0.4 s, strike 0.25 s
 const EASE_IN = 'cubic-bezier(.215,.61,.355,1)', EASE_MOVE = 'cubic-bezier(.45,0,.55,1)', EASE_POP = 'cubic-bezier(.34,1.56,.64,1)';
-export const BGS = ['dots', 'blobs', 'grid'];  // grid: faint 26 px squares on paper (house-style 1b rule 4, nickautomates 25.5 px)
+export const BGS = ['dots', 'blobs', 'grid', 'flow'];  // grid: faint 26 px squares on paper (house-style 1b rule 4, nickautomates 25.5 px)
+// flow (Kamil 2026-12-05 "subtelne tło, żeby się coś ruszało, falowało, jak na kamiljan.com, nie rozpraszające, więcej
+// dopaminki", NOTES_LOG 111): the kamiljan.com hero recipe on paper: the grid, two blurred aurora patches drifting (16 / 20 s)
+// and three thin waves sliding sideways (26 / 38 / 52 s per period); behind the world, so the camera never moves it
+const WAVES = [['M0 120 C 180 60 360 180 540 120 C 720 60 900 180 1080 120 C 1260 60 1380 150 1440 120', 2.4],
+  ['M0 140 C 200 200 400 80 600 140 C 800 200 1000 80 1200 140 C 1320 174 1400 120 1440 140', 2.8],
+  ['M0 100 C 240 40 480 160 720 100 C 960 40 1200 160 1440 100', 2]];
+const wave = ([d, sw], i) => `<div class="fw fw${i + 1}">${[0, 1].map(() => `<svg viewBox="0 0 1440 240" preserveAspectRatio="none"><path d="${d}" fill="none" stroke-width="${sw}" vector-effect="non-scaling-stroke"/></svg>`).join('')}</div>`;
+export const FLOW_BG = `<div class="flowbg"><i class="au au1"></i><i class="au au2"></i>${WAVES.map(wave).join('')}</div>`;
+const FLOW_CSS = `<style>.scene .flowbg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.scene .flowbg .au{position:absolute;width:80%;aspect-ratio:1;border-radius:50%;filter:blur(90px)}
+.scene .flowbg .au1{left:-20%;top:-12%;background:radial-gradient(circle,rgba(34,211,238,.30),transparent 62%);animation:flau1 16s ease-in-out infinite}
+.scene .flowbg .au2{right:-18%;bottom:-12%;background:radial-gradient(circle,rgba(8,145,178,.24),transparent 62%);animation:flau2 20s ease-in-out infinite}
+.scene .flowbg .fw{position:absolute;left:0;width:200%;height:13%;display:flex;animation:flwd 26s linear infinite}
+.scene .flowbg .fw svg{width:50%;height:100%;flex:none}
+.scene .flowbg .fw1{top:20%;stroke:#22a6bd;opacity:.34}.scene .flowbg .fw2{top:47%;stroke:#0891b2;opacity:.24;animation-duration:38s;animation-direction:reverse}
+.scene .flowbg .fw3{top:74%;stroke:#5cc8db;opacity:.2;animation-duration:52s}
+@keyframes flau1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(12%,10%) scale(1.25)}}
+@keyframes flau2{0%,100%{transform:translate(0,0) scale(1.1)}50%{transform:translate(-10%,-8%) scale(.9)}}
+@keyframes flwd{from{transform:translateX(0)}to{transform:translateX(-50%)}}</style>`;
 const MOVE = 0.9;      // default seconds a camera move takes, ending at its stop's "t"
 // L17 (research ledger) "canvas_zoom": a punch-in inside the drawing, the camera closes 1.0 -> 1.25 onto a piece's box in 0.4 s,
 // so a long scene gets the emphasis beat a talking shot gets from a punch-in; build_edl.py lists its times (overlay "zooms")
@@ -986,13 +1005,13 @@ export function scene(sp, esc, icon) {
   const world = els.map(e => piece(e, esc, safeIcon, MOTION[sp.motion ?? 'legacy'], pp)).join('');
   // extra CSS only for a scene that uses it: every scene without these keys stays byte for byte as before (motion.test golden)
   const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '') + (gl ? GLOW_CSS : '')
-    + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '') + (els.some(e => e.k === 'fan') ? FAN_CSS : '');  // only with a [band] / a fan: other scenes stay byte for byte
+    + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '') + (els.some(e => e.k === 'fan') ? FAN_CSS : '') + (sp.bg === 'flow' ? FLOW_CSS : '');  // only with a [band] / a fan / bg flow: other scenes stay byte for byte
   const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"` : '';
   const bg = side ? `<div class="board" style="left:${SIDE.x}px;top:${SIDE.y}px;width:${SIDE.w}px;height:${SIDE.h}px"></div>`
-    : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : '';
+    : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : sp.bg === 'flow' ? FLOW_BG : '';
   const zoom = sp.canvas_zoom ? ` data-zoom="${esc(JSON.stringify(sp.canvas_zoom.map(z => ({ t: z.t, on: z.on, k: num(z.k, CANVAS_ZOOM.k), d: num(z.d, CANVAS_ZOOM.d) }))))
     .replace(/"/g, '&quot;')}"` : '';
-  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}${sp.bg === 'grid' ? ' bggrid' : ''}${gl ? ' glow' : ''}"${rootStyle(sp, side)}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
+  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}${sp.bg === 'grid' || sp.bg === 'flow' ? ' bggrid' : ''}${gl ? ' glow' : ''}"${rootStyle(sp, side)}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
 }
 
 // a side column follows the newest pieces: each stop frames what came in since the stop before (cumulative "on" lists

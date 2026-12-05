@@ -22,7 +22,7 @@ class AcceptedTest(unittest.TestCase):
         self.plan = {"edl_out": "edl.json", "gfx_specs": "s.json", "ass_out": "c.ass", "caption_level": 1090}
         self.edl = {"overlays": [{"id": "a", "at": 0, "dur": 2, **TILE}], "sources": {"A": self.wav([(1.5, True), (0.5, False), (4.5, True), (0.5, False)])},
                     "segments": [{"src": "A", "in": 0, "out": 2, "zoom": 1.0}, {"src": "A", "in": 5, "out": 7, "zoom": 1.15}]}  # both cuts end on silence
-        self.specs = [{"id": "a", "type": "scene", "els": [{"k": "prop", "id": "p", "src": "file:pp/box.svg", "w": 300}]}, {"id": "e", "type": "end"}]
+        self.specs = [{"id": "a", "type": "scene", "bg": "flow", "els": [{"k": "prop", "id": "p", "src": "file:pp/box.svg", "w": 300}]}, {"id": "e", "type": "end"}]
         self.ass = "\n".join([cap(1090, "AI MÓWI"), cap(1090, "ZROBIONE")])
 
     def run_check(self):
@@ -45,12 +45,20 @@ class AcceptedTest(unittest.TestCase):
             (lambda: self.specs[0]["els"][0].update(src="file:pp/box.png"), "flat SVG"),
             (lambda: self.specs[0]["els"][0].update(w=600), "too big"),
             (lambda: self.specs.pop(), "end card"),
+            (lambda: self.specs[0].update(bg="grid"), "NOTES_LOG 111"),
         ]
         for change, want in cases:
             with self.subTest(want=want):
                 self.setUp(); change()
                 got = self.run_check()
                 self.assertEqual(len(got), 1, got); self.assertIn(want, got[0])
+
+    def test_a_card_ending_on_the_cut_is_not_under_the_next_piece(self):
+        self.edl["overlays"][0]["dur"] = 2 + 1e-9  # float dust of summed piece lengths: touching, not over the zoomed piece
+        self.assertEqual(self.run_check(), [])
+        self.edl["overlays"][0]["dur"] = 2.1  # 3 frames over the zoomed piece: still a regression
+        got = self.run_check()
+        self.assertEqual(len(got), 1, got); self.assertIn("under a split card", got[0])
 
     def test_a_blink_of_the_bare_face_is_a_regression(self):
         self.edl["overlays"][0].update(at=0.07, dur=1.93)
@@ -73,7 +81,7 @@ class AcceptedTest(unittest.TestCase):
         self.assertEqual(len(got), 1, got); self.assertIn("NOTES_LOG 99", got[0]); self.assertIn("'roll'", got[0])
 
     def test_a_full_screen_with_little_to_show_is_a_regression(self):  # Kamil 2026-12-05 i5: the empty shield on a full screen
-        full = {"id": "f", "type": "scene", "canvas": "v", "layout": "full", "els": [{"k": "prop", "id": "t", "y": 400}]}
+        full = {"id": "f", "type": "scene", "bg": "flow", "canvas": "v", "layout": "full", "els": [{"k": "prop", "id": "t", "y": 400}]}
         self.specs.append(full)
         got = self.run_check()
         self.assertEqual(len(got), 1, got); self.assertIn("NOTES_LOG 100", got[0]); self.assertIn("without caption_band", got[0])

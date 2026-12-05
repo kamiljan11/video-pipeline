@@ -23,6 +23,17 @@ export const PROPS = {
     + `<path d="M200 170 L320 130 L320 270 L200 320 Z" fill="#cfc8bd" ${S(0)}/><path d="M200 170 L320 130 L320 270 L200 320 Z" fill="none" ${S()}/>`
     + [[150, 175], [175, 240], [140, 225], [160, 125], [215, 108], [262, 120], [235, 205], [282, 190], [258, 262], [235, 280]]
       .map(([x, y], i) => `<ellipse cx="${x}" cy="${y}" rx="${i > 5 ? 9 : 11}" ry="${i > 2 && i < 6 ? 7 : 11}" fill="${i < 3 || i > 5 ? '#ff5f57' : INK}"/>`).join(''),
+  // NOTES_LOG item 6 (Kamil 2026-11-05: "when he says szlaban, an animated barrier drawn"): a closed boom gate, post left,
+  // red-white arm across, a stop sign on the post; short "bramka" 2026-12-05
+  barrier: () => shadow(200, 362, 170)
+    + solid('M44 330 L120 330 L120 356 L44 356 Z', '#3a3f47', '#16181d', 4, 5)                  // base
+    + solid('M66 150 L98 150 L98 330 L66 330 Z', '#e8e3dc', '#b9b2a3', 5, 6)                    // post
+    + solid('M82 176 L376 176 L376 214 L82 214 Z', '#fffdf7', '#d8d2c4', 4, 7)                   // arm
+    + [118, 192, 266, 340].map(x => `<path d="M${x} 176 L${x + 36} 176 L${x + 36} 214 L${x} 214 Z" fill="#ff5f57"/>`).join('')
+    + `<path d="M82 176 L376 176 L376 214 L82 214 Z" fill="none" ${S()}/>`
+    + `<circle cx="82" cy="196" r="24" fill="#3a3f47" ${S()}/>`                                  // hinge
+    + solid('M54 60 L110 60 L130 84 L130 120 L110 140 L54 140 L34 120 L34 84 Z', '#ff5f57', '#b4442e', 4, 5)  // stop sign
+    + `<path d="M58 100 L106 100" stroke="#fff" stroke-width="14" stroke-linecap="round"/>`,
   'magnifying-glass': () => shadow(210, 378, 120)
     + solid('M236 236 L330 330 L306 354 L212 260 Z', '#3a3f47', '#16181d', 5, 7)             // handle
     + `<circle cx="168" cy="168" r="108" fill="#16181d" transform="translate(6 8)" ${S()}/>`

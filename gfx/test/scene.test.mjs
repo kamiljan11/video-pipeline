@@ -290,3 +290,18 @@ test('fan flip: dealt face down with the big number, each card turns on its flip
   assert.doesNotMatch(scene(ok([{ k: 'fan', id: 'f', x: 60, y: 300, w: 940, cards: [{ text: 'A' }, { text: 'B' }] }]), esc, icon), /class="fb"/);
   assert.match(checkScene(ok([{ k: 'fan', id: 'f', x: 60, y: 300, w: 940, flip: 1, cards: [{ text: 'A' }, { text: 'B' }] }])).join(), /"flip" = true/);
 });
+
+test('bg "flow": grid + aurora + three sliding waves behind the world; a scene without it stays without its CSS (NOTES_LOG 111)', () => {
+  const els = [{ k: 'chip', id: 'c', x: 0, y: 0, text: 'bramka' }];
+  const sp = ok(els, { look: 'paper', bg: 'flow' });
+  assert.deepEqual(checkScene(sp), []);
+  const h = scene(sp, esc, icon);
+  assert.match(h, /class="scene paper bggrid"/);
+  assert.match(h, /<div class="flowbg"><i class="au au1"><\/i><i class="au au2"><\/i>/);
+  assert.equal((h.match(/class="fw fw\d"/g) ?? []).length, 3);
+  assert.ok(h.indexOf('class="flowbg"') < h.indexOf('class="world"'), 'behind the world: the camera never moves it');
+  assert.match(h, /@keyframes flwd/);
+  const plain = scene(ok(els, { look: 'paper', bg: 'grid' }), esc, icon);
+  assert.doesNotMatch(plain, /flowbg|flwd|flau1/);
+  assert.ok(checkScene(ok(els, { bg: 'waves' })).some(b => b.includes('"bg" one of')));
+});

@@ -34,7 +34,7 @@ SHAPES = {
     "quantity": {"big", "stat", "grid", "bars"},
     "sequence": {"flow", "steps", "timeline"},
     "relation": {"node", "you", "line"},
-    "list": {"steps", "chip", "check", "toggle", "flow"},
+    "list": {"steps", "chip", "check", "toggle", "flow", "fan"},  # fan: numbered option cards (NOTES_LOG 105)
     "compare": {"bars", "table", "quiz"},
     "time": {"timeline", "steps"},
     "choice": {"quiz", "toggle"},

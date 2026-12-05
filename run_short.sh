@@ -24,6 +24,14 @@ step scene_check timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json
 # plan has no map is not held to it (older work dirs)
 if grep -q '"scene_map"' plan.json; then step scene_map python3 "$P/scene_map.py" plan.json; fi
 step edl nice python3 "$P/build_edl.py" plan.json
+# card_clock (short "bramka" i1 2026-12-05): a gen.py that times its cards on the film reads the cut it just made, so it runs
+# again on this edl.json and the cut is rebuilt with the film-timed cards (same keeps = same segments)
+if grep -q 'card_clock' gen.py; then
+  step gen2 python3 gen.py
+  step scene_check2 timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json
+  if grep -q '"scene_map"' plan.json; then step scene_map2 python3 "$P/scene_map.py" plan.json; fi
+  step edl2 nice python3 "$P/build_edl.py" plan.json
+fi
 step accepted python3 "$P/accepted.py" .  # Kamil's accepted look (style/NOTES_LOG rows): no regression before the render
 step beds systemd-run --user --scope -q -p MemoryMax=6G nice python3 "$P/music/make_beds.py" edl.json .
 step gfx env STILLS=off systemd-run --user --scope -q -p MemoryMax=12G nice node "$P/gfx/render.mjs" gfx_specs.json gfx

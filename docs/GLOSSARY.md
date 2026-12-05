@@ -161,4 +161,9 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
   `flip_at` (default: one after another after the deal). Taken from morenicksaraev1 AHnu2aWEiX0 (NOTES_LOG 109).
 - **replayProblems** (gfx/scene_check.mjs): a chat that goes on after a cut (its first bubble = the bubble the previous screen
   ended on) and one prompt split into two code blocks of the same title are clashes: one screen, one block (NOTES_LOG 106-107).
+- **card_clock** (`card_clock.py`): a short's gen.py times pieces and cards in FILM seconds from the cut it just made
+  (edl.json, same keeps); build_edl shortens pauses inside a keep, so source times drift and cards overlap. run_short.sh runs
+  gen -> edl twice for such a gen.py (short "bramka" 2026-12-05).
+- **bg "flow"** (scene background): grid + two blurred cyan aurora patches + three thin sliding waves, the kamiljan.com hero
+  recipe on paper; required in every drawn scene of a short (accepted.py, NOTES_LOG 111).
 - **terms.fix / style/terms.json**: words whisper mishears, fixed by build_edl before any caption (OBSYDIANA, NOTES_LOG 108).

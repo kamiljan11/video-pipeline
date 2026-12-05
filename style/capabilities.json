@@ -3955,6 +3955,18 @@
    "why": "house-style.md 2026-12-01 (measured on the reference Shorts): fine 26 px grid on paper (house-style 1b)"
   },
   {
+   "id": "bg.flow",
+   "kind": "bg",
+   "name": "flow",
+   "owner": "motion-designer",
+   "check": "gate:accepted.py",
+   "use": {
+    "long": "report",
+    "short": "required"
+   },
+   "why": "Kamil 2026-12-05 NOTES_LOG 111: subtle moving background like kamiljan.com (grid + aurora + sliding waves), more dopamine, not distracting"
+  },
+  {
    "id": "plan.scene_map",
    "kind": "plan",
    "name": "scene_map",
