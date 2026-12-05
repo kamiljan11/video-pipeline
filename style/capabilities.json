@@ -1054,6 +1054,18 @@
    "why": "false turns off color_ref.py (the wall behind the people holds exposure and white balance still, Kamil 2026-11-22 'paleta barw sie zmienia'); on by default when <work>/color_ref.json measured the recording"
   },
   {
+   "id": "plan.slow_ok",
+   "kind": "plan",
+   "name": "slow_ok",
+   "owner": "montazysta",
+   "check": "gate:film_check.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "word indexes said slowly on purpose; swallowed_words skips them (NOTES_LOG 120)"
+  },
+  {
    "id": "plan.voice_clean",
    "kind": "plan",
    "name": "voice_clean",

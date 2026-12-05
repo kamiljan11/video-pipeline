@@ -1001,5 +1001,18 @@
   "gate": null,
   "skip": "long only; shorts first (ADR-0038)",
   "scope": "long"
+ },
+ {
+  "id": "K68",
+  "quote": "short 1 jest nie obcięty prawidłowo, tam 3 razy mówię i piszę to tym samym, napraw to też",
+  "date": "2026-12-05",
+  "notes_log": 120,
+  "requirement": "Takes Whisper merged into one word are found and cut, not passed as one take",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.swallowed",
+   "kind": "film_check"
+  },
+  "note": "film_check swallowed_words (tests/test_film_check_round2.py test_a_word_hiding_merged_takes_fails); retake_check refuses a span over 15 s and runs on rough.mkv (test_no_pause_for_over_15_s_refuses_to_measure)"
  }
 ]

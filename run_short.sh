@@ -55,7 +55,8 @@ probe="$probe $dur"
 step music_check python3 "$P/music_check.py" assemble.audio.args.json
 step loudness_check python3 "$P/loudness_check.py" "$out"  # -14 +- 1 LUFS, true peak <= -1 dBTP (ref lesson R58)
 step head_check python3 "$P/head_check.py" "$out" edl.json
-step retake_check python3 "$P/retake_check.py" "$out" plan.json
+# on the voice-only cut: the render has the bed under the voice, so no pause splits it (NOTES_LOG 120, short 1)
+step retake_check python3 "$P/retake_check.py" rough.mkv plan.json
 # the render against the 90 ref shorts, metric by metric (pacing, format shares, end state): an OUT metric fails unless the
 # plan names why in "style_ok" (Kamil's bar: equal or better than the refs, phase B of docs/DIRECTION.md)
 step style_diff python3 "$P/style_diff.py" "$out" --plan plan.json

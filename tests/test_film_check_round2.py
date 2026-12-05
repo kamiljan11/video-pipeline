@@ -87,6 +87,18 @@ class LongResearchTest(unittest.TestCase):
         ok, detail = self.film(ovs, specs, said={15: "dwa"}, story=STORY).roadmap_in_opening()
         self.assertFalse(ok); self.assertIn("number 3 is not said", detail)
 
+    def test_a_word_hiding_merged_takes_fails(self):  # Kamil 2026-12-05 short 1, NOTES_LOG 120: 3 takes merged into "samym" 2.18 s
+        f = self.film([], [], length=40)
+        w = json.loads((self.d / "w.json").read_text())
+        w["transcription"][10] = {"offsets": {"from": 10000, "to": 12180}, "text": " samym,"}
+        (self.d / "w.json").write_text(json.dumps(w))
+        ok, detail = film_check.Film(self.d, "long").swallowed_words()
+        self.assertFalse(ok); self.assertIn("word 10 'samym,' lasts 2.18 s", detail)
+        w["transcription"][10] = {"offsets": {"from": 10000, "to": 11360}, "text": ' "gotowe"?'}  # a stressed word: 0.23 s a letter
+        (self.d / "w.json").write_text(json.dumps(w))
+        self.assertTrue(film_check.Film(self.d, "long").swallowed_words()[0])
+        self.assertTrue(f.swallowed_words()[0])  # plain words
+
     def test_a_retake_the_cut_kept_fails_and_a_named_repeat_passes(self):  # Kamil 2026-11-09: cut the worse take
         fill = {i: f"w{i}" for i in range(40)}  # every other second a different word (the default "słowo" repeats)
         take = ["to", "jest", "bardzo", "ważne", "zdanie"]

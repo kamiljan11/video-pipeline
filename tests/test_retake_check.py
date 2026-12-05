@@ -41,6 +41,15 @@ class RetakeTest(unittest.TestCase):
         self.assertEqual(retakes.runs(far), [])
         self.assertEqual(len(retakes.runs(far, window=60)), 1)
 
+    def test_no_pause_for_over_15_s_refuses_to_measure(self):  # NOTES_LOG 120: the render with music had one 55 s span
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            f = f"{d}/tone.wav"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=220:duration=20", f], check=True)
+            with self.assertRaisesRegex(ValueError, "no pause heard"):
+                retake_check.hear(f)
+
     def test_utterances_join_short_pieces_and_drop_blips(self):
         sil = [("start", 1.2), ("end", 1.6), ("start", 2.5), ("end", 3.8), ("start", 3.85), ("end", 9.0), ("start", 12.0), ("end", 12.3)]
         # speech 0-1.2 + 1.6-2.5 (joined: under 3 s together), 3.8-3.85 blip, 9-12, 12.3-15 (joined would be 6 s: apart)

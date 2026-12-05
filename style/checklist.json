@@ -969,6 +969,22 @@
    "why": "Kamil 2026-11-09 'jak dwa razy cos mowie bo sie pomylilem to wtedy wytnij i zostaw lepsza wersje': the same 4 words twice within 20 s of the film = a retake the cut kept"
   },
   {
+   "id": "long.swallowed",
+   "fmt": "long",
+   "metric": "swallowed_words",
+   "op": "true",
+   "no_skip": "a word said slowly on purpose = its index in plan slow_ok, never the whole film",
+   "why": "Kamil 2026-12-05 short 1 '3 razy mowie i pisze to tym samym': whisper merged 3 takes into words lasting 1.3-2.2 s, so retakes and retake_check saw one take; a kept word >= 1.2 s and >= 0.25 s a letter hides takes (NOTES_LOG 120)"
+  },
+  {
+   "id": "short.swallowed",
+   "fmt": "short",
+   "metric": "swallowed_words",
+   "op": "true",
+   "no_skip": "a word said slowly on purpose = its index in plan slow_ok, never the whole film",
+   "why": "Kamil 2026-12-05 short 1 '3 razy mowie i pisze to tym samym': whisper merged 3 takes into words lasting 1.3-2.2 s, so retakes and retake_check saw one take; a kept word >= 1.2 s and >= 0.25 s a letter hides takes (NOTES_LOG 120)"
+  },
+  {
    "id": "short.retakes",
    "fmt": "short",
    "metric": "retakes_left",

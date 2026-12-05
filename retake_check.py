@@ -28,6 +28,7 @@ W = str(Path(__file__).resolve().parent)
 NOISE_DB, PAUSE_S = -35, 0.25   # a pause between utterances: quieter than NOISE_DB for PAUSE_S (measured on the fragment)
 MERGE_S, MIN_S = 3.0, 0.15      # utterances shorter than MERGE_S join the previous one; blips under MIN_S are not speech
 WINDOW = 20.0                   # film seconds between two takes (film_check long.retakes uses the same)
+MAX_UTTER_S = 15.0              # one span longer than this = no pauses heard (music under the voice): whisper over it drops takes
 
 
 def utterances(silences: list[tuple[str, float]], length: float) -> list[tuple[float, float]]:
@@ -67,6 +68,8 @@ def hear(media: str) -> list[tuple[float, str]]:
         dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wav],
                                    capture_output=True, text=True, check=True, timeout=60).stdout)
         spans = utterances(silences(wav), dur)
+        if any(b - a > MAX_UTTER_S for a, b in spans):  # Kamil 2026-12-05 short 1 (NOTES_LOG 120): the render with music had 1 span of 55 s
+            raise ValueError(f"no pause heard for over {MAX_UTTER_S:g} s (music under the voice?): run it on the voice-only cut (rough.mkv)")
         files = []
         for i, (a, b) in enumerate(spans):
             f = f"{d}/{i:04d}.wav"

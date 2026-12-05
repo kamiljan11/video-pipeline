@@ -337,6 +337,9 @@ def meme_roles_problems(cid: str, sp: dict, roles) -> list[str]:
     return []
 
 
+SWALLOW_MIN_S, SWALLOW_PER_LETTER = 1.2, 0.25  # swallowed_words: a kept word this long hides retakes (NOTES_LOG 120)
+
+
 class Film:
     def __init__(self, work: Path, name: str):
         self.name = name
@@ -639,6 +642,25 @@ class Film:
         bad, wrong = retakes.problems(self.film_words(), self.plan, n, window)
         detail = (["retake kept (cut the worse take, or name it in plan retakes_ok): " + "; ".join(bad[:8])] if bad else []) + wrong
         return not bad and not wrong, "; ".join(detail) or "no phrase said twice"
+
+    def swallowed_words(self, min_s: float = SWALLOW_MIN_S, per_letter: float = SWALLOW_PER_LETTER):
+        """Kamil 2026-12-05 (short 1, NOTES_LOG 120): "3 razy mówię i piszę to tym samym": whisper merged three takes into
+        one, so retakes_left (same words twice) and retake_check saw nothing; the merged words last far too long ("samym"
+        2.18 s, "to" 1.62 s, "pisze" 1.31 s). A kept word >= min_s AND >= per_letter s a letter = takes hidden inside it
+        (measured on 805 kept words of our shorts: only those 3 pass both; slow stressed words stay under 0.23 s a letter).
+        Fix: find the takes (silencedetect -40 dB 0.12 s on the source), put the words on the best take and cut the rest;
+        a word said slowly on purpose = its index in plan "slow_ok" (with the reason in the NOTES_LOG row)"""
+        raw = load(self.work / self.plan["words"], "words")["transcription"] if self.plan.get("words") else []
+        segs = self.edl["segments"]
+        ok = set(self.plan.get("slow_ok", []))
+        bad = []
+        for i, w in enumerate(raw):
+            t0, t1 = w["offsets"]["from"] / 1000, w["offsets"]["to"] / 1000
+            letters = len(re.sub(r"[^\wąćęłńóśźż]", "", w.get("text", ""), flags=re.IGNORECASE))
+            if i in ok or not letters or not any(sg["in"] <= t0 <= sg["out"] for sg in segs): continue
+            if t1 - t0 >= min_s and (t1 - t0) / letters >= per_letter:
+                bad.append(f"word {i} {w['text'].strip()!r} lasts {t1 - t0:.2f} s at {t0:.2f} s of the source")
+        return not bad, ("takes hidden in a word (whisper merged retakes; cut to the best take, or plan slow_ok): " + "; ".join(bad[:6])) if bad else "no word swallows a take"
 
     def story(self) -> dict:
         p = self.work / "story.json"
