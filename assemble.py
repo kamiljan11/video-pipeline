@@ -10,7 +10,7 @@ import json
 import os
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import pairwise
 from pathlib import Path
 
@@ -22,6 +22,7 @@ import framing  # next to this script: the speaker tile's tall crop (breakout)
 import gfx_types  # next to this script: where a 9:16 split card puts the face box
 import themes  # next to this script (sys.path[0])
 import timeline  # next to this script: film length of each piece (seg_exact = whole frames)
+import video_enc  # next to this script: the stage-2 video encoder (VAAPI when the GPU is usable, libx264 fallback)
 import voice_clean  # next to this script: the voice through DeepFilterNet (EDL "voice_clean")
 
 edl = json.loads(Path(sys.argv[1]).read_text()); out = sys.argv[2]
@@ -44,7 +45,7 @@ SEG_ENC = ["-preset", "ultrafast", "-crf", "20"] if PROXY else ["-preset", "very
 # and starts 1 frame late while its sound is exact; the joins add up and the picture drifts up to ~1 s behind the voice
 # (measured on the 2026-10-22 long: 137 sound gaps = 2.3 s in rough.mkv)
 EXACT = bool(edl.get("seg_exact"))
-OUT_ENC = ["-preset", "ultrafast", "-crf", "18"] if PROXY else ["-preset", "medium", "-crf", "18"]
+ENC = video_enc.choose(PROXY)  # VP_ENCODER: auto (VAAPI when the GPU is usable, else libx264), vaapi, x264; previews libx264 ultrafast
 # every card is its own ffmpeg input (2560x1440 ProRes 4444 with alpha): with the defaults each one keeps a frame per decoder
 # thread (one per core) and a deep input queue, which grew past 60 GB on the 21-min long and got the session killed
 # (2026-11-04). Two threads and a 4-frame queue: the first 300 s of that long (31 cards) peak 10.2 GB in 2:38, against
@@ -529,8 +530,15 @@ if PROXY:
     fc.append(f"[{last}]scale={'360:640' if vertical else '640:360'}:flags=bilinear[vpx]"); last = "vpx"
 final = os.path.join(out, edl.get("out_name", "final.mp4"))
 vpart, apart = final + ".video.mp4", final + ".audio.m4a"
-args = ["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", f"[{last}]", "-an",
-        "-c:v", "libx264", *OUT_ENC, "-pix_fmt", "yuv420p", vpart]
+
+
+def picture_args(enc: video_enc.Encoder) -> list[str]:
+    graph, label = video_enc.map_label(fc, last, enc)
+    return ["ffmpeg", "-v", "error", "-y", *enc.pre, *inputs, "-filter_complex", ";".join(graph), "-map", f"[{label}]", "-an",
+            *enc.codec, vpart]
+
+
+args = picture_args(ENC)
 aargs = ["ffmpeg", "-v", "error", "-y", *ainputs, "-filter_complex", ";".join(afc), "-map", "[a]",
          "-c:a", "aac", "-b:a", "256k", "-ac", "2", apart]
 margs = ["ffmpeg", "-v", "error", "-y", "-i", vpart, "-i", apart, "-map", "0:v", "-map", "1:a", "-c", "copy",
@@ -546,7 +554,7 @@ def packets(f):
     return int(r.stdout.strip())
 
 
-def picture_in_windows():
+def picture_in_windows(enc: video_enc.Encoder):
     """The picture run in time windows (chunks.py). A window already made by the same command is kept, so a render
     stopped half-way goes on from there. Every window but the last must hold exactly its frames, or the join would shift
     the picture against the sound."""
@@ -554,16 +562,29 @@ def picture_in_windows():
     wins = chunks.windows(total, CHUNK)
     cdir = os.path.join(out, "chunks"); os.makedirs(cdir, exist_ok=True)
     pad = TAIL_PAD
-    enc = ["-c:v", "libx264", *OUT_ENC, "-pix_fmt", "yuv420p"]
-    parts = []
+    parts, todo = [], []
     for n, w in enumerate(wins):
-        a = chunks.window_args(inputs, card_slots, aligned, fc, w, last, pad, enc, "")
-        dst = os.path.join(cdir, f"{n:03d}_{chunks.key(a)}.mkv"); a[-1] = dst
+        a = chunks.window_args(inputs, card_slots, aligned, fc, w, last, pad, enc.codec, "", pre=enc.pre, tail=enc.tail)
+        dst = os.path.join(cdir, f"{n:03d}_{chunks.key(a)}.mkv"); a[-1] = dst + ".part.mkv"
+        parts.append(dst)
         if not os.path.exists(dst):
-            print(f"assemble: window {n + 1}/{len(wins)} frames {w[0]}-{w[1] if w[1] is not None else 'end'}", flush=True)
-            a[-1] = dst + ".part.mkv"
-            subprocess.run(a, check=True)
-            os.replace(a[-1], dst)
+            todo.append((n, w, a, dst))
+
+    def make(job):
+        n, w, a, dst = job
+        print(f"assemble: window {n + 1}/{len(wins)} frames {w[0]}-{w[1] if w[1] is not None else 'end'}", flush=True)
+        subprocess.run(a, check=True)
+        os.replace(a[-1], dst)
+    with ThreadPoolExecutor(max(1, min(WINDOW_JOBS, len(todo)))) as ex:  # VP_WINDOW_JOBS windows at once
+        futs = [ex.submit(make, j) for j in todo]
+        try:
+            for f in as_completed(futs):
+                f.result()  # the first failed window raises here (CalledProcessError), as in the one-by-one loop
+        except BaseException:
+            for f in futs:
+                f.cancel()  # windows not started yet are dropped; the ones running finish (kept by key for a rerun)
+            raise
+    for n, (w, dst) in enumerate(zip(wins, parts, strict=True)):
         got = packets(dst)
         if w[1] is not None and got != w[1] - w[0]:
             sys.exit(f"assemble: window {n + 1} has {got} frames, not {w[1] - w[0]} ({dst})")
@@ -571,7 +592,6 @@ def picture_in_windows():
         want = total - w[0] + round(tail * chunks.FPS) if w[1] is None else got
         if abs(got - want) > 1:
             sys.exit(f"assemble: last window has {got} frames, not {want} (film {total} + tail) ({dst})")
-        parts.append(dst)
     lst = os.path.join(cdir, "concat.txt")
     lens = [(w[1] - w[0]) / chunks.FPS if w[1] is not None else None for w in wins]  # exact: .mkv rounds to whole ms
     Path(lst).write_text(timeline.concat_list([os.path.abspath(p) for p in parts], lens))
@@ -589,10 +609,31 @@ subprocess.run(aargs, check=True)
 # --proxy) goes through the windows too: the card decoders are the same size whatever the output, and the dry long's
 # one run (~100 card inputs) reached 41.7 GB anon and was killed at its 40 GB cap (2026-11-14 21:04)
 CHUNK = float(os.environ.get("VP_CHUNK_S", chunks.CHUNK_S))  # the same window length for the one-run test and the windows
-if CHUNK <= 0 or len(chunks.windows(round(body * chunks.FPS), CHUNK)) == 1:
-    subprocess.run(args, check=True)
-else:
-    picture_in_windows()
+# VP_WINDOW_JOBS: windows made at once (chunks.DEFAULT_JOBS; 1 = one by one as before); measure: docs/gpu-2026-11-28.md
+WINDOW_JOBS = chunks.jobs(os.environ.get("VP_WINDOW_JOBS"))
+
+
+def picture(enc: video_enc.Encoder) -> None:
+    if CHUNK <= 0 or len(chunks.windows(round(body * chunks.FPS), CHUNK)) == 1:
+        subprocess.run(picture_args(enc), check=True)
+    else:
+        picture_in_windows(enc)
+
+
+print(f"assemble: video encoder {video_enc.describe(ENC)}", flush=True)
+try:
+    picture(ENC)
+except (subprocess.CalledProcessError, SystemExit) as e:
+    if ENC.name != "vaapi":
+        raise
+    # a driver or encoder fault on the GPU, or windows with the wrong frame count (picture_in_windows exits): the whole
+    # picture again on libx264 (windows are keyed by their command, so no VAAPI window is joined with a libx264 one)
+    why = f"exit {e.returncode}" if isinstance(e, subprocess.CalledProcessError) else str(e.code)
+    print(f"assemble: the VAAPI encode failed ({why}); the picture again with libx264", file=sys.stderr, flush=True)
+    ENC = video_enc.x264(PROXY)
+    print(f"assemble: video encoder {video_enc.describe(ENC)} (fallback)", flush=True)
+    Path(out, "assemble.args.json").write_text(json.dumps(picture_args(ENC), ensure_ascii=False, indent=0))
+    picture(ENC)
 subprocess.run(margs, check=True)
 os.remove(vpart); os.remove(apart)
 if "master" in edl and (DRY or not PROXY):  # the whole mix to its loudness and true peak (master_audio.py, plan "master", {} = defaults); previews stay quick

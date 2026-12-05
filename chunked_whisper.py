@@ -8,10 +8,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import whisper_bin
 import word_times
-from cpu_budget import heavy_threads, low_priority
+from cpu_budget import low_priority
 
-b = sys.argv[1]; W = str(Path(__file__).resolve().parent)  # whisper.cpp/ and models/ live in the checkout
+b = sys.argv[1]
 dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", b + ".wav"]))
 vals = [float(x) for x in re.findall(r"silence_(?:start|end): ([0-9.]+)", Path(b + ".sil").read_text())]
 mids = [(vals[i] + vals[i + 1]) / 2 for i in range(0, len(vals) - 1, 2)]
@@ -29,8 +30,8 @@ for k in range(len(cuts) - 1):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{cuts[k]:.3f}", "-to", f"{cuts[k+1]:.3f}", "-i", b + ".wav", f], check=True)
 todo = [f for f in files if word_times.chunk_json(f) is None]  # resume: a chunk with output is not sent to whisper again
 if todo:
-    subprocess.run([f"{W}/whisper.cpp/build/bin/whisper-cli", "-m", f"{W}/models/ggml-large-v3-q5_0.bin", "-l", "pl", "-t", str(heavy_threads()),
-                    "-ml", "1", "-sow", "-ojf", "-nfa", "--dtw", "large.v3", "-nf", *todo], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=low_priority)
+    whisper_bin.run(["-ml", "1", "-sow", "-ojf", "-nfa", "--dtw", "large.v3", "-nf", *todo], check=True,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=low_priority)
 words = []; dtw_n = 0
 for f in files:
     off = float(os.path.basename(f)[4:-4]); j = word_times.chunk_json(f)

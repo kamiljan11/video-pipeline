@@ -89,3 +89,15 @@ equalizer / deesser / dynaudnorm / anlmdn albo `voice_clean: "dfn"`. Usuń je. N
 
 ## Muzyka z ACE-Step przed publikacją (ADR-0039)
 Film z `"music_source": "ace"` w `edl.json` (albo `"source": "ace"` w `render/music_ledger.json`): najpierw prywatny upload i YouTube Studio > Checks (Content ID). Zgłoszenie -> przebuduj podkład z innym `seed`/`caption` albo synth (usuń `music_engine` z planu). Dane treningowe ACE-Step nie są ujawnione, więc sprawdzamy każdy utwór (decyzja Kamila przy publikacji).
+
+## GPU: whisper (Vulkan) i enkoder VAAPI (ADR-0032, `docs/gpu-2026-11-28.md`)
+
+| objaw / potrzeba | co zrobić |
+|---|---|
+| bramki whispera wolne, w logu brak `whisper_bin: gpu` | `bash install/build_whisper_gpu.sh` (build w `whisper.cpp/build-vulkan`); test 2 s ciszy musi pokazać `using Vulkan0 backend` |
+| w logu `whisper_bin: the GPU build failed (...)` | GPU padło, przebieg poszedł na CPU (wynik poprawny, wolniej); do końca procesu zostaje CPU. Na stałe: `VP_WHISPER=cpu` |
+| `words_check: ... both again on the CPU` | jedna strona porównania wpadła na CPU: obie liczone ponownie na CPU, nic nie trzeba robić |
+| `run_whisper.sh` kończy `FAILED_FILES ...` i exit 1 | wymienione wavy nie mają `.words.json`; log w `<wav>.whisper.log`; ponowne uruchomienie liczy tylko brakujące |
+| enkoder obrazu | domyślnie `VP_ENCODER=auto`: h264_vaapi CQP 16 na GPU, gdy `/dev/dri/renderD128` jest dostępny (plik 1,6-2x większy: 1,6x long, 2x short), inaczej libx264 z powodem na stderr; `VP_ENCODER=x264` = sam CPU. Co liczyło: linia `assemble: video encoder ...` w logu; błąd VAAPI = `assemble: the VAAPI encode failed ...` i cały obraz jeszcze raz na libx264 (`... (fallback)`). Skrypty spoza Pythona: `python3 video_enc.py` = wybór jako JSON |
+| render szybciej / mniej RAM | `VP_WINDOW_JOBS=N` okien etapu 2 naraz (domyślnie 2 = ~20 GB, ~10 GB na okno; 1 = po kolei, ~9-10 GB, jedyny wariant pod `MemoryMax=16G`; 4 = ~50 GB; limit pamięci daje tylko unit systemd `vp-*` w heavy.slice, `run_v4.sh` wprost nie ma limitu). Szybciej: `powerprofilesctl launch -p performance -r render -- bash run_v4.sh ...` (+15-72 %, profil wraca sam) |
+| inny węzeł GPU | `VP_VAAPI_DEVICE=/dev/dri/renderD129` (enkoder); whisper używa urządzenia Vulkan 0 |

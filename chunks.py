@@ -10,11 +10,33 @@ starts again where it stopped, a changed input makes its windows again. Pure fun
 import hashlib
 import json
 import os
+import sys
 
 FPS = 30
 CHUNK_S = 120.0
 # a card outside the window: one transparent frame, nothing to decode or hold (alpha 0 = the overlay leaves the picture)
 PLACEHOLDER = ["-f", "lavfi", "-i", "color=c=black@0.0:s=16x16:r=30:d=0.034,format=rgba"]
+
+
+# windows made at once: measured 2026-11-29 on the long's stage-2 graph (1440p, 43 overlays, balanced power profile):
+# 900 frames: 1 = 30.5 fps on 13 of 32 cores (9.5 GB), 2 = 39.9 fps (+31 %, 2 x 7.7-8.5 GB), 3 = 41.4 fps, 4 = 41.1 fps;
+# the CPU tops out near 21-25 cores (power limit), so past 2 the memory grows and the time does not (docs/gpu-2026-11-28.md).
+# 2-min A/B (3600 frames), performance profile: 1 = 87-109 s, 2 = 72 s; there each window took up to ~10 GB, so plan ~20 GB
+# for 2 windows: they do not fit one MemoryMax=16G unit (use 1 there)
+DEFAULT_JOBS = 2
+
+
+def jobs(value: str | None, cap: int = 4) -> int:
+    """VP_WINDOW_JOBS -> windows made at once: DEFAULT_JOBS when unset or not a whole number, 1 to `cap`
+    (each window holds its own decoders and filter graph in memory: ~8-14 GB on the long; 4 = ~52 GB, the most measured)."""
+    if not value:
+        return DEFAULT_JOBS
+    try:
+        n = int(value)
+    except ValueError:
+        print(f"chunks: VP_WINDOW_JOBS={value!r} is not a whole number; {DEFAULT_JOBS} windows at a time", file=sys.stderr)
+        return DEFAULT_JOBS
+    return max(1, min(n, cap))
 
 
 def windows(frames: int, chunk_s: float = CHUNK_S) -> list[tuple[int, int | None]]:
@@ -36,12 +58,14 @@ def on_screen(at: float, dur: float, t0: float, t1: float | None) -> bool:
 
 
 def window_args(inputs: list[str], cards: list[tuple[int, float, float]], aligned: list[int], fc: list[str],
-                win: tuple[int, int | None], last_label: str, tail_pad: str, encode: list[str], dst: str) -> list[str]:
+                win: tuple[int, int | None], last_label: str, tail_pad: str, encode: list[str], dst: str,
+                pre: list[str] | None = None, tail: str = "") -> list[str]:
     """The ffmpeg command of one window.
     inputs: assemble.py's input arguments; cards: (index in `inputs` of the card's first argument, at, dur), each card
     taking [*CARD_IN, -itsoffset, at, -i, file] (its slot ends at its first -i and file); aligned: indices in `inputs` of the "-i" of inputs cut
     frame for frame with the film (rough.mkv, head tracks), which get the window's seek; fc: the filter graph parts;
-    tail_pad: the tpad text in fc[0] that only the last window keeps; encode: video codec arguments."""
+    tail_pad: the tpad text in fc[0] that only the last window keeps; encode: video codec arguments; pre: global options
+    before the inputs and tail: filter text before the encoder (video_enc.Encoder, the VAAPI device and its upload)."""
     f0, f1 = win
     t0, t1 = f0 / FPS, (f1 / FPS if f1 is not None else None)
     args = list(inputs)
@@ -61,9 +85,9 @@ def window_args(inputs: list[str], cards: list[tuple[int, float, float]], aligne
     graph = list(fc)
     if f1 is not None and tail_pad:
         graph[0] = graph[0].replace(tail_pad, "")
-    graph.append(f"[{last_label}]setpts=PTS-STARTPTS[vwin]")
+    graph.append(f"[{last_label}]setpts=PTS-STARTPTS{',' + tail if tail else ''}[vwin]")
     frames = ["-frames:v", str(f1 - f0)] if f1 is not None else []
-    return ["ffmpeg", "-v", "error", "-y", "-copyts", *args, "-filter_complex", ";".join(graph), "-map", "[vwin]", "-an",
+    return ["ffmpeg", "-v", "error", "-y", *(pre or []), "-copyts", *args, "-filter_complex", ";".join(graph), "-map", "[vwin]", "-an",
             *encode, *frames, dst]
 
 
