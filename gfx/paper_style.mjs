@@ -1,7 +1,10 @@
 // paper_style.mjs: the "paper" look for drawn pieces (Kamil 2026-12-05 picked style B of four: kontur, papier, naklejka, kreska).
 // Shapes lose their ink outline (lines drawn only as a stroke, like a mouth or a brow, keep it), and a blurred dark copy
 // sits under the drawing, shifted down-right, so each piece looks like cut paper lifted off the page.
-const INK = '#16181d';
+// one ink for every drawn piece: paperSvg finds outlines by this exact value, so the drawings import it from here
+export const INK = '#16181d';
+// stroke attributes in that ink at width w (px)
+export const inkStroke = (w = 6) => `stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
 
 export function paperSvg(svg) {
   const m = /^(<svg[^>]*>)([\s\S]*)<\/svg>$/.exec(svg);

@@ -4,10 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { paperSvg } from './paper_style.mjs';
+import { INK, inkStroke as S, paperSvg } from './paper_style.mjs';
 
-const INK = '#16181d';
-const S = (w = 6) => `stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
 const shadow = (cx, cy, rx) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${(rx * 0.16).toFixed(1)}" fill="${INK}" opacity=".14"/>`;
 // a shape with depth: the same path filled dark and shifted (dx, dy), then the face on top
 const solid = (d, face, side, dx = 7, dy = 9) => `<path d="${d}" fill="${side}" ${S()} transform="translate(${dx} ${dy})"/><path d="${d}" fill="${face}" ${S()}/>`;

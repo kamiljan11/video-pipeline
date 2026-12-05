@@ -25,3 +25,20 @@ test('the guru rig refuses unknown faces, arms and looks', () => {
   assert.throws(() => guruSvg({ look: 'santa' }), /guru look "santa"/);
   assert.throws(() => propArtSvg('sword'), /prop art "sword"/);
 });
+
+test('guru thin strokes are thinner, not recoloured, and paper drops every filled outline', async () => {
+  const { guruSvg } = await import('../guru_rig.mjs');
+  const { paperSvg, INK } = await import('../paper_style.mjs');
+  const svg = guruSvg({ face: 'smile', arms: 'point' });
+  assert.doesNotMatch(svg, /stroke="#1[0-9a-f]181d"/.source === '' ? /x^/ : /stroke="#1(?!6)[0-9a-f]181d"/);  // review 2026-12-05: S.replace hit the colour
+  assert.match(svg, /stroke-width="3"/);
+  const flat = paperSvg(svg).split('</g>').pop();  // the drawing after the shadow group
+  for (const el of flat.match(/<(path|circle|ellipse|rect)\b[^>]*\/>/g)) if (!/fill="none"/.test(el)) assert.doesNotMatch(el, new RegExp(`stroke="${INK}"`), el);
+});
+
+test('the monk look gets its own robe colour on every sleeve', async () => {
+  const { guruSvg, LOOKS } = await import('../guru_rig.mjs');
+  const svg = guruSvg({ look: 'monk', arms: 'hold' });
+  assert.doesNotMatch(svg, new RegExp(LOOKS.kamil.robe));
+  assert.ok((svg.match(new RegExp(LOOKS.monk.robe, 'g')) ?? []).length >= 3);
+});
