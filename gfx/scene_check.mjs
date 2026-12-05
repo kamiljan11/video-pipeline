@@ -10,7 +10,7 @@ import fs from 'fs'; import path from 'path';
 import { camKeyframes, colFollow, frameStops, drawnEls, PIP_ZONE, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
-import { DUR as ACT_DUR } from './prop_acts.mjs';
+import { DUR as ACT_DUR, hangingProps } from './prop_acts.mjs';
 import { motionProblems, staggerProblems } from './motion_tokens.mjs';
 import { esc, icon } from './html_lib.mjs';
 import { isMain } from './cli.mjs';
@@ -751,6 +751,7 @@ async function main() {
       bad.push(...clippedWords(all, texts), ...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
       fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
       bad.push(...emptyProblems(all, rects, cam, sceneSafe(sp)));
+      bad.push(...hangingProps(sp));
       (failsOnHoleAndHero(sp) ? bad : fill).push(...heroProblems(all, texts, cam));
       bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();

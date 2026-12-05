@@ -470,10 +470,13 @@
   "id": "R46",
   "source": "docs/designs/2026-12-05-ref-full-study.md (cause 2, step 4, 10)",
   "lesson": "Objects do the verb of the sentence: 79 % object-specific acts in refs (38/48) vs 0 % ours; act onset vs trigger word -422/-100/+63 ms (p10/p50/p90); the prop holds after the act (post-act motion median 0.11).",
-  "gate": null,
-  "why_no_gate": "beat table lint: share of generic acts <= 25 % per film, act onset in [-300, +100] ms of its word (planned beat_lint.py, c3_sync.py)",
-  "defer": "object-specific acts are phase C (prop actions for 9 props, PROP_CAN); today prop_acts.checkActs only requires a prop with affordances to use one",
-  "defer_phase": "C"
+  "gate": {
+   "file": "gfx/prop_acts.mjs",
+   "token": "PROP_CAN",
+   "kind": "scene_check",
+   "enforced": true
+  },
+  "closed": "phase C 2026-12-05: all 10 drawn props carry an object-specific act (hit, throw, focus, close, think, sweep, answer, block, tick, close/open); checkActs fails a drawn prop that only gestures. The generic-share <= 25 % and onset window are not measured per act yet"
  },
  {
   "id": "R47",

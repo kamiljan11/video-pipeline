@@ -16,6 +16,26 @@
 export const PROP_CAN = {
   barrier: { part: 'arm', origin: '82px 196px', poses: { up: 'rotate(-72deg)', down: 'rotate(0deg)' },
     acts: { close: ['up', 'down', 0.55], open: ['down', 'up', 0.55] }, words: 'stop, zatrzymuje, blokuje, nie przepuszcza' },
+  // phase C 2026-12-05 (K49, ref lesson R46: refs' objects do what the object does: scissors cut, door opens, shield
+  // deflects): every drawn prop does its own thing; act names never reuse a gesture of ACTS (a part act wins the lookup)
+  gavel: { part: 'hammer', origin: '344px 104px', poses: { up: 'rotate(24deg)', down: 'rotate(-30deg)' },
+    acts: { hit: ['up', 'down', 0.3], raise: ['down', 'up', 0.4] }, words: 'wyrok, decyzja, zakazane, koniec dyskusji' },
+  'dice-five': { part: 'die', origin: '215px 200px', poses: { still: 'rotate(0deg)', rolled: 'rotate(360deg)' },
+    acts: { throw: ['still', 'rolled', 0.7] }, words: 'losowo, ryzyko, przypadek, zgadywać' },
+  'magnifying-glass': { part: 'lens', origin: '168px 168px', poses: { far: 'scale(1)', near: 'scale(1.3)' },
+    acts: { focus: ['far', 'near', 0.45], unfocus: ['near', 'far', 0.35] }, words: 'sprawdzić, przyjrzeć się, szukać, pod lupą' },
+  'box-open': { part: 'flaps', origin: '200px 150px', poses: { open: 'scale(1, 1)', shut: 'scale(1, 0.12)' },
+    acts: { close: ['open', 'shut', 0.45], open: ['shut', 'open', 0.45] }, words: 'zamknąć temat, w środku, pakiet, otworzyć' },
+  brain: { part: 'lobes', origin: '200px 200px', poses: { rest: 'scale(1)', lit: 'scale(1.12)' },
+    acts: { think: ['rest', 'lit', 0.4], calm: ['lit', 'rest', 0.4] }, words: 'myśleć, pamiętać, przeciążenie, pomysł' },
+  broom: { part: 'head', origin: '272px 44px', poses: { rest: 'rotate(0deg)', swept: 'rotate(-30deg)' },
+    acts: { sweep: ['rest', 'swept', 0.4], back: ['swept', 'rest', 0.4] }, words: 'posprzątać, usunąć, wyczyścić, pozbyć się' },
+  question: { part: 'glyph', origin: '200px 165px', poses: { ask: 'rotate(0deg) scale(1)', got: 'rotate(360deg) scale(1.15)' },
+    acts: { answer: ['ask', 'got', 0.6] }, words: 'pytanie, okazuje się, odpowiedź' },
+  'shield-check': { part: 'face', origin: '200px 200px', poses: { rest: 'scale(1)', braced: 'scale(1.12) translateY(-10px)' },
+    acts: { block: ['rest', 'braced', 0.25], relax: ['braced', 'rest', 0.4] }, words: 'chroni, bezpieczne, odporne, blokuje atak' },
+  report: { part: 'ticks', origin: '140px 178px', poses: { empty: 'scaleX(0)', ticked: 'scaleX(1)' },
+    acts: { tick: ['empty', 'ticked', 0.5] }, words: 'sprawdzone, raport, zatwierdzone, audyt' },
 };
 export const propName = src => (typeof src === 'string' ? (/([\w-]+)\.svg$/.exec(src) || [])[1] : undefined);
 const affordance = (prop, a) => PROP_CAN[prop]?.acts[a?.do];
@@ -56,6 +76,15 @@ export function checkActs(acts, n, dur, prop) {
   }
   if (can && !acts.some(a => affordance(prop, a))) bad.push(`${n}: prop "${prop}" can ${Object.keys(can.acts).join(' / ')} (its ${can.part}); use it on the word (${can.words}), not only a gesture`);
   return bad;
+}
+
+// Kamil 2026-12-05 "co do ikon ty ich nie animowales ich ruch tylko po prostu one sobie wiszą zawieszone" (readiness K49):
+// in a 9:16 scene (the shorts loop) every prop, drawn or an icon, does something on its word: at least one act (a gesture
+// of ACTS or its own PROP_CAN act); an "idle" float alone is hanging. The long keeps its old props (scene_check only, "v").
+export function hangingProps(sp) {
+  if (sp?.canvas !== 'v') return [];
+  return (sp.els ?? []).filter(e => e?.k === 'prop' && !(Array.isArray(e.acts) && e.acts.length))
+    .map(e => `${sp.id}: prop ${e.id ?? e.src} only hangs there (no "acts"): give it an act on its word (enter, hop, strike or its own: ${Object.keys(PROP_CAN[propName(e.src)]?.acts ?? {}).join(' / ') || 'icons use the gestures'})`);
 }
 
 // the part acts of a prop -> CSS for its part inside the piece (sel = a selector unique to the piece), '' when none. Before the

@@ -94,7 +94,7 @@ test('PROP_CAN: the barrier closes its arm on the word; a barrier with only gest
   assert.deepEqual(checkActs([{ do: 'close', at: 1.2 }], 'bar', 5, 'barrier'), []);
   assert.match(checkActs([{ do: 'hop', at: 1 }], 'bar', 5, 'barrier').join('\n'), /prop "barrier" can close \/ open \(its arm\)/);
   assert.match(checkActs(undefined, 'bar', 5, 'barrier').join('\n'), /can close \/ open/);
-  assert.deepEqual(checkActs(undefined, 'g', 5, 'gavel'), []);  // a prop with no parts needs no act
+  assert.deepEqual(checkActs(undefined, 'g', 5, undefined), []);  // an icon prop (no drawn parts) needs no act
   assert.match(checkActs([{ do: 'close', at: 1 }], 'g', 5, 'gavel').join('\n'), /"do" = enter/);  // a gavel has no "close"
   const css = partTrack([{ do: 'enter', from: 'right', at: 0.2 }, { do: 'close', at: 1.5 }], 'barrier', '.ppX', 'ppX');
   assert.match(css, /\.ppX \.pp-arm\{transform-box:view-box;transform-origin:82px 196px;animation:ppX 2\.05s linear 0s both\}/);
@@ -118,4 +118,26 @@ test('a file prop that moves its parts is inline SVG (CSS reaches its arm); othe
   assert.equal(moving.img, undefined);
   assert.match(one([{ do: 'hop', at: 1 }]).img, /^data:image\/svg\+xml;base64,/);
   assert.match(one(undefined).img, /^data:image\/svg\+xml;base64,/);
+});
+
+test('PROP_CAN: every drawn prop has a part it turns on the word; part act names never shadow a gesture (K49, R46)', async () => {
+  const { PROPS, propArtSvg: art } = await import('../prop_art.mjs');
+  const { PROP_CAN: can, ACTS: gestures, checkActs: check } = await import('../prop_acts.mjs');
+  for (const name of Object.keys(PROPS)) {
+    assert.ok(can[name], `${name} has no affordance`);
+    assert.match(art(name), new RegExp(`<g class="pp-${can[name].part}">`), `${name}: part ${can[name].part} not drawn`);
+    for (const [act, [from, to]] of Object.entries(can[name].acts)) {
+      assert.ok(!gestures.includes(act), `${name}.${act} shadows a gesture`);
+      assert.ok(can[name].poses[from] && can[name].poses[to], `${name}.${act}: unknown pose`);
+    }
+    assert.match(check([{ do: 'hop', at: 1 }], 'p', 5, name).join('\n'), /not only a gesture/);  // only a gesture fails
+  }
+});
+
+test('K49: a 9:16 prop with no act only hangs and fails scene_check; one act (gesture or its own) passes', async () => {
+  const { hangingProps } = await import('../prop_acts.mjs');
+  const sp = acts => ({ id: 's', canvas: 'v', els: [{ k: 'prop', id: 'ic', src: 'ph:rocket', idle: 'float', ...(acts ? { acts } : {}) }] });
+  assert.match(hangingProps(sp())[0], /only hangs there/);  // the old case: icons floating
+  assert.deepEqual(hangingProps(sp([{ do: 'hop', at: 1 }])), []);
+  assert.deepEqual(hangingProps({ ...sp(), canvas: undefined }), []);  // the long: not checked
 });

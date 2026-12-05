@@ -593,10 +593,13 @@
   "date": "2026-12-05",
   "notes_log": null,
   "requirement": "Icons/graphics act (real action/animation), not hang or float",
-  "gate": null,
-  "why_no_gate": "checkActs covers only props that declare affordances; a gate would fail an icon/prop piece in a scene with no act, enter and motion beyond float",
-  "defer": "object-specific acts are phase C (prop actions for 9 props, ref lesson R46); checkActs holds props that declare affordances",
-  "defer_phase": "C"
+  "gate": {
+   "file": "gfx/prop_acts.mjs",
+   "token": "hangingProps",
+   "kind": "scene_check",
+   "enforced": true
+  },
+  "closed": "phase C 2026-12-05: scene_check fails a 9:16 prop with no act (hangingProps); every drawn prop has its own act (PROP_CAN, 10 props)"
  },
  {
   "id": "K50",
