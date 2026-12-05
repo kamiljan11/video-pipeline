@@ -250,6 +250,24 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
     return out, metrics
 
 
+def film_clock(d: Path, plan: dict) -> tuple[dict[str, list[float]] | None, Path]:
+    """the film-to-source clock of each card from build_edl's <edl>.card_times.json (None: no cut yet); ValueError if unreadable.
+    scene_map.py and film_check.py both time pieces on it"""
+    edl = d / plan.get("edl_out", "edl.json")
+    tf = edl.with_name(edl.stem + ".card_times.json")  # build_edl writes it next to the edl
+    if not tf.exists(): return None, tf
+    try: return {k: v["under"] for k, v in json.loads(tf.read_text()).items() if isinstance(v, dict)}, tf
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise ValueError(f"cannot read {tf} ({e}): run build_edl again") from e
+
+
+def untimed(smap: dict, specs: list[dict], under: dict | None, name: str) -> list[str]:
+    """the cut exists: every drawn scene card has its film clock, or it is timed for nothing"""
+    if under is None: return []
+    return [f"card {s['id']!r}: not in {name} (build_edl did not time it): run build_edl again"
+            for s in specs if s.get("type") == "scene" and s["id"] not in under and any(t.get("card") == s["id"] for t in smap.get("thoughts", []))]
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print((__doc__ or "").strip().splitlines()[0]); return 2
@@ -260,19 +278,13 @@ def main(argv: list[str]) -> int:
     smap = json.loads((d / plan["scene_map"]).read_text())
     specs = json.loads((d / plan["gfx_specs"]).read_text())
     cw = json.loads((d / plan["words"]).read_text())
-    edl = d / plan.get("edl_out", "edl.json")
-    tf = edl.with_name(edl.stem + ".card_times.json")  # build_edl writes it next to the edl
-    under: dict[str, list[float]] | None = None
-    if tf.exists():
-        try: under = {k: v["under"] for k, v in json.loads(tf.read_text()).items() if isinstance(v, dict)}
-        except (OSError, ValueError, KeyError, TypeError) as e:
-            print(f"scene_map: cannot read {tf} ({e}): run build_edl again"); return 1
-    else:  # said out loud, not silent: before the first cut there is no film clock (pg-review smap code-1)
+    try: under, tf = film_clock(d, plan)
+    except ValueError as e:
+        print(f"scene_map: {e}"); return 1
+    if under is None:  # said out loud, not silent: before the first cut there is no film clock (pg-review smap code-1)
         print(f"scene_map: no {tf.name} yet: cards timed in source seconds (a card over several keeps may read off; run build_edl first)")
     bad, m = problems(smap, specs, plan, word_times(cw), word_texts(cw), under)
-    if under is not None:  # the cut exists: every scene card has its film clock, or it is timed for nothing
-        bad += [f"card {s['id']!r}: not in {tf.name} (build_edl did not time it): run build_edl again"
-                for s in specs if s.get("type") == "scene" and s["id"] not in under and any(t.get("card") == s["id"] for t in smap.get("thoughts", []))]
+    bad += untimed(smap, specs, under, tf.name)
     for b in bad: print("SCENE_MAP", b)
     print(f"scene_map: {m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, template drawings {m['template_pct']} %, "
           f"devices {', '.join(m['devices'])}, main kinds {len(m['main_kinds'])} "

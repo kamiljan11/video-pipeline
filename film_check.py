@@ -1098,7 +1098,11 @@ class Film:
         if not self.plan.get("scene_map"): return False, "no plan \"scene_map\": write the thoughts (words -> shape -> idea -> pieces) before the specs"
         smap = load(self.work / self.plan["scene_map"], "scene map")
         times = [w["offsets"]["from"] / 1000 for w in load(self.work / self.plan["words"], "words")["transcription"]]
-        bad, m = scene_map_check.problems(smap, list(self.specs.values()), self.plan, times)
+        try: under, tf = scene_map_check.film_clock(self.work, self.plan)  # film seconds, as scene_map.py (D1 2026-12-05)
+        except ValueError as e: return False, str(e)
+        specs = list(self.specs.values())
+        bad, m = scene_map_check.problems(smap, specs, self.plan, times, under=under)
+        bad += scene_map_check.untimed(smap, specs, under, tf.name)
         stats = f"{m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, {len(m['main_kinds'])} kinds, template drawings {m['template_pct']} %"
         return not bad, ("; ".join(bad[:4]) + f" ({stats})") if bad else stats
 
