@@ -15,7 +15,7 @@ test('outlines go from filled shapes, stroke-only lines stay, a shadow copy is a
 });
 
 test('the guru and every prop come out as valid paper SVGs', () => {
-  for (const svg of [guruSvg({ face: 'shock', arms: 'hold' }), propArtSvg('gavel'), propArtSvg('dice-five'), propArtSvg('magnifying-glass')])
+  for (const svg of [guruSvg({ face: 'shock', arms: 'hold' }), ...['gavel', 'dice-five', 'magnifying-glass', 'box-open', 'brain', 'broom', 'question', 'shield-check', 'report'].map(propArtSvg)])
     assert.match(paperSvg(svg), /^<svg [^>]*><defs>.*<\/svg>$/s);
 });
 
