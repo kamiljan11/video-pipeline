@@ -1,0 +1,49 @@
+import importlib.util
+from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location("scene_sfx", Path(__file__).resolve().parent.parent / "music" / "scene_sfx.py")
+assert _spec and _spec.loader
+scene_sfx = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(scene_sfx)
+
+
+def sc(els, **kw):
+    return {"type": "scene", "dur": 10, "els": els, **kw}
+
+
+def test_not_a_scene_or_off():
+    assert scene_sfx.events({"type": "kw", "els": [{"k": "chip", "at": 1}]}) == []
+    assert scene_sfx.events(sc([{"k": "chip", "at": 1}], sfx_auto=False)) == []
+
+
+def test_enter_sounds_by_kind():
+    ev = scene_sfx.events(sc([{"k": "chip", "at": 1.0}, {"k": "file", "at": 2.0}, {"k": "big", "at": 3.0}]))
+    assert ev == [(1.0, "click"), (2.0, "paper"), (3.0, "drop")]
+
+
+def test_prop_acts_land_on_hit():
+    ev = scene_sfx.events(sc([{"k": "prop", "at": 0.5, "acts": [{"do": "strike", "at": 1.0}, {"do": "roll", "at": 3.0, "d": 1.0}]}]))
+    assert ev == [(1.35, "impact"), (3.8, "scatter")]
+
+
+def test_marks_and_fields():
+    e = {"k": "form", "at": 0.1, "fields": [{"set": [[2.0, "Stripe"]]}], "note": {"at": 4.0},
+         "rows": [{"mark_at": 5.0, "hl_at": 6.0}], "strike_at": 7.0}
+    names = [n for _, n in scene_sfx.events(sc([e]))]
+    assert names == ["paper", "type", "pop", "pen", "pencil", "pencil"]
+
+
+def test_gap_and_bounds():
+    ev = scene_sfx.events(sc([{"k": "chip", "at": 1.0}, {"k": "tag", "at": 1.05}, {"k": "tag", "at": 11.0}, {"k": "tag", "at": -1}]))
+    assert ev == [(1.0, "click")]
+
+
+def test_density_cap_keeps_impacts():
+    els = [{"k": "chip", "at": i * 0.15} for i in range(60)] + [{"k": "prop", "acts": [{"do": "strike", "at": 2.0}]}]
+    ev = scene_sfx.events({"type": "scene", "dur": 3, "els": els})
+    assert len(ev) <= 6 and any(n == "impact" for _, n in ev)
+
+
+def test_code_typing_ticks():
+    ev = scene_sfx.events(sc([{"k": "code", "at": 0.0, "cps": 10, "lines": ["x" * 30]}]))
+    assert [n for _, n in ev].count("type") == 5

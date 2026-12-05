@@ -12,6 +12,7 @@ from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
+import scene_sfx  # music/ = the script's own dir, on sys.path when run as a script
 
 SR = 44100
 edl_p, od = sys.argv[1], sys.argv[2]; os.makedirs(od, exist_ok=True)
@@ -210,6 +211,10 @@ def sfx_of(fn, g, dt=0.0):  # a card sound for CARD_SFX
     return lambda: (fn(), g, dt)
 CARD_SFX = {**BEAT_SFX, "pen": pen_sfx, "pencil": sfx_of(pencil, 0.5), "tick": sfx_of(keytick, 0.4), "type": sfx_of(typing, 0.4), "click": sfx_of(click, 0.5), "riser": sfx_of(riser, 0.55), "impact": sfx_of(impact, 0.7), "paper": sfx_of(paper, 0.6), "scatter": sfx_of(scatter, 0.6), "roar": sfx_of(roar, 0.8), "swoosh": sfx_of(swoosh, 0.45), "drop": sfx_of(thud, 0.8)}
 for o in edl.get("overlays", []):
+    if v2:  # every element, act and mark of a drawn scene makes its sound (sfx_auto: false in the spec = none)
+        for t, name in scene_sfx.events(specs.get(o["id"], {})):
+            sig, g, dt = CARD_SFX[name]()
+            put2(o["at"] + t + dt, sig, g * 0.7)
     for e in specs.get(o["id"], {}).get("sfx") or []:  # a malformed entry is skipped: a sound never stops the render
         if isinstance(e, list) and len(e) == 2 and isinstance(e[0], (int, float)) and np.isfinite(e[0]) and isinstance(e[1], str) and e[1] in CARD_SFX:
             sig, g, dt = CARD_SFX[e[1]]()
