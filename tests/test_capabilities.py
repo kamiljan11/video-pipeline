@@ -75,7 +75,7 @@ class MapTest(unittest.TestCase):
     def test_the_brief_lists_a_menu(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out): C.main(["brief", "dzwiekowiec"])
-        self.assertIn("menu.palette (pick from): bright, cinematic, drive, lofi, tech", out.getvalue())
+        self.assertIn("menu.palette (pick from): ambient, bright, cinematic, drive, lofi, tech", out.getvalue())
 
     def test_plan_keys_read_as_P_outside_build_edl_are_found(self):
         self.assertIn("critic_accept", C.discover()["plan"])

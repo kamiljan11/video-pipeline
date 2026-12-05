@@ -8,6 +8,8 @@ events(spec) -> [(t, name)]: t = seconds from the scene's start, name = a key of
 - code typed (cps) and form fields set -> typing
 Too many sounds is noise: events closer than MIN_GAP to the previous kept one are dropped (the first one wins), at most
 MAX_PER_S per second on average over the scene. A spec with "sfx_auto": false makes none (its own "sfx" list still plays).
+sparse=True (plan "sfx_density": "sparse", ref study 2026-12-05 cause 10: the refs are nearly silent, <= 0.7 sounds per 10 s):
+one pop when the scene's first element comes in, then only physical hits (strike impacts, drops of big numbers / stamps).
 """
 from __future__ import annotations
 
@@ -76,9 +78,15 @@ def _el_events(e: dict) -> list[tuple[float, str]]:
     return out
 
 
-def events(spec: dict) -> list[tuple[float, str]]:
+HITS = ("impact", "drop")  # the only sounds sparse mode keeps after the scene's opening pop
+
+
+def events(spec: dict, sparse: bool = False) -> list[tuple[float, str]]:
     if spec.get("type") != "scene" or spec.get("sfx_auto") is False:
         return []
+    if sparse:
+        full = events(spec)
+        return ([(full[0][0], "pop")] if full else []) + [(t, n) for t, n in full[1:] if n in HITS]
     raw = []
     for e in spec.get("els") or []:
         if not isinstance(e, dict):

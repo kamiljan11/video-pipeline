@@ -4124,6 +4124,116 @@
     "short": "report"
    },
    "why": "house-style.md 2026-12-01 (measured on the reference Shorts): marker sweep over the *part* of a quote or post on the word"
+  },
+  {
+   "id": "piece.prop",
+   "kind": "piece",
+   "name": "prop",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "plan.sfx_density",
+   "kind": "plan",
+   "name": "sfx_density",
+   "owner": "dzwiekowiec",
+   "check": "gate:music/make_beds.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "plan.zoom_on_split",
+   "kind": "plan",
+   "name": "zoom_on_split",
+   "owner": "montazysta",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "opt.colors",
+   "kind": "opt",
+   "name": "colors",
+   "owner": "motion-designer",
+   "check": "gate:gfx/guru_rig.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "opt.poses",
+   "kind": "opt",
+   "name": "poses",
+   "owner": "motion-designer",
+   "check": "gate:gfx/guru_rig.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.acts",
+   "kind": "pfx",
+   "name": "acts",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.idle",
+   "kind": "pfx",
+   "name": "idle",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.over",
+   "kind": "pfx",
+   "name": "over",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.src",
+   "kind": "pfx",
+   "name": "src",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.svg",
+   "kind": "pfx",
+   "name": "svg",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
   }
  ]
 }

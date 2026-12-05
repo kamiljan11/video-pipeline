@@ -71,3 +71,11 @@ def test_constants_match_renderer_and_mixer():
     names = {n for n in scene_sfx.ENTER.values() if n} | {n for _, n in scene_sfx.ACT_AT.values()} | {"pen", "pencil", "type", "click", "pop"}
     for n in names:  # every emitted name is a CARD_SFX key (make_beds would KeyError otherwise)
         assert re.search(rf'"{n}": ', card), n
+
+
+def test_sparse_keeps_opening_pop_and_hits_only():
+    els = [{"k": "chip", "at": 1.0}, {"k": "file", "at": 2.0}, {"k": "big", "at": 3.0},
+           {"k": "prop", "at": 4.0, "acts": [{"do": "enter", "at": 4.0}, {"do": "strike", "at": 5.0}]}]
+    assert scene_sfx.events(sc(els), sparse=True) == [(1.0, "pop"), (3.0, "drop"), (5.35, "impact")]
+    assert scene_sfx.events(sc([]), sparse=True) == []
+    assert scene_sfx.events(sc(els, sfx_auto=False), sparse=True) == []
