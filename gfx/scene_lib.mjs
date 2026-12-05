@@ -531,8 +531,11 @@ const PIECES = {
     }).join(''),
   }),
   stamp: (e, { esc, tn }) => ({ style: `color:${tn};border-color:${tn};--r:${num(e.rot, -6)}deg;`, inner: esc(e.text ?? '') }),
-  text: (e, { esc, tn, m, pp }) => {
-    const fmt = v => esc(kt(v)).replace(/\*([^*]+)\*/g, '<b>$1</b>');
+  // *x* accent colour; [x] band (clone test 2026-12-05, morenicksaraev1 / morensaraev / nicksaraev.daily1): serif italic words
+  // in white on a block of the tone that grows in behind them 0.2 s after the line lands
+  text: (e, { esc, at, tn, m, pp }) => {
+    const band = `<span class="tband"><i class="tbg" style="background:${e.tone ? tn : 'var(--acc)'};animation:scgrow .4s ${m.draw} ${f2(at + 0.2)}s both"></i><em>$1</em></span>`;
+    const fmt = v => esc(kt(v)).replace(/\*([^*]+)\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]/g, band);
     return { style: `font-size:${num(e.size, 64)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};${e.w ? '' : 'white-space:nowrap;'}`,
       inner: e.set ? swap(setVals(e, fmt(e.t), fmt), m) : fmt(e.t) };
   },
@@ -1172,6 +1175,8 @@ const SCENE_CSS = `<style>
 .scene .stamp{transform:rotate(var(--r))}
 .scene .text .pi{font-weight:800;line-height:1.12;letter-spacing:-1px}
 .scene .text b{color:var(--acc)}
+.scene .text .tband{position:relative;display:inline-block;padding:0 .18em;color:#fff}.scene .text .tband em{position:relative;font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700}
+.scene .text .tbg{position:absolute;inset:4% 0 0 0;transform-origin:left}
 .scene .bl{color:#c9ccd1;font-weight:700;font-size:40px;margin-bottom:14px}
 .scene .tr{height:30px;border-radius:15px;background:#23262b;overflow:hidden}
 .scene .fl{height:100%;border-radius:15px;transform-origin:left}

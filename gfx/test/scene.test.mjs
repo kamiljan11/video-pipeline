@@ -258,3 +258,9 @@ test('a code mark never starts before its phrase is typed (Kamil 2026-12-04)', (
   assert.match(c(0.5), /class="cdm"[^>]*scgrow \.35s [^"]*? 2\.20s both/);  // 1 + 4/10 + 8/10
   assert.match(c(3), /class="cdm"[^>]*scgrow \.35s [^"]*? 3\.00s both/);
 });
+
+test('text [x] = serif words on a growing band of the tone (clone test 2026-12-05); *x* stays the accent colour', () => {
+  const h = scene(ok([{ k: 'text', id: 't', x: 0, y: 0, t: '*5* design skills [for gorgeous sites]', tone: 'orange', at: 1 }]), esc, icon);
+  assert.match(h, /<b>5<\/b> design skills <span class="tband"><i class="tbg" style="background:#ff8a3d;animation:scgrow .4s [^"]* 1\.20s both"><\/i><em>for gorgeous sites<\/em><\/span>/);
+  assert.doesNotMatch(scene(ok([{ k: 'text', id: 't', x: 0, y: 0, t: 'plain' }]), esc, icon), /tband"/);
+});
