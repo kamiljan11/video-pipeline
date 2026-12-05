@@ -64,3 +64,9 @@ def test_adjacent_keeps_never_share_a_piece(tmp_path):
     assert close(c.span(0), (0.0, 1.0), 0.001)
     assert close(c.span(2), (1.0, 2.01), 0.001)  # starts where keep 0 ends: one card at a time
     assert raises(lambda: c.span(1), "word 1: no keep starts there")
+
+
+def test_a_card_over_two_keeps_counts_only_the_kept_words(tmp_path):  # D1 2026-12-05: edl1 failed, the card ran into the next
+    c = card_clock.Clock(W, KEEPS, tmp_path / "edl.json", tmp_path / "plan.json")  # pass 1, no cut yet
+    assert c.dur_over(0, 4) == round((14.0 + 0.05 - 10.0) + (21.0 + 0.05 - 20.0), 2)  # not 21.05 - 10.0: the 6 s gap was cut
+    assert close(_clock(tmp_path).dur_over(0, 4), 4.02, 0.001)  # on the film: start of keep 0 to the end of keep 4

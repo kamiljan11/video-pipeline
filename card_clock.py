@@ -9,6 +9,7 @@ falls back to source times.
     clock = card_clock.Clock(words, keeps, edl_path, plan_path)
     clock.rel(card_word, word)  -> s from the card start to the word, on the film
     clock.dur(card_word, src_estimate) -> the card's length = its keep on the film
+    clock.dur_over(card_word, last_keep_word) -> a card over several keeps: first keep's film start to the last one's end
 """
 from __future__ import annotations
 
@@ -69,3 +70,10 @@ class Clock:
             return round(src_estimate, 2)
         a, b = self.span(c)
         return round(b - a, 3)
+
+    def dur_over(self, c: int, last: int, pad: float = 0.05) -> float:
+        """a card over the keeps starting at c .. last (D1 2026-12-05). Pass 1 adds the keeps' own source lengths: the source
+        span from c to the end would count the words cut between the keeps, and the card overlaps the next one"""
+        if self.on_film:
+            return round(self.span(last)[1] - self.span(c)[0], 3)
+        return round(sum(self.t[b] + pad - self.f[a] for a, b in self.keeps if c <= a <= last), 2)
