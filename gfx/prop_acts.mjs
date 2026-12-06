@@ -141,10 +141,10 @@ export function checkCan(can, svg, n) {
 }
 
 // Kamil 2026-12-05 "zrob zeby te obrazki realnie sie animowaly a nie tylko podskakiwaly" / "waga powinna wazyc a nie
-// podskakiwac": in a 9:16 scene a drawing made for this short (inline "svg", no library "src") moves a part of itself on
-// its word (its "can"); a hop, shake or slide of the whole picture is not the thing doing what it does
+// podskakiwac": in a scene a drawing made for this film (inline "svg", no library "src") moves a part of itself on its word
+// (its "can"); a hop, shake or slide of the whole picture is not the thing doing what it does. Shorts (9:16) since
+// 2026-12-05, the long (16:9) since 2026-12-06 (Kamil: longs "rysowane od zera" at the shorts' quality)
 export function stiffDrawings(sp) {
-  if (sp?.canvas !== 'v') return [];
   return (sp.els ?? []).filter(e => e?.k === 'prop' && e.src === undefined && typeof e.svg === 'string'
     && !(e.acts ?? []).some(a => affordance(e.can, a)))
     .map(e => `${sp.id}: drawing ${e.id ?? '?'} only ${[...new Set((e.acts ?? []).map(a => a.do))].join(' / ') || 'hangs'}: draw its moving part `
@@ -152,10 +152,10 @@ export function stiffDrawings(sp) {
 }
 
 // Kamil 2026-12-05 "co do ikon ty ich nie animowales ich ruch tylko po prostu one sobie wiszą zawieszone" (readiness K49):
-// in a 9:16 scene (the shorts loop) every prop, drawn or an icon, does something on its word: at least one act (a gesture
-// of ACTS or its own PROP_CAN act); an "idle" float alone is hanging. The long keeps its old props (scene_check only, "v").
+// in a scene every prop, drawn or an icon, does something on its word: at least one act (a gesture of ACTS or its own
+// PROP_CAN act); an "idle" float alone is hanging. Shorts since 2026-12-05, the long since 2026-12-06 (Kamil 2026-12-06:
+// longs drawn at the shorts' quality); an old long's work dir fails this when it is checked again (new films only)
 export function hangingProps(sp) {
-  if (sp?.canvas !== 'v') return [];
   return (sp.els ?? []).filter(e => e?.k === 'prop' && !(Array.isArray(e.acts) && e.acts.length))
     .map(e => `${sp.id}: prop ${e.id ?? e.src} only hangs there (no "acts"): give it an act on its word (enter, hop, strike or its own: ${Object.keys(PROP_CAN[propName(e.src)]?.acts ?? {}).join(' / ') || 'icons use the gestures'})`);
 }

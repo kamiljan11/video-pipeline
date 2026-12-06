@@ -1022,14 +1022,15 @@ class Film:
 
     def own_drawings(self):
         """Kamil 2026-12-05 ("miales rysowac kazde na nowo", "uzywasz tych samych elementow i sposobow i ikon", NOTES_LOG
-        131): a short draws its own thoughts. A prop of this film (its file, or its inline drawing) that another short's
-        work dir beside this one (work_short*/gfx specs) already used is a reused drawing, named with the dir it came from"""
+        131): a film draws its own thoughts. A prop of this film (its file, or its inline drawing) that another film's
+        work dir beside this one (work_short*, work_long*: gfx specs) already used is a reused drawing, named with the dir
+        it came from. Held on the long too since 2026-12-06 (Kamil: longs "rysowane od zera" like the shorts)"""
         mine = {self.piece_kind(e): o["id"] for o, sp in self.scene_specs() for e in sp.get("els") or []
                 if isinstance(e, dict) and e.get("k") == "prop"}
         mine.pop("prop:none", None)
         if not mine: return True, "no drawn props (nothing to compare)"
         bad, seen = [], 0
-        for d in sorted(self.work.parent.glob("work_short*")):
+        for d in sorted({*self.work.parent.glob("work_short*"), *self.work.parent.glob("work_long*")}):
             f = d / str(self.plan.get("gfx_specs"))
             if d.resolve() == self.work.resolve() or not f.is_file(): continue
             try: other = json.loads(f.read_text())
@@ -1039,7 +1040,7 @@ class Film:
             theirs = {self.piece_kind(e) for sp in other if isinstance(sp, dict) for e in sp.get("els") or []
                       if isinstance(e, dict) and e.get("k") == "prop"}
             bad += [f"{mine[k]}: {k} already drawn in {d.name}" for k in sorted(mine.keys() & theirs)]
-        return not bad, "; ".join(bad[:6]) or f"{len(mine)} drawings, none in the {seen} other shorts beside this one"
+        return not bad, "; ".join(bad[:6]) or f"{len(mine)} drawings, none in the {seen} other films beside this one"
 
     def motif_share(self, min_scenes: int = 4, max_share: float = 0.5):
         """Kamil 2026-12-05 ("czy bedzie uparty na obrazki robotow? w serii fajnie ze w jednym filmie trzyma sie stylu", "Yes, add

@@ -206,7 +206,8 @@ class LongResearchTest(unittest.TestCase):
     def test_a_scene_with_a_file_prop_finds_it_in_the_work_dir(self):  # short "bramka" 2026-12-05: from a temp dir it was "missing"
         (self.d / "pp").mkdir()
         (self.d / "pp/box.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>')
-        sc = {"id": "sc", "type": "scene", "dur": 6, "els": [{"k": "prop", "id": "p", "x": 400, "y": 600, "w": 200, "src": "file:pp/box.svg", "at": 1}]}
+        sc = {"id": "sc", "type": "scene", "dur": 6, "els": [{"k": "prop", "id": "p", "x": 400, "y": 600, "w": 200, "src": "file:pp/box.svg", "at": 1,
+                                                          "acts": [{"do": "hop", "at": 2}]}]}  # a prop acts on its word, long too (2026-12-06)
         ok, detail = self.film([{"id": "sc", "at": 10, "dur": 6}], [sc]).scenes_valid()
         self.assertTrue(ok, detail)
         self.assertEqual(sorted(p.name for p in self.d.glob(".fc-scenes-*")), [])  # the spec file is gone after the check
@@ -646,7 +647,13 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         ok, detail = short(mine, "<svg>scales</svg>").own_drawings()
         self.assertFalse(ok); self.assertIn("already drawn in work_short1", detail)
         ok, detail = short(mine, "<svg>robot with a cloud</svg>").own_drawings()
-        self.assertTrue(ok, detail); self.assertIn("none in the 1 other shorts", detail)  # work_short0 has no specs: skipped
+        self.assertTrue(ok, detail); self.assertIn("none in the 1 other films", detail)  # work_short0 has no specs: skipped
+        long_ = root / "work_long_2026-12-06"; long_.mkdir()
+        short(long_, "<svg>robot with a cloud</svg>")  # a long beside the shorts: its drawings count too (Kamil 2026-12-06)
+        ok, detail = short(mine, "<svg>robot with a cloud</svg>").own_drawings()
+        self.assertFalse(ok); self.assertIn("already drawn in work_long_2026-12-06", detail)
+        self.assertFalse(short(long_, "<svg>scales</svg>").own_drawings()[0])  # and the long is held to the shorts' drawings
+        (long_ / "specs.json").write_text("[]")
         (other / "specs.json").write_text("{broken")
         f = short(mine, "<svg>scales</svg>"); self.assertTrue(f.own_drawings()[0])
         self.assertIn("unreadable", f.warns[0][1])  # a broken neighbour is said, not silently passed

@@ -150,12 +150,12 @@ test('PROP_CAN: every drawn prop has a part it turns on the word; part act names
   }
 });
 
-test('K49: a 9:16 prop with no act only hangs and fails scene_check; one act (gesture or its own) passes', async () => {
+test('K49: a prop with no act (9:16 and 16:9) only hangs and fails scene_check; one act (gesture or its own) passes', async () => {
   const { hangingProps } = await import('../prop_acts.mjs');
   const sp = acts => ({ id: 's', canvas: 'v', els: [{ k: 'prop', id: 'ic', src: 'ph:rocket', idle: 'float', ...(acts ? { acts } : {}) }] });
   assert.match(hangingProps(sp())[0], /only hangs there/);  // the old case: icons floating
   assert.deepEqual(hangingProps(sp([{ do: 'hop', at: 1 }])), []);
-  assert.deepEqual(hangingProps({ ...sp(), canvas: undefined }), []);  // the long: not checked
+  assert.match(hangingProps({ ...sp(), canvas: undefined })[0], /only hangs there/);  // the long too (Kamil 2026-12-06)
 });
 
 test('R44: a prop label rides inside its act wrapper, so it travels with the prop', async () => {
@@ -177,7 +177,7 @@ test('own drawings move their parts: a scale tips its beam, a hop alone fails (K
   const sp = (acts, can = [beam, pan]) => ({ id: 's', canvas: 'v', els: [{ k: 'prop', id: 'waga', svg, can, acts }] });
   assert.match(stiffDrawings(sp([{ do: 'enter', from: 'right', at: 0.1 }, { do: 'hop', at: 1 }]))[0], /waga only enter \/ hop: draw its moving part/);
   assert.deepEqual(stiffDrawings(sp([{ do: 'enter', from: 'right', at: 0.1 }, { do: 'tip', at: 1 }])), []);
-  assert.deepEqual(stiffDrawings({ ...sp([{ do: 'hop', at: 1 }]), canvas: undefined }), []);  // the long: not checked
+  assert.match(stiffDrawings({ ...sp([{ do: 'hop', at: 1 }]), canvas: undefined })[0], /draw its moving part/);  // the long too (2026-12-06)
   assert.deepEqual(stiffDrawings({ id: 's', canvas: 'v', els: [{ k: 'prop', src: 'ph:rocket', svg, acts: [{ do: 'hop', at: 1 }] }] }), []);  // a library icon
   // two parts turn at once; one part never starts before its own previous act ends
   assert.deepEqual(checkActs([{ do: 'tip', at: 1 }, { do: 'sink', at: 1.1 }], 'w', 5, [beam, pan]), []);

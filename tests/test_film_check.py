@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -28,6 +29,34 @@ def words(n: int, step: float = 1.0) -> dict:
     return {"transcription": [{"offsets": {"from": round(i * step * 1000), "to": round((i * step + 0.5) * 1000)}, "text": f" w{i}"}
                               for i in range(n)]}
 
+
+
+# a drawn scene that meets the long's drawing gates (Kamil 2026-12-06: the long held to the shorts' scene_beat, scene_visual,
+# scene_unique 0.8, scene_variety, scene_map, prop acts): five pieces 2 s apart, three Phosphor props that act, a big word
+# and a number or a chip; the last prop moves its own place per scene, so no two scenes share a layout
+ICONS = ["rocket", "scales", "gavel", "lightbulb", "key", "anchor", "bell", "book", "bug", "camera", "clock", "compass",
+         "cube", "flag", "gear", "globe", "hammer", "heart"]
+SHAPE = {"p1": "thing", "b": "title", "p2": "proof", "n": "quantity", "p3": "sequence"}
+
+
+def drawn_scene(k: int) -> dict:
+    ic = [ICONS[(3 * k + i) % len(ICONS)] for i in range(3)]
+    third = ({"k": "stat", "id": "n", "x": 620, "y": 640, "w": 420, "n": f"{k + 3}", "label": f"wyników {k}", "at": 6.3} if k % 2 == 0 else
+             {"k": "chip", "id": "n", "x": 620, "y": 700, "text": f"etap numer {k}", "at": 6.3})
+    return {"id": f"s{k}", "type": "scene", "dur": 12, "els": [
+        {"k": "prop", "id": "p1", "x": 140, "y": 140, "w": 300, "src": f"ph:{ic[0]}", "at": 0.3, "acts": [{"do": "hop", "at": 1.0}, {"do": "hop", "at": 10.2}]},
+        {"k": "big", "id": "b", "x": 620, "y": 160, "t": f"Hasło {k}", "at": 2.3},
+        {"k": "prop", "id": "p2", "x": 140, "y": 640, "w": 300, "src": f"ph:{ic[1]}", "at": 4.3, "acts": [{"do": "hop", "at": 5.0}]},
+        third,
+        {"k": "prop", "id": "p3", "x": 1100 + 120 * k, "y": 400, "w": 240, "src": f"ph:{ic[2]}", "at": 8.3, "acts": [{"do": "hop", "at": 9.0}]}]}
+
+
+def scene_thoughts(sp: dict, word: int) -> list[dict]:
+    """the scene_map thoughts of a drawn_scene placed on transcript word `word` (one word a second): each piece on the word
+    said at its "at" (whole seconds), its own shape"""
+    shape = {**SHAPE, "n": "quantity" if sp["els"][3]["k"] == "stat" else "list"}
+    return [{"w": [word + int(e["at"])] * 2, "shape": shape[e["id"]], "idea": f"{sp['id']} {e['id']}", "card": sp["id"],
+             "pieces": [e["id"]], "picture": "what the sentence shows", "device": "object"} for e in sp["els"]]
 
 
 LONG_MD = """## Tytuły
@@ -127,6 +156,11 @@ class FilmCheckTest(unittest.TestCase):
                                                   "year": datetime.datetime.now(datetime.UTC).year - 2, "source": "https://knowyourmeme.com/fixture",
                                                   **({"roles": ["fixture: the text plays this role"] * boxes[o["id"]]} if o["id"] in boxes else {})}
                                         for o in overlays if kinds.get(o["id"]) in ("meme", "sticker")})
+        drawn = [(o, sp) for o in overlays for sp in specs if sp["id"] == o["id"] and sp.get("type") == "scene" and len(sp.get("els") or []) == 5]
+        if drawn and "scene_map" not in plan:  # the thoughts written before the specs (long.scene_map, a failing gate since 2026-12-06)
+            (self.d / "map.json").write_text(json.dumps({"thoughts": [th for o, sp in drawn for th in scene_thoughts(sp, int(o["at"]))]}))
+            plan["scene_map"] = "map.json"
+            plan.setdefault("gfx", [{"id": o["id"], "word": int(o["at"])} for o, _ in drawn])
         (self.d / "plan_long.json").write_text(json.dumps({"words": "w.json", "edl_out": "edl_long.json", "gfx_specs": "specs.json", **plan}))
         self.accept_stills([o["id"] for o in overlays])
         self.review_meaning(specs)
@@ -154,7 +188,7 @@ class FilmCheckTest(unittest.TestCase):
         for k, at in enumerate((0.5, 200.5, 400.5)):
             ovs.append({"id": f"c{k}", "at": at, "dur": 3}); specs.append({"id": f"c{k}", "type": "chap"})
         for k in range(6):  # an animated explanation every 100 s
-            ovs.append({"id": f"s{k}", "at": 10 + 100 * k, "dur": 12}); specs.append({"id": f"s{k}", "type": "scene", "dur": 12, "els": [{"k": "chip", "id": "c", "x": 0, "y": 500, "text": "exit 2", "at": 2}]})  # drawable: long.scenes runs scene_check
+            ovs.append({"id": f"s{k}", "at": 10 + 100 * k, "dur": 12}); specs.append(drawn_scene(k))  # drawable: long.scenes runs scene_check
         for k, at in enumerate(range(20, 600, 6)):  # cards beside him cover most of the film: face_full <= 0.35
             ovs.append({"id": f"k{k}", "at": at, "dur": 4}); specs.append({"id": f"k{k}", "type": "kw", "title": f"{k + 2} kroki"})
         for k, at in enumerate((2, 305)):  # spread over the film (long.effect_spread)
@@ -711,6 +745,22 @@ class FilmCheckTest(unittest.TestCase):
         self.assertEqual(film_check.judge(solo, items["long.graphics"])[0], "FAIL")  # 0.8 < 4
         self.assertEqual(film_check.judge(pod, items["long.graphics"])[0], "OK")  # 0.8 >= 0.5
         self.assertEqual(film_check.judge(Obj({"podcast": False}), items["long.graphics"])[0], "FAIL")
+
+    def test_the_long_is_held_to_the_shorts_drawing_gates(self):  # Kamil 2026-12-06: "wymuś ... longi ... rysowane od zera"
+        sys.path.insert(0, str(ROOT))
+        import film_check
+        items = {x["id"]: x for x in json.loads((ROOT / "style/checklist.json").read_text())["items"]}
+        for m in ("scene_beat", "scene_concrete", "scene_visual", "scene_variety", "scene_unique", "scene_map", "own_drawings"):
+            with self.subTest(metric=m):
+                it = items[f"long.{m}"]
+                self.assertNotEqual(it.get("level"), "warn")  # a miss fails the long, as it fails a short
+                self.assertTrue(it.get("no_skip"))
+
+                obj = types.SimpleNamespace(plan={"skip": {f"long.{m}": "a whole-film reason of enough words"}})
+                st, why = film_check.judge(obj, it)
+                self.assertEqual(st, "FAIL"); self.assertIn("is not allowed", why)
+        self.assertEqual(items["long.scene_unique"]["args"], items["short.scene_unique"]["args"])  # 0.8, the shorts' bar
+        self.assertIn("long.motif_share", items)
 
     def test_a_measured_talk_turns_on_the_podcast_rules(self):  # no "podcast" key: content_kind.json in the work folder decides
         sys.path.insert(0, str(ROOT))

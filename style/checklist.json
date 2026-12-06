@@ -418,40 +418,43 @@
    "fmt": "long",
    "metric": "scene_beat",
    "op": "true",
-   "level": "warn",
-   "why": "style/REF-shorts-arjay.md 2026-11-16 (Kamil: 'zajebiscie rysuje szczegolowo'): on 15 shorts the panel never stands still > ~2.3 s; a drawn scene changes something (piece, lit row, set value, word, mark) every <= 2.5 s"
+   "why": "style/REF-shorts-arjay.md 2026-11-16 (Kamil: 'zajebiscie rysuje szczegolowo'): on 15 shorts the panel never stands still > ~2.3 s; a drawn scene changes something (piece, lit row, set value, word, mark) every <= 2.5 s Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate"
   },
   {
    "id": "long.scene_concrete",
    "fmt": "long",
    "metric": "scene_concrete",
    "op": "true",
-   "level": "warn",
-   "why": "style/REF-shorts-arjay.md 2026-11-16: the panel shows real rows, named people and real commands, not grey placeholder lines; <= 1/3 of rows are '~'"
+   "why": "style/REF-shorts-arjay.md 2026-11-16: the panel shows real rows, named people and real commands, not grey placeholder lines; <= 1/3 of rows are '~' Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate"
   },
   {
    "id": "long.scene_visual",
    "fmt": "long",
    "metric": "scene_visual",
    "op": "true",
-   "level": "warn",
-   "why": "style/REF-shorts-arjay.md › Gramatyka obrazu 2026-11-16 (Kamil: 'on bardziej wizualizuje wiecej rzeczy a my tylko napisy'): a scene draws the thought (flow, tiles, bars, timeline, quiz, card, table, code); at most half of its own pieces only write"
+   "why": "style/REF-shorts-arjay.md › Gramatyka obrazu 2026-11-16 (Kamil: 'on bardziej wizualizuje wiecej rzeczy a my tylko napisy'): a scene draws the thought (flow, tiles, bars, timeline, quiz, card, table, code); at most half of its own pieces only write Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate"
   },
   {
    "id": "long.scene_variety",
    "fmt": "long",
    "metric": "scene_variety",
    "op": "true",
-   "level": "warn",
-   "why": "Kamil 24.11 dry8: 'system jest tylko zbudowany na 2 typach ekranow trzeba to rozbudowac sensownie', 'znowu ten sam nudny styl rysowania' (11 of 15 scenes a flow of arrows). With >= 4 scenes: >= 3 main kinds, none on > 40 % of the scenes, <= 2 in a row the same. Kind by thought: README Gramatyka obrazu"
+   "why": "Kamil 24.11 dry8: 'system jest tylko zbudowany na 2 typach ekranow trzeba to rozbudowac sensownie', 'znowu ten sam nudny styl rysowania' (11 of 15 scenes a flow of arrows). With >= 4 scenes: >= 3 main kinds, none on > 40 % of the scenes, <= 2 in a row the same. Kind by thought: README Gramatyka obrazu Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate"
   },
   {
    "id": "long.scene_unique",
    "fmt": "long",
    "metric": "scene_unique",
    "op": "true",
-   "level": "warn",
-   "why": "Kamil 2026-12-01: 'rama jest podobna typy ekranow itp ale calosc jest unikatowo rysowana dla kazdego' (ADR-0035). >= 62 % of scenes without a layout twin (kind + place, 120 px grid; C4 p10, p50 87 %), no headline text drawn twice. Warn (observe) until the 3 test Shorts"
+   "why": "Kamil 2026-12-01: 'rama jest podobna typy ekranow itp ale calosc jest unikatowo rysowana dla kazdego' (ADR-0035). >= 62 % of scenes without a layout twin (kind + place, 120 px grid; C4 p10, p50 87 %), no headline text drawn twice. Warn (observe) until the 3 test Shorts Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip. Set to the shorts' 0.80 (R37 refs >= 0.80 unique compositions).",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate",
+   "args": {
+    "min_share": 0.8
+   }
   },
   {
    "id": "long.chapters_as_questions",
@@ -748,6 +751,21 @@
    "why": "Kamil 2026-12-05 'czy bedzie uparty na obrazki robotow?' + 'Yes, add the gate'; orch-recycled-robot (NOTES_LOG 137): the paper_art robot on at most half of the drawn scenes (>= 4), plan motif_exempt with a reason otherwise"
   },
   {
+   "id": "long.own_drawings",
+   "fmt": "long",
+   "metric": "own_drawings",
+   "op": "true",
+   "why": "Kamil 2026-12-06 (long drawn from zero like the shorts) + 2026-12-05 'miales rysowac kazde na nowo' (NOTES_LOG 131): no prop drawing of this long was already used by another film's work dir beside it (work_short*, work_long*)",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate"
+  },
+  {
+   "id": "long.motif_share",
+   "fmt": "long",
+   "metric": "motif_share",
+   "op": "true",
+   "why": "Kamil 2026-12-05 'czy bedzie uparty na obrazki robotow?' (NOTES_LOG 137), held on the long 2026-12-06: the paper_art robot on at most half of the drawn scenes (>= 4), plan motif_exempt with a reason otherwise"
+  },
+  {
    "id": "short.last_face",
    "fmt": "short",
    "metric": "last_line_on_face",
@@ -1041,8 +1059,8 @@
    "fmt": "long",
    "metric": "scene_map",
    "op": "true",
-   "level": "warn",
-   "why": "Kamil 2026-12-04 'musimy znalesc sposob zeby on realnie sluchal i rysowal do tego co mowil a nie mial sztywne 2-3 sposoby rysowania': thoughts written before the specs, scene_map.py holds every piece to its words (sync 0.6 s before / 1.2 s after, kind fits shape, >= 4 kinds, no shape+kind twice in a row). Warn (observe) until 3 test films"
+   "why": "Kamil 2026-12-04 'musimy znalesc sposob zeby on realnie sluchal i rysowal do tego co mowil a nie mial sztywne 2-3 sposoby rysowania': thoughts written before the specs, scene_map.py holds every piece to its words (sync 0.6 s before / 1.2 s after, kind fits shape, >= 4 kinds, no shape+kind twice in a row). Warn (observe) until 3 test films Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
+   "no_skip": "write the thoughts (words -> shape -> idea -> pieces) in the plan's scene_map; a whole-film skip would undo the gate"
   }
  ]
 }
