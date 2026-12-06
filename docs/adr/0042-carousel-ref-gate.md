@@ -36,8 +36,22 @@ answer, Kamil 2026-08-09).
 
 **Ryzyko:** the guest view may block the laptop's IP (the script stops at the first authwall); LinkedIn numbers change, so a
 bands file is a snapshot (date in `source`). Pixel metrics do not judge taste: the side-by-side sheet is for a human.
-State 2026-12-06: the image band has 26 refs and blocks; the document band (carousels) has 2 refs, under BANDS_MIN_N 5, so
-carousels only get warnings until 3 more refs with numbers are captured (Kamil's call who and when).
+State 2026-12-06 (second batch, 331 posts captured and measured): the image band has 41 refs from 14 authors and blocks;
+the document band (carousels) has 6 refs from 3 authors. Added the same day: a band also needs BANDS_MIN_AUTHORS = 4
+different authors (one author's habits are not a format), so carousels still only get warnings until a fourth author's
+carousel with proof of reach is captured.
+
+**Dopisek 2026-12-06 (Kamil: LinkedIn + YouTube, "wspólny format", bez kosztu tokenów):** one text source per item,
+`linkedin.json`; `yt_post.py` makes the YouTube "Posts" version (same words, the first-comment line becomes the film link,
+images square). The renderers draw the square from the same data (`--square`, `gfx/square_lib.mjs`: stack or side layout)
+and keep it only when its drawing covers at least the share it covers in the 4:5 page padded to a square; a carousel uses
+one form for all slides. Measured on VIDEO 2: the drawings are wide (~1.6:1), so the native square lost on 31 of 34 pictures
+(9-30 % vs 19-35 % padded) and every item goes out padded; the code keeps the choice per item. `linkedin.py` takes a
+carousel drawn by `carousel_gfx` (`"carousel": {"title", "from": "slides"}`: the PDF pages = the drawn `slide_NN.png`,
+`render` refuses to overwrite it) and refuses any `{{PLACEHOLDER}}` left in the text or the first comment; `yt_post.py fill`
+fills both files. Post graphics with a drawing take the largest text scale that leaves the drawing ART_PREFER_PX = 600
+(fallback ART_MIN_PX 520) and the drawing may use the side margins: at the bare minimum the drawings sat at 23-26 % of the
+graphic, under the refs' p25 (26 %).
 
 **Koszt cykliczny:** a new ref batch = one `li_ref.mjs` run (~15 s per post) + `measure` + `bands`, when the format changes or
 the bands are older than ~3 months. Per post: OCR of the slides inside `ig_check.py` / `post_check.py` (seconds).

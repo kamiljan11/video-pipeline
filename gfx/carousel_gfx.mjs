@@ -19,6 +19,7 @@ import { prose, esc } from './html_lib.mjs';
 import { CSP, W, H, css, ART_MIN_PX, LOOKS } from './post_gfx.mjs';
 import { isMain } from './cli.mjs';
 import { readArt, ART_FILE, ART_TEXT_FIT } from './art_lib.mjs';
+import { SQ, SUFFIX, ARRANGEMENTS, DRAWN, share, pickSquare, whyPadded } from './square_lib.mjs';
 
 export const SLIDES = [5, 10];  // slides_ok in style/platform_limits.json "instagram" (ig_check warns outside)
 export const HOOK_MAX = 160;    // characters of the hook slide (= ig_carousel.HOOK_MAX)
@@ -92,10 +93,16 @@ html,body{background:var(--paper,#FAFAF8);color:var(--paper-ink,#23272D)}.pg{bac
 .no{background:var(--pen,#0A7D8C);color:#fff}.btn{background:var(--pen,#0A7D8C);color:#fff}.bio{color:var(--pen-soft,#5E7380)}
 .foot{color:var(--pen,#0A7D8C)}.foot i{background:var(--paper-line,#E3E3DF)}.dots b{background:var(--paper-line,#E3E3DF)}.dots b.on{background:var(--pen,#0A7D8C)}`;
 
-// art = the slide's inline SVG (readArt in main); slideHtml stays pure for the tests
-export function slideHtml(c, i, art = null) {
+// the square slide (gfx/square_lib.mjs): stack = the 4:5 order on a 1080 px page; side = the words left, the drawing right
+const squareCss = how => `html,body{height:${SQ}px}` + (how !== 'side' ? '' : `
+.mid.side{flex-direction:row;align-items:center;gap:44px}.mid.side>.col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.mid.side>.art{flex:1.15 1 0;height:100%;margin:0}`);
+
+// art = the slide's inline SVG (readArt in main); slideHtml stays pure for the tests; how = a square arrangement or null (4:5)
+export function slideHtml(c, i, art = null, how = null) {
   const s = c.slides[i];
-  const pic = art ? `<div class="art">${art}</div>` : '';
+  const side = how === 'side' && art;
+  const pic = art && !side ? `<div class="art">${art}</div>` : '';
   const ha = art ? ' has-art' : '';
   const pr = s.prompt ? `<div class="pr tx-fit">${prose(s.prompt)}</div>` : '';
   const dots = `<div class="dots">${c.slides.map((_, j) => `<b${j === i ? ' class="on"' : ''}></b>`).join('')}</div>`;
@@ -112,11 +119,13 @@ export function slideHtml(c, i, art = null) {
   } else {
     mid = `<div class="mid call${ha}">${s.title ? `<div class="tx tx-fit">${prose(s.title)}</div>` : ''}${pic}<div class="btn">${prose(s.call)}</div>${s.bio ? `<div class="bio">${prose(s.bio)}</div>` : ''}</div>`;
   }
-  return `<style>${css(c.theme ?? 'cetus')}${slideCss}${c.look === 'paper' ? paperCss : ''}</style><div class="pg">${mid}</div>${foot}`;
+  // side: the same words in a column left of the drawing
+  if (side) mid = mid.replace(/^<div class="mid ([^"]*)">([\s\S]*)<\/div>$/, (_, cls, inner) => `<div class="mid ${cls} side"><div class="col">${inner}</div><div class="art">${art}</div></div>`);
+  return `<style>${css(c.theme ?? 'cetus')}${slideCss}${c.look === 'paper' ? paperCss : ''}${how ? squareCss(how) : ''}</style><div class="pg">${mid}</div>${foot}`;
 }
 
 // runs inside the page: the largest text size at which no word is cut at a box edge and the text clears the footer
-export const FIT = `(() => {
+export const fitScript = (artMin = ART_MIN_PX) => `(() => {
   // with a drawing the words stay small and the picture big (refs 2026-12-06: ~40-50 px words, the picture a third to most of the slide)
   const sizes = [96, 88, 80, 72, 66, 60, 54, 50, 46, 42].filter(px => !document.querySelector('.art') || px <= (document.querySelector('.hook') ? ${ART_HOOK_MAX} : ${ART_TEXT_MAX}));
   const run = px => {
@@ -127,17 +136,21 @@ export const FIT = `(() => {
     if (last.getBoundingClientRect().bottom > document.querySelector('.foot').getBoundingClientRect().top - 20) bad.push('the text runs into the footer');
     if (document.querySelector('.mid > *').getBoundingClientRect().top < 40) bad.push('the text runs over the top edge');
     const art = document.querySelector('.art');
-    if (art && art.getBoundingClientRect().height < ${ART_MIN_PX}) bad.push('the drawing gets ' + Math.round(art.getBoundingClientRect().height) + ' px, at least ${ART_MIN_PX}');
+    if (art && art.getBoundingClientRect().height < ${artMin}) bad.push('the drawing gets ' + Math.round(art.getBoundingClientRect().height) + ' px, at least ${artMin}');
     return bad;
   };
   let bad = [];
   for (const px of sizes) { bad = run(px); if (!bad.length) return px; }
   throw new Error(bad.join('; ') + ' even at ' + sizes[sizes.length - 1] + 'px: shorter text');
 })()`;
+export const FIT = fitScript();
+// a square is held to the padded slide's drawing (square_lib.mjs), not to a height
+const FIT_SQUARE = fitScript(0);
 
 async function main() {
-  const dirs = process.argv.slice(2);
-  if (!dirs.length) { console.error('usage: node gfx/carousel_gfx.mjs <post dir with carousel.json>...'); process.exit(2); }
+  const square = process.argv.includes('--square');
+  const dirs = process.argv.slice(2).filter(a => a !== '--square');
+  if (!dirs.length) { console.error('usage: node gfx/carousel_gfx.mjs [--square] <post dir with carousel.json>...'); process.exit(2); }
   const read = d => { const f = path.join(d, 'carousel.json'); try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { console.error(`carousel_gfx.mjs: ${f}: ${e.message}`); process.exit(1); } };
   const specs = dirs.map(d => [d, read(d)]);
   const bad = specs.flatMap(([d, c]) => checkCarousel(c).map(b => `${d}: ${b}`));
@@ -146,25 +159,46 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
+    // one slide laid out at its largest text size, then the gates; returns the problems and the drawn area
+    const lay = async (d, c, i, how) => {
+      const h = how ? SQ : H;
+      const page = await browser.newPage({ viewport: { width: W, height: h }, javaScriptEnabled: false });
+      const f = path.join(tmp, 'p.html');
+      const art = c.slides[i].art ? readArt(d, c.slides[i].art) : null;
+      fs.writeFileSync(f, `<!doctype html><meta charset="utf-8">${CSP}${slideHtml(c, i, art, how)}`);
+      await page.goto(pathToFileURL(f).href, { waitUntil: 'load' });
+      await page.evaluate(() => document.fonts.ready);
+      let size, problems = [];
+      try { size = await page.evaluate(how ? FIT_SQUARE : FIT); } catch (e) { problems.push(e.message); }
+      problems = [...problems, ...(await page.evaluate(ART_TEXT_FIT))];
+      return { page, how, size, problems, share: share(await page.evaluate(DRAWN), W, h) };
+    };
     for (const [d, c] of specs) {
-      for (const f of fs.readdirSync(d)) if (/^slide_\d\d\.(png|txt)$/.test(f)) fs.rmSync(path.join(d, f));  // a shorter carousel leaves no old slide behind
-      const page = await browser.newPage({ viewport: { width: W, height: H }, javaScriptEnabled: false });
+      // a shorter carousel or an older layout leaves no old slide or square behind
+      for (const f of fs.readdirSync(d)) if (/^slide_\d\d(_1x1)?\.(png|txt)$/.test(f)) fs.rmSync(path.join(d, f));
+      const padded = [];  // slides whose square would show the drawing smaller than the padded slide
       for (let i = 0; i < c.slides.length; i++) {
-        const f = path.join(tmp, 'p.html');
-        const art = c.slides[i].art ? readArt(d, c.slides[i].art) : null;
-        fs.writeFileSync(f, `<!doctype html><meta charset="utf-8">${CSP}${slideHtml(c, i, art)}`);
-        await page.goto(pathToFileURL(f).href, { waitUntil: 'load' });
-        await page.evaluate(() => document.fonts.ready);
-        let size;
-        try { size = await page.evaluate(FIT); } catch (e) { throw new Error(`${d} slide ${i + 1}: ${e.message}`); }
-        const loose = await page.evaluate(ART_TEXT_FIT);
-        if (loose.length) throw new Error(`${d} slide ${i + 1}: ${loose.join('; ')}`);
         const nn = String(i + 1).padStart(2, '0');
-        await page.screenshot({ path: path.join(d, `slide_${nn}.png`) });
+        const tall = await lay(d, c, i, null);
+        if (tall.problems.length) throw new Error(`${d} slide ${i + 1}: ${tall.problems.join('; ')}`);
+        await tall.page.screenshot({ path: path.join(d, `slide_${nn}.png`) });
+        await tall.page.close();
         fs.writeFileSync(path.join(d, `slide_${nn}.txt`), `${slideWords(c.slides[i]).join(' ')}\n`);
-        console.log(`carousel_gfx: ${path.join(d, `slide_${nn}.png`)} (${c.slides[i].type}, ${size}px)`);
+        console.log(`carousel_gfx: ${path.join(d, `slide_${nn}.png`)} (${c.slides[i].type}, ${tall.size}px)`);
+        if (!square) continue;
+        const tries = [];
+        for (const how of c.slides[i].art ? ARRANGEMENTS : ['stack']) tries.push(await lay(d, c, i, how));
+        const pick = pickSquare(tries, tall.share);
+        const sq = path.join(d, `slide_${nn}${SUFFIX}.png`);
+        if (pick) { await pick.page.screenshot({ path: sq }); console.log(`carousel_gfx: ${sq} (${pick.how}, ${pick.size}px)`); }
+        else padded.push(`slide ${i + 1}: ${whyPadded(tries, tall.share)}`);
+        for (const t of tries) await t.page.close();
       }
-      await page.close();
+      // one carousel, one form: a swipe from a square slide to a padded one jumps, so one padded slide pads them all
+      if (square && padded.length) {
+        for (const f of fs.readdirSync(d)) if (/^slide_\d\d_1x1\.png$/.test(f)) fs.rmSync(path.join(d, f));
+        console.log(`carousel_gfx: ${d}: no squares, the padded slides win (${padded.length} of ${c.slides.length}): ${padded.join(' | ')}`);
+      }
     }
   } finally {
     await browser?.close(); fs.rmSync(tmp, { recursive: true, force: true });

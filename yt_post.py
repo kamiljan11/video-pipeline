@@ -1,0 +1,168 @@
+"""yt_post.py: the YouTube post (channel "Posts" tab) of a LinkedIn post or carousel, from the SAME words (Kamil
+2026-12-06: "jest jakiś wspólny format?" - LinkedIn and Instagram shared linkedin.json, YouTube posts had nothing).
+
+One source: <item>/linkedin.json (post_check / ig_check already hold its numbers against the film). The YouTube text is
+that text with one change: the line that points to the first comment ("link w (pierwszym) komentarzu") becomes a line
+with the film's link, {{LONG_URL}} until the long is out (the same placeholder as desc_check). Hashtags stay out (the
+LinkedIn rule is 0). Images: grafika.png, or the carousel's slide_NN.png in order, each as a square (yt_NN.png): LinkedIn
+keeps 4:5, the YouTube feed shows posts square (YouTube Help). The square is the renderer's own square layout
+(<name>_1x1.png, gfx/square_lib.mjs: kept only where it shows the drawing at least as big) when it is there and not older
+than the 4:5 page; otherwise the 4:5 page padded with its own background, nothing cut.
+
+    python3 yt_post.py make <item dir>...        writes <item>/youtube_post.json {text, images}
+    python3 yt_post.py check <item dir>...       the gate alone (rc 1 on a problem)
+    python3 yt_post.py fill <url> <item dir>...  the long's URL in place of {{LONG_URL}} (YouTube text + LinkedIn first comment)
+
+Limits: style/platform_limits.json "youtube_post" (YouTube Help "Create a post", read 2026-12-06: up to 10 images,
+JPG/PNG/GIF/WEBP, 16 MB each, square shown best; a forum answer says 5, so above images_warn is a warning)."""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent
+LIMITS_FILE = ROOT / "style" / "platform_limits.json"
+FILE = "youtube_post.json"
+PLACEHOLDER = "{{LONG_URL}}"
+FILM_LINK = re.compile(r"https?://(www\.)?(youtube\.com|youtu\.be)/\S+|\{\{LONG_URL\}\}")
+POINTER = re.compile(r"link\w*\s+(jest\s+)?w\s+(pierwszym\s+)?komentarzu", re.IGNORECASE)  # LinkedIn's "link in the first comment"
+POINTER_SENTENCE = re.compile(r"[^.!?\n]*" + POINTER.pattern + r"[^.!?\n]*[.!?]?\s*", re.IGNORECASE)
+SLIDE = re.compile(r"^slide_\d\d\.png$")
+OURS = re.compile(r"^yt_\d\d\.png$")  # the only pictures a youtube_post.json may name: the squares make() wrote next to it
+VIDEO_URL = re.compile(r"https://(www\.youtube\.com/watch\?v=|youtu\.be/)[\w-]{11}")  # a video, never a redirect or another page
+
+
+def limits() -> dict:
+    return json.loads(LIMITS_FILE.read_text(encoding="utf-8"))["youtube_post"]
+
+
+def youtube_text(li_text: str) -> str:
+    """the LinkedIn text, its first-comment pointer sentence swapped for a line with the film's link; every other word,
+    the rest of that line included, stays word for word (review 2026-12-06 r2: the whole line used to go)"""
+    out, swapped = [], False
+    for ln in li_text.splitlines():
+        if not swapped and POINTER.search(ln):
+            rest = POINTER_SENTENCE.sub("", ln).strip()
+            out += [rest] if rest else []
+            out.append(f"Cały film: {PLACEHOLDER}"); swapped = True
+        else:
+            out.append(ln)
+    if not swapped: out += ["", f"Cały film: {PLACEHOLDER}"]
+    return "\n".join(out)
+
+
+def images(d: Path) -> list[str]:
+    if (d / "grafika.png").exists(): return ["grafika.png"]
+    return sorted(f.name for f in d.iterdir() if SLIDE.match(f.name))
+
+
+def native(d: Path, name: str) -> Path | None:
+    """the renderer's square of this picture, if it is there and made from the current 4:5 page (an older one is stale)"""
+    sq = d / name.replace(".png", "_1x1.png")
+    if sq.exists() and sq.stat().st_mtime >= (d / name).stat().st_mtime: return sq
+    return None
+
+
+def square(src: Path, dst: Path) -> None:
+    """src centred on a square of its own corner colour (the page background): the same picture, no crop"""
+    with Image.open(src) as im:
+        im = im.convert("RGB")
+        side = max(im.size)
+        out = Image.new("RGB", (side, side), im.getpixel((2, 2)))
+        out.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
+        out.save(dst)
+
+
+def make(d: Path) -> Path:
+    li = json.loads((d / "linkedin.json").read_text(encoding="utf-8"))
+    names = []
+    for k, name in enumerate(images(d), 1):
+        names.append(f"yt_{k:02d}.png")
+        sq = native(d, name)
+        if sq: shutil.copyfile(sq, d / names[-1])
+        else: square(d / name, d / names[-1])
+    for old in d.glob("yt_*.png"):  # after the new ones are written: a shorter carousel leaves no old square behind
+        if old.name not in names: old.unlink()
+    text = youtube_text(li["text"])
+    # a link fill() already put in (it fills linkedin.json too) survives a new make: the post never falls back to the placeholder
+    if (url := VIDEO_URL.search(str(li.get("first_comment", "")))): text = text.replace(PLACEHOLDER, url.group())
+    f = d / FILE
+    f.write_text(json.dumps({"text": text, "images": names}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return f
+
+
+def check(d: Path) -> tuple[list[str], list[str]]:
+    """(problems, warnings)"""
+    lim = limits()
+    f = d / FILE
+    if not f.exists(): return [f"no {FILE}: python3 yt_post.py make {d.name}"], []
+    try:
+        yt = json.loads(f.read_text(encoding="utf-8"))
+        li = json.loads((d / "linkedin.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e: return [f"{FILE} / linkedin.json cannot be read ({e})"], []
+    if not isinstance(yt, dict) or not isinstance(yt.get("text"), str) or not isinstance(yt.get("images"), list):
+        return [f'{FILE} = {{"text", "images": [...]}}'], []
+    bad, warn = [], []
+    text = yt["text"]
+    if FILM_LINK.sub(PLACEHOLDER, text) != youtube_text(str(li.get("text", ""))):  # a filled URL counts as the placeholder
+        bad.append("the YouTube text drifted from linkedin.json: one source, make it again (python3 yt_post.py make)")
+    if POINTER.search(text): bad.append('the text points to "the first comment": a YouTube post carries the link itself')
+    if not FILM_LINK.search(text): bad.append("no link to the film (a YouTube URL or {{LONG_URL}})")
+    elif PLACEHOLDER in text: warn.append("{{LONG_URL}} not filled yet: python3 yt_post.py fill <url> after the long is out")
+    if "#" in re.sub(r"https?://\S+", "", text): bad.append("hashtags in the text (the LinkedIn rule is 0, the same words go here)")
+    imgs = yt["images"]
+    if not imgs: bad.append("no image: a YouTube post of a graphic or a carousel shows it")
+    if len(imgs) > lim["images_max"]: bad.append(f"{len(imgs)} images, a YouTube post takes {lim['images_max']}")
+    elif len(imgs) > lim["images_warn"]: warn.append(f"{len(imgs)} images: above {lim['images_warn']} some accounts cannot post them (check before posting)")
+    for name in imgs:
+        if not isinstance(name, str) or not OURS.match(name): bad.append(f"{name!r}: not a yt_NN.png that make wrote"); continue
+        p = d / name
+        if p.suffix.lower() not in lim["formats"]: bad.append(f"{name}: format {p.suffix}, YouTube takes {', '.join(lim['formats'])}"); continue
+        if not p.exists(): bad.append(f"{name} is missing"); continue
+        if p.stat().st_size > lim["image_mb_max"] * 2**20: bad.append(f"{name}: over {lim['image_mb_max']} MB")
+        with Image.open(p) as im: w, h = im.size
+        if lim.get("square") and w != h: bad.append(f"{name}: {w}x{h}, the YouTube feed shows posts square (python3 yt_post.py make)")
+        if not lim["aspect_min"] <= w / h <= lim["aspect_max"]: bad.append(f"{name}: aspect {w}x{h} outside {lim['aspect_min']}-{lim['aspect_max']}")
+    return bad, warn
+
+
+def fill(url: str, d: Path) -> bool:
+    """the film's URL in place of {{LONG_URL}}: the YouTube post's text and the LinkedIn first comment (linkedin.py refuses it unfilled)"""
+    if not VIDEO_URL.fullmatch(url): raise ValueError(f"not a YouTube video URL (https://www.youtube.com/watch?v=<id> or https://youtu.be/<id>): {url}")
+    done = False
+    for f in (d / FILE, d / "linkedin.json"):
+        if not f.exists(): continue
+        t = f.read_text(encoding="utf-8")
+        if PLACEHOLDER not in t: continue
+        f.write_text(t.replace(PLACEHOLDER, json.dumps(url)[1:-1] if f.suffix == ".json" else url), encoding="utf-8")
+        done = True
+    return done
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] not in ("make", "check", "fill"): print(__doc__); return 2
+    cmd, rest = argv[0], argv[1:]
+    if cmd == "make":
+        for a in rest: print(make(Path(a)))
+        return 0
+    if cmd == "fill":
+        if len(rest) < 2: print("usage: python3 yt_post.py fill <url> <item dir>...", file=sys.stderr); return 2
+        url, dirs = rest[0], rest[1:]
+        for a in dirs: print(f"{Path(a).name}: {'filled' if fill(url, Path(a)) else 'nothing to fill'}")
+        return 0
+    rc = 0
+    for a in rest:
+        bad, warn = check(Path(a))
+        for w in warn: print(f"WARN {Path(a).name}: {w}")
+        for b in bad: print(f"{Path(a).name}: {b}")
+        rc |= bool(bad)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

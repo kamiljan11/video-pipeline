@@ -31,3 +31,15 @@ Where to change what:
   A note sent from the preview page arrives in `style/kamil_inbox.jsonl`; the item names it in `"inbox"` (ADR-0041).
 - Undo: every gate is a local commit; `git revert <sha>` takes it back, `python3 readiness.py --check` shows which items
   open again.
+
+## Posts and carousels (LinkedIn + YouTube "Posts", ADR-0042, ADR-0043)
+
+One text source per item (`linkedin.json`); the pictures come from data (`grafika.json` / `carousel.json` + own `.svg`).
+
+| Part | Owns (the one decision it hides) | Data it reads |
+|---|---|---|
+| `gfx/post_gfx.mjs`, `gfx/carousel_gfx.mjs` | the 4:5 page and, with `--square`, its square (`gfx/square_lib.mjs`: kept only when the drawing is not smaller than padded) | `grafika.json`, `carousel.json`, `*.svg` |
+| `carousel_ref.py` | how ours compares with refs that have proof of reach (bands need 5 refs and 4 authors) | `style/carousel_bands.json` |
+| `cold_read.py` | that a reader without the film understands every slide, graphic and line 1 | `cold_read.json` (sha-bound) |
+| `yt_post.py` | the YouTube post: the same words, the film link in the text, square pictures | `linkedin.json`, `style/platform_limits.json` |
+| `linkedin.py` | publishing on LinkedIn (approval code, queue; refuses `{{LONG_URL}}`; PDF of the drawn slides) | `linkedin.json`, `style/linkedin.json` |

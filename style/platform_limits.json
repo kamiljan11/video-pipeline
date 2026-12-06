@@ -43,5 +43,21 @@
   ],
   "slides_max": 20,
   "alt_max": 1000
+ },
+ "youtube_post": {
+  "images_max": 10,
+  "images_warn": 5,
+  "image_mb_max": 16,
+  "formats": [
+   ".png",
+   ".jpg",
+   ".jpeg",
+   ".gif",
+   ".webp"
+  ],
+  "aspect_min": 0.4,
+  "aspect_max": 2.5,
+  "_src": "YouTube Help 'Create a post' (support.google.com/youtube/answer/7124474), read 2026-12-06: up to 10 images, JPG/PNG/GIF/WEBP, 16 MB; a forum answer says 5 (warn); aspect 2:5-5:2 from a 2026-01 report (gadgetstouse), square shown best. Text limit: no reliable source found, not gated.",
+  "square": true
  }
 }

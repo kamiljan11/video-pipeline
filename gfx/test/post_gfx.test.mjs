@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
-import { CSP, checkPostGfx, fitProblems, gfxWords, overflow, postHtml } from '../post_gfx.mjs';
+import { ART_MIN_PX, ART_PREFER_PX, CSP, checkPostGfx, fitProblems, gfxWords, overflow, pickScale, postHtml } from '../post_gfx.mjs';
 
 const list = (more = {}) => ({ type: 'list', title: 'Trzy drobiazgi, które oszczędzają nerwy', kicker: 'Praca z AI',
   items: [{ h: 'Pamięć między rozmowami', t: 'Notatka na koniec pracy, wczytana na początku następnej.' },
@@ -79,4 +79,15 @@ test('html: a one-letter word or a short preposition never ends a line (keepToge
   const h = postHtml({ type: 'split', title: 'Tabliczka nikogo nie zatrzyma', note: 'Ludzie nie widzą siebie nawzajem',
     cols: [{ head: 'Tabliczka', lines: ['Zasady w pliku z instrukcjami'] }, { head: 'Szlaban', lines: ['Sprawdzenie w systemie'] }] });
   assert.match(h, /pliku z instrukcjami/); assert.match(h, /w systemie/); assert.match(h, /nie zatrzyma/);
+});
+
+test('the text scale leaves the drawing ART_PREFER_PX when it can, else the largest that fits (2026-12-06: drawings under the refs p25)', async () => {
+  const fits = (k, art) => ({ k, wide: [], art, bottom: 1000, foot: 1200 });
+  const page = { 1.2: fits(1.2, ART_MIN_PX + 10), 1.1: fits(1.1, ART_PREFER_PX - 1), 1: fits(1, ART_PREFER_PX + 5) };
+  const measure = async k => page[k];
+  assert.equal((await pickScale([1.2, 1.1, 1], measure, true)).k, 1);      // smaller text, bigger drawing
+  assert.equal((await pickScale([1.2, 1.1, 1], measure, false)).k, 1.2);   // no drawing to prefer: the biggest text
+  assert.equal((await pickScale([1.2, 1.1], measure, true)).k, 1.2);       // nothing reaches 600 px: the minimum rule
+  const over = { 1.2: { ...fits(1.2, 700), bottom: 1190 }, 1: fits(1, 610) };  // 1.2 runs into the footer
+  assert.equal((await pickScale([1.2, 1], async k => over[k], true)).k, 1);
 });

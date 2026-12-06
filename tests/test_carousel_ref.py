@@ -141,6 +141,7 @@ class QualifyTest(unittest.TestCase):
             self.assertEqual(len(data["evidence"]["document"]), 2)
             self.assertNotIn("author", data["evidence"]["document"][0])  # names stay in the ref folder, the repo is public
             self.assertEqual(data["bands"]["document"]["slides"]["med"], 8)
+            self.assertEqual(data["authors"]["document"], 1)
             self.assertNotIn("slides", data["bands"]["image"])
 
 
@@ -160,9 +161,16 @@ class GateTest(unittest.TestCase):
             png(self.d / f"slide_{i:02d}.png", drawn)
             (self.d / f"slide_{i:02d}.txt").write_text("Zapisz na później" if i == n else "jedna myśl na slajd")
 
-    def write_bands(self, mode="calibration", n=C.BANDS_MIN_N):
+    def write_bands(self, mode="calibration", n=C.BANDS_MIN_N, authors=C.BANDS_MIN_AUTHORS):
         self.bands.write_text(json.dumps({"mode": mode, "bands": {"document": band(words_max=(1, 3, 6, "max"))},
-                                          "evidence": {"document": [{"id": str(i)} for i in range(n)]}}))
+                                          "evidence": {"document": [{"id": str(i)} for i in range(n)]}, "authors": {"document": authors}}))
+
+    def test_a_bands_file_without_an_author_count_stops_calibration(self):  # review 2026-12-06 r2 data-2: fail closed
+        self.carousel(drawn=True)
+        self.write_bands()
+        data = json.loads(self.bands.read_text()); del data["authors"]; self.bands.write_text(json.dumps(data))
+        bad, _ = C.gate(self.d, self.bands)
+        self.assertTrue(any('no "authors" count' in b for b in bad), bad)
 
     def test_an_image_without_transcript_brings_its_ocr_text(self):
         from PIL import Image, ImageDraw, ImageFont
@@ -204,6 +212,10 @@ class GateTest(unittest.TestCase):
         bad, warn = C.gate(self.d, self.bands)
         self.assertEqual(bad, [])
         self.assertTrue(any("a band needs" in w for w in warn), warn)
+        self.write_bands(authors=1)  # enough refs from one creator = that creator's style, not a band (orchestrator 2026-12-06)
+        bad, warn = C.gate(self.d, self.bands)
+        self.assertEqual(bad, [])
+        self.assertTrue(any("from 1 author" in w for w in warn), warn)
 
     def test_unmeasurable_slides_fail_closed_while_calibrating(self):
         self.carousel(drawn=True)

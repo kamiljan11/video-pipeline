@@ -189,6 +189,7 @@ def bands(rows: list[dict], kind: str) -> dict:
 
 
 BANDS_MIN_N = 5     # [PROP] refs of one kind before its band gates anything (a band of 1 ref is that ref's numbers, review 2026-12-06)
+BANDS_MIN_AUTHORS = 4  # [PROP] different authors behind a band before it gates: fewer = one creator's style copied (orchestrator 2026-12-06)
 EXIT_N = 3          # items in a row at the refs' level before calibration -> maintenance (Kamil 2026-12-05)
 WORD_MAX_H = 0.12  # [PROP] an OCR word box taller than this share of the picture is a misread drawing (hook text ~0.07)
 REACH_MIN = 300     # [PROP] a ref has at least this many reactions (task 2026-12-06: proof of reach, numbers or no ref)
@@ -236,6 +237,7 @@ def build_bands(root: Path) -> dict:
         ks = [r for r in kept if r.get("media") == kind and r.get("per_slide")]
         if not ks: continue
         out["bands"][kind] = bands(ks, kind)
+        out.setdefault("authors", {})[kind] = len({r.get("author") for r in ks})  # a count only: names stay in the ref folder
         # ids + numbers only: names and links stay in the ref folder (README.md there), the repo is public
         out["evidence"][kind] = [{k: r.get(k) for k in ("id", "date", "followers", "reactions", "comments", "typical")} for r in ks]
     return out
@@ -276,7 +278,7 @@ def gate(d: Path, bands_file: Path | None = None) -> tuple[list[str], list[str]]
     the refs is a problem; "maintenance" = a warning (Kamil 2026-12-05: the gate blocks until N items in a row reach the
     refs, then it only watches; a drop sends the format back, `mode` command). Fail closed while calibrating: a broken
     bands file or slides that cannot be measured are a problem; only a missing bands file (a repo or a test without refs)
-    and a kind with fewer than BANDS_MIN_N refs stay a warning. Writes <d>/ref_diff.json (the `mode` command reads it).
+    and a kind with fewer than BANDS_MIN_N refs or BANDS_MIN_AUTHORS authors stay a warning. Writes <d>/ref_diff.json (the `mode` command reads it).
     One result per folder state: problems() and warnings() of a check call this twice."""
     bf = bands_file or Path(os.environ.get(BANDS_ENV) or BANDS)
     stamp = (str(d.resolve()), str(bf), *(f.stat().st_mtime_ns for f in sorted(d.glob("*")) if f.name != "ref_diff.json"),
@@ -304,6 +306,11 @@ def _gate(d: Path, bf: Path) -> tuple[list[str], list[str]]:
     band = data["bands"].get(kind)
     n = len(data.get("evidence", {}).get(kind, []))
     if not band or n < BANDS_MIN_N: return out, [f"{n} {kind} refs in {bf.name}, a band needs {BANDS_MIN_N}: not compared"]
+    if not isinstance(data.get("authors"), dict):  # an old or hand-made bands file: no author count is not "few authors"
+        msg = f'{bf.name} has no "authors" count: rebuild it (python3 carousel_ref.py bands <refs root>)'
+        return ([*out, msg], []) if calibrating else (out, [msg])
+    a = data["authors"].get(kind, 0)
+    if a < BANDS_MIN_AUTHORS: return out, [f"{kind} refs in {bf.name} come from {a} author(s), a band needs {BANDS_MIN_AUTHORS}: not compared"]
     gaps = [f"ref gap: {g}" for g in diff(ours, band)]
     (d / "ref_diff.json").write_text(json.dumps({"kind": kind, "mode": data.get("mode"), "ours": ours, "gaps": gaps}, ensure_ascii=False, indent=1), encoding="utf-8")
     return (out + gaps, []) if calibrating else (out, gaps)

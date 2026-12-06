@@ -166,6 +166,7 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | ref (posta / karuzeli) | post LinkedIn z liczbami (obserwujący, reakcje, komentarze, data), z reakcjami powyżej typowego posta autora; zrzut `gfx/li_ref.mjs`, ADR-0042 |
 | pasmo refów (`carousel_bands.json`) | p25 / mediana / p75 metryki z refów jednego rodzaju (dokument / obraz) + kierunek (min / max / range); `carousel_ref.py bands` |
 | cold read (`cold_read.json`) | werdykt czytelnika bez kontekstu filmu: każdy slajd, grafika posta i linia 1 posta zrozumiałe bez filmu; sha tekstów; `cold_read.py` |
+| post YouTube (`youtube_post.json`) | post w zakładce Posty kanału: te same słowa co post LinkedIn, link do filmu w treści zamiast w komentarzu, obrazy = grafika albo slajdy karuzeli; `yt_post.py` |
 | napis w ramce (`ART_TEXT_FIT`) | bramka renderu: `<text>` rysunku nie wystaje z kształtu, na którym leży, ani z kadru rysunku; `gfx/art_lib.mjs` |
 | calibration / maintenance | tryb bramki refów: luka = problem / luka = ostrzeżenie; przejście po 3 elementach z rzędu na poziomie refów (`carousel_ref.py mode`) |
 | slajd `step` | slajd karuzeli: numer + nagłówek + krótka linia + opcjonalny `prompt` w ramce + rysunek (`carousel_gfx.mjs`) |

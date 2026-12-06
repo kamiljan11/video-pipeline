@@ -63,6 +63,8 @@ RESERVED = re.compile(r"([|{}@\[\]()<>#\\*_~])")  # little text format: these mu
 TAG = re.compile(r"[^\W_]+")  # a hashtag is one word: letters and digits (Polish letters too)
 LINK = re.compile(r"https?://|www\.", re.IGNORECASE)
 DASH = re.compile("[–—]")
+PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}")  # {{LONG_URL}} and the like: filled when the film is out, never posted as is
+SLIDE_PNG = re.compile(r"^slide_\d\d\.png$")  # the pages of a carousel drawn by gfx/carousel_gfx.mjs
 FAILURES = (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError, http.client.HTTPException)
 
 
@@ -97,13 +99,14 @@ def _rules_for(spec: dict, rules: dict) -> tuple[dict, set[str]]:
     return {**rules["text"], **extra.get("text", {})}, set(extra.get("soft", []))
 
 
-def check(spec: dict, rules: dict) -> list[str]:
-    """every rule the spec breaks, named; [] = fine (warnings() lists the heuristics that only warn for this kind)"""
+def check(spec: dict, rules: dict, skip: tuple[str, ...] = ()) -> list[str]:
+    """every rule the spec breaks, named; [] = fine (warnings() lists the heuristics that only warn for this kind);
+    skip = rules that do not concern the caller (render draws the media: an unfilled film link only stops a publish)"""
     out = [f'unknown key "{k}" (a typo? known: {", ".join(sorted(SPEC_KEYS))})' for k in sorted(set(spec) - SPEC_KEYS)]
     if "cta_variant" in spec and spec["cta_variant"] not in CTA_VARIANTS:  # round 2 LI4: the A/B label of the closing call, never posted
         out.append(f'"cta_variant": {spec["cta_variant"]!r}, want one of {", ".join(CTA_VARIANTS)}')
     lim, soft = _rules_for(spec, rules)
-    out += [msg for rule, msg in _check_text(spec, lim) if rule not in soft]
+    out += [msg for rule, msg in _check_text(spec, lim) if rule not in soft and rule not in skip]
     k = kind(spec)
     if k == "document": out += _check_carousel(spec.get("carousel"), rules["carousel"])
     return out + _check_media_keys(spec, k, rules)
@@ -152,14 +155,19 @@ def _check_text(spec: dict, lim: dict) -> list[tuple[str, str]]:
         out.append(("first_comment", f'"first_comment": required, 1-{lim["comment_max"]} characters (the post points readers to it)'))
     for name, value in (("text", text), ("first_comment", first if isinstance(first, str) else "")):
         if DASH.search(value): out.append(("dash", f'"{name}" has an en/em dash: use a comma, a colon or a full stop'))
+        if ph := PLACEHOLDER.search(value): out.append(("placeholder", f'"{name}" still has {ph.group()}: fill it (python3 yt_post.py fill <url> <dir>) before this goes out'))
     return out
 
 
 def _check_carousel(car: object, lim: dict) -> list[str]:
-    if not isinstance(car, dict): return ['"carousel" must be an object with "title" and "slides"']
+    if not isinstance(car, dict): return ['"carousel" must be an object with "title" and "slides" (or "from": "slides")']
     out = []
     if not isinstance(car.get("title"), str) or not 0 < len(car["title"]) <= lim["doc_title_max"]:
         out.append(f'carousel.title: a text of 1-{lim["doc_title_max"]} characters (the document name LinkedIn shows)')
+    if "from" in car:  # the PDF is made of the slide_NN.png that gfx/carousel_gfx.mjs drew (its own gates); the pages are those files
+        if car["from"] != "slides": out.append('carousel.from: "slides" (linkedin.pdf from the slide_NN.png next to the spec)')
+        if "slides" in car: out.append('carousel: "from" or "slides", not both')
+        return out
     slides = car.get("slides")
     if not isinstance(slides, list) or not lim["slides"][0] <= len(slides) <= lim["slides"][1]:
         return [*out, f'carousel.slides: {lim["slides"][0]}-{lim["slides"][1]} slides']
@@ -184,9 +192,22 @@ def load(spec_path: Path) -> tuple[dict, dict]:
     return spec, rules
 
 
+def drawn_slides(folder: Path) -> list[Path]:
+    """the slide_NN.png of a carousel drawn by gfx/carousel_gfx.mjs, in order"""
+    return sorted(f for f in folder.iterdir() if SLIDE_PNG.match(f.name))
+
+
 def render(spec_path: Path) -> Path:
-    if kind(load(spec_path)[0]) != "document": raise ValueError(f"{spec_path}: render is for document posts (a \"carousel\"); image and video posts upload their file as it is")
+    spec = load(spec_path)[0]
+    if kind(spec) != "document": raise ValueError(f"{spec_path}: render is for document posts (a \"carousel\"); image and video posts upload their file as it is")
     pdf = spec_path.parent / "linkedin.pdf"
+    if isinstance(spec["carousel"], dict) and "from" in spec["carousel"]:  # the drawn carousel: its pages, never the old template
+        from PIL import Image  # only this path needs Pillow
+        drawn = drawn_slides(spec_path.parent)
+        if not drawn: raise ValueError(f"{spec_path.parent}: no slide_NN.png: draw the carousel first (node gfx/carousel_gfx.mjs)")
+        pages = [Image.open(f).convert("RGB") for f in drawn]
+        pages[0].save(pdf, save_all=True, append_images=pages[1:], resolution=150, quality=95)  # Pillow stores RGB pages as JPEG: 95 keeps the words sharp
+        return pdf
     r = subprocess.run(["node", str(ROOT / "gfx" / "carousel.mjs"), str(spec_path), str(pdf)], capture_output=True, text=True, timeout=180, check=False)
     if r.returncode: raise ValueError((r.stderr or r.stdout).strip() or f"carousel.mjs exit {r.returncode}")
     return pdf
@@ -411,9 +432,15 @@ def media(spec_path: Path, spec: dict, rules: dict) -> Media:
     k, folder = kind(spec), spec_path.parent
     if k == "document":
         pdf = folder / "linkedin.pdf"
-        if not pdf.is_file() or pdf.stat().st_mtime < spec_path.stat().st_mtime: raise ValueError(f"{pdf} missing or older than the spec: run linkedin.py render first")
+        drawn = drawn_slides(folder) if "from" in spec["carousel"] else None
+        # a drawn carousel's PDF is made of its slides, not of the spec's text (fill changes the comment only): fresh = newer than the slides
+        if not pdf.is_file() or (drawn is None and pdf.stat().st_mtime < spec_path.stat().st_mtime): raise ValueError(f"{pdf} missing or older than the spec: run linkedin.py render first")
         blob = pdf.read_bytes()
-        if (n := _pdf_pages(blob)) != len(spec["carousel"]["slides"]): raise ValueError(f"{pdf}: {n} pages, the spec has {len(spec['carousel']['slides'])} slides")
+        want = len(drawn) if drawn is not None else len(spec["carousel"]["slides"])
+        lo, hi = rules["carousel"]["slides"]
+        if drawn is not None and not lo <= want <= hi: raise ValueError(f"{folder}: {want} drawn slides, a LinkedIn carousel here takes {lo}-{hi}")
+        if drawn is not None and any(f.stat().st_mtime > pdf.stat().st_mtime for f in drawn): raise ValueError(f"{pdf} is older than its slide_NN.png: python3 linkedin.py render {spec_path}")
+        if (n := _pdf_pages(blob)) != want: raise ValueError(f"{pdf}: {n} pages, the spec has {want} slides")
         return Media(k, pdf, blob, spec["carousel"]["title"], f"PDF {pdf.name} {n} pages")
     if k == "image":
         img = folder / IMAGE
@@ -766,11 +793,12 @@ def main(argv: list[str]) -> int:
         if cmd == "comment":
             return 0 if _sent(comment(spec_path, "--checked" in argv)["comment"]) else 1
         spec, rules = load(spec_path)
-        if problems := check(spec, rules):
+        if problems := check(spec, rules, ("placeholder",) if cmd == "render" else ()):
             print("\n".join(f"- {p}" for p in problems), file=sys.stderr)
             raise ValueError(f"{len(problems)} problem(s) in {spec_path}")
         if cmd == "check":
-            what = f"{len(spec['carousel']['slides'])} slides" if kind(spec) == "document" else f"{kind(spec)} post"
+            car = spec.get("carousel") or {}
+            what = (f"{len(drawn_slides(spec_path.parent))} drawn slides" if "from" in car else f"{len(car['slides'])} slides") if kind(spec) == "document" else f"{kind(spec)} post"
             print(f"OK {spec_path}: {len(commentary(spec))} characters, {what}")
             for w in warnings(spec, rules): print(f"WARNING (heuristic, Kamil decides): {w}")
         elif cmd == "render": print(render(spec_path))

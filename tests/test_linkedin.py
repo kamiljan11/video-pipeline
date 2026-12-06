@@ -83,6 +83,52 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(got, "a \\(b\\) \\#c \\*d\\* \\@e \\[f\\] \\<g\\> \\|h\\| \\{i\\} \\~j\\_ \\\\k zażółć\n\n#AI #Łódź")
 
 
+class DrawnCarouselTest(unittest.TestCase):
+    """2026-12-06: the drawn carousels (gfx/carousel_gfx.mjs) go out as their own PDF; a film link not filled stops the post"""
+    def test_a_placeholder_left_in_the_text_or_the_comment_is_named(self):
+        for k in ("text", "first_comment"):
+            got = linkedin.check(spec(**{k: SPEC[k] + " {{LONG_URL}}"}), RULES)
+            self.assertTrue(any(f'"{k}" still has {{{{LONG_URL}}}}' in p for p in got), got)
+
+    def test_a_carousel_from_the_drawn_slides_needs_only_its_title(self):
+        self.assertEqual(linkedin.check(spec(carousel={"title": "Mapa", "from": "slides"}), RULES), [])
+        got = linkedin.check(spec(carousel={"title": "Mapa", "from": "x", "slides": []}), RULES)
+        self.assertTrue(any('carousel.from: "slides"' in p for p in got) and any("not both" in p for p in got), got)
+
+    def test_the_pdf_has_a_page_per_drawn_slide_and_is_not_older_than_them_and_render_builds_it_from_them(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t); sp = d / "linkedin.json"
+            sp.write_text(json.dumps(spec(carousel={"title": "Mapa", "from": "slides"})))
+            for i in range(1, 6): (d / f"slide_{i:02d}.png").write_bytes(b"png")
+            (d / "slide_01_1x1.png").write_bytes(b"png")  # the YouTube square is not a page
+            pdf = d / "linkedin.pdf"; pdf.write_bytes(b"/Type /Page " * 5)
+            later = time.time() + 5; os.utime(pdf, (later, later))
+            self.assertEqual(linkedin.media(sp, json.loads(sp.read_text()), RULES).kind, "document")
+            pdf.write_bytes(b"/Type /Page " * 4); os.utime(pdf, (later, later))
+            with self.assertRaisesRegex(ValueError, "4 pages, the spec has 5"): linkedin.media(sp, json.loads(sp.read_text()), RULES)
+            os.utime(d / "slide_02.png", (later + 9, later + 9))
+            with self.assertRaisesRegex(ValueError, "older than its slide_NN.png"): linkedin.media(sp, json.loads(sp.read_text()), RULES)
+            from PIL import Image
+            for i in range(1, 6): Image.new("RGB", (40, 50), "white").save(d / f"slide_{i:02d}.png")
+            self.assertEqual(linkedin.render(sp), pdf)  # the PDF of the drawn slides, one page each
+            sp.write_text(json.dumps(spec(carousel={"title": "Mapa", "from": "slides"}, first_comment="Film: {{LONG_URL}}")))
+            with mock.patch("sys.stdout", new=io.StringIO()) as out:
+                self.assertEqual(linkedin.main(["render", str(sp)]), 0)  # an unfilled link stops a publish, not the drawing
+            self.assertIn("linkedin.pdf", out.getvalue())
+            with mock.patch("sys.stderr", new=io.StringIO()), mock.patch("sys.stdout", new=io.StringIO()):
+                self.assertNotEqual(linkedin.main(["check", str(sp)]), 0)  # ...and check still names it
+            sp.write_text(json.dumps(spec(carousel={"title": "Mapa", "from": "slides"})))
+            with mock.patch("sys.stdout", new=io.StringIO()) as out: self.assertEqual(linkedin.main(["check", str(sp)]), 0)
+            self.assertIn("5 drawn slides", out.getvalue())
+            self.assertEqual(linkedin.media(sp, json.loads(sp.read_text()), RULES).kind, "document")
+            sp.write_text(sp.read_text().replace("Mapa", "Mapa 2"))  # fill / an edit of the text: the drawn PDF stays valid
+            os.utime(sp, (time.time() + 99, time.time() + 99))
+            self.assertEqual(linkedin.media(sp, json.loads(sp.read_text()), RULES).kind, "document")
+            for i in (4, 5): (d / f"slide_{i:02d}.png").unlink()
+            linkedin.render(sp)
+            with self.assertRaisesRegex(ValueError, "3 drawn slides, a LinkedIn carousel here takes 5-12"): linkedin.media(sp, json.loads(sp.read_text()), RULES)
+
+
 class Fake:
     """urlopen stand-in: answers in order, records every request"""
     def __init__(self, *answers):

@@ -1,7 +1,7 @@
 {
  "mode": "calibration",
- "captured": 240,
- "measured": 132,
+ "captured": 331,
+ "measured": 331,
  "exit": "maintenance after 3 items in a row at the refs' level (Kamil 2026-12-05)",
  "source": "~/Dane/ref-posts/2026-12-06/raw",
  "rule": "reactions >= 300 and > 1.2 x the median of >= 2 other posts of the author",
@@ -9,122 +9,154 @@
   "document": {
    "slides": {
     "p25": 11.25,
-    "med": 11.5,
-    "p75": 11.75,
+    "med": 12.5,
+    "p75": 19.75,
     "dir": "range",
-    "n": 2
+    "n": 6
    },
    "hook_words": {
-    "p25": 6.5,
+    "p25": 1.5,
     "med": 7.0,
-    "p75": 7.5,
+    "p75": 8.0,
     "dir": "max",
-    "n": 2
+    "n": 6
    },
    "words_med": {
-    "p25": 19.125,
+    "p25": 4.625,
     "med": 19.75,
-    "p75": 20.375,
+    "p75": 70.125,
     "dir": "range",
-    "n": 2
+    "n": 6
    },
    "words_max": {
-    "p25": 29.0,
+    "p25": 6.0,
     "med": 34.0,
-    "p75": 39.0,
+    "p75": 143.75,
     "dir": "max",
-    "n": 2
+    "n": 6
    },
    "art_med": {
-    "p25": 0.5677,
-    "med": 0.5706,
-    "p75": 0.5735,
+    "p25": 0.0234,
+    "med": 0.1096,
+    "p75": 0.4717,
     "dir": "min",
-    "n": 2
+    "n": 6
    },
    "art_slides": {
-    "p25": 1.0,
-    "med": 1.0,
-    "p75": 1.0,
+    "p25": 0.2558,
+    "med": 0.5365,
+    "p75": 0.95,
     "dir": "min",
-    "n": 2
+    "n": 6
    },
    "cta_last": {
-    "p25": 1.0,
-    "med": 1.0,
-    "p75": 1.0,
+    "p25": 0.0,
+    "med": 0.0,
+    "p75": 0.75,
     "dir": "min",
-    "n": 2
+    "n": 6
    },
    "caption_words": {
-    "p25": 126.75,
-    "med": 145.5,
-    "p75": 164.25,
+    "p25": 115.5,
+    "med": 160.5,
+    "p75": 210.75,
     "dir": "max",
-    "n": 2
+    "n": 6
    },
    "line1_chars": {
-    "p25": 44.75,
-    "med": 45.5,
-    "p75": 46.25,
+    "p25": 57.5,
+    "med": 89.0,
+    "p75": 115.25,
     "dir": "max",
-    "n": 2
+    "n": 6
    },
    "caption_repeat": {
-    "p25": 0.4387,
-    "med": 0.5135,
-    "p75": 0.5883,
+    "p25": 0.0177,
+    "med": 0.099,
+    "p75": 0.3047,
     "dir": "max",
-    "n": 2
+    "n": 6
    }
   },
   "image": {
    "words_med": {
-    "p25": 34.25,
-    "med": 117.5,
-    "p75": 216.25,
+    "p25": 34.0,
+    "med": 98.0,
+    "p75": 217.0,
     "dir": "max",
-    "n": 26
+    "n": 41
    },
    "words_max": {
-    "p25": 34.25,
-    "med": 117.5,
-    "p75": 216.25,
+    "p25": 34.0,
+    "med": 98.0,
+    "p75": 217.0,
     "dir": "max",
-    "n": 26
+    "n": 41
    },
    "art_med": {
-    "p25": 0.2482,
-    "med": 0.4147,
-    "p75": 0.6755,
+    "p25": 0.2642,
+    "med": 0.4763,
+    "p75": 0.6667,
     "dir": "min",
-    "n": 26
+    "n": 41
    },
    "caption_words": {
-    "p25": 182.5,
-    "med": 297.5,
-    "p75": 375.75,
+    "p25": 142.0,
+    "med": 264.0,
+    "p75": 366.0,
     "dir": "max",
-    "n": 26
+    "n": 41
    },
    "line1_chars": {
-    "p25": 35.25,
-    "med": 46.0,
-    "p75": 58.5,
+    "p25": 38.0,
+    "med": 54.0,
+    "p75": 64.0,
     "dir": "max",
-    "n": 26
+    "n": 41
    },
    "caption_repeat": {
-    "p25": 0.1825,
-    "med": 0.4145,
-    "p75": 0.5333,
+    "p25": 0.167,
+    "med": 0.377,
+    "p75": 0.525,
     "dir": "max",
-    "n": 26
+    "n": 41
    }
   }
  },
  "evidence": {
   "document": [
+   {
+    "id": "6947596307662286848",
+    "date": "2022-06-28",
+    "followers": 240054,
+    "reactions": 615,
+    "comments": 21,
+    "typical": 359.5
+   },
+   {
+    "id": "7051592589044580352",
+    "date": "2023-04-11",
+    "followers": 240054,
+    "reactions": 502,
+    "comments": 16,
+    "typical": 359.5
+   },
+   {
+    "id": "7076905954365079553",
+    "date": "2023-06-20",
+    "followers": 235745,
+    "reactions": 763,
+    "comments": 187,
+    "typical": 447.5
+   },
+   {
+    "id": "7097558709794455552",
+    "date": "2023-08-16",
+    "followers": 235745,
+    "reactions": 583,
+    "comments": 277,
+    "typical": 447.5
+   },
    {
     "id": "7422247557109604352",
     "date": "2026-01-28",
@@ -144,12 +176,20 @@
   ],
   "image": [
    {
-    "id": "7048285306101358592",
-    "date": "2023-04-02",
-    "followers": 1000920,
-    "reactions": 8538,
-    "comments": 337,
-    "typical": 5623.5
+    "id": "6950236385094098944",
+    "date": "2022-07-05",
+    "followers": 329417,
+    "reactions": 708,
+    "comments": 38,
+    "typical": 467.5
+   },
+   {
+    "id": "7036013372839985152",
+    "date": "2023-02-27",
+    "followers": 1040414,
+    "reactions": 4756,
+    "comments": 68,
+    "typical": 3525
    },
    {
     "id": "7066762651032334336",
@@ -157,7 +197,7 @@
     "followers": 1000920,
     "reactions": 9628,
     "comments": 379,
-    "typical": 5623.5
+    "typical": 7804.0
    },
    {
     "id": "7070062763317841920",
@@ -165,7 +205,7 @@
     "followers": 1040412,
     "reactions": 6058,
     "comments": 145,
-    "typical": 4550.0
+    "typical": 3525
    },
    {
     "id": "7075084649441501184",
@@ -173,7 +213,23 @@
     "followers": 1000920,
     "reactions": 39714,
     "comments": 936,
-    "typical": 5623.5
+    "typical": 7804.0
+   },
+   {
+    "id": "7079799388528607233",
+    "date": "2023-06-28",
+    "followers": 1000918,
+    "reactions": 21569,
+    "comments": 614,
+    "typical": 7804.0
+   },
+   {
+    "id": "7079889595978403840",
+    "date": "2023-06-28",
+    "followers": 1683995,
+    "reactions": 1630,
+    "comments": 114,
+    "typical": 773.5
    },
    {
     "id": "7082924954047942656",
@@ -192,12 +248,44 @@
     "typical": 467.5
    },
    {
+    "id": "7105973974815137792",
+    "date": "2023-09-08",
+    "followers": 1683995,
+    "reactions": 1644,
+    "comments": 180,
+    "typical": 773.5
+   },
+   {
+    "id": "7109137374416101376",
+    "date": "2023-09-17",
+    "followers": 384936,
+    "reactions": 2144,
+    "comments": 541,
+    "typical": 793.5
+   },
+   {
+    "id": "7114551536478748672",
+    "date": "2023-10-02",
+    "followers": 86928,
+    "reactions": 458,
+    "comments": 12,
+    "typical": 102
+   },
+   {
+    "id": "7117448445832916992",
+    "date": "2023-10-10",
+    "followers": 86928,
+    "reactions": 330,
+    "comments": 11,
+    "typical": 102
+   },
+   {
     "id": "7120424388583137280",
     "date": "2023-10-18",
     "followers": 1040412,
     "reactions": 7418,
     "comments": 327,
-    "typical": 4550.0
+    "typical": 3525
    },
    {
     "id": "7126552919314685952",
@@ -213,7 +301,23 @@
     "followers": 1040412,
     "reactions": 8630,
     "comments": 4412,
-    "typical": 4550.0
+    "typical": 3525
+   },
+   {
+    "id": "7137429254354386944",
+    "date": "2023-12-04",
+    "followers": 725687,
+    "reactions": 2747,
+    "comments": 365,
+    "typical": 1124.5
+   },
+   {
+    "id": "7140018702510407682",
+    "date": "2023-12-11",
+    "followers": 1040412,
+    "reactions": 5241,
+    "comments": 87,
+    "typical": 3525
    },
    {
     "id": "7143246394911293440",
@@ -221,7 +325,31 @@
     "followers": 1000920,
     "reactions": 13075,
     "comments": 444,
-    "typical": 5623.5
+    "typical": 7804.0
+   },
+   {
+    "id": "7148658518051491840",
+    "date": "2024-01-04",
+    "followers": 1267275,
+    "reactions": 7752,
+    "comments": 711,
+    "typical": 1873
+   },
+   {
+    "id": "7151173415893164032",
+    "date": "2024-01-11",
+    "followers": 388755,
+    "reactions": 2245,
+    "comments": 1521,
+    "typical": 1592
+   },
+   {
+    "id": "7151924068965875712",
+    "date": "2024-01-13",
+    "followers": 926765,
+    "reactions": 1455,
+    "comments": 204,
+    "typical": 804
    },
    {
     "id": "7152461500476002304",
@@ -229,7 +357,15 @@
     "followers": 725687,
     "reactions": 5615,
     "comments": 296,
-    "typical": 1179
+    "typical": 1124.5
+   },
+   {
+    "id": "7155174875018522624",
+    "date": "2024-01-22",
+    "followers": 384936,
+    "reactions": 1594,
+    "comments": 692,
+    "typical": 793.5
    },
    {
     "id": "7155547158740439040",
@@ -237,6 +373,22 @@
     "followers": 926762,
     "reactions": 1350,
     "comments": 237,
+    "typical": 804
+   },
+   {
+    "id": "7155905824228327424",
+    "date": "2024-01-24",
+    "followers": 1267275,
+    "reactions": 5101,
+    "comments": 511,
+    "typical": 1873
+   },
+   {
+    "id": "7158448093317722112",
+    "date": "2024-01-31",
+    "followers": 926765,
+    "reactions": 2023,
+    "comments": 290,
     "typical": 804
    },
    {
@@ -253,7 +405,7 @@
     "followers": 388748,
     "reactions": 2106,
     "comments": 1427,
-    "typical": 1455
+    "typical": 1592
    },
    {
     "id": "7319037432207757313",
@@ -293,7 +445,7 @@
     "followers": 1040412,
     "reactions": 9287,
     "comments": 376,
-    "typical": 4550.0
+    "typical": 3525
    },
    {
     "id": "7372282870905651200",
@@ -301,7 +453,15 @@
     "followers": 240052,
     "reactions": 437,
     "comments": 56,
-    "typical": 287.0
+    "typical": 359.5
+   },
+   {
+    "id": "7393262433861242880",
+    "date": "2025-11-09",
+    "followers": 235742,
+    "reactions": 824,
+    "comments": 356,
+    "typical": 447.5
    },
    {
     "id": "7435202560703008792",
@@ -341,38 +501,142 @@
     "followers": 240052,
     "reactions": 639,
     "comments": 96,
-    "typical": 287.0
-   },
-   {
-    "id": "7470059481541029888",
-    "date": "2026-06-09",
-    "followers": 388748,
-    "reactions": 1821,
-    "comments": 1204,
-    "typical": 1455
+    "typical": 359.5
    }
   ]
  },
  "dropped": [
+  {
+   "id": "6783723178813345792",
+   "why": "no follower count"
+  },
+  {
+   "id": "6903691454338998272",
+   "why": "197 reactions < 300"
+  },
+  {
+   "id": "6951508027074121728",
+   "why": "804 reactions <= 1.2 x author median 1090"
+  },
+  {
+   "id": "6969643334759809024",
+   "why": "no follower count"
+  },
+  {
+   "id": "6975064139014512640",
+   "why": "no follower count"
+  },
+  {
+   "id": "6976161553674833920",
+   "why": "247 reactions < 300"
+  },
+  {
+   "id": "6985988140213616641",
+   "why": "2873 reactions <= 1.2 x author median 3859"
+  },
+  {
+   "id": "6992712774531350528",
+   "why": "128 reactions < 300"
+  },
+  {
+   "id": "7001895804416229376",
+   "why": "no follower count"
+  },
+  {
+   "id": "7011327836644888577",
+   "why": "228 reactions < 300"
+  },
+  {
+   "id": "7011798544227459073",
+   "why": "403 reactions <= 1.2 x author median 359.5"
+  },
+  {
+   "id": "7012093916665495552",
+   "why": "no follower count"
+  },
   {
    "id": "7020663192125095936",
    "why": "no follower count"
   },
   {
    "id": "7021467840561987584",
-   "why": "3573 reactions <= 1.2 x author median 7804"
+   "why": "3573 reactions <= 1.2 x author median 8701.5"
+  },
+  {
+   "id": "7023276776999002112",
+   "why": "no follower count"
   },
   {
    "id": "7026536761916809217",
-   "why": "2876 reactions <= 1.2 x author median 7804"
+   "why": "2876 reactions <= 1.2 x author median 8701.5"
   },
   {
    "id": "7026902630559838209",
-   "why": "688 reactions <= 1.2 x author median 1350"
+   "why": "688 reactions <= 1.2 x author median 1090"
+  },
+  {
+   "id": "7030162076425707520",
+   "why": "no follower count"
+  },
+  {
+   "id": "7030898378595008512",
+   "why": "833 reactions <= 1.2 x author median 801"
+  },
+  {
+   "id": "7033798559623737344",
+   "why": "600 reactions <= 1.2 x author median 840.5"
   },
   {
    "id": "7036707545847099392",
-   "why": "1226 reactions <= 1.2 x author median 1179"
+   "why": "1226 reactions <= 1.2 x author median 1124.5"
+  },
+  {
+   "id": "7037047400045117440",
+   "why": "no follower count"
+  },
+  {
+   "id": "7038908954751455232",
+   "why": "698 reactions <= 1.2 x author median 1202.5"
+  },
+  {
+   "id": "7040308889858293760",
+   "why": "no follower count"
+  },
+  {
+   "id": "7041752722361995264",
+   "why": "7070 reactions <= 1.2 x author median 8701.5"
+  },
+  {
+   "id": "7042404194535845889",
+   "why": "326 reactions <= 1.2 x author median 2932"
+  },
+  {
+   "id": "7042464686184751104",
+   "why": "1072 reactions <= 1.2 x author median 1821"
+  },
+  {
+   "id": "7042834468516102144",
+   "why": "163 reactions < 300"
+  },
+  {
+   "id": "7043583803088396289",
+   "why": "no author: the typical post is unknown"
+  },
+  {
+   "id": "7043884218556289024",
+   "why": "no follower count"
+  },
+  {
+   "id": "7046889254634840065",
+   "why": "no follower count"
+  },
+  {
+   "id": "7047597712711512064",
+   "why": "no follower count"
+  },
+  {
+   "id": "7048285306101358592",
+   "why": "8538 reactions <= 1.2 x author median 7967.5"
   },
   {
    "id": "7048549697824645120",
@@ -380,15 +644,23 @@
   },
   {
    "id": "7048681837040168960",
-   "why": "2058 reactions <= 1.2 x author median 5649.5"
+   "why": "2058 reactions <= 1.2 x author median 3859"
+  },
+  {
+   "id": "7049350164913737729",
+   "why": "523 reactions <= 1.2 x author median 1090"
   },
   {
    "id": "7049589297846345728",
    "why": "276 reactions < 300"
   },
   {
+   "id": "7051176495427280896",
+   "why": "522 reactions <= 1.2 x author median 840.5"
+  },
+  {
    "id": "7051205814178455552",
-   "why": "4177 reactions <= 1.2 x author median 7804"
+   "why": "4177 reactions <= 1.2 x author median 8701.5"
   },
   {
    "id": "7054302599277080576",
@@ -396,15 +668,35 @@
   },
   {
    "id": "7054795229811421185",
-   "why": "2546 reactions <= 1.2 x author median 7804"
+   "why": "2546 reactions <= 1.2 x author median 8701.5"
+  },
+  {
+   "id": "7055218868440461312",
+   "why": "no follower count"
   },
   {
    "id": "7055338962625691648",
-   "why": "307 reactions <= 1.2 x author median 681"
+   "why": "307 reactions <= 1.2 x author median 650.5"
+  },
+  {
+   "id": "7056311333545238528",
+   "why": "no follower count"
   },
   {
    "id": "7056321606163263488",
    "why": "20 reactions < 300"
+  },
+  {
+   "id": "7057353182267465728",
+   "why": "no follower count"
+  },
+  {
+   "id": "7059367861961588736",
+   "why": "no follower count"
+  },
+  {
+   "id": "7059798816941645826",
+   "why": "8 reactions < 300"
   },
   {
    "id": "7062796237384605696",
@@ -423,12 +715,40 @@
    "why": "15 reactions < 300"
   },
   {
+   "id": "7069284833293688832",
+   "why": "no follower count"
+  },
+  {
+   "id": "7069637981413777408",
+   "why": "8865 reactions <= 1.2 x author median 7804"
+  },
+  {
+   "id": "7070018851777724416",
+   "why": "no follower count"
+  },
+  {
    "id": "7070023885693272066",
-   "why": "3973 reactions <= 1.2 x author median 7804"
+   "why": "3973 reactions <= 1.2 x author median 8701.5"
   },
   {
    "id": "7072209485368311809",
-   "why": "409 reactions <= 1.2 x author median 7804"
+   "why": "409 reactions <= 1.2 x author median 8701.5"
+  },
+  {
+   "id": "7072542980544290816",
+   "why": "473 reactions <= 1.2 x author median 1202.5"
+  },
+  {
+   "id": "7074369011190288384",
+   "why": "58 reactions < 300"
+  },
+  {
+   "id": "7076219558314872832",
+   "why": "17 reactions < 300"
+  },
+  {
+   "id": "7076420729298202624",
+   "why": "593 reactions <= 1.2 x author median 525"
   },
   {
    "id": "7076453559390601216",
@@ -439,20 +759,68 @@
    "why": "no follower count"
   },
   {
+   "id": "7077903648445411329",
+   "why": "33 reactions < 300"
+  },
+  {
+   "id": "7077921128849059841",
+   "why": "no follower count"
+  },
+  {
+   "id": "7078054105339813888",
+   "why": "no follower count"
+  },
+  {
    "id": "7078397661644484608",
-   "why": "844 reactions <= 1.2 x author median 5649.5"
+   "why": "844 reactions <= 1.2 x author median 3859"
   },
   {
    "id": "7079420624162463744",
    "why": "no follower count"
   },
   {
+   "id": "7079790111739035648",
+   "why": "97 reactions < 300"
+  },
+  {
+   "id": "7080862605245919232",
+   "why": "no follower count"
+  },
+  {
+   "id": "7082310972115189762",
+   "why": "no follower count"
+  },
+  {
+   "id": "7082768175989207040",
+   "why": "399 reactions <= 1.2 x author median 361.5"
+  },
+  {
    "id": "7084126077035454464",
    "why": "no follower count"
   },
   {
+   "id": "7085165968527626240",
+   "why": "10 reactions < 300"
+  },
+  {
    "id": "7085726900072943617",
    "why": "292 reactions < 300"
+  },
+  {
+   "id": "7086668421920092160",
+   "why": "670 reactions <= 1.2 x author median 840.5"
+  },
+  {
+   "id": "7087045865328041986",
+   "why": "no follower count"
+  },
+  {
+   "id": "7087746723313299456",
+   "why": "no follower count"
+  },
+  {
+   "id": "7089499512183943168",
+   "why": "no follower count"
   },
   {
    "id": "7089567469832466432",
@@ -467,7 +835,19 @@
    "why": "no follower count"
   },
   {
+   "id": "7096517739971805184",
+   "why": "68 reactions < 300"
+  },
+  {
+   "id": "7097888120947322880",
+   "why": "169 reactions < 300"
+  },
+  {
    "id": "7098989548327559168",
+   "why": "no follower count"
+  },
+  {
+   "id": "7099291542070132737",
    "why": "no follower count"
   },
   {
@@ -475,16 +855,60 @@
    "why": "no follower count"
   },
   {
+   "id": "7100778141060636672",
+   "why": "102 reactions < 300"
+  },
+  {
+   "id": "7101887069567787008",
+   "why": "653 reactions <= 1.2 x author median 1370"
+  },
+  {
+   "id": "7102177983544594432",
+   "why": "no follower count"
+  },
+  {
+   "id": "7104539238695665664",
+   "why": "70 reactions < 300"
+  },
+  {
    "id": "7106237307849994240",
    "why": "no follower count"
   },
   {
    "id": "7107330265512824833",
-   "why": "1873 reactions <= 1.2 x author median 2301.5"
+   "why": "1873 reactions <= 1.2 x author median 2932"
+  },
+  {
+   "id": "7107678048497381377",
+   "why": "no follower count"
+  },
+  {
+   "id": "7107686885916860416",
+   "why": "no follower count"
+  },
+  {
+   "id": "7107696346882551808",
+   "why": "667 reactions <= 1.2 x author median 1202.5"
+  },
+  {
+   "id": "7107740328182337536",
+   "why": "no follower count"
+  },
+  {
+   "id": "7108412273198551040",
+   "why": "754 reactions <= 1.2 x author median 840.5"
   },
   {
    "id": "7108874619964555266",
    "why": "282 reactions < 300"
+  },
+  {
+   "id": "7109509907988496384",
+   "why": "no follower count"
+  },
+  {
+   "id": "7110224350229737472",
+   "why": "848 reactions <= 1.2 x author median 793.5"
   },
   {
    "id": "7110975315748753408",
@@ -495,24 +919,88 @@
    "why": "no follower count"
   },
   {
+   "id": "7112751556290093056",
+   "why": "no follower count"
+  },
+  {
+   "id": "7112763650389467136",
+   "why": "1179 reactions <= 1.2 x author median 1148"
+  },
+  {
+   "id": "7113539001034141696",
+   "why": "1 other posts of the author captured, the typical post needs 2"
+  },
+  {
+   "id": "7114734094642495488",
+   "why": "69 reactions < 300"
+  },
+  {
+   "id": "7115656991993155584",
+   "why": "156 reactions < 300"
+  },
+  {
+   "id": "7117102410967171072",
+   "why": "446 reactions <= 1.2 x author median 426.5"
+  },
+  {
    "id": "7117478915597635584",
    "why": "95 reactions < 300"
   },
   {
+   "id": "7117919551714988032",
+   "why": "151 reactions < 300"
+  },
+  {
    "id": "7118203516640194560",
-   "why": "1341 reactions <= 1.2 x author median 2402.5"
+   "why": "1341 reactions <= 1.2 x author median 2932"
   },
   {
    "id": "7118551976237244416",
    "why": "279 reactions < 300"
   },
   {
+   "id": "7119180913762000896",
+   "why": "16 reactions < 300"
+  },
+  {
+   "id": "7119709900187820033",
+   "why": "1835 reactions <= 1.2 x author median 3859"
+  },
+  {
    "id": "7120015445834772481",
-   "why": "1671 reactions <= 1.2 x author median 2402.5"
+   "why": "1671 reactions <= 1.2 x author median 2932"
+  },
+  {
+   "id": "7120354879767724032",
+   "why": "no follower count"
   },
   {
    "id": "7120367994228068352",
    "why": "298 reactions < 300"
+  },
+  {
+   "id": "7120695389292261376",
+   "why": "no follower count"
+  },
+  {
+   "id": "7121522054897496064",
+   "why": "3138 reactions <= 1.2 x author median 3859"
+  },
+  {
+   "id": "7123173606003519489",
+   "why": "3092 reactions <= 1.2 x author median 3859"
+  },
+  {
+   "id": "7125454205301010432",
+   "why": "1179 reactions <= 1.2 x author median 1370"
+  },
+  {
+   "id": "7125576433615130624",
+   "why": "8 reactions < 300"
+  },
+  {
+   "id": "7127686750004473857",
+   "why": "146 reactions < 300"
   },
   {
    "id": "7128052236584136704",
@@ -525,6 +1013,10 @@
   {
    "id": "7130343396262453249",
    "why": "79 reactions < 300"
+  },
+  {
+   "id": "7130545852393119744",
+   "why": "441 reactions <= 1.2 x author median 1090"
   },
   {
    "id": "7131966846559207424",
@@ -543,20 +1035,40 @@
    "why": "no follower count"
   },
   {
-   "id": "7140018702510407682",
-   "why": "5241 reactions <= 1.2 x author median 4958.5"
-  },
-  {
    "id": "7142900890708971521",
    "why": "129 reactions < 300"
+  },
+  {
+   "id": "7143585101761695744",
+   "why": "1550 reactions <= 1.2 x author median 2932"
   },
   {
    "id": "7144010172795944960",
    "why": "no follower count"
   },
   {
+   "id": "7144325182394937344",
+   "why": "416 reactions <= 1.2 x author median 531"
+  },
+  {
+   "id": "7144690719075569664",
+   "why": "no follower count"
+  },
+  {
    "id": "7147170668189581313",
    "why": "1462 reactions <= 1.2 x author median 1365"
+  },
+  {
+   "id": "7147575604199006208",
+   "why": "no follower count"
+  },
+  {
+   "id": "7149369070415458304",
+   "why": "324 reactions <= 1.2 x author median 487.5"
+  },
+  {
+   "id": "7150086229592645632",
+   "why": "1592 reactions <= 1.2 x author median 1821"
   },
   {
    "id": "7152539904747487232",
@@ -567,12 +1079,28 @@
    "why": "95 reactions < 300"
   },
   {
+   "id": "7153776523458621441",
+   "why": "3 reactions < 300"
+  },
+  {
+   "id": "7154074235101970432",
+   "why": "1365 reactions <= 1.2 x author median 1370"
+  },
+  {
    "id": "7154823500761894912",
+   "why": "no follower count"
+  },
+  {
+   "id": "7155528346284503040",
    "why": "no follower count"
   },
   {
    "id": "7155819009211351041",
    "why": "196 reactions < 300"
+  },
+  {
+   "id": "7157702673637535745",
+   "why": "no follower count"
   },
   {
    "id": "7159062894918172672",
@@ -581,6 +1109,10 @@
   {
    "id": "7159398649020473344",
    "why": "no follower count"
+  },
+  {
+   "id": "7159751569519837184",
+   "why": "311 reactions <= 1.2 x author median 650.5"
   },
   {
    "id": "7160512451950592000",
@@ -595,12 +1127,32 @@
    "why": "no follower count"
   },
   {
+   "id": "7163795557956755457",
+   "why": "23 reactions < 300"
+  },
+  {
+   "id": "7163882041980231680",
+   "why": "583 reactions <= 1.2 x author median 1090"
+  },
+  {
    "id": "7165963152302587904",
    "why": "no follower count"
   },
   {
+   "id": "7166437588726079490",
+   "why": "700 reactions <= 1.2 x author median 8701.5"
+  },
+  {
    "id": "7167193965740417024",
    "why": "216 reactions < 300"
+  },
+  {
+   "id": "7170394653488263169",
+   "why": "479 reactions <= 1.2 x author median 499.5"
+  },
+  {
+   "id": "7170767256052822016",
+   "why": "no follower count"
   },
   {
    "id": "7173360567565430785",
@@ -609,6 +1161,10 @@
   {
    "id": "7179794488591040512",
    "why": "no follower count"
+  },
+  {
+   "id": "7179802052770816000",
+   "why": "1070 reactions <= 1.2 x author median 1202.5"
   },
   {
    "id": "7181489206634909696",
@@ -631,6 +1187,10 @@
    "why": "559 reactions <= 1.2 x author median 686"
   },
   {
+   "id": "7315011419991678977",
+   "why": "214 reactions < 300"
+  },
+  {
    "id": "7318551306812432386",
    "why": "53 reactions < 300"
   },
@@ -643,6 +1203,10 @@
    "why": "0 other posts of the author captured, the typical post needs 2"
   },
   {
+   "id": "7328385144866721792",
+   "why": "173 reactions < 300"
+  },
+  {
    "id": "7329998714188562432",
    "why": "159 reactions < 300"
   },
@@ -651,12 +1215,24 @@
    "why": "916 reactions <= 1.2 x author median 1370"
   },
   {
+   "id": "7332755847418122241",
+   "why": "413 reactions <= 1.2 x author median 8701.5"
+  },
+  {
+   "id": "7333156347548508161",
+   "why": "3859 reactions <= 1.2 x author median 3525"
+  },
+  {
+   "id": "7335208245629702144",
+   "why": "142 reactions < 300"
+  },
+  {
    "id": "7340679655672217602",
    "why": "1112 reactions <= 1.2 x author median 1003"
   },
   {
    "id": "7345117017508659200",
-   "why": "3525 reactions <= 1.2 x author median 5649.5"
+   "why": "3525 reactions <= 1.2 x author median 3859"
   },
   {
    "id": "7349121947785379843",
@@ -667,11 +1243,23 @@
    "why": "618 reactions <= 1.2 x author median 686"
   },
   {
+   "id": "7357259568382398464",
+   "why": "1 reactions < 300"
+  },
+  {
    "id": "7358526327987064833",
-   "why": "320 reactions <= 1.2 x author median 287"
+   "why": "320 reactions <= 1.2 x author median 401"
   },
   {
    "id": "7359988910942236672",
+   "why": "no follower count"
+  },
+  {
+   "id": "7361418032427978753",
+   "why": "226 reactions < 300"
+  },
+  {
+   "id": "7364775249407565824",
    "why": "no follower count"
   },
   {
@@ -679,20 +1267,48 @@
    "why": "no follower count"
   },
   {
+   "id": "7368417839235497984",
+   "why": "20 reactions < 300"
+  },
+  {
+   "id": "7368736447190814720",
+   "why": "700 reactions <= 1.2 x author median 1221.5"
+  },
+  {
+   "id": "7369032772188794882",
+   "why": "1494 reactions <= 1.2 x author median 3859"
+  },
+  {
    "id": "7371210822884335616",
    "why": "1022 reactions <= 1.2 x author median 1370"
+  },
+  {
+   "id": "7375952878928244736",
+   "why": "no follower count"
+  },
+  {
+   "id": "7384494602621227009",
+   "why": "37 reactions < 300"
+  },
+  {
+   "id": "7385165707367501825",
+   "why": "21 reactions < 300"
   },
   {
    "id": "7387427748731920384",
    "why": "1122 reactions <= 1.2 x author median 1003"
   },
   {
+   "id": "7389254807368241152",
+   "why": "959 reactions <= 1.2 x author median 1370"
+  },
+  {
    "id": "7391444200233529345",
    "why": "1561 reactions <= 1.2 x author median 1365"
   },
   {
-   "id": "7393262433861242880",
-   "why": "0 other posts of the author captured, the typical post needs 2"
+   "id": "7393316447663542273",
+   "why": "475 reactions <= 1.2 x author median 1112"
   },
   {
    "id": "7394712147936645121",
@@ -712,23 +1328,55 @@
   },
   {
    "id": "7404924500187865088",
-   "why": "511 reactions <= 1.2 x author median 5649.5"
+   "why": "511 reactions <= 1.2 x author median 3859"
   },
   {
    "id": "7408748137743306752",
    "why": "672 reactions <= 1.2 x author median 1370"
   },
   {
+   "id": "7413972590836363264",
+   "why": "1003 reactions <= 1.2 x author median 1112"
+  },
+  {
+   "id": "7418054763226800128",
+   "why": "16 reactions < 300"
+  },
+  {
+   "id": "7422357048312360961",
+   "why": "333 reactions <= 1.2 x author median 1221.5"
+  },
+  {
    "id": "7425780361399377920",
    "why": "554 reactions <= 1.2 x author median 1370"
+  },
+  {
+   "id": "7426239633782501376",
+   "why": "16 reactions < 300"
+  },
+  {
+   "id": "7426634471044521986",
+   "why": "81 reactions < 300"
   },
   {
    "id": "7426958304624529410",
    "why": "1370 reactions <= 1.2 x author median 1365"
   },
   {
+   "id": "7427683401110982656",
+   "why": "1460 reactions <= 1.2 x author median 1365"
+  },
+  {
+   "id": "7431753453221326848",
+   "why": "no follower count"
+  },
+  {
    "id": "7434945063668875264",
-   "why": "1340 reactions <= 1.2 x author median 2402.5"
+   "why": "1340 reactions <= 1.2 x author median 2932"
+  },
+  {
+   "id": "7438376534136135680",
+   "why": "no follower count"
   },
   {
    "id": "7438464104786190336",
@@ -747,16 +1395,40 @@
    "why": "155 reactions < 300"
   },
   {
+   "id": "7442586142232711169",
+   "why": "0 other posts of the author captured, the typical post needs 2"
+  },
+  {
    "id": "7444479147344695296",
    "why": "no follower count"
   },
   {
+   "id": "7444764772870397952",
+   "why": "429 reactions <= 1.2 x author median 359.5"
+  },
+  {
    "id": "7444838137387925504",
-   "why": "342 reactions <= 1.2 x author median 681"
+   "why": "342 reactions <= 1.2 x author median 650.5"
+  },
+  {
+   "id": "7447824979523563520",
+   "why": "no follower count"
   },
   {
    "id": "7448573198004047873",
    "why": "no follower count"
+  },
+  {
+   "id": "7449381164068360192",
+   "why": "no follower count"
+  },
+  {
+   "id": "7449411163706232833",
+   "why": "no follower count"
+  },
+  {
+   "id": "7450923598095028224",
+   "why": "106 reactions < 300"
   },
   {
    "id": "7452704263778107392",
@@ -767,8 +1439,80 @@
    "why": "1173 reactions <= 1.2 x author median 1003"
   },
   {
+   "id": "7461311647249461248",
+   "why": "0 other posts of the author captured, the typical post needs 2"
+  },
+  {
+   "id": "7470059481541029888",
+   "why": "1821 reactions <= 1.2 x author median 1592"
+  },
+  {
    "id": "7472988590743150592",
    "why": "327 reactions <= 1.2 x author median 686"
+  },
+  {
+   "id": "7478787186276950016",
+   "why": "19 reactions < 300"
+  },
+  {
+   "id": "7485634775656095744",
+   "why": "863 reactions <= 1.2 x author median 1112"
+  },
+  {
+   "id": "7496521515048448000",
+   "why": "258 reactions < 300"
+  },
+  {
+   "id": "7502281947809849344",
+   "why": "35 reactions < 300"
+  },
+  {
+   "id": "7507756165137776640",
+   "why": "753 reactions <= 1.2 x author median 1370"
+  },
+  {
+   "id": "7509591546246275072",
+   "why": "135 reactions < 300"
+  },
+  {
+   "id": "7511263462967144448",
+   "why": "58 reactions < 300"
+  },
+  {
+   "id": "7511863328042958848",
+   "why": "728 reactions <= 1.2 x author median 1221.5"
+  },
+  {
+   "id": "7512957403223445504",
+   "why": "819 reactions <= 1.2 x author median 1176"
+  },
+  {
+   "id": "7513229252633198592",
+   "why": "no follower count"
+  },
+  {
+   "id": "7515778492668706818",
+   "why": "90 reactions < 300"
+  },
+  {
+   "id": "7516952446049636352",
+   "why": "1 other posts of the author captured, the typical post needs 2"
+  },
+  {
+   "id": "7517249322250391552",
+   "why": "386 reactions <= 1.2 x author median 1221.5"
+  },
+  {
+   "id": "7518013183001903105",
+   "why": "215 reactions < 300"
+  },
+  {
+   "id": "7519399737607876609",
+   "why": "no follower count"
   }
- ]
+ ],
+ "authors": {
+  "document": 3,
+  "image": 14
+ }
 }

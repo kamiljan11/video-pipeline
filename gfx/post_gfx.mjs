@@ -10,6 +10,8 @@
 //   any type: "art": "own.svg" = an own drawing of the post's idea in the folder (gfx/art_lib.mjs), drawn under the content
 //   with at least ART_MIN_PX of height; "look": "paper" = the theme's paper and ink (kamiljan) instead of the dark page
 // Out: grafika.png and grafika.txt (its words), which post_check.py looks for in the picture by OCR.
+// --square: also grafika_1x1.png, the same graphic laid out for a square (YouTube posts, gfx/square_lib.mjs), kept only when its
+// drawing is not smaller than in the padded 4:5 page; otherwise yt_post.py pads grafika.png.
 import { chromium } from 'playwright-core';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import { pathToFileURL } from 'url';
 import { esc, prose } from './html_lib.mjs';
@@ -17,6 +19,7 @@ import { readTheme } from './theme_lib.mjs';
 import { isMain } from './cli.mjs';
 import { FONT } from './font.mjs';
 import { readArt, ART_FILE, ART_TEXT_FIT } from './art_lib.mjs';
+import { SQ, SUFFIX, ARRANGEMENTS, DRAWN, share, pickSquare, whyPadded } from './square_lib.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 export const W = 1080, H = 1350;
@@ -26,6 +29,9 @@ export const CSP = `<meta http-equiv="Content-Security-Policy" content="default-
 export const WORDS = [15, 230];  // REF-posts-top: class A graphics carry 3-35 (diagram) or 60-230 (list) words; < 15 says too little alone
 const TYPES = ['list', 'bars', 'split', 'table', 'quote'];
 export const ART_MIN_PX = 520;  // a drawing smaller than this reads as an icon (refs 2026-12-06: the picture is a quarter to half of a post graphic)
+// the scale the text takes is the largest that leaves the drawing ART_PREFER_PX; only when none does, the largest that leaves ART_MIN_PX
+// (2026-12-06, refs n=41 / 14 authors: the drawing covers p25 26 % / median 48 % of a graphic; at the bare minimum ours sat at 23-26 %)
+export const ART_PREFER_PX = 600;
 export const LOOKS = ['dark', 'paper'];
 const TONES = ['bad', 'good', 'calm'];  // a CSS class: anything else could close the class attribute and add markup
 const SCALES = [1.5, 1.4, 1.3, 1.2, 1.1, 1, 0.9, 0.85];  // body scale tried largest first; under 1 only when a drawing needs the room (at 0.85 the smallest text is 29 px)
@@ -106,7 +112,7 @@ html,body{margin:0;width:${W}px;height:${H}px;overflow:hidden;font-family:M,sans
 .tb td:first-child{border-radius:calc(18px*var(--k)) 0 0 calc(18px*var(--k));border-left:12px solid var(--c)}.tb td:last-child{border-radius:0 calc(18px*var(--k)) calc(18px*var(--k)) 0;color:var(--soft);font-weight:600}
 .q{font-size:calc(50px*var(--k));font-weight:800;line-height:1.22;color:#fff;background:rgba(var(--acc-rgb),.12);border-left:12px solid var(--acc);border-radius:0 calc(24px*var(--k)) calc(24px*var(--k)) 0;padding:calc(34px*var(--k)) calc(36px*var(--k));margin-bottom:calc(44px*var(--k))}
 .art{flex:1 1 0;min-height:0;margin-top:34px;display:flex;align-items:center;justify-content:center}.art svg{max-width:100%;max-height:100%}
-.pg.has-art{padding-bottom:150px;box-sizing:border-box}
+.pg.has-art{padding-bottom:124px;box-sizing:border-box}.pg.has-art .rule{margin:28px 0 36px}.pg.has-art .art{margin:22px -40px 0}  /* with a drawing the margins give it room: refs 2026-12-06 n=41, the drawing is a quarter to a half of the graphic */
 .qi{display:flex;gap:calc(26px*var(--k));align-items:baseline;margin-bottom:calc(26px*var(--k))}.qi .h{flex:0 0 auto;color:var(--acc);font-size:calc(44px*var(--k))}.qi .t{margin:0;font-size:calc(36px*var(--k));color:var(--soft)}`;
 };
 
@@ -139,9 +145,15 @@ const paperCss = `html,body{background:var(--paper,#FAFAF8);color:var(--paper-in
 .tb td{background:#fff;color:var(--paper-ink,#23272D)}.tb td:last-child{color:var(--paper-ink,#23272D)}.track{background:var(--paper-line,#E3E3DF)}
 .foot{color:var(--pen,#0A7D8C)}.foot i{background:var(--paper-line,#E3E3DF)}`;
 
-// art = the inline SVG of g.art (readArt in main); postHtml stays pure for the tests
-export const postHtml = (g, art = null) => `<style>${css(g.theme ?? 'cetus')}${g.look === 'paper' ? paperCss : ''}</style>
-<div class="pg${art ? ' has-art' : ''}">${g.kicker ? `<div class="kick">${prose(g.kicker)}</div>` : ''}<div class="title" style="font-size:${titleSize(g.title)}px">${prose(g.title)}</div>
+// the square page (gfx/square_lib.mjs): stack = the 4:5 order on a 1080 px page; side = the title across, the text left, the drawing right
+export const squareCss = how => `html,body{height:${SQ}px}` + (how !== 'side' ? '' : `
+.pg.side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;column-gap:44px}
+.pg.side>.kick,.pg.side>.title,.pg.side>.rule{grid-column:1/-1}.pg.side>.body{grid-column:1;grid-row:4;align-self:start}
+.pg.side>.note{grid-column:1;grid-row:5;margin-top:24px}.pg.side>.art{grid-column:2;grid-row:4/6;margin-top:0;height:100%}`);
+
+// art = the inline SVG of g.art (readArt in main); postHtml stays pure for the tests; how = a square arrangement or null (4:5)
+export const postHtml = (g, art = null, how = null) => `<style>${css(g.theme ?? 'cetus')}${g.look === 'paper' ? paperCss : ''}${how ? squareCss(how) : ''}</style>
+<div class="pg${art ? ' has-art' : ''}${how === 'side' && art ? ' side' : ''}">${g.kicker ? `<div class="kick">${prose(g.kicker)}</div>` : ''}<div class="title" style="font-size:${titleSize(g.title)}px">${prose(g.title)}</div>
 <div class="rule"></div><div class="body">${body(g)}</div>${art ? `<div class="art">${art}</div>` : ''}${g.note ? `<div class="note">${prose(g.note)}</div>` : ''}</div>
 <div class="foot"><span>${esc(g.author ?? 'Kamil Jan')}</span><i></i></div>`;
 
@@ -154,15 +166,25 @@ export function overflow(m) {
   if (m.bottom > m.foot - 20) bad.push(`the content runs ${Math.round(m.bottom - m.foot + 20)} px into the footer: fewer or shorter entries`);
   return bad;
 }
-export function fitProblems(m) {
+// the body scale to keep: the largest that does not overflow and leaves the drawing ART_PREFER_PX; when none does (or
+// preferArt is off), the largest that does not overflow; else the smallest tried. measure(k) -> the browser's numbers
+export async function pickScale(ks, measure, preferArt) {
+  if (preferArt) for (const k of ks) { const m = await measure(k); if (!overflow(m).length && m.art >= ART_PREFER_PX) return m; }
+  let m;
+  for (const k of ks) { m = await measure(k); if (!overflow(m).length) break; }
+  return m;
+}
+
+export function fitProblems(m, h = H) {
   const bad = overflow(m);
-  if (!bad.length && m.foot - m.bottom > 0.35 * H) bad.push(`${Math.round(m.foot - m.bottom)} px empty above the footer (> 35 % of the height): more content`);
+  if (!bad.length && m.foot - m.bottom > 0.35 * h) bad.push(`${Math.round(m.foot - m.bottom)} px empty above the footer (> 35 % of the height): more content`);
   return bad;
 }
 
 async function main() {
-  const dirs = process.argv.slice(2);
-  if (!dirs.length) { console.error('usage: node gfx/post_gfx.mjs <post dir with grafika.json>...'); process.exit(2); }
+  const square = process.argv.includes('--square');
+  const dirs = process.argv.slice(2).filter(a => a !== '--square');
+  if (!dirs.length) { console.error('usage: node gfx/post_gfx.mjs [--square] <post dir with grafika.json>...'); process.exit(2); }
   const read = d => { const f = path.join(d, 'grafika.json'); try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { console.error(`post_gfx.mjs: ${f}: ${e.message}`); process.exit(1); } };
   const specs = dirs.map(d => [d, read(d)]);
   const bad = specs.flatMap(([d, g]) => checkPostGfx(g).map(b => `${d}: ${b}`));
@@ -171,32 +193,44 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
-    for (const [d, g] of specs) {
-      const page = await browser.newPage({ viewport: { width: W, height: H }, javaScriptEnabled: false });
+    // one page laid out: the largest body scale that does not overflow, then the gates; returns the problems and the drawn area
+    const lay = async (d, g, how) => {
+      const h = how ? SQ : H;
+      const page = await browser.newPage({ viewport: { width: W, height: h }, javaScriptEnabled: false });
       const f = path.join(tmp, 'p.html');
-      fs.writeFileSync(f, `<!doctype html><meta charset="utf-8">${CSP}${postHtml(g, g.art ? readArt(d, g.art) : null)}`);
+      fs.writeFileSync(f, `<!doctype html><meta charset="utf-8">${CSP}${postHtml(g, g.art ? readArt(d, g.art) : null, how)}`);
       await page.goto(pathToFileURL(f).href, { waitUntil: 'load' });
       await page.evaluate(() => document.fonts.ready);
-      const measure = k => page.evaluate(k => {
+      const measure = k => page.evaluate(([k, sq]) => {
         document.querySelector('.body').style.setProperty('--k', k);
         const els = [...document.querySelectorAll('.title,.h,.t,.cl,.ch,.bl,.q,td,.fill,.val,.note')];
-        const last = [...document.querySelector('.pg').children].at(-1);
         const art = document.querySelector('.art');
         return { wide: els.map(e => [`${e.className || e.tagName} "${e.textContent.slice(0, 24)}"`, e.scrollWidth, e.clientWidth]),
-                 art: art ? art.getBoundingClientRect().height : null,
-                 bottom: last.getBoundingClientRect().bottom, foot: document.querySelector('.foot').getBoundingClientRect().top };
-      }, k);
+                 art: art && !sq ? art.getBoundingClientRect().height : null,  // a square is held to the padded page's drawing (square_lib)
+                 bottom: Math.max(...[...document.querySelector('.pg').children].map(e => e.getBoundingClientRect().bottom)),
+                 foot: document.querySelector('.foot').getBoundingClientRect().top };
+      }, [k, !!how]);
       // the content grows to fill the page (a short list reads bigger): the largest scale that does not overflow wins
-      let m;
-      for (const k of SCALES.filter(x => x >= 1 || g.art)) { m = await measure(k); if (!overflow(m).length) break; }
-      const fit = fitProblems(m);
-      if (fit.length) throw new Error(`${d}: ${fit.join('; ')}`);
-      const loose = await page.evaluate(ART_TEXT_FIT);
-      if (loose.length) throw new Error(`${d}: ${loose.join('; ')}`);
-      await page.screenshot({ path: path.join(d, 'grafika.png') });
+      const m = await pickScale(SCALES.filter(x => x >= 1 || g.art), measure, !!g.art && !how);
+      const problems = [...fitProblems(m, h), ...(await page.evaluate(ART_TEXT_FIT))];
+      return { page, how, problems, share: share(await page.evaluate(DRAWN), W, h) };
+    };
+    for (const [d, g] of specs) {
+      const tall = await lay(d, g, null);
+      if (tall.problems.length) throw new Error(`${d}: ${tall.problems.join('; ')}`);
+      await tall.page.screenshot({ path: path.join(d, 'grafika.png') });
+      await tall.page.close();
       fs.writeFileSync(path.join(d, 'grafika.txt'), `${gfxWords(g).join(' ')}\n`);  // what post_check.py looks for in the picture
-      await page.close();
       console.log(`post_gfx: ${path.join(d, 'grafika.png')} (${g.type}, ${gfxWords(g).length} words)`);
+      if (!square) continue;
+      const sq = path.join(d, `grafika${SUFFIX}.png`);
+      fs.rmSync(sq, { force: true });  // a square from an older layout never outlives a new 4:5 page
+      const tries = [];
+      for (const how of g.art ? ARRANGEMENTS : ['stack']) tries.push(await lay(d, g, how));
+      const pick = pickSquare(tries, tall.share);
+      if (pick) { await pick.page.screenshot({ path: sq }); console.log(`post_gfx: ${sq} (${pick.how})`); }
+      else console.log(`post_gfx: ${d}: no square, the padded page wins: ${whyPadded(tries, tall.share)}`);
+      for (const t of tries) await t.page.close();
     }
   } finally {
     await browser?.close(); fs.rmSync(tmp, { recursive: true, force: true });

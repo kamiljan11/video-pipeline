@@ -34,6 +34,18 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 - Czytelnik bez kontekstu (Kamil 2026-12-06): `python3 cold_read.py units <folder>...` -> napisy dla czytelnika, który nie zna
   filmu (świeży agent albo człowiek), jego werdykty `python3 cold_read.py record <folder> <verdicts.json>` -> `cold_read.json`
   (sha tekstów). Brak, nieaktualny albo „niejasny” = problem w ig_check / post_check.
+- Kanały: LinkedIn + YouTube (zakładka Posty); Instagrama nie postujemy (Kamil 2026-12-06), `ig_check` pilnuje tylko slajdów
+  karuzeli. Post YouTube = te same słowa co LinkedIn: `python3 yt_post.py make <folder>...` -> `youtube_post.json` (linia
+  „link w komentarzu” -> link do filmu, `{{LONG_URL}}` do publikacji, potem `yt_post.py fill <url> <folder>...`). Bramka
+  `yt_post.py check` (rozjazd z linkedin.json, hashtagi, brak linku, obrazy wg `style/platform_limits.json` "youtube_post")
+  jest w `film_check` out.posts. Obraz na YouTube: `node gfx/post_gfx.mjs --square` / `carousel_gfx.mjs --square` rysują
+  kwadrat z tych samych danych (`grafika_1x1.png`, `slide_NN_1x1.png`) tylko gdy rysunek nie wychodzi mniejszy niż w 4:5
+  z marginesami; inaczej `yt_post.py make` dokłada marginesy. Publikacja LinkedIn: `linkedin.py check` odmawia, póki w tekście
+  albo pierwszym komentarzu jest `{{LONG_URL}}`; najpierw `yt_post.py fill <url> <folder>...` (oba pliki), potem
+  `linkedin.py publish` / `queue add` z kodem zatwierdzenia. Posty YouTube: API nie planuje (posts.insert publikuje od razu,
+  pilot), więc w YouTube Studio wklejasz ręcznie tekst z `youtube_post.json` i obrazy `yt_NN.png` w kolejności (paczkę
+  `GOTOWE/` z `youtube-post/tekst.txt` + `obraz_NN.png` składa skrypt folderu postów filmu, np.
+  `~/Dane/social-video2-2026-12-06/make_ready.py`, poza repo). `make` po `fill` zachowuje link.
 - Pakiet filmu: posty i karuzele idą do `posts.json` + `out/posts/<id>/` filmu (`film_check.py out`: out.posts, out.instagram,
   opisy YouTube out.youtube_meta); folder roboczy obok pakietu tej bramki nie przechodzi.
 - Nasze: karuzela = `carousel.json` (+ `sNN.svg` rysunki, `"art"`, `"prompt"`, `"look": "paper"`) -> `node gfx/carousel_gfx.mjs <dir>`;

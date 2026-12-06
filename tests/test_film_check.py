@@ -22,6 +22,7 @@ import test_article  # an article folder that passes article_check
 import test_ig_check  # an Instagram carousel that passes ig_check
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import yt_post  # the YouTube post of a LinkedIn post (Kamil 2026-12-06)
 
 ROOT = Path(__file__).resolve().parent.parent
 FACE_MODEL = ROOT / "models" / "face_detection_yunet_2023mar.onnx"
@@ -609,6 +610,7 @@ class FilmCheckTest(unittest.TestCase):
         self.assertIn("numbers in the posts cannot be checked", rep["out.posts"]["detail"])  # no words of the long: never a silent skip
         self.assertIn("no grafika.png", rep["out.posts"]["detail"])  # a picture alone is not enough: the graphic that says it (post_check)
         post_graphic(out / "posts/p1")
+        yt_post.make(out / "posts/p1")  # the YouTube post from the same words (Kamil 2026-12-06)
         self.assertIn("no out/blog", rep["out.article"]["detail"])
         (out / "blog/bramki-dla-agenta").mkdir(parents=True)
         test_article.article(out / "blog/bramki-dla-agenta")  # the blog article for kamiljan.com (article_check)

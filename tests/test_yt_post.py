@@ -1,0 +1,99 @@
+"""yt_post.py: the YouTube post from the LinkedIn post's words (Kamil 2026-12-06: one format for LinkedIn and YouTube)."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import yt_post as Y
+
+LI = "AI zgadło, kto obsługuje płatności.\n\nCały film: link w pierwszym komentarzu.\n\nJak wyłapujesz zmyślenia?"
+
+
+class YtPostTest(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.d = Path(self.t.name)
+        (self.d / "linkedin.json").write_text(json.dumps({"text": LI, "hashtags": [], "first_comment": "Cały film: {{LONG_URL}}"}))
+        Image.new("RGB", (1080, 1350), "white").save(self.d / "grafika.png")
+
+    def tearDown(self):
+        self.t.cleanup()
+
+    def test_the_same_words_with_the_film_link_in_place_of_the_comment_pointer(self):
+        Y.make(self.d)
+        yt = json.loads((self.d / Y.FILE).read_text())
+        self.assertEqual(yt["text"], LI.replace("Cały film: link w pierwszym komentarzu.", "Cały film: {{LONG_URL}}"))
+        self.assertEqual(yt["images"], ["yt_01.png"])
+        self.assertEqual(Image.open(self.d / "yt_01.png").size, (1350, 1350))  # the 4:5 graphic whole on a square
+        bad, warn = Y.check(self.d)
+        self.assertEqual(bad, [])
+        self.assertTrue(any("not filled" in w for w in warn), warn)
+
+    def test_the_renderers_own_square_wins_over_padding_unless_it_is_stale(self):
+        import os
+        Image.new("RGB", (1080, 1080), "red").save(self.d / "grafika_1x1.png")
+        Y.make(self.d)
+        self.assertEqual(Image.open(self.d / "yt_01.png").size, (1080, 1080))  # the square layout itself
+        st = (self.d / "grafika.png").stat().st_mtime
+        os.utime(self.d / "grafika_1x1.png", (st - 60, st - 60))  # a new 4:5 page after the square: the square is stale
+        Y.make(self.d)
+        self.assertEqual(Image.open(self.d / "yt_01.png").size, (1350, 1350))
+        self.assertEqual(Y.images(self.d), ["grafika.png"])  # a square never counts as a picture of its own
+
+    def test_only_the_pointer_sentence_goes_the_rest_of_its_line_stays(self):  # review 2026-12-06 r2 code-1
+        self.assertEqual(Y.youtube_text("Wnioski z testu: trzy błędy. Link w komentarzu.\nPytanie?"),
+                         "Wnioski z testu: trzy błędy.\nCały film: {{LONG_URL}}\nPytanie?")
+        self.assertEqual(Y.youtube_text("A\n\nCały film: link w pierwszym komentarzu.\n\nB"), "A\n\nCały film: {{LONG_URL}}\n\nB")
+        self.assertEqual(Y.main(["fill", "https://youtu.be/abc123def45"]), 2)  # a URL and no folder: usage, not silence
+
+    def test_a_carousel_brings_its_slides_in_order(self):
+        (self.d / "grafika.png").unlink()
+        for i in (2, 1, 3): Image.new("RGB", (1080, 1350)).save(self.d / f"slide_{i:02d}.png")
+        Image.new("RGB", (1080, 1080)).save(self.d / "slide_01_1x1.png")
+        self.assertEqual(Y.images(self.d), ["slide_01.png", "slide_02.png", "slide_03.png"])
+
+    def test_drift_from_linkedin_a_pointer_and_hashtags_fail(self):
+        Y.make(self.d)
+        yt = json.loads((self.d / Y.FILE).read_text())
+        yt["text"] = yt["text"].replace("zmyślenia", "błędy") + "\n#AI"
+        (self.d / Y.FILE).write_text(json.dumps(yt))
+        bad, _ = Y.check(self.d)
+        self.assertTrue(any("drifted" in b for b in bad), bad)
+        self.assertTrue(any("hashtags" in b for b in bad), bad)
+
+    def test_fill_puts_the_url_and_the_text_still_matches_its_source(self):
+        Y.make(self.d)
+        self.assertTrue(Y.fill("https://youtu.be/abc123def45", self.d))
+        self.assertIn("https://youtu.be/abc123def45", json.loads((self.d / Y.FILE).read_text())["text"])
+        self.assertEqual(json.loads((self.d / "linkedin.json").read_text())["first_comment"], "Cały film: https://youtu.be/abc123def45")  # LinkedIn too
+        self.assertEqual(Y.check(self.d), ([], []))
+        for bad in ("https://example.com/x", "https://www.youtube.com/redirect?q=https://evil.example", "https://youtu.be/short"):
+            with self.assertRaises(ValueError): Y.fill(bad, self.d)
+        Y.make(self.d)  # a new make after fill keeps the link (it reads the filled LinkedIn comment)
+        self.assertIn("https://youtu.be/abc123def45", json.loads((self.d / Y.FILE).read_text())["text"])
+        self.assertEqual(Y.check(self.d), ([], []))
+
+    def test_images_over_the_limit_or_a_wrong_shape_fail(self):
+        Y.make(self.d)
+        Image.new("RGB", (3000, 500)).save(self.d / "wide.png")
+        yt = json.loads((self.d / Y.FILE).read_text())
+        Image.new("RGB", (3000, 500)).save(self.d / "yt_02.png")
+        yt["images"] = ["yt_02.png"] * 11
+        (self.d / Y.FILE).write_text(json.dumps(yt))
+        bad, _ = Y.check(self.d)
+        self.assertTrue(any("11 images" in b for b in bad), bad)
+        yt["images"] = ["../linkedin.json"]; (self.d / Y.FILE).write_text(json.dumps(yt))
+        self.assertTrue(any("not a yt_NN.png" in b for b in Y.check(self.d)[0]))
+        self.assertTrue(any("aspect" in b for b in bad), bad)
+        self.assertTrue(any("square" in b for b in bad), bad)
+
+    def test_no_file_is_a_problem(self):
+        self.assertIn("no youtube_post.json", Y.check(self.d)[0][0])
+
+
+if __name__ == "__main__":
+    unittest.main()
