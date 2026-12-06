@@ -101,7 +101,8 @@ if [ -f gfx_specs.json ] && grep -q '"type": *"scene"' gfx_specs.json; then
   fi
 fi
 tl gfx
-if [ -f gfx_specs.json ] && ! node $VP/gfx/render.mjs gfx_specs.json gfx >> gfx.log 2>&1; then
+# a dry run draws draft cards (half size, coarser: the dry film is 640x360); the full render draws them again
+if [ -f gfx_specs.json ] && ! GFX_DRAFT=$([ "${DRY:-}" = 1 ] && echo 1 || echo 0) node $VP/gfx/render.mjs gfx_specs.json gfx >> gfx.log 2>&1; then
   # graphics are shared by every film of the project: none renders with missing or stale cards
   echo "FAILED gfx (gfx.log)" >> "$R/render.log"; echo ALL_DONE >> "$R/render.log"; echo "FAILED_FILMS $*" >> "$R/render.log"; exit 1
 fi

@@ -27,3 +27,23 @@ export async function shot(page, opts, id, log = console.error, waits = SHOT_TIM
     }
   }
 }
+
+// Disk (2026-12-06: the dry long's cards filled ~/Dane, 19 GB for 44 of 139 cards). A full card is ProRes 4444 at the
+// frame size (~35 MB per card-second measured, 57 at the worst); a draft card (GFX_DRAFT=1: run_v4.sh DRY=1, a 640x360
+// film) is half the frame and qscale 12 (~3.6 MB/s). The rate per mode is an upper estimate with a margin.
+export const MB_PER_S = { full: 60, draft: 6 };
+export const DISK_KEEP_GB = 15;  // the render refuses when it would leave less than this free
+export const DRAFT_TAG = '|draft720';  // in a draft card's .mov key: the full render does not take a draft card as done
+
+// the ffmpeg codec args of a card's .mov; a draft is scaled to half the frame (a card that is cut out behind the speaker
+// keeps the frame size: behind.py checks it) and coarser quantised
+export function movArgs(draft, behind) {
+  const base = ['-threads', '8', '-c:v', 'prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuva444p10le'];
+  return draft && !behind ? ['-vf', 'scale=iw/2:ih/2:flags=bicubic', ...base, '-qscale:v', '12'] : base;
+}
+
+// GB the cards still to render will take, and whether that leaves DISK_KEEP_GB free: {need, free, ok}
+export function diskCheck(seconds, draft, freeBytes, keepGb = DISK_KEEP_GB) {
+  const need = seconds * (draft ? MB_PER_S.draft : MB_PER_S.full) / 1024, free = freeBytes / 1024 ** 3;
+  return { need: Math.round(need * 10) / 10, free: Math.round(free * 10) / 10, ok: free - need >= keepGb };
+}

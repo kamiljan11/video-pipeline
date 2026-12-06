@@ -408,7 +408,7 @@ def card_frames(f):
 for k, o in enumerate(edl.get("overlays", [])):
     card_slots.append((len(inputs), o["at"], o.get("dur", float("inf"))))  # no length = on screen in every window
     inputs += [*CARD_IN, "-itsoffset", f"{o['at']:.3f}", "-i", o["file"]]
-    sc = f"scale={W}:{H}," if vertical else ""
+    sc = f"scale={W}:{H}," if vertical or PROXY else ""  # a dry run's draft cards are half the frame (render.mjs GFX_DRAFT)
     hold = framing.card_hold(o["dur"], card_frames(o["file"]), chunks.FPS) if "dur" in o else 0.0  # framing.card_hold: a card moved
     hd = f"tpad=stop_mode=clone:stop_duration={hold:.3f}," if hold else ""  # onto its cut ends with its window, not before
     fc.append(f"[{k+1}:v]{sc}{hd}format=yuva444p10le[g{k}]")

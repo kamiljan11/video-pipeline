@@ -35,3 +35,24 @@ test('the last timeout and any other error fail with the card id', async () => {
   await assert.rejects(shot(other, {}, 'c3', () => {}), /c3: screenshot Target closed/);
   assert.equal(n, 1);  // not a timeout -> no retry
 });
+
+test('a draft card is half the frame and coarser; a behind card and a full card keep ProRes 4444 at the frame size', async () => {
+  const { movArgs } = await import('../pace_lib.mjs');
+  const full = movArgs(false, false);
+  assert.deepEqual(movArgs(true, true), full);
+  assert.ok(!full.includes('-vf') && !full.includes('-qscale:v'));
+  const d = movArgs(true, false);
+  assert.deepEqual(d.slice(0, 2), ['-vf', 'scale=iw/2:ih/2:flags=bicubic']);
+  assert.deepEqual(d.slice(-2), ['-qscale:v', '12']);
+  assert.ok(d.includes('yuva444p10le'));  // the alpha stays
+});
+
+test('disk gate: the cards to draw must leave 15 GB free (2026-12-06: the dry long filled ~/Dane)', async () => {
+  const { diskCheck, MB_PER_S } = await import('../pace_lib.mjs');
+  const GB = 1024 ** 3;
+  assert.deepEqual(diskCheck(1604, false, 22 * GB), { need: Math.round(1604 * MB_PER_S.full / 1024 * 10) / 10, free: 22, ok: false });
+  assert.equal(diskCheck(1604, true, 22 * GB).ok, false);   // 9.4 GB of drafts on 22 free leaves 12.6 < 15
+  assert.equal(diskCheck(1604, true, 40 * GB).ok, true);
+  assert.equal(diskCheck(0, false, 15 * GB).ok, true);
+  assert.equal(diskCheck(0, false, 14 * GB).ok, false);
+});
