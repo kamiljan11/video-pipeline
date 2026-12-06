@@ -5,7 +5,7 @@
  "proven": 85,
  "authors": 27,
  "rule": "image post, likes >= 100 and > 1.2 x the median of >= 2 other posts of the channel",
- "source": "/home/kamil-jan/Dane/ref-yt-posts/2026-12-06",
+ "source": "~/Dane/ref-yt-posts/2026-12-06",
  "bands": {
   "text_words": {
    "p25": 14.0,

@@ -31,9 +31,9 @@ class YtPostTest(unittest.TestCase):
 
     def test_the_youtube_refs_band_blocks_only_when_it_is_strong_enough(self):
         Y.make(self.d)
-        band = {"text_words": {"p25": 3, "med": 5, "p75": 8, "dir": "max", "n": 9}}  # our test post has 11 words
+        band = {"text_words": {"p25": 3, "med": 5, "p75": 8, "dir": "max", "n": 9}}  # our test post: 10 words (the link placeholder is not one)
         self.bands.write_text(json.dumps({"mode": "calibration", "proven": 9, "authors": 5, "bands": band}))
-        self.assertTrue(any("text_words 11" in b and "p75 8" in b for b in Y.check(self.d)[0]))
+        self.assertTrue(any("text_words 10" in b and "p75 8" in b for b in Y.check(self.d)[0]))
         self.bands.write_text(json.dumps({"mode": "calibration", "proven": 9, "authors": 3, "bands": band}))
         bad, warn = Y.check(self.d)
         self.assertFalse(any("text_words" in b for b in bad)); self.assertTrue(any("warn only" in w for w in warn))
@@ -119,7 +119,7 @@ class YtPostTest(unittest.TestCase):
         self.assertTrue(any("older than" in b for b in Y.check(self.d)[0]))
         (self.d / "grafika.png").unlink(); (self.d / "grafika_1x1.png").unlink()
         for i in (1, 2, 3): Image.new("RGB", (1080, 1350)).save(self.d / f"slide_{i:02d}.png")
-        self.assertTrue(any("1 images vs 3" in b for b in Y.check(self.d)[0]))
+        self.assertTrue(any("the source now picks" in b for b in Y.check(self.d)[0]))
         Y.make(self.d)
         self.assertEqual(Y.check(self.d)[0], [])
 
@@ -139,6 +139,8 @@ class YtPostTest(unittest.TestCase):
         self.assertEqual(yt["text"], "Krótko: AI zgaduje.\n\nA Ty?\n\nCały film: {{LONG_URL}}")  # the link line added
         self.assertEqual(yt["images"], ["yt_01.png", "yt_02.png"])
         self.assertEqual(Y.check(self.d)[0], [])
+        (self.d / Y.SOURCE).write_text(json.dumps({"text": "Krótko: AI zgaduje.\n\nA Ty?", "images": ["slide_01.png", "slide_02.png"]}))
+        self.assertTrue(any("the source now picks" in b for b in Y.check(self.d)[0]))  # review code-1: same count, other slide
         (self.d / Y.SOURCE).write_text(json.dumps({"text": "Inny tekst.", "images": ["slide_01.png", "slide_03.png"]}))
         self.assertTrue(any("drifted from youtube.json" in b for b in Y.check(self.d)[0]))
         (self.d / Y.SOURCE).write_text(json.dumps({"text": "x", "images": ["../linkedin.json"]}))

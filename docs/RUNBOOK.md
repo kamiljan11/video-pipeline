@@ -42,7 +42,12 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
   "youtube_post", pasma `style/yt_post_bands.json`) jest w `film_check` out.posts. Refy YouTube:
   `python3 yt_ref.py capture ~/Dane/ref-yt-posts/<data> @kanal...` (publiczna zakładka Posty, bez logowania, pauza 4 s)
   -> `python3 yt_ref.py bands ~/Dane/ref-yt-posts/<data>`; najbliższy ref: `python3 yt_ref.py closest <refy> <folder>`.
-  Stan 2026-12-06: 85 refów z 27 kanałów (blokuje). Obraz na YouTube: `node gfx/post_gfx.mjs --square` / `carousel_gfx.mjs --square` rysują
+  `capture` kończy się rc 1, gdy którykolwiek kanał padł (lista na końcu); 429 / 5xx przerywa cały przebieg (nie dobijamy
+  się dalej, spróbuj później). `posts.jsonl` = historia pobrań (ponowny capture dopisuje), mierzony jest najnowszy
+  `<kanał>/<id>/post.json`. `bands` odmawia zapisu pasma poniżej 5 refów / 4 kanałów (`--force` = świadomie).
+  Stan 2026-12-06: 85 refów z 27 kanałów, `mode: calibration` = luka do pasma to problem w bramce (blokuje), pasmo poniżej
+  5 refów / 4 kanałów tylko ostrzega. Surowe refy (~270 MB) zostają w `~/Dane/ref-yt-posts/2026-12-06`; w repo jest wynik
+  (`style/yt_post_bands.json` z id refów), odtworzenie = ponowny `capture` + `bands`. Obraz na YouTube: `node gfx/post_gfx.mjs --square` / `carousel_gfx.mjs --square` rysują
   kwadrat z tych samych danych (`grafika_1x1.png`, `slide_NN_1x1.png`) tylko gdy rysunek nie wychodzi mniejszy niż w 4:5
   z marginesami; inaczej `yt_post.py make` dokłada marginesy. Publikacja LinkedIn: `linkedin.py check` odmawia, póki w tekście
   albo pierwszym komentarzu jest `{{LONG_URL}}`; najpierw `yt_post.py fill <url> <folder>...` (oba pliki), potem

@@ -115,7 +115,8 @@ def make(d: Path) -> Path:
     # a link fill() already put in (it fills linkedin.json too) survives a new make: the post never falls back to the placeholder
     if (url := VIDEO_URL.search(str(li.get("first_comment", "")))): text = text.replace(PLACEHOLDER, url.group())
     f = d / FILE
-    f.write_text(json.dumps({"text": text, "images": names}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    # "from" = the pictures the squares were made of: a new pick of the same count is drift too (review 2026-12-06 code-1)
+    f.write_text(json.dumps({"text": text, "images": names, "from": picks}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return f
 
 
@@ -150,7 +151,8 @@ def check(d: Path, said: set[str] | None = None) -> tuple[list[str], list[str]]:
     imgs = yt["images"]
     if not imgs: bad.append("no image: a YouTube post of a graphic or a carousel shows it")
     # review 2026-12-06 r3 code-1/data-1: the squares are made from the current pictures, as linkedin.py holds the PDF
-    if len(imgs) != len(src): bad.append(f"{len(imgs)} images vs {len(src)} pictures now in the folder: python3 yt_post.py make")
+    if yt.get("from") != src: bad.append(f"made from {yt.get('from')}, the source now picks {src}: python3 yt_post.py make")
+    elif len(imgs) != len(src): bad.append(f"{len(imgs)} images vs {len(src)} pictures now in the folder: python3 yt_post.py make")
     else:
         for name, s in zip(imgs, src):
             p = d / name
@@ -168,11 +170,11 @@ def check(d: Path, said: set[str] | None = None) -> tuple[list[str], list[str]]:
         with Image.open(p) as im: w, h = im.size
         if lim.get("square") and w != h: bad.append(f"{name}: {w}x{h}, the YouTube feed shows posts square (python3 yt_post.py make)")
         if not lim["aspect_min"] <= w / h <= lim["aspect_max"]: bad.append(f"{name}: aspect {w}x{h} outside {lim['aspect_min']}-{lim['aspect_max']}")
-    b, w = band_check(d, text, imgs)
+    b, w = band_check(d, text, [n for n in imgs if isinstance(n, str) and OURS.match(n)])
     return bad + b, warn + w
 
 
-def band_check(d: Path, text: str, imgs: list) -> tuple[list[str], list[str]]:
+def band_check(d: Path, text: str, uploads: list[str]) -> tuple[list[str], list[str]]:
     """ours vs the proven YouTube image posts (yt_ref.py -> style/yt_post_bands.json, Kamil 2026-12-06: a format of its own,
     its own refs). A band of fewer than BANDS_MIN_N refs or BANDS_MIN_AUTHORS channels only warns, as the LinkedIn bands do."""
     import yt_ref
@@ -180,9 +182,11 @@ def band_check(d: Path, text: str, imgs: list) -> tuple[list[str], list[str]]:
     bf = Path(os.environ.get(BANDS_ENV) or yt_ref.BANDS)
     if not bf.exists(): return [], [f"no {bf.name}: python3 yt_ref.py bands <refs dir>"]
     bands = json.loads(bf.read_text(encoding="utf-8"))
+    # the files that get uploaded (yt_NN.png), as the refs are measured on the files their authors uploaded (s1600, not
+    # the feed's crop); measured on the 4:5 page instead, ours sits at 0.8, under the refs' p25 0.838: the square is the fit
     sizes = []
-    for n in imgs:
-        if isinstance(n, str) and OURS.match(n) and (d / n).exists():
+    for n in uploads:
+        if (d / n).exists():
             with Image.open(d / n) as im: sizes.append(im.size)
     found = yt_ref.problems(yt_ref.metrics(text, sizes), bands)
     weak = bands.get("proven", 0) < BANDS_MIN_N or bands.get("authors", 0) < BANDS_MIN_AUTHORS

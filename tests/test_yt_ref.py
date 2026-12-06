@@ -54,5 +54,42 @@ class YtRefTest(unittest.TestCase):
                              ["text_words 9 above the refs' p75 5"])
 
 
+    def test_capture_stops_on_429_reports_failed_channels_and_never_writes_outside(self):  # review 2026-12-06 ops / security
+        import email.message
+        import urllib.error
+        from unittest import mock
+        pages = {"@good": _html([_post("goodpost1", 500), _post("../../evil", 900)]).encode()}
+        def fake(url):
+            h = url.split("/")[3]
+            if h == "@busy": raise urllib.error.HTTPError(url, 429, "Too Many", email.message.Message(), None)
+            if h == "@gone": raise urllib.error.HTTPError(url, 404, "Not Found", email.message.Message(), None)
+            if url.startswith("https://yt3.ggpht.com/"): return _jpeg()
+            return pages[h]
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(R, "_get", side_effect=fake), mock.patch.object(R, "PAUSE_S", 0):
+            out = Path(t) / "out"
+            n, failed = R.capture(out, ["@gone", "@good", "@busy", "@later"])
+            self.assertEqual((n, failed), (1, ["@gone", "@busy", "@later"]))  # 404 skips one, 429 stops the run
+            self.assertTrue((out / "good" / "goodpost1" / "image_01.jpg").exists())
+            self.assertEqual(sorted(x.name for x in Path(t).iterdir()), ["out"])  # the "../../evil" id wrote nothing outside
+
+    def test_a_response_over_the_cap_is_refused_and_a_weak_band_is_not_written(self):
+        from unittest import mock
+        class Big:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, n): return b"x" * n
+        with mock.patch("urllib.request.urlopen", return_value=Big()), self.assertRaises(ValueError): R._get("https://www.youtube.com/@x/posts")
+        with tempfile.TemporaryDirectory() as t:
+            dst = Path(t) / "b.json"
+            self.assertEqual(R.main(["bands", t, "--out", str(dst)]), 1)
+            self.assertFalse(dst.exists())
+
+
+def _jpeg():
+    import io
+    b = io.BytesIO(); Image.new("RGB", (1080, 1350)).save(b, "JPEG")
+    return b.getvalue()
+
+
 if __name__ == "__main__":
     unittest.main()

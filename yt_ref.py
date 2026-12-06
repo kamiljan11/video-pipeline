@@ -5,7 +5,7 @@ capture with proof of reach -> measure -> bands (style/yt_post_bands.json) -> ga
 
     python3 yt_ref.py capture <out dir> <@handle>...   the public Posts tab (no login, no cookies): <out>/posts.jsonl +
                                                        <out>/<handle>/<post id>/image_NN.jpg (the original, not the feed crop)
-    python3 yt_ref.py bands <out dir> [--out style/yt_post_bands.json]
+    python3 yt_ref.py bands <out dir> [--out style/yt_post_bands.json] [--force]   refuses a band below 5 refs / 4 channels
     python3 yt_ref.py closest <out dir> <item dir>     the proven ref nearest to our post (for the comparison table)
 
 Proof of reach (the LinkedIn rule's shape, numbers [PROP]): likes >= LIKES_MIN and > LIFT x the median likes of >= 2
@@ -29,6 +29,8 @@ PAUSE_S = 4
 TIMEOUT_S = 25
 LIKES_MIN = 100  # [PROP] a post with fewer likes proves nothing about the format
 LIFT = 1.2       # [PROP] above the channel's own median: the format worked, not only the channel's size
+MAX_BYTES = 16 * 2**20  # a Posts page is ~1 MB, a picture under YouTube's 16 MB: anything bigger is not what we asked for
+POST_ID = re.compile(r"^[\w-]{8,64}$")  # a post id becomes a folder name: never a path (review 2026-12-06 security-1)
 HANDLE = re.compile(r"^@[\w.-]{3,40}$")
 WORD = re.compile(r"[\w%+/-]+")
 # metric -> the direction that counts for ours ("max": stay under p75, "range": inside p25-p75), the same reading as carousel_ref
@@ -38,7 +40,13 @@ DIRS = {"text_words": "max", "line1_chars": "max", "paragraphs": "max", "hashtag
 def _get(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"})
     with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
-        return r.read()
+        body = r.read(MAX_BYTES + 1)
+    if len(body) > MAX_BYTES: raise ValueError(f"{url}: response over {MAX_BYTES // 2**20} MB")
+    return body
+
+
+class Refused(Exception):
+    """YouTube says stop (429 / 5xx): the rest of the run would only deepen the block"""
 
 
 def _walk(o, key: str, acc: list) -> list:
@@ -91,28 +99,37 @@ def parse(html: str, handle: str) -> list[dict]:
     return out
 
 
-def capture(out: Path, handles: list[str]) -> int:
+def capture(out: Path, handles: list[str]) -> tuple[int, list[str]]:
+    """(posts captured, channels that failed); posts.jsonl is the capture history (a re-run appends new numbers, as
+    li_ref.mjs does); the latest <handle>/<id>/post.json is what load() measures"""
+    import urllib.error
     out.mkdir(parents=True, exist_ok=True)
-    n = 0
+    n, failed = 0, []
     with (out / "posts.jsonl").open("a", encoding="utf-8") as log:
         for k, h in enumerate(handles):
-            if not HANDLE.match(h): print(f"skip {h!r}: not a @handle", file=sys.stderr); continue
+            if not HANDLE.match(h): print(f"skip {h!r}: not a @handle", file=sys.stderr); failed.append(h); continue
             if k: time.sleep(PAUSE_S)
             try: posts = parse(_get(f"https://www.youtube.com/{h}/posts").decode("utf-8", "replace"), h)
-            except (OSError, ValueError) as e: print(f"{h}: {e}", file=sys.stderr); continue
+            except urllib.error.HTTPError as e:
+                if e.code == 429 or e.code >= 500:
+                    failed += handles[k:]
+                    print(f"{h}: HTTP {e.code}, stopping (the rest of the channels not asked)", file=sys.stderr); break
+                print(f"{h}: HTTP {e.code}", file=sys.stderr); failed.append(h); continue
+            except (OSError, ValueError) as e: print(f"{h}: {e}", file=sys.stderr); failed.append(h); continue
             for p in posts:
+                if not POST_ID.match(p["id"]): print(f"{h}: skip post id {p['id']!r}", file=sys.stderr); continue
                 d = out / h.lstrip("@") / p["id"]
                 d.mkdir(parents=True, exist_ok=True)
                 p["images"] = []
                 for i, u in enumerate(p["image_urls"], 1):
                     if not u.startswith("https://yt3.ggpht.com/"): continue
                     try: (d / f"image_{i:02d}.jpg").write_bytes(_get(u)); p["images"].append(f"image_{i:02d}.jpg")
-                    except OSError as e: print(f"{h} {p['id']} image {i}: {e}", file=sys.stderr)
+                    except (OSError, ValueError) as e: print(f"{h} {p['id']} image {i}: {e}", file=sys.stderr)
                 p["captured"] = datetime.now(UTC).date().isoformat()
                 (d / "post.json").write_text(json.dumps(p, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 log.write(json.dumps(p, ensure_ascii=False) + "\n"); n += 1
             print(f"{h}: {len(posts)} posts ({sum(p['kind'] == 'image' for p in posts)} image)")
-    return n
+    return n, failed
 
 
 def count_words(text: str) -> int:
@@ -122,7 +139,7 @@ def count_words(text: str) -> int:
 def metrics(text: str, sizes: list[tuple[int, int]]) -> dict:
     """one function for a ref and for ours: the words and the pictures as YouTube shows them"""
     lines = [ln.strip() for ln in (text or "").splitlines()]
-    body = re.sub(r"https?://\S+", "", text or "")
+    body = re.sub(r"https?://\S+|\{\{\w+\}\}", "", text or "")  # a link and its placeholder count the same: nothing
     return {"text_words": count_words(body), "line1_chars": len(next((ln for ln in lines if ln), "")),
             "paragraphs": len([b for b in re.split(r"\n\s*\n", text or "") if b.strip()]),
             "hashtags": len(re.findall(r"(?<!\w)#\w+", body)), "images": len(sizes),
@@ -181,7 +198,7 @@ def bands(out: Path) -> dict:
     return {"mode": "calibration", "captured": len(posts), "image_posts": sum(p["kind"] == "image" for p in posts),
             "proven": len(refs), "authors": len({p["handle"] for p in refs}),
             "rule": f"image post, likes >= {LIKES_MIN} and > {LIFT} x the median of >= 2 other posts of the channel",
-            "source": str(out), "bands": b, "refs": sorted(p["id"] for p in refs)}
+            "source": str(out).replace(str(Path.home()), "~"), "bands": b, "refs": sorted(p["id"] for p in refs)}
 
 
 def problems(m: dict, bf: dict) -> list[str]:
@@ -208,10 +225,19 @@ def closest(out: Path, m: dict) -> dict | None:
 def main(argv: list[str]) -> int:
     if len(argv) < 2 or argv[0] not in ("capture", "bands", "closest"): print(__doc__); return 2
     cmd, out = argv[0], Path(argv[1]).expanduser()
-    if cmd == "capture": return 0 if capture(out, argv[2:]) else 1
+    if cmd == "capture":
+        n, failed = capture(out, argv[2:])
+        print(f"{n} posts; {len(failed)} of {len(argv) - 2} channels failed{': ' + ' '.join(failed) if failed else ''}")
+        return 1 if failed or not n else 0
     if cmd == "bands":
+        from carousel_ref import BANDS_MIN_AUTHORS, BANDS_MIN_N
         dst = Path(argv[argv.index("--out") + 1]) if "--out" in argv else BANDS
-        b = bands(out); dst.write_text(json.dumps(b, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        b = bands(out)
+        if (b["proven"] < BANDS_MIN_N or b["authors"] < BANDS_MIN_AUTHORS) and "--force" not in argv:  # review ops: a weak capture
+            print(f"{b['proven']} proven posts from {b['authors']} channels: a band needs {BANDS_MIN_N} / {BANDS_MIN_AUTHORS}; "
+                  f"{dst} kept (--force to write it anyway)", file=sys.stderr)
+            return 1
+        dst.write_text(json.dumps(b, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(f"{dst}: {b['proven']} proven image posts from {b['authors']} channels (of {b['captured']} captured)"); return 0
     import yt_post
     item = Path(argv[2])
