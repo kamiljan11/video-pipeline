@@ -36,5 +36,31 @@ class CriticTimingTest(unittest.TestCase):
         self.assertIn("C2", self.run_critic(False, card_at=8.0))
 
 
+class CriticEndScreenTest(unittest.TestCase):
+    """C6 (Kamil 2026-12-06 "freeze na koncu"): the long's end screen is an end card over his last live words; --fix never
+    pads a frozen tail any more (film_check long.tail_live)"""
+    def run_critic(self, end_at: float | None) -> tuple[str, dict]:
+        d = Path(tempfile.mkdtemp(prefix="critic-")); self.addCleanup(shutil.rmtree, d, True)
+        words = {"transcription": [{"text": " słowo", "offsets": {"from": i * 500, "to": i * 500 + 400}} for i in range(60)]}
+        (d / "w.json").write_text(json.dumps(words))
+        ovs = [] if end_at is None else [{"id": "endc", "at": end_at, "dur": 30.0 - end_at}]
+        (d / "edl.json").write_text(json.dumps({"segments": [{"in": 0.0, "out": 30.0, "zoom": 1.0}], "overlays": ovs, "tail": 0}))
+        (d / "specs.json").write_text(json.dumps([{"id": "endc", "type": "end", "text": "Dzięki", "look": "paper", "over_face": True}]))
+        (d / "plan.json").write_text(json.dumps({"edl_out": "edl.json", "words": "w.json", "gfx_specs": "specs.json", "tail": 0}))
+        r = subprocess.run([sys.executable, str(HERE / "critic.py"), "plan.json", "--fix"], cwd=d, capture_output=True, text=True, timeout=60, check=False)
+        return r.stdout + r.stderr, json.loads((d / "plan.json").read_text())
+
+    def test_a_live_end_card_of_5_s_is_the_end_screen(self):
+        out, plan = self.run_critic(24.8)
+        self.assertNotIn("C6", out)
+        self.assertEqual(plan["tail"], 0)
+
+    def test_no_end_card_warns_and_never_pads_a_frozen_tail(self):
+        for at in (None, 27.0):  # none, or 3 s only
+            out, plan = self.run_critic(at)
+            self.assertIn("C6", out)
+            self.assertEqual(plan["tail"], 0)  # was "tail=8": a frozen last frame
+
+
 if __name__ == "__main__":
     unittest.main()
