@@ -741,6 +741,13 @@
    "why": "Kamil 2026-12-05 'miales rysowac kazde na nowo', 'uzywasz tych samych elementow i sposobow i ikon' (NOTES_LOG 131): no prop drawing of this short was already used by another short's work dir beside it"
   },
   {
+   "id": "short.motif_share",
+   "fmt": "short",
+   "metric": "motif_share",
+   "op": "true",
+   "why": "Kamil 2026-12-05 'czy bedzie uparty na obrazki robotow?' + 'Yes, add the gate'; orch-recycled-robot (NOTES_LOG 137): the paper_art robot on at most half of the drawn scenes (>= 4), plan motif_exempt with a reason otherwise"
+  },
+  {
    "id": "short.last_face",
    "fmt": "short",
    "metric": "last_line_on_face",

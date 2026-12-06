@@ -1776,7 +1776,8 @@
   "inbox": [
    "6c61374264",
    "65c8ca226f",
-   "1b47bd976c"
+   "1b47bd976c",
+   "ffa067f2b0"
   ],
   "requirement": "A short's title is drawn in its first card as the refs draw it; no black caption box",
   "gate": {
@@ -1829,12 +1830,13 @@
   "quote": "tutaj powines przekreslic ta niewlasciwa odpowiedz i tą wlasciwa podkreslic na zielono",
   "date": "2026-12-05",
   "inbox": [
-   "0e10f23bd2"
+   "0e10f23bd2",
+   "orch-reopen-0e10f23bd2"
   ],
   "requirement": "D2: the wrong message is struck, the right one underlined green",
   "gate": null,
   "one_off": "a direction for this one card (which message is wrong is the film's content, nothing a gate can read)",
-  "fixed": "~/Dane/work_short13_2026-12-05/gen.py card wiadomosci: chat 'zle' strike_at, ring 'zielone' underline ok on dobrze.0"
+  "fixed": "~/Dane/work_short13_2026-12-05/gen.py card wiadomosci: chat 'zle' strike_at, ring 'zielone' underline ok on dobrze.0; reopen 0e10f23bd2 checked on the D2 dry 2026-12-05 21:3x frames 3.5/5.5/7.0 s: both wrong messages struck red, 'Oceń ten pomysł.' underlined green"
  },
  {
   "id": "K82",
@@ -1847,5 +1849,331 @@
    "token": "short.own_drawings",
    "kind": "film_check"
   }
+ },
+ {
+  "id": "K83",
+  "quote": "cos uciete jest w transkrypcie nie poprawnie ta koncowka",
+  "date": "2026-12-05",
+  "notes_log": 132,
+  "inbox": [
+   "85f3a9e302"
+  ],
+  "requirement": "No cut swallows its last word: the word is voiced at its words-file time",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_last_word_voiced",
+   "kind": "accepted"
+  }
+ },
+ {
+  "id": "K84",
+  "quote": "to co narysowane powinno byc animowane zgodnie z natura tego rysunku",
+  "date": "2026-12-05",
+  "notes_log": 133,
+  "requirement": "A short's own drawing moves its own part on its word (a scale tips), never only a hop or slide",
+  "gate": {
+   "file": "gfx/test/prop.test.mjs",
+   "token": "own drawings move their parts",
+   "kind": "test",
+   "covers": "gfx/scene_check.mjs"
+  },
+  "inbox": [
+   "7794a58d5e",
+   "7b48b191c6",
+   "211aa0b651"
+  ]
+ },
+ {
+  "id": "K85",
+  "quote": "otwierasz strone i szukasz cytatu (bez chamskiego uciecia)",
+  "date": "2026-12-05",
+  "notes_log": 134,
+  "requirement": "No cut falls while the voice still sounds (the word goes on after the cut)",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_cut_in_voice",
+   "kind": "accepted"
+  },
+  "inbox": [
+   "356a00d779",
+   "339a67d261"
+  ]
+ },
+ {
+  "id": "K86",
+  "quote": "albo utnij calkiem albo tak zrob zeby nie bylo chamskich przeskokow",
+  "date": "2026-12-05",
+  "notes_log": 135,
+  "requirement": "A piece starts where its sentence starts, or the plan says why",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_sentence_start",
+   "kind": "accepted"
+  },
+  "inbox": [
+   "356a00d779",
+   "339a67d261"
+  ]
+ },
+ {
+  "id": "K87",
+  "quote": "orch-quote-split-d2: caption shows 'POMYSL\"' with a dangling quote mark",
+  "date": "2026-12-05",
+  "notes_log": 136,
+  "inbox": [
+   "orch-quote-split-d2",
+   "orch-reopen-4c8190ed19",
+   "956948d643"
+  ],
+  "requirement": "A quote is never split over two caption lines with a dangling mark",
+  "gate": {
+   "file": "tests/test_caption_style.py",
+   "token": "test_a_short_quote_is_not_split_over_two_lines",
+   "kind": "test",
+   "covers": "build_edl.py"
+  }
+ },
+ {
+  "id": "K88",
+  "quote": "czy bedzie uparty na obrazki robotow? ... Yes, add the gate",
+  "date": "2026-12-05",
+  "notes_log": 137,
+  "inbox": [
+   "orch-recycled-robot",
+   "orch-reopen-recycled-robot"
+  ],
+  "requirement": "The robot is on at most half of a short's drawn scenes",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.motif_share",
+   "kind": "film_check"
+  },
+  "fixed": "per-piece reason, Kamil's own exception 'no chyba ze do kontekstu pasuje': the robot = 'AI', the subject of the sentence said. D1: hook 'AI nie wie? zgaduje' (thinks '?', says tick) and payoff 'napisz nie wiem' (the same robot now says 'Nie wiem.'): a callback, 2 of 4 drawn scenes. D2: 'AI przytaknie' is drawn as scales/messages (no robot); 'AI wie, co chcesz usłyszeć?' = the echo robot vs the inspecting robot (the two AIs compared); 'Ocenia drugie AI' = builder AI + reviewer AI (two AIs). Every other D2 drawing is new (scales, wall, talk bubbles, sheet). short.motif_share holds (<= half)"
+ },
+ {
+  "id": "K89",
+  "quote": "orch-caption-over-source: napisy na tytule i przycisku karty źródła",
+  "date": "2026-12-05",
+  "notes_log": 138,
+  "inbox": [
+   "orch-caption-over-source"
+  ],
+  "requirement": "No caption sits on a full-screen source page or meme in a short (since K99 a 9:16 page under a caption level is split_full only)",
+  "gate": {
+   "file": "tests/test_vertical_web.py",
+   "token": "test_a_full_screen_page_leaves_no_empty_half_under_the_captions",
+   "kind": "test",
+   "covers": "build_edl.py"
+  }
+ },
+ {
+  "id": "K90",
+  "quote": "wychodzi poza ekran - proces pilnowania kompozycji nie zadzialal (reopen: tytuł strony ucięty od góry)",
+  "date": "2026-12-05",
+  "notes_log": 139,
+  "inbox": [
+   "orch-reopen-28eee0de8c",
+   "orch-offscreen-tag-d1"
+  ],
+  "requirement": "A source page never stops its scroll with a text line cut by the window's top edge",
+  "gate": {
+   "file": "gfx/test/webshot.test.mjs",
+   "token": "the window never stops with a line of text cut by its top edge",
+   "kind": "test",
+   "covers": "gfx/webshot_lib.mjs"
+  },
+  "fixed": "tag 'inna firma' (preview 21:17 ~0:19.5) checked on the D1 dry ~22:30 UTC frames 18.5-23 s: whole tag inside the frame (x 890-995 of 1080 at 360 px scale); scene_check clip gate NOTES_LOG 127"
+ },
+ {
+  "id": "K91",
+  "quote": "every frame carries the face or a filled card (D1: empty card area, a white box with no letter)",
+  "date": "2026-12-05",
+  "notes_log": 140,
+  "inbox": [
+   "orch-empty-frames-d1",
+   "orch-reopen-empty-frames-d1"
+  ],
+  "requirement": "No empty text box stands on screen before its text starts",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "blankBoxProblems",
+   "kind": "scene_check"
+  },
+  "fixed": "reopen (preview 21:17) checked on the D1 dry 2026-12-05 ~22:30 UTC frames 17/18.5/20/21.5/23 s: terminal, tags, list and coin fill the top half; scratchpad d1f/mid.png"
+ },
+ {
+  "id": "K92",
+  "quote": "short.punch 0 >= 3 on D1: every face beat shared its shot with a card",
+  "date": "2026-12-05",
+  "notes_log": 141,
+  "requirement": "A punch on a face word in a shot a card enters later goes back to 1.0 before the card",
+  "gate": {
+   "file": "tests/test_vertical_web.py",
+   "token": "test_a_punch_on_a_face_word_goes_back_before_the_card_of_its_shot",
+   "kind": "test",
+   "covers": "build_edl.py"
+  }
+ },
+ {
+  "id": "K93",
+  "quote": "own frame review D3: the whole terminal turned maroon on hl_at",
+  "date": "2026-12-05",
+  "notes_log": 142,
+  "requirement": "A terminal's hl_at lights only its hl lines, never the whole box",
+  "gate": {
+   "file": "gfx/test/scene.test.mjs",
+   "token": "term: \"hl_at\" lights only its \"hl\" lines",
+   "kind": "test",
+   "covers": "gfx/scene_lib.mjs"
+  }
+ },
+ {
+  "id": "K94",
+  "quote": "own frame review D4 26.4 s: the slipping agreement note lay on the captions",
+  "date": "2026-12-05",
+  "notes_log": 143,
+  "requirement": "In a seen pose a drawing's part keeps its pivot in the drawing or at most 20 % of its size outside (the camera frames the drawing, not the part)",
+  "gate": {
+   "file": "gfx/test/prop.test.mjs",
+   "token": "a part does not leave its drawing",
+   "kind": "test",
+   "covers": "gfx/prop_acts.mjs"
+  }
+ },
+ {
+  "id": "K95",
+  "quote": "ORCH @0 final 06-short-ai-zmysla-czesci ~0:31.5-0:37.5: the 'Moja bramka' cards sit on top and the bottom half is empty (no face pane); Kamil rule: every frame carries the face or a filled card, no empty half-screens",
+  "date": "2026-12-05",
+  "notes_log": 144,
+  "inbox": [
+   "orch-d3-empty-face-pane"
+  ],
+  "requirement": "A full-screen scene has a piece under and over the caption band within 1.5 s of its start; a half with nothing fails",
+  "gate": {
+   "file": "gfx/test/scene_check.test.mjs",
+   "token": "each half of a full-screen scene has a piece by EMPTY_MAX_S",
+   "kind": "test",
+   "covers": "gfx/scene_check.mjs"
+  },
+  "fixed": "D3 work_short15 bramka: the save with its padlock comes in with the card (0.1 s) and snaps shut on its word; frames 22-26 s of the new render checked; D4 instrukcje already had its pin at 0.4 s"
+ },
+ {
+  "id": "K96",
+  "quote": "ORCH SECOND REOPEN: final 05-short-ai-zgaduje still has the empty top half ~0:18 and the 'inna firm' tag cut at the right edge ~0:19.5 ... A note closes only when the frames of the rendered file show the fix",
+  "date": "2026-12-05",
+  "notes_log": 145,
+  "inbox": [
+   "orch-reopen2-d1-final"
+  ],
+  "requirement": "A piece comes in from beside its place and fades in; nothing slides in from outside the frame, so nothing is cut by its edge and a card is never empty paper while its pieces travel",
+  "gate": {
+   "file": "gfx/test/prop.test.mjs",
+   "token": "an entering piece fades in from ENTER_PX",
+   "kind": "test",
+   "covers": "gfx/prop_acts.mjs"
+  },
+  "fixed": "pieces fade in ENTER_PX 180 px beside their place (prop_acts.mjs); D1 re-rendered 2026-12-06 00:15 UTC (finale 05): the terminal and the tags at 15.9 s / 17.2 s whole inside the frame, frame strip ~/Dane/shorts-renders-2026-12-05/framecheck/2026-12-06_08-D6-23.5-26_05-D1-43-15.9-17.2.jpg"
+ },
+ {
+  "id": "K97",
+  "quote": "ORCH OVERNIGHT PLAN ... shorts stay at DRY preview for Kamil's morning review (no final render, no publish)",
+  "date": "2026-12-05",
+  "inbox": [
+   "orch-overnight-plan"
+  ],
+  "requirement": "the night's order of work",
+  "gate": null,
+  "one_off": "a plan of work for one night, no rule about a frame a gate could hold; its 'no final render' is overruled by Kamil's own later words to VIDEO2 ('jak sie obudze chce miec full renderowane rzeczy gotowe do ogladniecia, pamietaj zeby gpu tez uzywac'): finals on h264_vaapi, nothing published",
+  "fixed": "~/.config/Claude/side-session-notes/local_74f7da27-735e-4b6e-ba09-59ddbc509594/2026-12-05-video2-shorts-queue.md (night rows: finals 04-08 in ~/Dane/shorts-renders-2026-12-05/finale)"
+ },
+ {
+  "id": "K98",
+  "quote": "ORCH NEW SHORTS from the same 04.12 recording: C3-C6 (+ optional C8) after D4-D7",
+  "date": "2026-12-05",
+  "inbox": [
+   "orch-more-shorts-c3-c6"
+  ],
+  "requirement": "more shorts from the recording",
+  "gate": null,
+  "one_off": "which shorts to cut next is a queue order, not a rule a gate can hold; each new short goes through the same gates",
+  "fixed": "~/.config/Claude/side-session-notes/local_74f7da27-735e-4b6e-ba09-59ddbc509594/2026-12-05-video2-shorts-queue.md (C3-C6 rows added after D7)"
+ },
+ {
+  "id": "K99",
+  "quote": "Kamil (K95): every frame carries the face or a filled card, no empty half-screens; own frame check D6 19-24 s: the page above the captions, a dark empty half under them",
+  "date": "2026-12-05",
+  "notes_log": 146,
+  "requirement": "With one caption level a 9:16 page or meme is split_full with the face tile under it, never a full page over an empty half",
+  "gate": {
+   "file": "tests/test_vertical_web.py",
+   "token": "test_a_full_screen_page_leaves_no_empty_half_under_the_captions",
+   "kind": "test",
+   "covers": "build_edl.py"
+  },
+  "fixed": "D6 zgloszenie, D1 strona, D2 zrodlo moved to split_full + TILE and re-rendered (finale 08, 05, 04)"
+ },
+ {
+  "id": "K100",
+  "quote": "self-card-size: our card ~60 % of the frame width with text about half the refs' size",
+  "date": "2026-12-06",
+  "notes_log": 147,
+  "inbox": [
+   "self-card-size"
+  ],
+  "requirement": "A 9:16 card spans at least 75 % of the frame width after the camera scale (refs 85-90 %); its text keeps the hero word >= 84 px",
+  "gate": {
+   "file": "gfx/test/scene_check.test.mjs",
+   "token": "WIDTH: a 9:16 card narrower than WIDTH_MIN",
+   "kind": "test",
+   "covers": "gfx/scene_check.mjs"
+  },
+  "fixed": "measured on the 6 shorts of 2026-12-05 (6 cards 60-72 %, the rest >= 75 %); D7 built to it (no headline over the table, the pen under it, all cards >= 75 %); observe tonight, fail after the night renders",
+  "why_not_ref_gaps": "orch-ref-gaps has 6 points (stock icons, card width, hook layers, end card, cursor over labels, proof cards); this item gates only the width, so the note stays in the inbox until each point has a gate (pg-review run3 product-2)"
+ },
+ {
+  "id": "K101",
+  "quote": "own D7 review 2026-12-06: the stranger's text read 'noc mi po prostu chodzi komputer': 'Czasami całą' were cut off",
+  "date": "2026-12-06",
+  "notes_log": 148,
+  "requirement": "The first word of every keep starts inside a piece of the cut; a piece that opens after it stops the build",
+  "gate": {
+   "file": "tests/test_accepted.py",
+   "token": "test_a_piece_never_opens_after_its_first_word",
+   "kind": "test",
+   "covers": "accepted.py"
+  }
+ },
+ {
+  "id": "K102",
+  "quote": "orch-reopen-black-end-card: the black end card is still in re-rendered 04, 05 and 08 ... Refs end on the face with the CTA over it, no black card.",
+  "date": "2026-12-06",
+  "notes_log": 149,
+  "inbox": [
+   "orch-reopen-black-end-card"
+  ],
+  "requirement": "A 9:16 end card lies over the last face frame (\"over_face\"), the call 'Obejrzyj pełny odcinek' + @kamiljan11 kept (K12)",
+  "gate": {
+   "file": "tests/test_accepted.py",
+   "token": "test_a_vertical_end_card_lies_over_the_face",
+   "kind": "test",
+   "covers": "accepted.py"
+  }
+ },
+ {
+  "id": "K103",
+  "quote": "orch-reopen3-d1-blank-top: re-rendered final 05-short-ai-zgaduje (00:15) frame ~0:15 still shows a blank top half ... check every 0.5 s, not only the card's middle. Kamil: 'te same bledy w kolko'",
+  "date": "2026-12-06",
+  "notes_log": 150,
+  "inbox": [
+   "orch-reopen3-d1-blank-top"
+  ],
+  "requirement": "A 9:16 card is never bare paper at its start: its first solid piece comes in by 0.05 s (checked on the rendered final every 0.25 s around each card switch)",
+  "gate": {
+   "file": "gfx/test/scene_check.test.mjs",
+   "token": "START: a 9:16 card is never bare paper at its start",
+   "kind": "test",
+   "covers": "gfx/scene_check.mjs"
+  },
+  "fixed": "old final 05 frame sheet 14.0-16.75 s every 0.25 s: bare paper at 15.75 s (~/Dane/shorts-renders-2026-12-05/framecheck/2026-12-06_05-D1-blank-15.75-OLD.jpg); D1 inna + D7 dyrygent first piece at 0; the re-rendered 05 is checked the same way (frame sheet path added after the render)"
  }
 ]

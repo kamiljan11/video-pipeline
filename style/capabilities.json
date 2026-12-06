@@ -4482,6 +4482,54 @@
     "short": "report"
    },
    "why": "NOTES_LOG 128: a head with \"hook\": true is the drawn title of a short (sans lines, the *part* on a tilted block); accepted.py r_drawn_title wants it in the first card"
+  },
+  {
+   "id": "plan.mid_sentence_ok",
+   "kind": "plan",
+   "name": "mid_sentence_ok",
+   "owner": "montazysta",
+   "check": "gate:accepted.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "the reason a keep may start inside a sentence (accepted r_sentence_start, NOTES_LOG 135), not an effect to choose"
+  },
+  {
+   "id": "plan.motif_exempt",
+   "kind": "plan",
+   "name": "motif_exempt",
+   "owner": "producent-shortow",
+   "check": "gate:film_check.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "the reason a short may draw the robot on more than half of its scenes (short.motif_share, NOTES_LOG 137)"
+  },
+  {
+   "id": "pfx.can",
+   "kind": "pfx",
+   "name": "can",
+   "owner": "motion-designer",
+   "check": "gate:gfx/prop_acts.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a prop's own moving part (a scale tips, a tag swings: Kamil 2026-12-05 animate by nature); scene_check stiffDrawings"
+  },
+  {
+   "id": "opt.over_face",
+   "kind": "opt",
+   "name": "over_face",
+   "owner": "producent-shortow",
+   "check": "gate:accepted.py",
+   "use": {
+    "long": "never",
+    "short": "required"
+   },
+   "why": "NOTES_LOG 149 / K102 (orch-reopen-black-end-card): the 9:16 end card lies over the last face frame as the ref shorts end; accepted r_end_card stops a 9:16 end card without it; the long keeps its 16:9 board"
   }
  ]
 }
