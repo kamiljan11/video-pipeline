@@ -2,6 +2,8 @@
 
 Data: 2026-12-06 | Status: przyjete (agent, polecenie Kamila) | Drzwi: dwukierunkowe | Przeglad: 2027-01-06
 
+Numer 0042 jest zajety przez ADR-0042 carousel ref gate na rownoleglej galezi `claude/posts-carousels-149685` (wchodzi przy wspolnym mergu).
+
 **Kontekst:** Kamil 2026-12-06: "do niego mozesz sobie dopasowac te tresci obrazkowe ktore ci produkuja posty i karuzele
 tylko w formacie bardziej blogowym dzieki czemu nie trzeba wymyslac bedzie od zera wszystkiego a bedzie mozna reusowac
 (to tez wazny update w systemie)", earlier "pamietaj zeby blog dostal tez embedded video (pokaja sie to jak juz longa

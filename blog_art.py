@@ -139,6 +139,7 @@ def rasterise(svg: str, dst: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "f.svg"
         src.write_text(svg, encoding="utf-8")
+        dst.unlink(missing_ok=True)  # a picture from an earlier build must not pass as this one
         try:
             r = subprocess.run(["inkscape", str(src), "--export-type=png", f"--export-filename={dst}"],
                                capture_output=True, text=True, check=False, timeout=INKSCAPE_S)

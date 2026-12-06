@@ -6,7 +6,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -86,6 +88,31 @@ class RefTest(unittest.TestCase):
         self.assertTrue(set(b["block"]) <= set(b["bands"]))
 
 
+class PicturesTest(unittest.TestCase):
+    def test_a_filled_slot_poster_is_converted_with_the_pictures(self):
+        a = {"cover": {"src": "cover.png"}, "youtube": None,
+             "body": {"pl": {"blocks": [{"t": "img", "src": "a.png"}, {"t": "youtube", "id": None, "poster": "frame.png"}]}}}
+        self.assertEqual(P.pictures(a), ["a.png", "cover.png"])  # --no-video: the slot is dropped, its poster is not shipped
+        a["youtube"] = YT
+        self.assertEqual(P.pictures(a), ["a.png", "cover.png", "frame.png"])
+
+
+class FetchTest(unittest.TestCase):
+    def test_get_retries_a_network_error_or_5xx_once_and_not_a_404(self):
+        err = lambda code: urllib.error.HTTPError("https://x", code, "e", None, None)  # type: ignore[arg-type]
+        with mock.patch.object(R.time, "sleep"):
+            for side, calls in ((urllib.error.URLError("dns"), 2), (err(503), 2), (err(404), 1)):
+                with mock.patch.object(R.urllib.request, "urlopen", side_effect=side) as u, self.assertRaises(urllib.error.URLError):
+                    R._get("https://example.com/a")
+                self.assertEqual(u.call_count, calls, side)
+        with self.assertRaises(ValueError): R._get("http://example.com/a")
+
+    def test_check_fails_closed_on_a_blocking_metric_without_a_band(self):
+        with tempfile.TemporaryDirectory() as t:
+            bad, _ = R.check(article(Path(t)), {"block": ["para_max"], "bands": {}})
+            self.assertTrue(any("no band" in x for x in bad), bad)
+
+
 class ArtTest(unittest.TestCase):
     def test_art_problems_mirror_the_posts_sanitizer(self):
         self.assertEqual(BA.art_problems(DRAWING), [])
@@ -118,8 +145,26 @@ class ArtTest(unittest.TestCase):
         self.assertEqual(f.count("<text"), 2)  # only the drawings' own labels, no slide text
         self.assertEqual(BA.art_problems(f), [])
 
-    @unittest.skipUnless(HAS_INKSCAPE, "inkscape not installed")
+    @unittest.skipUnless(HAS_INKSCAPE, "inkscape not installed (the logic runs in the fake-raster test below)")
+    def test_build_with_inkscape_draws_1600x900(self):
+        self._build_and_check(real=True)
+
     def test_build_and_check_record_origin_alt_and_stale_sources(self):
+        """runs everywhere (CI has no inkscape): the raster step is faked, the plan, manifest and gate are real"""
+        def fake(svg: str, dst: Path) -> None:
+            self.assertEqual(BA.art_problems(svg), []); dst.write_bytes(b"png")
+        with mock.patch.object(BA, "rasterise", fake): self._build_and_check(real=False)
+
+    def test_rasterise_failures_raise_and_never_keep_an_old_picture(self):
+        with tempfile.TemporaryDirectory() as t:
+            dst = Path(t) / "old.png"; dst.write_bytes(b"from an earlier build")
+            fail = subprocess.CompletedProcess([], 1, "", "boom")
+            with mock.patch.object(BA.subprocess, "run", return_value=fail), self.assertRaises(RuntimeError): BA.rasterise(DRAWING, dst)
+            self.assertFalse(dst.exists())
+            with mock.patch.object(BA.subprocess, "run", side_effect=subprocess.TimeoutExpired("inkscape", 1)), self.assertRaises(RuntimeError):
+                BA.rasterise(DRAWING, dst)
+
+    def _build_and_check(self, real: bool):
         with tempfile.TemporaryDirectory() as t:
             d = Path(t) / "art"; d.mkdir()
             s = social(Path(t))
@@ -130,8 +175,9 @@ class ArtTest(unittest.TestCase):
             recs = BA.build(d)
             self.assertEqual([r["origin"] for r in recs], ["reuse", "fresh"])
             self.assertIn("Mapa", recs[0]["alt"]["pl"])  # taken from the carousel's caption.json
-            import cv2
-            self.assertEqual(cv2.imread(str(d / "mapa.png")).shape[:2], (BA.H, BA.W))
+            if real:
+                import cv2
+                self.assertEqual(cv2.imread(str(d / "mapa.png")).shape[:2], (BA.H, BA.W))
             img = lambda src, alt: {"t": "img", "src": src, "alt": alt, "caption": "c", "width": BA.W, "height": BA.H}
             (d / "article.json").write_text(json.dumps({"body": {"pl": {"blocks": [img("mapa.png", "Mapa siedmiu miejsc, w których AI zawodzi"), img("nowy.png", "Nowy rysunek do tej sekcji artykułu")]},
                                                                   "en": {"blocks": [img("mapa.png", "A map with seven spots where AI fails"), img("inny.png", "x" * 30)]}}}))

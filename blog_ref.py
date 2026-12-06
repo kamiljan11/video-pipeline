@@ -22,6 +22,7 @@ import json
 import re
 import statistics
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -153,6 +154,8 @@ def measure_article(article: dict, lang: str = "pl") -> dict:
 
 
 # ---------------------------------------------------------------- proof of reach
+RETRY_S = 3  # pause before the one retry
+
 def _get(url: str, limit: int = MAX_PAGE) -> bytes:
     if not url.startswith("https://"): raise ValueError(f"{url}: https only")
     req = urllib.request.Request(url, headers={"User-Agent": UA})
@@ -162,8 +165,12 @@ def _get(url: str, limit: int = MAX_PAGE) -> bytes:
             with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:  # https checked above
                 data = r.read(limit + 1)
             break
+        except urllib.error.HTTPError as e:  # a 4xx is the answer (no retry), a 5xx or 429 may pass
+            if attempt == 2 or (e.code < 500 and e.code != 429): raise
+            time.sleep(RETRY_S)
         except urllib.error.URLError:
             if attempt == 2: raise
+            time.sleep(RETRY_S)
     if len(data) > limit: raise ValueError(f"{url}: over {limit} bytes")
     return data
 
@@ -257,8 +264,11 @@ def check(article: dict, b: dict, lang: str = "pl") -> tuple[list[str], list[str
     "fixed" overrides a band with Kamil's own rule (e.g. ends_question: our articles end with a question, ADR-0015)"""
     m = measure_article(article, lang)
     block, warn = set(b.get("block", [])), []
-    bad = []
-    for k, band in b.get("bands", {}).items():
+    bands = b.get("bands", {})
+    # fail closed: a blocking metric with no band (or no measure) is a broken bands file, not a pass
+    bad = [f"{k}: blocking, but no band (or no measure) for it in the bands file" for k in sorted(block)
+           if k not in m or (k not in b.get("fixed", {}) and "lo" not in bands.get(k, {}))]
+    for k, band in bands.items():
         if k not in m: continue
         if k in b.get("fixed", {}):
             want = b["fixed"][k]
@@ -291,9 +301,11 @@ def main(argv: list[str]) -> int:
         dst = Path(argv[argv.index("--out") + 1]) if "--out" in argv else BANDS
         old = json.loads(dst.read_text(encoding="utf-8")) if dst.exists() else {}
         new = {**{k: v for k, v in old.items() if k not in ("refs", "bands")}, **bands(refs)}
+        if not new["refs"]:
+            print(f"blog_ref: 0 qualifying refs of {len(refs)}, {dst} left as it was", file=sys.stderr); return 1
         dst.write_text(json.dumps(new, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(f"blog_ref: {len(new['refs'])} qualifying refs of {len(refs)} -> {dst}")
-        return 0 if new["refs"] else 1
+        return 0
     if len(argv) >= 2 and argv[0] == "check":
         dst = Path(argv[argv.index("--bands") + 1]) if "--bands" in argv else BANDS
         art = json.loads((Path(argv[1]) / "article.json").read_text(encoding="utf-8"))

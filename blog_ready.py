@@ -80,6 +80,7 @@ def fill(folder: Path, url: str) -> str:
         for x in b.get("blocks", []):
             if "text" in x: x["text"] = str(x["text"]).replace(article_check.FILM_MARK, link)
             if "items" in x: x["items"] = [str(i).replace(article_check.FILM_MARK, link) for i in x["items"]]
+            if "caption" in x: x["caption"] = str(x["caption"]).replace(article_check.FILM_MARK, link)
     save(folder, a)
     return m.group(1)
 

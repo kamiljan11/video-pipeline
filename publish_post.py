@@ -55,6 +55,13 @@ def with_video(blocks: list[dict], video: dict) -> list[dict]:
     return blocks[:i] + [video] + blocks[i:]
 
 
+def pictures(a: dict) -> list[str]:
+    """every file the post shows (cover, img blocks, the filled video slot's poster): each becomes /blog/<slug>/<name>.webp"""
+    blocks = [x for b in a["body"].values() for x in b["blocks"]]
+    posters = [x["poster"] for x in blocks if x.get("t") == "youtube" and x.get("poster")] if a.get("youtube") else []
+    return sorted({a["cover"]["src"], *(x["src"] for x in blocks if x.get("t") == "img"), *posters})
+
+
 def ts_post(a: dict, slug: str) -> str:
     """the posts.ts entry: the article's JSON with picture paths moved to /blog/<slug>/ (JSON is a valid TS literal) and
     the film embedded as a `youtube` block (site ADR 0009: our cover as the poster, YouTube loads only after a click).
@@ -194,7 +201,7 @@ def main(argv: list[str]) -> int:
         sys.exit('"youtube" is null: put the long\'s URL in (blog_ready.py fill), or publish the text now with --no-video and --update later')
     if a.get("youtube") and no_video: sys.exit('--no-video with "youtube" set: drop --no-video, the film goes in')
     if update and not a.get("youtube"): sys.exit("--update is for adding the film once it is up: blog_ready.py fill <url> first")
-    pics = sorted({a["cover"]["src"], *(x["src"] for b in a["body"].values() for x in b["blocks"] if x.get("t") == "img")})
+    pics = pictures(a)
     entry = ts_post(a, slug)
     if "--confirm" not in argv:
         print(f"dry run{' (update: the published post gets the film)' if update else ''}{' (no film yet)' if no_video else ''}: branch {'blog/' + slug + ('-video' if update else '')} on {GH_REPO}, {len(pics)} pictures -> public/blog/{slug}/*.webp, "
