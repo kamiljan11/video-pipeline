@@ -45,6 +45,7 @@ import scene_map as scene_map_check  # the drawing held to the thoughts it draws
 import thumb_check  # the long thumbnails as the feed shows them
 import timeline  # film time of a source time: the one place (frame-exact pieces)
 import title_check  # the A/B/C titles of the long
+import transcript_check  # a long cuts only what the recording's audio proves is a mistake
 import waivers  # Kamil's own words for a rule he set aside (short end_card)
 
 ROOT = Path(__file__).resolve().parent
@@ -380,6 +381,13 @@ class Film:
 
     # ---- metrics: name -> value (number, bool or a (bool, detail) pair) ----
     def story_parts(self): return len(self.parts())
+
+    def cuts_heard(self):
+        """every long cut of >= transcript_check.MIN_WORDS words is heard in the recording: the words are the audio and a
+        "retake" is said again in the kept words (Kamil 2026-12-06: only fails and repeats go, never content)"""
+        if self.vertical: return True, "shorts are cut for length"
+        bad = transcript_check.check(self.work, self.plan)
+        return not bad, "; ".join(bad[:4])
 
     def parts_with_chap_at_start(self):
         chaps = [o["at"] for o in self.ovs if self.typ(o) == "chap"]

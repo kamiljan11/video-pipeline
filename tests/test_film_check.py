@@ -148,7 +148,9 @@ class FilmCheckTest(unittest.TestCase):
         # long.capabilities cannot be skipped (no_skip): the fixture skips each required feature by name, as a plan must
         import capabilities
         plan["skip"] = {**{f"cap.{c['id']}": "fixture film: feature coverage has its own tests (test_capabilities.py)"
-                           for c in capabilities.load() if c["use"]["long"] == "required"}, **plan.get("skip", {})}
+                           for c in capabilities.load() if c["use"]["long"] == "required"},
+                        "long.cuts_heard": "fixture film: no recording to hear; test_transcript_check.py has its tests",
+                        **plan.get("skip", {})}
         kinds = {sp["id"]: sp.get("type") for sp in specs}  # note 19: every meme on screen reviewed, its sentence said (words w<i> at i s)
         cat = json.loads((Path(__file__).resolve().parents[1] / "style" / "memes.json").read_text(encoding="utf-8"))  # note 44: a picture meme maps each box to its role
         boxes = {sp["id"]: len(cat.get(str(sp.get("meme")), {}).get("roles") or []) for sp in specs if sp.get("type") == "meme"}
