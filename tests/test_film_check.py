@@ -762,6 +762,23 @@ class FilmCheckTest(unittest.TestCase):
         self.assertEqual(items["long.scene_unique"]["args"], items["short.scene_unique"]["args"])  # 0.8, the shorts' bar
         self.assertIn("long.motif_share", items)
 
+    def test_a_long_drawn_the_old_way_fails_the_drawing_gates(self):  # code-review adf4a36: behaviour, not only config
+        sys.path.insert(0, str(ROOT))
+        import film_check
+        items = {x["id"]: x for x in json.loads((ROOT / "style/checklist.json").read_text())["items"]}
+        ovs, specs, segs = self.full_long()
+        self.project(ovs, specs, segs)
+        f = film_check.Film(self.d, "long")
+        for m in ("scene_beat", "scene_visual", "scene_variety", "scene_unique", "scene_map", "own_drawings", "motif_share"):
+            self.assertEqual(film_check.judge(f, items[f"long.{m}"])[0], "OK", m)  # the fixture meets them
+        old = [{"id": f"s{k}", "type": "scene", "dur": 12, "els": [{"k": "big", "id": "b", "x": 620, "y": 160, "t": "Hasło", "at": 0.5}]}
+               for k in range(6)]  # one word standing still, the same layout six times, no thoughts written
+        self.project(ovs, [*(sp for sp in specs if not sp["id"].startswith("s")), *old], segs)
+        f = film_check.Film(self.d, "long")
+        for m in ("scene_beat", "scene_visual", "scene_variety", "scene_unique", "scene_map"):
+            st, why = film_check.judge(f, items[f"long.{m}"])
+            self.assertEqual(st, "FAIL", f"{m}: {why}")
+
     def test_a_measured_talk_turns_on_the_podcast_rules(self):  # no "podcast" key: content_kind.json in the work folder decides
         sys.path.insert(0, str(ROOT))
         import film_check
