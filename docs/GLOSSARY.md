@@ -163,6 +163,12 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | `clean_edges(cuts)` | `behind.clean_edges`: średnia maski osoby z kilku klatek, która nie sięga przez cięcie (`cuts` = klatki nowych ujęć); breakout.py zeruje też stan RVM na cięciu i na starcie okna (duch poprzedniego ujęcia, NOTES_LOG 102) |
 | `music_engine` / `music_source` | klucz planu: podkład z ACE-Step 1.5 (`music/ace_bed.py`, ADR-0039); `music_source` w edl i ledgerze = co faktycznie gra ("ace" albo "synth" po awarii) |
 | `fan` | kawałek sceny: 2-6 numerowanych kart w wachlarzu (numer szeryfowy, kafel ikony, etykieta), rozdawane po kolei; pola `cards` [{text, icon, at}], `w`, `tilt`, `step` (NOTES_LOG 105) |
+| ref (posta / karuzeli) | post LinkedIn z liczbami (obserwujący, reakcje, komentarze, data), z reakcjami powyżej typowego posta autora; zrzut `gfx/li_ref.mjs`, ADR-0042 |
+| pasmo refów (`carousel_bands.json`) | p25 / mediana / p75 metryki z refów jednego rodzaju (dokument / obraz) + kierunek (min / max / range); `carousel_ref.py bands` |
+| cold read (`cold_read.json`) | werdykt czytelnika bez kontekstu filmu: każdy slajd, grafika posta i linia 1 posta zrozumiałe bez filmu; sha tekstów; `cold_read.py` |
+| napis w ramce (`ART_TEXT_FIT`) | bramka renderu: `<text>` rysunku nie wystaje z kształtu, na którym leży, ani z kadru rysunku; `gfx/art_lib.mjs` |
+| calibration / maintenance | tryb bramki refów: luka = problem / luka = ostrzeżenie; przejście po 3 elementach z rzędu na poziomie refów (`carousel_ref.py mode`) |
+| slajd `step` | slajd karuzeli: numer + nagłówek + krótka linia + opcjonalny `prompt` w ramce + rysunek (`carousel_gfx.mjs`) |
 
 - **fan flip / flip_at** (scene piece `fan`): cards dealt face down (coloured back, big serif number), each turns on its own
   `flip_at` (default: one after another after the deal). Taken from morenicksaraev1 AHnu2aWEiX0 (NOTES_LOG 109).

@@ -16,6 +16,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["VP_CAROUSEL_BANDS"] = str(Path(__file__).parent / "no_ref_bands.json")  # stub slides: no ref gate (carousel_ref, ADR-0042); subprocesses inherit it
+os.environ["VP_COLD_READ"] = "off"  # fixtures are not real posts; cold_read has its own tests
 import post_check as P  # after the path insert: the scripts are not a package
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"  # fonts-dejavu-extra (Ubuntu desktop, CI)

@@ -22,6 +22,8 @@ import re
 import sys
 from pathlib import Path
 
+import carousel_ref
+import cold_read
 import post_check
 
 LIMITS_FILE = Path(__file__).resolve().parent / "style" / "platform_limits.json"
@@ -93,7 +95,8 @@ def carousel_notes(d: Path, said: set[str] | None) -> tuple[list[str], list[str]
         calls = CTA.findall(last.read_text(encoding="utf-8", errors="replace")) if last.exists() else None
         if calls is None: warn.append(f"no {last.name}: the call on the last slide cannot be checked")
         elif len(calls) != 1: warn.append(f"the last slide has {len(calls)} calls ({', '.join(calls) or 'none'}), want exactly 1")
-    return bad + post_check.number_problems(text, drawn, said), warn
+    rb, rw = carousel_ref.gate(d)  # the ref gate (Kamil 2026-12-05): below the refs' band = a problem while calibrating
+    return bad + rb + cold_read.problems(d) + post_check.number_problems(text, drawn, said), warn + rw
 
 
 def reel_notes(p: Path) -> tuple[list[str], list[str]]:

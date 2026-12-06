@@ -238,7 +238,8 @@ def warnings(d: Path) -> list[str]:
     if not isinstance(s, dict) or not isinstance(s.get("text"), str): return []
     raw = s.get("hashtags")
     tags: list[str] = [str(t) for t in raw] if isinstance(raw, list) else []
-    return hook_problems(s["text"]) + text_warnings(s["text"], tags, s.get("cta_variant"))
+    import carousel_ref  # late, as in problems()
+    return hook_problems(s["text"]) + text_warnings(s["text"], tags, s.get("cta_variant")) + carousel_ref.gate(d)[1]
 
 
 def problems(d: Path, words_file: Path | None = None) -> list[str]:
@@ -258,7 +259,10 @@ def problems(d: Path, words_file: Path | None = None) -> list[str]:
     out += count_problems(text, g) + text_count_problems(text, g)
     try: said = article_said(words_file)
     except ValueError as e: return [*out, str(e)]
-    return out + number_problems(text, drawn_text(d), said)
+    import carousel_ref  # late: carousel_ref is not needed by film_check's other users of this module
+    rb, _ = carousel_ref.gate(d)  # the ref gate of the post graphic; its warnings come out of warnings() (one cached run)
+    import cold_read  # the graphic and line 1 read by someone without the film (Kamil 2026-12-06)
+    return out + rb + cold_read.problems(d) + number_problems(text, drawn_text(d), said)
 
 
 def main(argv: list[str]) -> int:

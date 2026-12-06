@@ -7,6 +7,8 @@
 //   list:  "items": [{"h": "head", "t": "one line"}]            bars:  "items": [{"label", "value", "tone": "bad"|"good"}], "unit": "%"
 //   split: "cols": [{"head", "tone", "lines": []}] x 2           table: "head": [a, b], "rows": [[a, b]], ramp from calm to alert
 //   quote: "quote": "the sentence to copy", "items": [{"h", "t"}]}
+//   any type: "art": "own.svg" = an own drawing of the post's idea in the folder (gfx/art_lib.mjs), drawn under the content
+//   with at least ART_MIN_PX of height; "look": "paper" = the theme's paper and ink (kamiljan) instead of the dark page
 // Out: grafika.png and grafika.txt (its words), which post_check.py looks for in the picture by OCR.
 import { chromium } from 'playwright-core';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import { pathToFileURL } from 'url';
@@ -14,6 +16,7 @@ import { esc, prose } from './html_lib.mjs';
 import { readTheme } from './theme_lib.mjs';
 import { isMain } from './cli.mjs';
 import { FONT } from './font.mjs';
+import { readArt, ART_FILE, ART_TEXT_FIT } from './art_lib.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 export const W = 1080, H = 1350;
@@ -22,8 +25,10 @@ export const W = 1080, H = 1350;
 export const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src file:">`;  // file: = the scheme; a font cannot draw another file's text
 export const WORDS = [15, 230];  // REF-posts-top: class A graphics carry 3-35 (diagram) or 60-230 (list) words; < 15 says too little alone
 const TYPES = ['list', 'bars', 'split', 'table', 'quote'];
+export const ART_MIN_PX = 520;  // a drawing smaller than this reads as an icon (refs 2026-12-06: the picture is a quarter to half of a post graphic)
+export const LOOKS = ['dark', 'paper'];
 const TONES = ['bad', 'good', 'calm'];  // a CSS class: anything else could close the class attribute and add markup
-const SCALES = [1.5, 1.4, 1.3, 1.2, 1.1, 1];  // body scale tried largest first
+const SCALES = [1.5, 1.4, 1.3, 1.2, 1.1, 1, 0.9, 0.85];  // body scale tried largest first; under 1 only when a drawing needs the room (at 0.85 the smallest text is 29 px)
 
 // every word the picture shows, in reading order (post_check.py counts the same)
 export function gfxWords(g) {
@@ -59,6 +64,8 @@ export function checkPostGfx(g) {
   const tones = [...(g.items ?? []), ...(g.cols ?? [])].map(x => x?.tone).filter(x => x !== undefined);
   if (tones.some(x => !TONES.includes(x))) bad.push(`"tone" = one of ${TONES.join(', ')}`);
   if (g.theme !== undefined && (typeof g.theme !== 'string' || !/^[a-z0-9-]{1,40}$/.test(g.theme))) bad.push('"theme" = a name from style/themes, like "cetus"');
+  if (g.art !== undefined && (typeof g.art !== 'string' || !ART_FILE.test(g.art))) bad.push('"art" = a bare .svg file name in the folder');
+  if (g.look !== undefined && !LOOKS.includes(g.look)) bad.push(`"look" = one of ${LOOKS.join(', ')}`);
   const n = gfxWords(g).length;
   if (n < WORDS[0] || n > WORDS[1]) bad.push(`${n} words on the graphic, want ${WORDS[0]}-${WORDS[1]} (alone it must say the whole idea)`);
   const all = JSON.stringify(g);
@@ -98,6 +105,8 @@ html,body{margin:0;width:${W}px;height:${H}px;overflow:hidden;font-family:M,sans
 .tb td{padding:calc(24px*var(--k)) calc(22px*var(--k));background:var(--card);font-weight:700;color:#fff;line-height:1.2}
 .tb td:first-child{border-radius:calc(18px*var(--k)) 0 0 calc(18px*var(--k));border-left:12px solid var(--c)}.tb td:last-child{border-radius:0 calc(18px*var(--k)) calc(18px*var(--k)) 0;color:var(--soft);font-weight:600}
 .q{font-size:calc(50px*var(--k));font-weight:800;line-height:1.22;color:#fff;background:rgba(var(--acc-rgb),.12);border-left:12px solid var(--acc);border-radius:0 calc(24px*var(--k)) calc(24px*var(--k)) 0;padding:calc(34px*var(--k)) calc(36px*var(--k));margin-bottom:calc(44px*var(--k))}
+.art{flex:1 1 0;min-height:0;margin-top:34px;display:flex;align-items:center;justify-content:center}.art svg{max-width:100%;max-height:100%}
+.pg.has-art{padding-bottom:150px;box-sizing:border-box}
 .qi{display:flex;gap:calc(26px*var(--k));align-items:baseline;margin-bottom:calc(26px*var(--k))}.qi .h{flex:0 0 auto;color:var(--acc);font-size:calc(44px*var(--k))}.qi .t{margin:0;font-size:calc(36px*var(--k));color:var(--soft)}`;
 };
 
@@ -122,9 +131,18 @@ function body(g) {
   return `<div class="q">${prose(g.quote)}</div>${g.items.map(it => `<div class="qi"><div class="h">${prose(it.h)}</div><div class="t">${prose(it.t)}</div></div>`).join('')}`;
 }
 
-export const postHtml = (g) => `<style>${css(g.theme ?? 'cetus')}</style>
-<div class="pg">${g.kicker ? `<div class="kick">${prose(g.kicker)}</div>` : ''}<div class="title" style="font-size:${titleSize(g.title)}px">${prose(g.title)}</div>
-<div class="rule"></div><div class="body">${body(g)}</div>${g.note ? `<div class="note">${prose(g.note)}</div>` : ''}</div>
+// the paper look (kamiljan: the films' paper board): paper, ink and pen instead of the dark page
+const paperCss = `html,body{background:var(--paper,#FAFAF8);color:var(--paper-ink,#23272D)}.pg{background:none}
+.title,.h,.ch,.cl,.bl,.q,.qi .t{color:var(--paper-ink,#23272D)}.kick,.qi .h,.col.good .ch{color:var(--pen,#0A7D8C)}.rule,.num{background:var(--pen,#0A7D8C)}.num{color:#fff}
+.t,.note{color:var(--pen-soft,#5E7380)}.q{background:rgba(10,125,140,.08);border-left-color:var(--pen,#0A7D8C)}
+.col{background:#fff;border-color:var(--paper-line,#E3E3DF)}.col.good{background:rgba(10,125,140,.06);border-color:var(--pen,#0A7D8C)}.col.bad{background:rgba(180,68,46,.06)}
+.tb td{background:#fff;color:var(--paper-ink,#23272D)}.tb td:last-child{color:var(--paper-ink,#23272D)}.track{background:var(--paper-line,#E3E3DF)}
+.foot{color:var(--pen,#0A7D8C)}.foot i{background:var(--paper-line,#E3E3DF)}`;
+
+// art = the inline SVG of g.art (readArt in main); postHtml stays pure for the tests
+export const postHtml = (g, art = null) => `<style>${css(g.theme ?? 'cetus')}${g.look === 'paper' ? paperCss : ''}</style>
+<div class="pg${art ? ' has-art' : ''}">${g.kicker ? `<div class="kick">${prose(g.kicker)}</div>` : ''}<div class="title" style="font-size:${titleSize(g.title)}px">${prose(g.title)}</div>
+<div class="rule"></div><div class="body">${body(g)}</div>${art ? `<div class="art">${art}</div>` : ''}${g.note ? `<div class="note">${prose(g.note)}</div>` : ''}</div>
 <div class="foot"><span>${esc(g.author ?? 'Kamil Jan')}</span><i></i></div>`;
 
 // measured in the browser: words cut at a box edge, content running into the footer, or a picture that is half empty
@@ -132,6 +150,7 @@ export const postHtml = (g) => `<style>${css(g.theme ?? 'cetus')}</style>
 export function overflow(m) {
   const bad = [];
   for (const [what, sc, cl] of m.wide) if (sc > cl + 1) bad.push(`${what} is ${sc - cl} px wider than its box`);
+  if (m.art != null && m.art < ART_MIN_PX) bad.push(`the drawing gets ${Math.round(m.art)} px, at least ${ART_MIN_PX}: shorter text`);
   if (m.bottom > m.foot - 20) bad.push(`the content runs ${Math.round(m.bottom - m.foot + 20)} px into the footer: fewer or shorter entries`);
   return bad;
 }
@@ -155,21 +174,25 @@ async function main() {
     for (const [d, g] of specs) {
       const page = await browser.newPage({ viewport: { width: W, height: H }, javaScriptEnabled: false });
       const f = path.join(tmp, 'p.html');
-      fs.writeFileSync(f, `<!doctype html><meta charset="utf-8">${CSP}${postHtml(g)}`);
+      fs.writeFileSync(f, `<!doctype html><meta charset="utf-8">${CSP}${postHtml(g, g.art ? readArt(d, g.art) : null)}`);
       await page.goto(pathToFileURL(f).href, { waitUntil: 'load' });
       await page.evaluate(() => document.fonts.ready);
       const measure = k => page.evaluate(k => {
         document.querySelector('.body').style.setProperty('--k', k);
         const els = [...document.querySelectorAll('.title,.h,.t,.cl,.ch,.bl,.q,td,.fill,.val,.note')];
         const last = [...document.querySelector('.pg').children].at(-1);
+        const art = document.querySelector('.art');
         return { wide: els.map(e => [`${e.className || e.tagName} "${e.textContent.slice(0, 24)}"`, e.scrollWidth, e.clientWidth]),
+                 art: art ? art.getBoundingClientRect().height : null,
                  bottom: last.getBoundingClientRect().bottom, foot: document.querySelector('.foot').getBoundingClientRect().top };
       }, k);
       // the content grows to fill the page (a short list reads bigger): the largest scale that does not overflow wins
       let m;
-      for (const k of SCALES) { m = await measure(k); if (!overflow(m).length) break; }
+      for (const k of SCALES.filter(x => x >= 1 || g.art)) { m = await measure(k); if (!overflow(m).length) break; }
       const fit = fitProblems(m);
       if (fit.length) throw new Error(`${d}: ${fit.join('; ')}`);
+      const loose = await page.evaluate(ART_TEXT_FIT);
+      if (loose.length) throw new Error(`${d}: ${loose.join('; ')}`);
       await page.screenshot({ path: path.join(d, 'grafika.png') });
       fs.writeFileSync(path.join(d, 'grafika.txt'), `${gfxWords(g).join(' ')}\n`);  // what post_check.py looks for in the picture
       await page.close();

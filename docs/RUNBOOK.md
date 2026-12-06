@@ -20,6 +20,28 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 | Pierwszy komentarz nie wyszedł (exit 1, `FAILED`/`UNKNOWN`) | `python3 linkedin.py comment <spec>` (przy `UNKNOWN` najpierw sprawdź pod postem, potem `--checked`) |
 | Repo przeniesione / po merge | popraw ścieżkę w `deploy/vp-linkedin-run-due.service` (`WorkingDirectory`, `ExecStart`), `systemctl --user daemon-reload` |
 
+## Posty i karuzele LinkedIn: refy i bramka refów (`carousel_ref.py`, ADR-0042)
+
+- Refy (z liczbami): `node gfx/li_ref.mjs ~/Dane/ref-posts/<data>/raw <url>...` (widok gościa, tylko https LinkedIn, pauza 6 s,
+  stop na authwall, rc 1 gdy nic nie zebrane), potem `python3 carousel_ref.py measure <raw>/*/` i
+  `python3 carousel_ref.py bands <raw>` -> `style/carousel_bands.json` (min. 5 refów na rodzaj, inaczej rodzaj nie blokuje).
+  Ref = >= 300 reakcji i > 1,2 × mediana co najmniej 2 INNYCH zebranych postów autora (zbierz po kilka postów autora).
+  Stan 2026-12-06: obraz n=26 (blokuje; typowy post autora z wszystkich zebranych postów, także wideo i tekstowych), dokument n=2 (karuzele tylko ostrzeżenie; brakuje 3 refów z liczbami).
+  Ręcznie: `python3 carousel_ref.py diff <folder>` = ta sama bramka co ig_check / post_check.
+- Napisy w rysunkach (Kamil 2026-12-06): render (`carousel_gfx.mjs`, `post_gfx.mjs`) staje, gdy `<text>` rysunku wystaje
+  z kształtu, na którym leży (dymek, ramka, karta), albo z kadru rysunku (`ART_TEXT_FIT` w `gfx/art_lib.mjs`). Naprawa = większa
+  ramka albo mniejszy / krótszy napis, nie wyłączanie bramki.
+- Czytelnik bez kontekstu (Kamil 2026-12-06): `python3 cold_read.py units <folder>...` -> napisy dla czytelnika, który nie zna
+  filmu (świeży agent albo człowiek), jego werdykty `python3 cold_read.py record <folder> <verdicts.json>` -> `cold_read.json`
+  (sha tekstów). Brak, nieaktualny albo „niejasny” = problem w ig_check / post_check.
+- Pakiet filmu: posty i karuzele idą do `posts.json` + `out/posts/<id>/` filmu (`film_check.py out`: out.posts, out.instagram,
+  opisy YouTube out.youtube_meta); folder roboczy obok pakietu tej bramki nie przechodzi.
+- Nasze: karuzela = `carousel.json` (+ `sNN.svg` rysunki, `"art"`, `"prompt"`, `"look": "paper"`) -> `node gfx/carousel_gfx.mjs <dir>`;
+  post = `grafika.json` (+ `art.svg`) -> `node gfx/post_gfx.mjs <dir>`. Bramka: `python3 ig_check.py --words <base.cw.json> <folder z karuzelami>`,
+  `python3 post_check.py --words <base.cw.json> <post>`; luka do refów = problem w trybie calibration.
+- Wyjście z kalibracji: `python3 carousel_ref.py mode <element1> <element2> ... --apply` (kolejność publikacji; 3 z rzędu na poziomie refów).
+- Wymaga `tesseract-ocr` + `tesseract-ocr-pol` (pomiar OCR); bez niego bramka w kalibracji = problem.
+
 ## Rodzaj materiału: solo albo rozmowa (`content_kind.py`, ADR-0032)
 
 | sytuacja | co zrobić |

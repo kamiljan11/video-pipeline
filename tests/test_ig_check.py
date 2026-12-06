@@ -1,5 +1,6 @@
 """ig_check: carousel + Reel captions (round 2 IG1, IG2, IG4, IG6; SYNTH2-instagram R1-R6, R12)"""
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -7,6 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+os.environ["VP_CAROUSEL_BANDS"] = str(Path(__file__).parent / "no_ref_bands.json")  # stub slides: no ref gate (carousel_ref, ADR-0042); subprocesses inherit it
+os.environ["VP_COLD_READ"] = "off"  # fixtures are not real posts; cold_read has its own tests
 import ig_check as I
 
 TEXT = "Trzy rzeczy, które sprawdzam w kodzie z AI przed wysłaniem.\n\nOpis karuzeli.\n\nLink w bio."
@@ -25,7 +28,10 @@ def make(root: Path, n: int = 5, text: str = TEXT, tags: list | None = None, alt
 class CarouselTest(unittest.TestCase):
     def test_a_good_carousel_passes_clean(self):
         with tempfile.TemporaryDirectory() as t:
-            self.assertEqual(I.check(make(Path(t))), ([], []))
+            bad, warn = I.check(make(Path(t)))
+            self.assertEqual(bad, [])
+            # the test slides are stubs, not pictures: only the ref comparison (carousel_ref.gate) says it cannot measure them
+            self.assertTrue(all("ref" in w for w in warn), warn)
 
     def test_platform_limits_fail(self):
         with tempfile.TemporaryDirectory() as t:
