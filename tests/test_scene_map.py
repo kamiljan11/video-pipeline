@@ -73,6 +73,15 @@ class SceneMapTest(unittest.TestCase):
         self.assertTrue(any("piece 's' comes in at 3.00 s" in b for b in bad), bad)
         self.assertLess(m["sync_pct"], 100)
 
+    def test_a_piece_in_with_the_card_lands_when_it_changes_on_its_word(self):  # K107 2026-12-06: big word in as a question, "set" to the answer
+        stat = lambda **kw: specs(a_els=[{"id": "h", "k": "head", "at": 0.1}, {"id": "s", "k": "stat", "at": 3.0, **kw}, {"id": "st", "k": "stamp", "at": 4.0}])
+        names_s = lambda sp: [b for b in scene_map.problems(beats(b1_w=[35, 36]), sp, PLAN, TIMES)[0] if "piece 's'" in b]
+        self.assertEqual(names_s(stat(set=[[25.2, "40"]])), [])  # changes on its words (said at 25-26 s of card a, which starts on word 10)
+        self.assertEqual(names_s(stat(verb_at=25.4)), [])
+        self.assertEqual(names_s(stat(acts=[{"do": "pop", "at": 25.0}])), [])
+        late = names_s(stat(set=[[9.0, "40"]]))  # a change off its words still names it
+        self.assertEqual(len(late), 1); self.assertIn("comes in at 3.00 s and changes at no word", late[0])
+
     def test_a_card_over_two_keeps_is_timed_on_the_film_clock(self):  # D1 2026-12-05: words 11-12 cut out under card a
         under = {"a": [10.0, 10.5, 13.0, 13.5, 14.0, 14.5, 15.0]}  # build_edl card_times: source second at card 0, 0.5, 1.0 ...
         on_film = specs(a_els=[{"id": "h", "k": "head", "at": 0.1}, {"id": "s", "k": "stat", "at": 1.0}, {"id": "st", "k": "stamp", "at": 1.5}])

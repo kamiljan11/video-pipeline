@@ -224,11 +224,16 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
                     said = [t for i in range(w[0], w[1] + 1) if (t := card_second(under[card], times[i])) is not None]
                 else:
                     said = [times[i] - start[card] for i in range(w[0], w[1] + 1)]
-                if any(-SYNC_LATE <= s - e["at"] <= SYNC_EARLY for s in said):
+                # a piece in with the card that changes on its word (K107: the big word in as a question, "set" to the answer)
+                # lands when it changes: its entrance, each "set", its verb or an act is a moment it can meet its thought
+                lands = [e["at"], *[v[0] for v in e.get("set") or [] if isinstance(v, list) and v and isinstance(v[0], (int, float))],
+                         *[t for t in [e.get("verb_at")] if isinstance(t, (int, float))],
+                         *[a["at"] for a in e.get("acts") or [] if isinstance(a, dict) and isinstance(a.get("at"), (int, float))]]
+                if any(-SYNC_LATE <= s - t <= SYNC_EARLY for s in said for t in lands):
                     synced += 1
                 else:
-                    out.append(f"{tag}: piece {pid!r} comes in at {e['at']:.2f} s, no word of its thought is said from "
-                               f"{e['at'] - SYNC_LATE:.2f} to {e['at'] + SYNC_EARLY:.2f} s of the card (a piece lands up to {SYNC_EARLY:g} s before its word or {SYNC_LATE:g} s after)")
+                    out.append(f"{tag}: piece {pid!r} comes in at {e['at']:.2f} s and changes at no word of its thought (said "
+                               f"{e['at'] - SYNC_LATE:.2f} to {e['at'] + SYNC_EARLY:.2f} s of the card; a piece lands or changes up to {SYNC_EARLY:g} s before its word or {SYNC_LATE:g} s after)")
         mains.append(main)
     for card in {b.get("card") for b in thoughts if b.get("card")}:
         for e in by_id.get(card, {}).get("els", []):

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { spawnSync } from 'child_process';
-import { focusProblems, emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_, grownRect, KV_GROW, mouseProblems, blankBoxProblems, BLANK_BOX_MAX_S, widthProblems, WIDTH_MIN, blankStartProblems, START_MAX_S } from '../scene_check.mjs';
+import { focusProblems, emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_, grownRect, KV_GROW, mouseProblems, blankBoxProblems, BLANK_BOX_MAX_S, widthProblems, WIDTH_MIN, blankStartProblems, START_MAX_S, halfFillProblems } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -527,3 +527,21 @@ test('bandProblems: each half of a full-screen scene has a piece by EMPTY_MAX_S 
   assert.deepEqual(bandProblems(sp(EMPTY_MAX_S), rects), []);
 });
 
+
+test('halfFillProblems: each half of a caption-band scene is measured alone (orch-halfempty-fullcards, finals 07/08)', () => {
+  // finale 07 "instrukcje": a 300 px note alone under the captions, the big word 6 s later -> 13 % of that half drawn
+  const sp = { id: 'instrukcje', canvas: 'v', dur: 9.6, caption_band: [1000, 1180], cam: [{ t: 0, x: 0, y: 0, z: 1 }],
+    els: [{ k: 'head', at: 0 }, { k: 'form', at: 0.1 }, { k: 'prop', at: 0.1 }, { k: 'big', at: 6.0 }] };
+  const top = [{ i: 0, x: 90, y: 140, w: 900, h: 260 }, { i: 1, x: 90, y: 480, w: 900, h: 420 }];
+  const lone = [...top, { i: 2, x: 110, y: 1220, w: 300, h: 300 }, { i: 3, x: 470, y: 1245, w: 540, h: 230 }];
+  const bad = halfFillProblems(sp, lone);
+  assert.equal(bad.length, 1); assert.match(bad[0], /the half under the caption band is near empty from 0\.0/);
+  // the fix: the big word in with the card (it answers on its word later), a bigger note -> the half is drawn from the start
+  const fixed = { ...sp, els: sp.els.map((e, i) => (i === 3 ? { ...e, at: 0.1 } : e)) };
+  assert.deepEqual(halfFillProblems(fixed, [...top, { i: 2, x: 100, y: 1190, w: 360, h: 360 }, { i: 3, x: 500, y: 1215, w: 520, h: 230 }]), []);
+  assert.deepEqual(halfFillProblems({ ...sp, caption_band: undefined }, lone), [], 'no band: a split card with the face pane is not measured here');
+  assert.deepEqual(halfFillProblems({ ...sp, canvas: 'h' }, lone), [], '16:9 long: not measured');
+  // a half empty only while its first piece builds (<= EMPTY_MAX_S) passes
+  const late = { ...fixed, els: fixed.els.map((e, i) => (i >= 2 ? { ...e, at: 1.0 } : e)) };
+  assert.deepEqual(halfFillProblems(late, [...top, { i: 2, x: 100, y: 1190, w: 360, h: 360 }, { i: 3, x: 500, y: 1215, w: 520, h: 230 }]), []);
+});

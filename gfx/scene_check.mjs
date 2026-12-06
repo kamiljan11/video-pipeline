@@ -412,6 +412,35 @@ export function bandProblems(sp, rects) {
   return out;
 }
 
+// half fill (orch-halfempty-fullcards 2026-12-05, K107): bandProblems only asks that each half of a full-screen scene has a
+// piece in by EMPTY_MAX_S, and emptyProblems measures the box of ALL pieces, which spans both halves; so a 280 px prop alone
+// under the captions passed while ~85 % of that half stayed bare paper (finals 07 / 08). Each half of a "caption_band" scene is
+// measured alone: the box of its pieces already in (frame px, clipped to the half), over the half's area (full frame width x
+// the half's height, the bottom HALF_BOTTOM px left to the platform UI); a run under HALF_FILL_MIN longer than EMPTY_MAX_S fails
+export const HALF_FILL_MIN = 0.4, HALF_BOTTOM = 120, FRAME_H_V = 1920;
+export function halfFillProblems(sp, rects) {
+  const b = sp.caption_band, c = Array.isArray(sp.cam) && sp.cam.length === 1 ? sp.cam[0] : null;
+  if (sp.canvas !== 'v' || !(sp.dur > 0) || !Array.isArray(b) || b.length !== 2 || !c || ![c.x, c.y, c.z].every(Number.isFinite)) return [];
+  const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k)).map(r => ({ r, at: Number(sp.els[r.i].at) || 0,
+    x0: (r.x - c.x) * c.z, x1: (r.x + r.w - c.x) * c.z, y0: (r.y - c.y) * c.z, y1: (r.y + r.h - c.y) * c.z }));
+  const out = [];
+  for (const [half, top, bottom] of [['over', 0, b[0]], ['under', b[1], FRAME_H_V - HALF_BOTTOM]]) {
+    const mine = solid.filter(p => p.y0 < bottom && p.y1 > top);
+    let start = null, worst = null, low = 1;
+    const close = t => { if (start !== null && t - start > EMPTY_MAX_S && (!worst || t - start > worst[1] - worst[0])) worst = [start, t]; start = null; };
+    for (let t = 0; t <= sp.dur + 1e-9; t += 0.1) {
+      const inn = mine.filter(p => p.at <= t + 1e-9);
+      const share = inn.length ? Math.min(1, (Math.min(FRAME_W_V, Math.max(...inn.map(p => p.x1))) - Math.max(0, Math.min(...inn.map(p => p.x0)))) / FRAME_W_V)
+        * Math.min(1, (Math.min(bottom, Math.max(...inn.map(p => p.y1))) - Math.max(top, Math.min(...inn.map(p => p.y0)))) / (bottom - top)) : 0;
+      if (t >= EMPTY_MAX_S) low = Math.min(low, share);
+      if (share < HALF_FILL_MIN) { if (start === null) start = t; } else close(t);
+    }
+    close(sp.dur);
+    if (worst) out.push(`${sp.id}: the half ${half} the caption band is near empty from ${worst[0].toFixed(1)} to ${worst[1].toFixed(1)} s (its pieces fill ${Math.round(low * 100)} % of it, at least ${HALF_FILL_MIN * 100}, max ${EMPTY_MAX_S} s; orch-halfempty-fullcards): grow the drawing there (refs 85-90 % wide) or keep the face pane`);
+  }
+  return out;
+}
+
 // band fill (observe, 2026-12-01, house-style 9): in 9:16 the references fill the band above the face with their cards
 // (EricWTech card 940x680 in a 960x930 band = 0.72 of it); one wide card 300 px tall in that band reads as a slide. The
 // share = drawn pieces' box x the largest camera scale, over the free area. Below FILL_MIN: narrower pieces (the camera
@@ -876,7 +905,7 @@ async function main() {
       bad.push(...emptyProblems(all, rects, cam, sceneSafe(sp)));
       bad.push(...hangingProps(sp), ...stiffDrawings(sp), ...stateProblems(sp));
       (failsOnHoleAndHero(sp) ? bad : fill).push(...heroProblems(all, texts, cam));
-      bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
+      bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...halfFillProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();
     }
     for (const sp of floats) {  // the html as render.mjs puts it on the page
