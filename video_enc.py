@@ -36,7 +36,9 @@ class Encoder:
 
 
 def x264(proxy: bool) -> Encoder:
-    preset = ["-preset", "ultrafast", "-crf", "30"] if proxy else ["-preset", "medium", "-crf", "18"]
+    # a preview at crf 18, not 30 (U12, eed4aa0; assemble.py SEG_ENC note): at crf 30 every keyframe pulses (2.80x > the
+    # smooth_check 1.8x bar); 18fb6d2 brought crf 30 back and the long dry of 2026-12-06 failed smooth_check at 3.03x
+    preset = ["-preset", "ultrafast", "-crf", "18"] if proxy else ["-preset", "medium", "-crf", "18"]
     return Encoder("x264", [], "", ["-c:v", "libx264", *preset, "-pix_fmt", "yuv420p"])
 
 
