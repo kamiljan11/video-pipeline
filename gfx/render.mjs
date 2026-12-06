@@ -58,7 +58,9 @@ const html = sp => {
   if (sp.type === 'lower') return lowerHtml(sp);  // "define": true = term + definition (gfx/cards_lib.mjs, ledger plan2:L12)
   if (sp.type === 'list') return listHtml(sp);  // "upto" / "dim_done": one stacked list (cards_lib, plan2:L8)
   if (sp.type === 'note') return noteHtml(sp);  // caveat / pointer in the corner away from the face (cards_lib, plan2:L21)
-  if (sp.type === 'end') return `<div class="endc"><div class="t">${prose(sp.text)}</div><div class="bar"></div><div class="s">${prose(sp.sub)}</div>${endBrand(sp)}</div>`;
+  // "over_face" (orch-reopen-black-end-card 2026-12-06, NOTES_LOG 149): the 9:16 end card lies over the last face frame (the
+  // tail), a scrim from the bottom under the words, as the ref shorts end; without it the dark board covers the frame
+  if (sp.type === 'end') return `<div class="endc${sp.over_face ? ' over' : ''}"><div class="t">${prose(sp.text)}</div><div class="bar"></div><div class="s">${prose(sp.sub)}</div>${endBrand(sp)}</div>`;
   // the icon says the action: a bell only on a subscribe card (Kamil 2026-11-15 note 52: a bell on "Higher Mind za darmo ·
   // link w opisie" made no sense), a link icon on a card that sends to a link; spec "icon" (a lucide name) overrides
   if (sp.type === 'cta') {
@@ -90,14 +92,26 @@ const WIN = { x: 140, y: 110, w: 1720, view: 1060 };  // 16:9 canvas; the face p
 // "split_full" (ledger S19, gfx_types.SPLIT_FULL): the card in the top 1080x960, its source line ending above the captions on the seam at y 960
 const WIN_V = { split: { x: 60, y: 110, w: 960, view: 760 }, split_full: { x: 60, y: 100, w: 960, view: 600 }, full: { x: 50, y: 230, w: 980, view: 780 } };
 const CHROME = 122;  // tab row 64 + address bar 58 (template.html .web .top/.addr)
+// "safe_h" outside its range or off a 9:16 full web card: checked with the other bad fields before any page is captured
+// (pg-review run3 code-2), and again where the card is drawn
+function safeHProblem(sp) {
+  const v = sp.canvas === 'v', layout = sp.layout ?? 'split';
+  return sp.safe_h !== undefined && !(v && layout === 'full' && Number.isFinite(sp.safe_h) && sp.safe_h >= 300 && sp.safe_h <= 1700)
+    ? `"${sp.id}": safe_h = 300..1700 px, only on a 9:16 full web card, got ${JSON.stringify(sp.safe_h)}` : null;
+}
 function web(sp) {
+  const v = sp.canvas === 'v', layout = sp.layout ?? 'split';
+  // "safe_h" (a full page kept above a caption level; build_edl now refuses a full page with one, K99): it draws from y 130, its window +
+  // source line end within safe_h, over the caption band (frame check orch-caption-over-source 2026-12-05)
+  const bad = safeHProblem(sp);
+  if (bad) throw new Error(bad);
   const base = `${outDir}/web/${keyOf(specFile, sp)}`;
   if (!fs.existsSync(`${base}.json`)) throw new Error(`no capture for "${sp.id}": run gfx/webshot.mjs first`);
-  const v = sp.canvas === 'v', layout = sp.layout ?? 'split', W = v ? WIN_V[layout] : WIN;
+  const W = !v ? WIN : sp.safe_h !== undefined ? { ...WIN_V.full, y: 130, view: Math.round(sp.safe_h - CHROME - 52) } : WIN_V[layout];
   if (!W || (!v && sp.layout !== undefined)) throw new Error(`"${sp.id}": layout "split" or "full", only on a 9:16 card (canvas "v"), got ${JSON.stringify(sp.layout)}`);
   const m = JSON.parse(fs.readFileSync(`${base}.json`, 'utf8'));
   const z = v ? vZoom(m, W.w) : { s: W.w / m.width, x0: 0 };
-  const shown = v ? z : { height: m.height * z.s, rects: m.rects.map(([x, y, w, h]) => [x * z.s, y * z.s, w * z.s, h * z.s]) };
+  const shown = v ? z : { height: m.height * z.s, rects: m.rects.map(([x, y, w, h]) => [x * z.s, y * z.s, w * z.s, h * z.s]), text: (m.text ?? []).map(([y, h]) => [y * z.s, h * z.s]) };
   const mo = motion(shown, W.view, sp.dur), id = sp.id.replace(/[^\w-]/g, '_');
   const anim = mo.scroll ? `animation:ws_${id} ${mo.scroll}s cubic-bezier(.45,0,.2,1) ${mo.start}s both` : '';
   let markAt; try { markAt = markTimes(mo, shown.rects.length, sp.read_along, sp.dur); } catch (e) { throw new Error(`"${sp.id}": ${e.message}`); }  // L16b
@@ -258,7 +272,7 @@ function webStamp(sp) {
   return crypto.createHash('sha1').update(JSON.stringify([sp, keyOf(specFile, sp), captured])).digest('hex');
 }
 // a new-feature card with a bad field stops the run by name before any page opens (cards_lib checkCard)
-const badCards = specs.flatMap(sp => { try { checkCard(sp); return []; } catch (e) { return [`FAILED gfx ${sp.id}: ${e.message}`]; } });
+const badCards = specs.flatMap(sp => { try { checkCard(sp); const h = sp.type === 'web' && safeHProblem(sp); if (h) throw new Error(h); return []; } catch (e) { return [`FAILED gfx ${sp.id}: ${e.message}`]; } });
 if (badCards.length) { badCards.forEach(m => console.error(m)); process.exit(1); }
 // "web" cards need their capture first (network): webshot.mjs skips the ones already captured, fails loudly otherwise
 if (specs.some(s => s.type === 'web')) {

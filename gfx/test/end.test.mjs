@@ -54,3 +54,29 @@ test('a logo file that is not there stops the render with its name', { skip: noC
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /FAILED gfx end: logo .*missing\.png not found/);
 });
+
+// alpha of the frame's pixel at (x, y) at t (rgba)
+const alphaAt = (mov, t, x, y) => {
+  const raw = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(t), '-i', mov, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'],
+    { maxBuffer: 64 * 1024 * 1024 });
+  return raw[(y * 1080 + x) * 4 + 3];
+};
+
+test('"over_face": the 9:16 end card leaves the top of the frame clear (the face shows), without it the board covers it (NOTES_LOG 149)',
+  { skip: noChrome }, () => {
+    const { r, gfx } = run([{ ...card, id: 'over', canvas: 'v', over_face: true }, { ...card, id: 'board', canvas: 'v' }], false);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(alphaAt(path.join(gfx, 'over.mov'), 1.6, 540, 300) < 30, 'over the face: the top is see-through');
+    assert.ok(alphaAt(path.join(gfx, 'board.mov'), 1.6, 540, 300) > 200, 'the plain card is an opaque board');
+    assert.ok(alphaAt(path.join(gfx, 'over.mov'), 1.6, 540, 1800) > 150, 'the scrim under the words is dark');
+  });
+
+test('"safe_h" outside 300..1700 or not on a 9:16 full web card stops the render by name, before any page is captured', () => {
+  for (const [extra, why] of [[{ canvas: 'v', layout: 'full', safe_h: 200 }, 'below 300'], [{ canvas: 'v', layout: 'split', safe_h: 900 }, 'split'],
+    [{ safe_h: 900 }, '16:9']]) {
+    const { r, gfx } = run([{ id: 'w', type: 'web', dur: 3, url: 'https://example.com/', find: 'x', ...extra }], false);
+    assert.ok(!fs.existsSync(path.join(gfx, 'web')), 'no capture tried');
+    assert.notEqual(r.status, 0, why);
+    assert.match(r.stderr, /"w": safe_h = 300\.\.1700 px, only on a 9:16 full web card/, why);
+  }
+});
