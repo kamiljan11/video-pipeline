@@ -651,6 +651,20 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         f = short(mine, "<svg>scales</svg>"); self.assertTrue(f.own_drawings()[0])
         self.assertIn("unreadable", f.warns[0][1])  # a broken neighbour is said, not silently passed
 
+    def test_the_robot_is_not_the_picture_of_every_thought(self):  # Kamil 2026-12-05 robots everywhere (NOTES_LOG 137)
+        R, O = '<svg><circle data-motif="robot"/></svg>', "<svg>coin</svg>"
+        def run(svgs, plan_extra=None):
+            ovs = [{"id": f"s{i}", "at": i * 9, "dur": 8} for i in range(len(svgs))]
+            specs = [{"id": f"s{i}", "type": "scene", "els": [{"k": "prop", "svg": v}]} for i, v in enumerate(svgs)]
+            f = self.film(ovs, specs); f.plan.update(plan_extra or {})
+            return f.motif_share()
+        ok, detail = run([R, R, R, O])
+        self.assertFalse(ok); self.assertIn("3/4", detail)  # D1 before: a robot on 4 of 4 cards
+        self.assertTrue(run([R, O, R, O])[0])  # the hook and the payoff
+        self.assertIn("not judged", run([R, R, R])[1])
+        self.assertTrue(run([R, R, R, R], {"motif_exempt": "accepted by Kamil before the gate"})[0])
+        self.assertFalse(run([R, R, R, R], {"motif_exempt": "x"})[0])  # a reason, not a word
+
     def test_scene_map_holds_the_drawing_to_the_thoughts(self):  # Kamil 2026-12-04: draw what is said, not 2-3 fixed ways
         ovs = [{"id": "s0", "at": 0, "dur": 9}]
         specs = [{"id": "s0", "type": "scene", "els": [{"id": "h", "k": "head", "at": 0.1}, {"id": "n", "k": "stat", "at": 2.0},

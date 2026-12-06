@@ -253,10 +253,13 @@ def flat_under_cards(segs: list[dict], ovs: list[dict], min_overlap: float = 0.2
     acc, flat = 0.0, []
     for sg in segs:
         d = sg["out"] - sg["in"]
-        if sg.get("zoom", 1.0) != 1.0 and any(
-                (o.get("split") or o.get("corner") or o.get("layout") == "split_full")
-                and min(o["at"] + o.get("dur", 0), acc + d) - max(o["at"], acc) >= min(min_overlap, d)
-                for o in ovs):
+        boxes = [o for o in ovs if (o.get("split") or o.get("corner") or o.get("layout") == "split_full")
+                 and min(o["at"] + o.get("dur", 0), acc + d) - max(o["at"], acc) >= min(min_overlap, d)]
+        z = sg.get("zoom", 1.0)
+        # a punch on the full-screen face that is back at 1.0 before the first box of its shot (build_edl emph) stays
+        if isinstance(z, dict) and z.get("keys") and boxes and z["keys"][-1][1] == 1.0 and z["keys"][-1][0] <= min(o["at"] for o in boxes) - acc + 1e-6:
+            acc += d; continue
+        if z != 1.0 and boxes:
             sg["zoom"] = 1.0
             flat.append(f"{sg['in']:.2f}")
         acc += d

@@ -349,6 +349,7 @@ for sg in out:
     acc += d
 # ---- animated zooms: slow drift on long shots, quick punch on emphasis words ----
 EMPH = P.get("emph", []); BEAT_FX = None
+PUNCH_GAP_S = 0.9  # a punch holds at least ~0.55 s at its level before it goes back for a card
 if "beats" in P:  # intent grammar (style/grammar.json): every punch comes from a detected moment, see beatfx.py
     from beatfx import plan_beat_fx
     EMPH, BEAT_FX = plan_beat_fx(P, W, out, ovs, specs, src2out)
@@ -388,10 +389,22 @@ for em in sorted(EMPH, key=lambda e: e.get("word", e.get("near", 0))) if BEAT_FX
             if PODCAST_PUNCH:
                 WORD_PUNCHES.append({"t": round(max(acc_e, t_out - 0.12), 3), "amt": em.get("amt", 0.2), "speed": em.get("speed", 0.3)})
                 print("emph", em.get("find", em.get("word")), "film", round(t_out, 2), "(podcast)"); break
-            hit = [o["id"] for o in ovs if side_box(o["id"]) and o["at"] < seg_end and o["at"] + o["dur"] > t_out - 0.2]
-            if hit: print("emph skipped (box on screen)", em.get("find", em.get("word")), hit); break
+            hits = [o for o in ovs if side_box(o["id"]) and o["at"] < seg_end and o["at"] + o["dur"] > t_out - 0.2]
             base = sg["zoom"]["a"] if isinstance(sg["zoom"], dict) else sg["zoom"]
             t0 = max(0.0, t_src - sg["in"] - 0.12, em.get("min_t0", 0.0))  # min_t0: hook never on the first frame (beatfx)
+            # a face beat and its card in one shot (one keep, a pause under plan pads mingap): the punch goes in on the word and
+            # back to the shot's level before the card comes (D1 2026-12-05: every face beat shared its shot with a card, 0
+            # punches); a card already on screen, a shot with its own zoom move or under PUNCH_GAP_S to the card: skipped
+            box_at = min((o["at"] for o in hits), default=None)
+            if box_at is not None and not isinstance(sg["zoom"], dict) and box_at - acc_e >= t0 + em.get("speed", 0.3) + PUNCH_GAP_S:
+                # the face under a split card is never zoomed (framing.flat_under_cards): the punch starts and ends at 1.0
+                base = 1.0 if P.get("vertical") and not P.get("zoom_on_split") else base
+                top, back = round(min(base + em.get("amt", 0.2), 1.38), 3), round(box_at - acc_e - 0.05, 3)
+                sg["zoom"] = {"a": base, "b": top, "t0": round(t0, 3), "t1": round(t0 + em.get("speed", 0.3), 3),
+                              "keys": [[0.0, base], [round(t0, 3), base], [round(t0 + em.get("speed", 0.3), 3), top], [round(back - 0.35, 3), top], [back, base]]}
+                PUNCHED.add(k)
+                print("emph", em.get("find", em.get("word")), "seg", k, "(back before", hits[0]["id"] + ")"); break
+            if hits: print("emph skipped (box on screen)", em.get("find", em.get("word")), [o["id"] for o in hits]); break
             if BEAT_FX is not None and k in PUNCHED:  # editing grammar: next moment in the same long shot = snap back to the shot's level, punch again
                 z = sg["zoom"]; keys = z.get("keys") or [[0.0, z["a"]], [z["t0"], z["a"]], [z["t1"], z["b"]]]
                 t0 = max(t0, keys[-1][0] + 0.2)
@@ -610,6 +623,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if P.get("caption_level") is not None:
         for o in ovs:
             sp = specs.get(o["id"], {})
+            if sp.get("type") in ("web", "meme") and sp.get("canvas") == "v" and sp.get("layout") == "full":
+                # a full-screen page / meme is a picture like a scene: the captions never sit on its text (frame check
+                # orch-caption-over-source 2026-12-05: 'W KWIETNIU TEGO' over the study's title, 'RZĄDOWY INSTYTUT' over its
+                # button). A web card with "safe_h" draws its window + source line from y 130 within it (gfx/render.mjs WIN_V)
+                # and a page kept above the captions leaves the half under them empty, dark paper behind the captions (frame
+                # check D6 2026-12-05 19-24 s, same in D1 "strona" and D2 "zrodlo"; Kamil K95: the face or a filled card, no
+                # empty half-screens): a 9:16 page or meme in a short with one caption level is "split_full", the cut-out face
+                # (face_box + breakout, NOTES_LOG 89) under it
+                sys.exit(f"{o['id']}: a full-screen {sp['type']} stops above the captions at {P['caption_level']} and the half under them "
+                         "stays empty (Kamil: the face or a filled card, no empty half-screens): use layout \"split_full\" with the face tile")
             if sp.get("type") != "scene" or sp.get("canvas") != "v":
                 continue
             cb = sp.get("caption_band")
@@ -690,6 +713,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         # note 4c8190ed19); it starts the next line instead
         if len(grp) > 1 and re.match(r'^["„«]', grp[-1][2]) and not re.search(r'["”»][.?!,:]*$', grp[-1][2]):
             grp.pop(); i -= 1
+        # a quote split over two lines left a dangling closing mark ('"MAM ŚWIETNY' + 'POMYSŁ"', frame check orch-quote-split-d2
+        # 2026-12-05): a short quote is kept whole on its line when it fits the 18 characters, else its marks are dropped from
+        # the captions (the words stay; the card shows the quote)
+        opened = next((k for k, x in enumerate(grp) if re.match(r'^\s*["„«]', x[2])), None)
+        if opened is not None and not any(re.search(r'["”»][.?!,:]*$', x[2].strip()) for x in grp[opened:]):
+            close = next((j for j in range(i, min(i + 4, len(kept))) if re.search(r'["”»][.?!,:]*$', kept[j][2].strip())), None)
+            if close is not None and len(" ".join(x[2].strip() for x in grp + kept[i:close + 1])) <= 18 and len(grp) + close + 1 - i <= 4:
+                grp += kept[i:close + 1]; i = close + 1
+            elif close is not None:
+                grp[opened][2] = re.sub(r'^(\s*)["„«]', r'\1', grp[opened][2])
+                kept[close][2] = re.sub(r'["”»]', '', kept[close][2])
         key = key_word(grp) if EMPH_CAP == "key" else None
         keyed[0] += 1; keyed[1] += key is not None
         for j, w in enumerate(grp):  # karaoke-style: current word in accent colour

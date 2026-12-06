@@ -155,6 +155,29 @@ class BuildEdlSplitTest(unittest.TestCase):
                 r = self.build({**full, "caption_band": bad}, caption_level=1090)
                 self.assertNotEqual(r.returncode, 0); self.assertIn("caption_band", r.stderr)
 
+    def test_a_punch_on_a_face_word_goes_back_before_the_card_of_its_shot(self):  # D1 2026-12-05: 0 punches, every face beat shared a shot
+        r = self.build({"canvas": "v"}, gfx=[{"id": "w1", "word": 2, "lead": 0}], emph=[{"word": 0, "amt": 0.12}])
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("back before w1", r.stdout)
+        edl = json.loads((self.d / "edl.json").read_text())
+        (o,) = edl["overlays"]; (sg,) = edl["segments"]
+        keys = sg["zoom"]["keys"]
+        self.assertAlmostEqual(keys[2][1], keys[0][1] + 0.12, places=3)  # in on the word
+        self.assertEqual(keys[-1][1], keys[0][1]); self.assertLessEqual(keys[-1][0], o["at"])  # back at the shot's level before the card
+        # a card that comes too soon after the word: no punch (it would snap back at once)
+        r = self.build({"canvas": "v"}, gfx=[{"id": "w1", "word": 1, "lead": 0}], emph=[{"word": 0, "amt": 0.12}])
+        self.assertIn("emph skipped (box on screen)", r.stdout)
+
+    def test_a_full_screen_page_leaves_no_empty_half_under_the_captions(self):  # NOTES_LOG 138 + 146 (K99)
+        # orch-caption-over-source: a full page ran through the captions; kept above them (safe_h) it left the half under
+        # them empty (D6 2026-12-05 19-24 s): with one caption level a 9:16 page or meme is split_full with the face tile
+        page = {"type": "web", "canvas": "v", "layout": "full"}
+        for sp in (page, {**page, "safe_h": 860}, {"type": "meme", "canvas": "v", "layout": "full"}):
+            r = self.build(sp, caption_level=1090, memes=sp["type"] == "meme")
+            self.assertNotEqual(r.returncode, 0); self.assertIn("split_full", r.stderr); self.assertIn("empty", r.stderr)
+        tile = {"layout": "split_full", "face_box": [90, 1400, 900, 520], "breakout": 340, "face_anchor": 0.45}  # the shorts' TILE
+        self.assertEqual(self.build({**page, **tile}, caption_level=1090).returncode, 0)
+        self.assertEqual(self.build(page).returncode, 0)  # no caption level (an old short): nothing to hold
+
     def test_a_card_a_blink_after_its_cut_starts_on_it_except_in_a_podcast_short(self):  # NOTES_LOG 95
         self.assertIn("moved onto its cut", self.build({"canvas": "v"}, lead=-0.55).stdout + "")
         o = json.loads((self.d / "edl.json").read_text())["overlays"][0]

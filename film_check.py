@@ -1041,6 +1041,23 @@ class Film:
             bad += [f"{mine[k]}: {k} already drawn in {d.name}" for k in sorted(mine.keys() & theirs)]
         return not bad, "; ".join(bad[:6]) or f"{len(mine)} drawings, none in the {seen} other shorts beside this one"
 
+    def motif_share(self, min_scenes: int = 4, max_share: float = 0.5):
+        """Kamil 2026-12-05 ("czy bedzie uparty na obrazki robotow? w serii fajnie ze w jednym filmie trzyma sie stylu", "Yes, add
+        the gate"; orchestrator note orch-recycled-robot "rysowal od nowa, chyba ze do kontekstu pasuje", NOTES_LOG 137): the
+        robot of paper_art (marked data-motif="robot") is the AI of a story, not the picture of every thought. With >= min_scenes
+        drawn scenes, the robot is on at most max_share of them. Plan "motif_exempt": "<why, >= 20 chars>" for a film Kamil
+        accepted before the gate"""
+        scenes = [(o["id"], sp) for o, sp in self.scene_specs()
+                  if any(isinstance(e, dict) and e.get("k") == "prop" for e in sp.get("els") or [])]
+        robot = [i for i, sp in scenes if any(isinstance(e, dict) and e.get("k") == "prop" and 'data-motif="robot"' in str(e.get("svg", ""))
+                                              for e in sp.get("els") or [])]
+        why = self.plan.get("motif_exempt")
+        if isinstance(why, str) and len(why.strip()) >= 20: return True, f"exempt: {why.strip()[:120]}"
+        if len(scenes) < min_scenes: return True, f"{len(scenes)} drawn scenes < {min_scenes}: not judged (robot on {len(robot)})"
+        ok = len(robot) <= max_share * len(scenes)
+        return ok, (f"the robot on {len(robot)}/{len(scenes)} drawn scenes ({', '.join(robot)})" + ("" if ok else
+                    f" > {max_share:.0%}: draw the other thoughts as what they are (a dial, a coin, a reader), keep the robot for the AI's own moments"))
+
     def scene_variety(self, min_scenes: int = 4, max_share: float = 0.4, min_kinds: int = 3, max_run: int = 2):
         """Kamil 24.11 dry8 (24:35 "system jest tylko zbudowany na 2 typach ekranow, trzeba to rozbudowac", 28:54 "znowu ten sam
         nudny styl rysowania"; 11 of 15 scenes were a flow of arrows): the main picture of a scene (its most used own piece
