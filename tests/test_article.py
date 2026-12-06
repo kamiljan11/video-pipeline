@@ -359,7 +359,8 @@ class ConfirmTest(unittest.TestCase):
         git("clone", "-q", str(self.bare), str(self.repo), cwd=d)
         git("config", "user.name", "t", cwd=self.repo); git("config", "user.email", "t@t", cwd=self.repo)
         fmt = self.repo / "node_modules" / ".bin" / "prettier"; fmt.parent.mkdir(parents=True)  # the site's formatter, a no-op here
-        fmt.write_text(f'#!/bin/sh\necho "$@" >> {d / "prettier.args"}\n'); fmt.chmod(0o755)
+        # it also reports whether the token is readable in its parent's starting environment (/proc/<ppid>/environ)
+        fmt.write_text(f'#!/bin/sh\necho "$@" >> {d / "prettier.args"}\ntr "\\\\0" "\\\\n" < /proc/$PPID/environ | grep -c tok-SECRET >> {d / "prettier.leak"}\nexit 0\n'); fmt.chmod(0o755)
         self.bin = d / "bin"; self.bin.mkdir()
         self.calls = d / "gh.args"
 
@@ -389,7 +390,8 @@ class ConfirmTest(unittest.TestCase):
         bot = git("show", f"blog/bramki-dla-agenta:{P.BOT}", cwd=self.bare)  # the site's bot test wants every post and the count
         self.assertIn("2 posts so far", bot); self.assertIn("kamiljan.com/blog/bramki-dla-agenta (", bot)
         self.assertIn(P.POSTS, (self.repo.parent / "prettier.args").read_text())
-        self.assertIn('"/blog/bramki-dla-agenta")', git("show", f"blog/bramki-dla-agenta:{P.BLOG_E2E}", cwd=self.bare))  # newest first  # the site's lint formats as an error
+        self.assertIn('"/blog/bramki-dla-agenta")', git("show", f"blog/bramki-dla-agenta:{P.BLOG_E2E}", cwd=self.bare))  # newest first
+        self.assertEqual((self.repo.parent / "prettier.leak").read_text().split(), ["0"])  # token not in the parent's /proc environ
 
     def test_a_failure_before_the_push_leaves_nothing_behind(self):
         self.site(posts="no anchor\n")  # the site changed: add_post refuses after the worktree exists

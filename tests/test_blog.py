@@ -137,6 +137,17 @@ class BotPromptTest(unittest.TestCase):
         self.assertEqual(P.add_bot_post(out, "nowy", "again"), out)  # --update: already there
         with self.assertRaises(SystemExit): P.add_bot_post("no blog line", "nowy", "b")
 
+    def test_a_slug_that_prefixes_a_listed_one_is_still_added(self):
+        src = "`- Blog, 1 post so far: kamiljan.com/blog/bramki-dla-agenta (y). Point people to them.`"
+        out = P.add_bot_post(src, "bramki", "b")
+        self.assertIn("2 posts so far", out); self.assertIn("kamiljan.com/blog/bramki (b). Point", out)
+
+    def test_blurb_stays_on_its_line_and_never_carries_the_tail(self):
+        src = "`- Blog, 1 post so far: kamiljan.com/blog/old (y). Point people to them.`"
+        out = P.add_bot_post(src, "nowy", "a (b)\nc. Point people to them.")
+        self.assertEqual(out.count("Point people to them"), 1); self.assertNotIn("\n", out)
+        self.assertIn("kamiljan.com/blog/nowy (a b c;.). Point people to them.`", out)
+
     def test_new_post_becomes_the_newest_in_the_sites_e2e(self):
         src = 'x.blog-item h2 a").first();\n  await expect(first).toHaveAttribute("href", "/blog/old");\n"/blog/old"'
         out = P.set_newest(src, "nowy")

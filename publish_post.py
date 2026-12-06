@@ -38,7 +38,8 @@ SITEMAP = "public/sitemap.xml"
 OG_SPEC = "e2e/og-meta.spec.ts"
 BLOG_E2E = "e2e/blog.spec.ts"  # asserts the newest post is first on /blog
 NEWEST = re.compile(r'(\.blog-item h2 a"\)\.first\(\);\s*await expect\(first\)\.toHaveAttribute\("href", "/blog/)([^"]+)("\))')
-BOT = "src/server/bot.prompt.ts"  # the site's chat bot must name every post and their count (bot.prompt.test.ts)
+BOT = "src/server/bot.prompt.ts"
+TOKEN_FD = "PUBLISH_TOKEN_FD"  # shed_token: the pipe the token comes on after the re-exec  # the site's chat bot must name every post and their count (bot.prompt.test.ts)
 BOT_COUNT = re.compile(r"(\d+) posts? so far")
 BOT_TAIL = ". Point people to them"
 WEBP_Q = 82
@@ -171,13 +172,14 @@ def add_og_page(src: str, slug: str) -> str:
 def add_bot_post(src: str, slug: str, blurb: str) -> str:
     """the bot's prompt learns the new post: its URL with a one-line English blurb, and the count goes up by one"""
     url = f"kamiljan.com/blog/{slug}"
-    if url in src: return src
+    if re.search(re.escape(url) + r"(?![a-z0-9-])", src): return src  # whole slug: "bramki" is not in ".../bramki-dla-agenta"
     m = BOT_COUNT.search(src)
-    if not m or BOT_TAIL not in src: sys.exit(f"{BOT}: the blog line ('N posts so far' ... '{BOT_TAIL}') not found; the site changed, update publish_post.py")
+    tail = src.find(BOT_TAIL, m.end()) if m else -1  # the tail of THIS line, not an earlier one (or one inside a blurb)
+    if not m or tail < 0: sys.exit(f"{BOT}: the blog line ('N posts so far' ... '{BOT_TAIL}') not found; the site changed, update publish_post.py")
     n = int(m.group(1)) + 1
-    safe = blurb.replace("\\", "").replace("`", "'").replace("${", "$ {")  # the prompt is a JS template literal
-    src = src[: m.start()] + f"{n} post{'' if n == 1 else 's'} so far" + src[m.end():]
-    return src.replace(BOT_TAIL, f" and {url} ({safe}){BOT_TAIL}", 1)
+    # the prompt is a JS template literal; the blurb sits in "( )" on one line and never carries the line's own tail
+    safe = re.sub(r"[()\s]+", " ", blurb.replace("\\", "").replace("`", "'").replace("${", "$ {")).replace(BOT_TAIL.strip(), ";").strip()
+    return src[: m.start()] + f"{n} post{'' if n == 1 else 's'} so far" + src[m.end(): tail] + f" and {url} ({safe})" + src[tail:]
 
 
 def set_newest(src: str, slug: str) -> str:
@@ -190,6 +192,26 @@ def prettier(wt: Path, *rel: str) -> None:
     """the site's own formatter on the files we wrote (its lint runs prettier as an error); needs the site's node_modules"""
     if (wt / "node_modules" / ".bin" / "prettier").exists(): run(str(wt / "node_modules" / ".bin" / "prettier"), "--write", *rel, cwd=wt)
     else: sys.exit(f"{wt}: no node_modules/.bin/prettier (npm ci in the site clone): its lint would fail on our entry")
+
+
+def shed_token(argv: list[str]) -> None:
+    """os.environ.pop is not enough: /proc/<pid>/environ keeps the environment we started with, readable by every child
+    of the same user (ffmpeg, the site's prettier and hooks; security review 2026-12-06). With --confirm we re-exec once,
+    the token on an inherited pipe instead of in the environment."""
+    tok = os.environ.get("GITHUB_Token")
+    if not tok or "--confirm" not in argv: return
+    r, w = os.pipe()
+    os.write(w, tok.encode()); os.close(w)  # a token fits the pipe buffer: no deadlock
+    os.set_inheritable(r, True)
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_Token"} | {TOKEN_FD: str(r)}
+    os.execve(sys.executable, [sys.executable, str(Path(__file__).resolve()), *argv], env)
+
+
+def take_token() -> str | None:
+    """the token from shed_token's pipe (closed before any child starts), else from the environment (main() called in-process)"""
+    fd = os.environ.pop(TOKEN_FD, None)
+    if fd is None: return os.environ.pop("GITHUB_Token", None)
+    with os.fdopen(int(fd), "rb") as f: return f.read().decode() or None
 
 
 def redact(text: str, token: str | None) -> str:
@@ -254,9 +276,9 @@ def main(argv: list[str]) -> int:
     entry = ts_post(a, slug)
     if "--confirm" not in argv:
         print(f"dry run{' (update: the published post gets the film)' if update else ''}{' (no film yet)' if no_video else ''}: branch {'blog/' + slug + ('-video' if update else '')} on {GH_REPO}, {len(pics)} pictures -> public/blog/{slug}/*.webp, "
-              f"{POSTS} +{entry.count(chr(10)) + 1} lines, {SITEMAP} +1 url, {OG_SPEC} +1 page. Add --confirm to open the PR.")
+              f"{POSTS} +{entry.count(chr(10)) + 1} lines, {SITEMAP} +1 url, {OG_SPEC} +1 page, {BOT} + bot entry{"" if update else f", {BLOG_E2E} newest"}, prettier. Add --confirm to open the PR.")
         return 0
-    token = os.environ.pop("GITHUB_Token", None)  # out of the environment every child inherits (ffmpeg, git commit + the site's hooks)
+    token = take_token()
     if not token: sys.exit("GITHUB_Token not set: run through python3 ~/infisical/infisical_bridge.py run --secrets GITHUB_Token -- ...")
     tail = "-video" if update else ""  # the update gets its own branch: blog/<slug> was merged and may be deleted
     wt, branch = repo.parent / f"comfy-blog-{slug}{tail}", f"blog/{slug}{tail}"
@@ -276,7 +298,7 @@ def main(argv: list[str]) -> int:
         # only our own quality hooks are trusted (the git-hooks folder of PG), nothing else under it: a temp dir there passed
         # as trusted (test failed when TMPDIR sat in that folder)
         # the hooks git runs on our side of a push, not only pre-push (security review 2026-11-07: reference-transaction);
-        # the site's pre-commit ran before the token entered any environment, so it may stay
+        # the site's pre-commit runs with the token on a closed pipe, out of every environment (shed_token), so it may stay
         live = [h for h in PUSH_HOOKS if (hooks / h).is_file() and os.access(hooks / h, os.X_OK)]
         if live and hooks.resolve() != PG_HOOKS.resolve():
             sys.exit(f"{hooks}: the site's own {', '.join(live)} (a push hook would run with the token in its environment); read it, then push by hand")
@@ -305,4 +327,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    shed_token(sys.argv[1:])
     sys.exit(main(sys.argv[1:]))
