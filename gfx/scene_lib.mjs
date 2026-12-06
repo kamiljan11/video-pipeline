@@ -97,7 +97,7 @@ const WAVES = [['M0 120 C 180 60 360 180 540 120 C 720 60 900 180 1080 120 C 126
   ['M0 100 C 240 40 480 160 720 100 C 960 40 1200 160 1440 100', 2]];
 const wave = ([d, sw], i) => `<div class="fw fw${i + 1}">${[0, 1].map(() => `<svg viewBox="0 0 1440 240" preserveAspectRatio="none"><path d="${d}" fill="none" stroke-width="${sw}" vector-effect="non-scaling-stroke"/></svg>`).join('')}</div>`;
 export const FLOW_BG = `<div class="flowbg"><i class="au au1"></i><i class="au au2"></i>${WAVES.map(wave).join('')}</div>`;
-const FLOW_CSS = `<style>.scene .flowbg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+const FLOW_CSS = `<style>.scene .flowbg{position:absolute;inset:0;overflow:hidden;pointer-events:none}.scene.side.paper .flowbg{opacity:.5}
 .scene .flowbg .au{position:absolute;width:80%;aspect-ratio:1;border-radius:50%;filter:blur(90px)}
 .scene .flowbg .au1{left:-20%;top:-12%;background:radial-gradient(circle,rgba(34,211,238,.30),transparent 62%);animation:flau1 16s ease-in-out infinite}
 .scene .flowbg .au2{right:-18%;bottom:-12%;background:radial-gradient(circle,rgba(8,145,178,.24),transparent 62%);animation:flau2 20s ease-in-out infinite}
@@ -1539,8 +1539,11 @@ const EXPLAIN_CSS = `<style>
 const PAPER_CSS = `<style>
 .scene.paper{background:#f4f3ee;background-image:none}
 /* paper beside the speaker (long 2026-12-06 stills): the dark see-through board under paper ink made the sub and the
-   outlines dark on dark; the paper look gets a paper board */
-.scene.side.paper .board{background:rgba(244,243,238,.96);border-color:rgba(22,24,29,.10)}
+   outlines dark on dark; the paper look gets a paper board, see-through (Kamil 2026-12-06 on the long DRY: "jak pokazujesz
+   po mojej stronie cos to zaaplikuj przezroczystosc dla okienka"): .76 lets the room show and keeps the ink on light */
+.scene.side.paper .board{background:rgba(244,243,238,.76);border-color:rgba(22,24,29,.10)}
+/* ... and the paper sheet itself (.scene.paper, clipped to the board) must not cover it again: only the board's .76 */
+.scene.side.paper{background-color:transparent}
 .scene.paper.bggrid{background-image:linear-gradient(#e6e5de 1.5px,transparent 1.5px),linear-gradient(90deg,#e6e5de 1.5px,transparent 1.5px);background-size:26px 26px}
 .scene.paper .win .pi,.scene.paper .file .pi,.scene.paper .code .pi,.scene.paper .tbx{background:#fff;border:2px solid #e2e0d8;border-radius:16px;box-shadow:0 14px 40px rgba(40,36,20,.08)}
 .scene.paper .tb{border-bottom-color:#ecebe4;color:#2a2c31}.scene.paper .tb svg{stroke:#6b6f76}

@@ -149,7 +149,8 @@ test('a 16:9 side scene sits on a board right of the speaker, see-through elsewh
   // paper ink needs a paper board: dark on the see-through dark board was unreadable (long 2026-12-06 stills)
   const hp = scene({ ...sp, look: 'paper' }, esc, icon);
   assert.match(hp, /class="scene side col paper"/);
-  assert.match(hp, /\.scene\.side\.paper \.board\{background:rgba\(244,243,238,\.96\)/);
+  assert.match(hp, /\.scene\.side\.paper \.board\{background:rgba\(244,243,238,\.76\)/);
+  assert.match(hp, /\.scene\.side\.paper\{background-color:transparent\}/);  // the opaque paper sheet would hide the see-through board
   for (const [more, want] of [[{ layout: 'split' }, '"layout" = "side"'], [{ layout: 'side', cam: 'none' }, '"cam": "none" has no place']])
     assert.ok(checkScene(ok([{ k: 'chip', x: 0, y: 0, text: 'x' }], more)).some(b => b.includes(want)), want);
 });
