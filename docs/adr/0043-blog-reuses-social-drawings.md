@@ -39,6 +39,9 @@ published before the film without a hole the reader sees (25 %); (5) small cost 
   after `blog_ready.py fill <url>`: `publish_post.py --update` replaces the entry on branch `blog/<slug>-video`. Merge stays
   Kamil's phrase.
 
+**Metryka:** pasma mierza podobienstwo struktury do refow z dowodem zasiegu, nie wynik u naszego czytelnika. Wlasnej
+metryki po publikacji (wejscia, czas czytania, kontakt) ten ADR nie wprowadza; to osobna decyzja, gdy beda 3 artykuly.
+
 **Koszt cykliczny:** per article one `art_plan.json` (~10 lines) and an inkscape build (~10 s); bands refreshed by
 `blog_ref.py capture` + `bands` when the niche changes.
 

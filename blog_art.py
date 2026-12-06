@@ -170,7 +170,7 @@ def build_one(folder: Path, p: dict, paper: str) -> dict:
     for s, src in zip(svgs, sources, strict=True):
         if bad := art_problems(s): raise ValueError(f"{out}: {src['art']}: {'; '.join(bad)}")
     rasterise(frame(svgs, paper), folder / out)
-    return {"out": out, **rec, "sources": sources, "alt": alt, "width": W, "height": H}
+    return {"out": out, **rec, "sources": sources, "alt": alt, "width": W, "height": H, "sha256": sha(folder / out)}
 
 
 def build(folder: Path) -> list[dict]:
@@ -195,6 +195,8 @@ def check(folder: Path) -> list[str]:
             if x.get("t") != "img": continue
             r = man.get(x.get("src"))
             if r is None: bad.append(f"({lang}) picture {x.get('src')!r}: not made by blog_art (no reuse / fresh record)"); continue
+            png = folder / str(x.get("src"))
+            if not png.is_file() or sha(png) != r.get("sha256"): bad.append(f"({lang}) picture {x['src']}: missing or changed since the build (run blog_art.py build)")
             if len(str(x.get("alt", ""))) < MIN_ALT: bad.append(f"({lang}) picture {x['src']}: alt more than {MIN_ALT - 1} chars")
             if not x.get("width", 0) > x.get("height", 0): bad.append(f"({lang}) picture {x['src']}: landscape for the blog, got {x.get('width')} x {x.get('height')}")
     for r in man.values():

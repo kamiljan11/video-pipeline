@@ -23,6 +23,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import blog_art
+import blog_ready
 from article_check import problems
 
 REPO = Path.home() / "src" / "comfy-container"
@@ -90,10 +92,14 @@ FILM_LINK = re.compile(r"\[([^\]]+)\]\(#film\)")
 
 def unmark(b: dict) -> dict:
     """before the film is up its draft links "[label](#film)" go out as plain words (no link to nowhere)"""
-    plain = lambda t: FILM_LINK.sub(r"\1", str(t))
-    blocks = [{**x, **({"text": plain(x["text"])} if "text" in x else {}), **({"items": [plain(i) for i in x["items"]]} if "items" in x else {})}
-              for x in b["blocks"]]
-    return {**b, "lead": plain(b.get("lead", "")), "blocks": blocks}
+    def plain(v):  # every string of the body (lead, title, description, text, caption, items): no field is left out
+        if isinstance(v, str): return FILM_LINK.sub(r"\1", v)
+        if isinstance(v, list): return [plain(i) for i in v]
+        if isinstance(v, dict): return {k: plain(i) for k, i in v.items()}
+        return v
+    out = plain(b)
+    assert isinstance(out, dict)
+    return out
 
 
 def entry_span(src: str, slug: str) -> tuple[int, int] | None:
@@ -192,7 +198,9 @@ def main(argv: list[str]) -> int:
     repo = Path(opt(argv, "--repo") or REPO)
     words = opt(argv, "--words")
     remote = opt(argv, "--remote") or f"https://github.com/{GH_REPO}.git"
-    bad = problems(folder, Path(words) if words else None)
+    w = Path(words) if words else None
+    # an article on the ADR-0043 path (it has art_plan.json) goes through every blog gate: refs bands, pictures, slot
+    bad = blog_ready.gates(folder, w)[0] if (folder / blog_art.PLAN).exists() else problems(folder, w)
     if bad: print("\n".join(bad)); sys.exit("article_check failed: fix the article first")
     a = json.loads((folder / "article.json").read_text(encoding="utf-8"))
     slug = a["slug"]

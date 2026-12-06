@@ -1,5 +1,6 @@
 """blog_ref.py (refs with proof of reach, bands), blog_art.py (post/carousel drawings re-used as blog pictures),
 blog_ready.py (video slot + ready gate) and the slot in article_check / publish_post; no network"""
+import email.message
 import json
 import shutil
 import subprocess
@@ -97,9 +98,18 @@ class PicturesTest(unittest.TestCase):
         self.assertEqual(P.pictures(a), ["a.png", "cover.png", "frame.png"])
 
 
+class UnmarkTest(unittest.TestCase):
+    def test_no_film_marker_survives_in_any_field(self):
+        b = {"lead": "[film](#film)", "description": "x [a](#film)", "blocks": [{"t": "img", "src": "a.png", "caption": "see [the film](#film)"},
+                                                                               {"t": "list", "items": ["[f](#film)"]}]}
+        out = json.dumps(P.unmark(b), ensure_ascii=False)
+        self.assertNotIn("#film", out)
+        self.assertIn("see the film", out)
+
+
 class FetchTest(unittest.TestCase):
     def test_get_retries_a_network_error_or_5xx_once_and_not_a_404(self):
-        err = lambda code: urllib.error.HTTPError("https://x", code, "e", None, None)  # type: ignore[arg-type]
+        err = lambda code: urllib.error.HTTPError("https://x", code, "e", email.message.Message(), None)
         with mock.patch.object(R.time, "sleep"):
             for side, calls in ((urllib.error.URLError("dns"), 2), (err(503), 2), (err(404), 1)):
                 with mock.patch.object(R.urllib.request, "urlopen", side_effect=side) as u, self.assertRaises(urllib.error.URLError):
@@ -248,6 +258,31 @@ class SlotTest(unittest.TestCase):
         self.assertTrue(any("the long is not up yet" in x for x in bad))
         self.assertNotEqual(BR.load(self.d).get("status"), "ready")
 
+    def test_mark_writes_ready_only_when_every_gate_is_green_and_the_slot_filled(self):
+        self.draft()
+        with mock.patch.object(BR, "gates", return_value=([], [], "filled")):
+            self.assertEqual(BR.mark(self.d, None), [])
+        self.assertEqual(BR.load(self.d)["status"], "ready")
+        with mock.patch.object(BR, "gates", return_value=(["blog_ref: lead_words = 90"], [], "filled")):
+            self.assertEqual(BR.mark(self.d, None), ["blog_ref: lead_words = 90"])
+
+    def test_cli_return_codes(self):
+        self.draft()
+        with mock.patch.object(BR, "gates", return_value=([], ["w"], "pending")):
+            self.assertEqual(BR.main(["status", str(self.d)]), 0)
+        with mock.patch.object(BR, "gates", return_value=(["x"], [], "pending")):
+            self.assertEqual(BR.main(["status", str(self.d)]), 1)
+            self.assertEqual(BR.main(["mark", str(self.d)]), 1)
+        self.assertEqual(BR.main(["status", str(self.d), "--words"]), 2)  # a flag without its file is usage, not a traceback
+        self.assertEqual(BR.main(["fill", str(self.d), "https://example.com/v"]), 1)
+        self.assertEqual(BR.main(["fill", str(self.d), YT]), 0)
+
+    def test_gates_report_an_unreadable_bands_file(self):
+        self.draft()
+        with mock.patch.object(BR.blog_ref, "BANDS", self.d / "missing.json"):
+            bad, _, _ = BR.gates(self.d, None)
+        self.assertTrue(any("not readable" in x for x in bad), bad)
+
     def test_embed_state_wants_one_slot_per_language(self):
         a = self.draft()
         a["body"]["en"]["blocks"] = [x for x in a["body"]["en"]["blocks"] if x["t"] != "youtube"]
@@ -283,6 +318,9 @@ class SlotTest(unittest.TestCase):
         r = run("--no-video")
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("(no film yet)", r.stdout)
         self.assertNotEqual(run("--update").returncode, 0)  # --update needs the URL
+        (self.d / BA.PLAN).write_text(json.dumps({"pictures": []}))  # on the blog path every blog gate runs before a PR
+        r = run("--no-video")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("blog_art", r.stdout)
 
 
 if __name__ == "__main__":

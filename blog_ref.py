@@ -163,6 +163,7 @@ def _get(url: str, limit: int = MAX_PAGE) -> bytes:
     for attempt in (1, 2):  # one retry: a passing DNS or network hiccup is not a missing ref
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:  # https checked above
+                if not r.geturl().startswith("https://"): raise ValueError(f"{url}: redirected off https to {r.geturl()}")
                 data = r.read(limit + 1)
             break
         except urllib.error.HTTPError as e:  # a 4xx is the answer (no retry), a 5xx or 429 may pass
@@ -283,10 +284,11 @@ def check(article: dict, b: dict, lang: str = "pl") -> tuple[list[str], list[str
 
 def main(argv: list[str]) -> int:
     if len(argv) >= 3 and argv[0] == "capture":
-        for r in capture(Path(argv[1]), argv[2:]):
+        got = capture(Path(argv[1]), argv[2:])
+        for r in got:
             hn = r.get("hn") or {}
             print(f"{'REF ' if r['ok'] else 'no  '} {hn.get('points')} pts {hn.get('comments')} comm  {r['url']}  ({r['why']})")
-        return 0
+        return 0 if any(r.get("hn") for r in got) else 1  # every URL failed (network down?) is not a refresh
     if len(argv) == 2 and argv[0] == "measure":  # re-measure the saved pages after a change of measure_html
         for f in sorted(Path(argv[1]).glob("*.json")):
             r = json.loads(f.read_text(encoding="utf-8"))

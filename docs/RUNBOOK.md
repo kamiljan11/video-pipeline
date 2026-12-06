@@ -101,3 +101,16 @@ Film z `"music_source": "ace"` w `edl.json` (albo `"source": "ace"` w `render/mu
 | enkoder obrazu | domyślnie `VP_ENCODER=auto`: h264_vaapi CQP 16 na GPU, gdy `/dev/dri/renderD128` jest dostępny (plik 1,6-2x większy: 1,6x long, 2x short), inaczej libx264 z powodem na stderr; `VP_ENCODER=x264` = sam CPU. Co liczyło: linia `assemble: video encoder ...` w logu; błąd VAAPI = `assemble: the VAAPI encode failed ...` i cały obraz jeszcze raz na libx264 (`... (fallback)`). Skrypty spoza Pythona: `python3 video_enc.py` = wybór jako JSON |
 | render szybciej / mniej RAM | `VP_WINDOW_JOBS=N` okien etapu 2 naraz (domyślnie 2 = ~20 GB, ~10 GB na okno; 1 = po kolei, ~9-10 GB, jedyny wariant pod `MemoryMax=16G`; 4 = ~50 GB; limit pamięci daje tylko unit systemd `vp-*` w heavy.slice, `run_v4.sh` wprost nie ma limitu). Szybciej: `powerprofilesctl launch -p performance -r render -- bash run_v4.sh ...` (+15-72 %, profil wraca sam) |
 | inny węzeł GPU | `VP_VAAPI_DEVICE=/dev/dri/renderD129` (enkoder); whisper używa urządzenia Vulkan 0 |
+
+## Blog: artykuł przed filmem, wideo po (`blog_ready.py`, ADR-0043)
+
+1. Folder artykułu: `article.json` (szkic, `"youtube": null`, jeden blok `youtube` z `"id": null` na język, linki do filmu
+   jako `[etykieta](#film)`) + `art_plan.json` (obrazki `from` rysunków postów/karuzel albo `fresh` z `why`).
+2. `python3 blog_art.py build <folder>` -> PNG 1600x900 + `art_manifest.json` (sha źródeł i PNG).
+3. `python3 blog_ready.py status <folder> --words <słowa filmu>`: 0 blocking (embed `pending` jest OK przed filmem).
+4. Publikacja tekstu: `python3 ~/infisical/infisical_bridge.py run --secrets GITHUB_Token -- python3 publish_post.py <folder> --no-video --words <json> --confirm`
+   -> PR `blog/<slug>` na kamiljan11/comfy-container; publish_post z `art_plan.json` przepuszcza tylko przy zielonym `blog_ready`.
+   Merge = fraza Kamila (Vercel wdraża main).
+5. Film na YouTube: `blog_ready.py fill <folder> <url>` (URL w slocie i we wszystkich `(#film)`), potem `publish_post.py <folder> --update --confirm`
+   (gałąź `blog/<slug>-video`, wpis podmieniony w miejscu, cały tekst z `article.json`), `blog_ready.py mark <folder>` -> `"status": "ready"`.
+6. Wycofanie po merge: revert PR na comfy-container.

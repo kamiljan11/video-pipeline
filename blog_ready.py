@@ -74,13 +74,9 @@ def fill(folder: Path, url: str) -> str:
     a["youtube"] = url
     for s in slots(a).values():
         for x in s: x["id"] = m.group(1)
-    link = f"]({url})"  # the draft's [label](#film) links become the film's URL
-    for b in (a.get("body") or {}).values():
-        b["lead"] = str(b.get("lead", "")).replace(article_check.FILM_MARK, link)
-        for x in b.get("blocks", []):
-            if "text" in x: x["text"] = str(x["text"]).replace(article_check.FILM_MARK, link)
-            if "items" in x: x["items"] = [str(i).replace(article_check.FILM_MARK, link) for i in x["items"]]
-            if "caption" in x: x["caption"] = str(x["caption"]).replace(article_check.FILM_MARK, link)
+    link = f"]({url})"  # the draft's [label](#film) links become the film's URL, in every string of the body
+    swap = lambda v: v.replace(article_check.FILM_MARK, link) if isinstance(v, str) else [swap(i) for i in v] if isinstance(v, list) else {k: swap(i) for k, i in v.items()} if isinstance(v, dict) else v
+    a["body"] = swap(a.get("body") or {})
     save(folder, a)
     return m.group(1)
 
@@ -96,6 +92,7 @@ def mark(folder: Path, words: Path | None) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    if "--words" in argv and argv.index("--words") + 1 >= len(argv): print(__doc__, file=sys.stderr); return 2
     words = Path(argv[argv.index("--words") + 1]) if "--words" in argv else None
     args = [x for i, x in enumerate(argv) if not x.startswith("--") and (i == 0 or argv[i - 1] != "--words")]
     if len(args) == 2 and args[0] == "status":
