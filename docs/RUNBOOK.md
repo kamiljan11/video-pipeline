@@ -35,10 +35,14 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
   filmu (świeży agent albo człowiek), jego werdykty `python3 cold_read.py record <folder> <verdicts.json>` -> `cold_read.json`
   (sha tekstów). Brak, nieaktualny albo „niejasny” = problem w ig_check / post_check.
 - Kanały: LinkedIn + YouTube (zakładka Posty); Instagrama nie postujemy (Kamil 2026-12-06), `ig_check` pilnuje tylko slajdów
-  karuzeli. Post YouTube = te same słowa co LinkedIn: `python3 yt_post.py make <folder>...` -> `youtube_post.json` (linia
-  „link w komentarzu” -> link do filmu, `{{LONG_URL}}` do publikacji, potem `yt_post.py fill <url> <folder>...`). Bramka
-  `yt_post.py check` (rozjazd z linkedin.json, hashtagi, brak linku, obrazy wg `style/platform_limits.json` "youtube_post")
-  jest w `film_check` out.posts. Obraz na YouTube: `node gfx/post_gfx.mjs --square` / `carousel_gfx.mjs --square` rysują
+  karuzeli. Post YouTube = osobny format (ADR-0044): `<folder>/youtube.json` {"text": krótko, ~40 słów, 2 akapity,
+  "images": 1-2 z grafika.png / slide_NN.png}, potem `python3 yt_post.py make <folder>...` -> `youtube_post.json` (dokłada
+  linię „Cały film: {{LONG_URL}}”; bez youtube.json bierze tekst LinkedIn). Bramka `yt_post.py check [--words <base.cw.json>]`
+  (rozjazd ze źródłem, liczby z filmem, hashtagi, link, świeżość kwadratów, limity `style/platform_limits.json`
+  "youtube_post", pasma `style/yt_post_bands.json`) jest w `film_check` out.posts. Refy YouTube:
+  `python3 yt_ref.py capture ~/Dane/ref-yt-posts/<data> @kanal...` (publiczna zakładka Posty, bez logowania, pauza 4 s)
+  -> `python3 yt_ref.py bands ~/Dane/ref-yt-posts/<data>`; najbliższy ref: `python3 yt_ref.py closest <refy> <folder>`.
+  Stan 2026-12-06: 85 refów z 27 kanałów (blokuje). Obraz na YouTube: `node gfx/post_gfx.mjs --square` / `carousel_gfx.mjs --square` rysują
   kwadrat z tych samych danych (`grafika_1x1.png`, `slide_NN_1x1.png`) tylko gdy rysunek nie wychodzi mniejszy niż w 4:5
   z marginesami; inaczej `yt_post.py make` dokłada marginesy. Publikacja LinkedIn: `linkedin.py check` odmawia, póki w tekście
   albo pierwszym komentarzu jest `{{LONG_URL}}`; najpierw `yt_post.py fill <url> <folder>...` (oba pliki), potem

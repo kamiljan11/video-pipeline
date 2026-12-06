@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["VP_CAROUSEL_BANDS"] = str(Path(__file__).parent / "no_ref_bands.json")  # stub slides: no ref gate (carousel_ref, ADR-0042); subprocesses inherit it
+os.environ["VP_YT_POST_BANDS"] = str(Path(__file__).parent / "no_ref_bands.json")  # stub post: no YouTube ref gate (yt_ref, ADR-0044)
 os.environ["VP_COLD_READ"] = "off"  # fixtures are not real posts; cold_read has its own tests
 import test_article  # an article folder that passes article_check
 import test_ig_check  # an Instagram carousel that passes ig_check

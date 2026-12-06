@@ -46,7 +46,7 @@ import thumb_check  # the long thumbnails as the feed shows them
 import timeline  # film time of a source time: the one place (frame-exact pieces)
 import title_check  # the A/B/C titles of the long
 import waivers  # Kamil's own words for a rule he set aside (short end_card)
-import yt_post  # the YouTube post of each LinkedIn post: the same words, the film's link (Kamil 2026-12-06)
+import yt_post  # the YouTube post of each LinkedIn post: its own words (youtube.json) or the LinkedIn ones (Kamil 2026-12-06)
 
 ROOT = Path(__file__).resolve().parent
 CHECKLIST = ROOT / "style" / "checklist.json"
@@ -1665,7 +1665,8 @@ class Out:
             if not (d / "post.md").exists(): bad.append(f"{pid}: no post.md")
             bad += [f"{pid}: {p}" for p in post_check.problems(d, wf)]
             self.warns += [("out.posts", f"{pid}: {w}") for w in post_check.warnings(d)]  # the graphic alone (OCR, contrast) and the text habits
-            yb, yw = yt_post.check(d)  # one format for LinkedIn and YouTube posts: youtube_post.json made from linkedin.json
+            # the YouTube post: its own words (youtube.json) or the LinkedIn ones, its numbers held against the film too
+            yb, yw = yt_post.check(d, post_check.article_said(wf) if wf else None)
             bad += [f"{pid}: youtube post: {p}" for p in yb]
             self.warns += [("out.posts", f"{pid}: youtube post: {w}") for w in yw]
         bad += self.publish_days(want)

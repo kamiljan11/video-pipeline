@@ -1,5 +1,6 @@
 """yt_post.py: the YouTube post from the LinkedIn post's words (Kamil 2026-12-06: one format for LinkedIn and YouTube)."""
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -19,9 +20,23 @@ class YtPostTest(unittest.TestCase):
         self.d = Path(self.t.name)
         (self.d / "linkedin.json").write_text(json.dumps({"text": LI, "hashtags": [], "first_comment": "Cały film: {{LONG_URL}}"}))
         Image.new("RGB", (1080, 1350), "white").save(self.d / "grafika.png")
+        self.bands = Path(self.t.name) / "bands.json"  # no refs: the band gate says nothing (its own tests are below)
+        self.bands.write_text(json.dumps({"mode": "calibration", "proven": 0, "authors": 0, "bands": {}}))
+        self._env = os.environ.get(Y.BANDS_ENV); os.environ[Y.BANDS_ENV] = str(self.bands)
 
     def tearDown(self):
+        if self._env is None: os.environ.pop(Y.BANDS_ENV, None)
+        else: os.environ[Y.BANDS_ENV] = self._env
         self.t.cleanup()
+
+    def test_the_youtube_refs_band_blocks_only_when_it_is_strong_enough(self):
+        Y.make(self.d)
+        band = {"text_words": {"p25": 3, "med": 5, "p75": 8, "dir": "max", "n": 9}}  # our test post has 11 words
+        self.bands.write_text(json.dumps({"mode": "calibration", "proven": 9, "authors": 5, "bands": band}))
+        self.assertTrue(any("text_words 11" in b and "p75 8" in b for b in Y.check(self.d)[0]))
+        self.bands.write_text(json.dumps({"mode": "calibration", "proven": 9, "authors": 3, "bands": band}))
+        bad, warn = Y.check(self.d)
+        self.assertFalse(any("text_words" in b for b in bad)); self.assertTrue(any("warn only" in w for w in warn))
 
     def test_the_same_words_with_the_film_link_in_place_of_the_comment_pointer(self):
         Y.make(self.d)
@@ -114,6 +129,26 @@ class YtPostTest(unittest.TestCase):
         yt["text"] = yt["text"].replace("abc123def45", "zzz999zzz99"); (self.d / Y.FILE).write_text(json.dumps(yt))
         self.assertTrue(any("is not the film" in b for b in Y.check(self.d)[0]))
         self.assertEqual(Y.main(["fill", "https://youtu.be/abc123def45", str(self.d / "nope")]), 1)
+
+    def test_an_own_youtube_text_and_picked_slides_make_the_post(self):  # Kamil 2026-12-06: a format of its own per platform
+        (self.d / "grafika.png").unlink()
+        for i in (1, 2, 3): Image.new("RGB", (1080, 1350)).save(self.d / f"slide_{i:02d}.png")
+        (self.d / Y.SOURCE).write_text(json.dumps({"text": "Krótko: AI zgaduje.\n\nA Ty?", "images": ["slide_01.png", "slide_03.png"]}))
+        Y.make(self.d)
+        yt = json.loads((self.d / Y.FILE).read_text())
+        self.assertEqual(yt["text"], "Krótko: AI zgaduje.\n\nA Ty?\n\nCały film: {{LONG_URL}}")  # the link line added
+        self.assertEqual(yt["images"], ["yt_01.png", "yt_02.png"])
+        self.assertEqual(Y.check(self.d)[0], [])
+        (self.d / Y.SOURCE).write_text(json.dumps({"text": "Inny tekst.", "images": ["slide_01.png", "slide_03.png"]}))
+        self.assertTrue(any("drifted from youtube.json" in b for b in Y.check(self.d)[0]))
+        (self.d / Y.SOURCE).write_text(json.dumps({"text": "x", "images": ["../linkedin.json"]}))
+        self.assertTrue(any("not a grafika.png / slide_NN.png" in b for b in Y.check(self.d)[0]))
+        (self.d / Y.SOURCE).write_text(json.dumps({"text": "W 7 krokach.", "images": ["slide_01.png"]}))
+        Y.make(self.d)
+        self.assertTrue(any("film does not say: 7" in b for b in Y.check(self.d, said={"3"})[0]))
+        self.assertTrue(Y.fill("https://youtu.be/abc123def45", self.d))
+        self.assertIn("abc123def45", json.loads((self.d / Y.FILE).read_text())["text"])
+        self.assertFalse(any("drifted" in b for b in Y.check(self.d)[0]))  # a filled link is the same post
 
     def test_no_file_is_a_problem(self):
         self.assertIn("no youtube_post.json", Y.check(self.d)[0][0])

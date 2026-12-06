@@ -1,4 +1,4 @@
-# ADR-0043: YouTube posts from the LinkedIn text, square pictures from the same data
+# ADR-0043: YouTube posts from the LinkedIn text, square pictures from the same data (text part replaced by ADR-0044)
 
 Data: 2026-12-06 | Status: przyjete (Kamil 2026-12-06, sesja postów VIDEO 2) | Drzwi: dwukierunkowe | Przeglad: 2027-01-06
 
