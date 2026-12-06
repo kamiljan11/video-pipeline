@@ -236,6 +236,29 @@ class AcceptedTest(unittest.TestCase):
         self.assertEqual(accepted.r_end_card({}, {"overlays": [{"id": "e", "dur": 2.0}]}, [{**board[0], "over_face": True}], ""), [])
         self.assertEqual(accepted.r_end_card({}, {"overlays": [{"id": "e", "dur": 2.0}]}, [{"id": "e", "type": "end"}], ""), [])  # 16:9 long: its board
 
+    def test_a_card_line_is_the_idea_not_the_caption_under_it(self):  # orch-card-echoes-caption-09 2026-12-06 (NOTES_LOG 151)
+        def dlg(a, b, t):
+            return f"Dialogue: 0,0:00:{a:05.2f},0:00:{b:05.2f},Cap,,0,0,0,,{{\\an5\\pos(540,1090)}}{t}"
+        ass = "\n".join([dlg(3.0, 3.6, "WIĘC JEST TO"), dlg(3.6, 4.4, "TEŻ TAKI AI"), dlg(4.4, 5.2, "{\\c&HC4E22D&}KONTROLNY")])
+        edl = {"overlays": [{"id": "c", "at": 2.0, "dur": 4.0}]}
+        say = {"k": "say", "id": "s", "words": [["Więc", 1.0], ["to", 1.4], ["AI", 2.2], ["*kontrolny*", 2.8]]}
+        card = lambda e, canvas="v": [{"id": "c", "type": "scene", "canvas": canvas, "els": [e]}]
+        bad = accepted.r_card_echoes_caption({}, edl, card(say), ass)
+        self.assertEqual(len(bad), 1); self.assertIn("repeats the caption", bad[0]); self.assertIn("'s'", bad[0])
+        echo_text = {"k": "text", "id": "t", "t": "taki AI *kontrolny*", "at": 1.6}
+        self.assertEqual(len(accepted.r_card_echoes_caption({}, edl, card(echo_text), ass)), 1)
+        idea = {"k": "text", "id": "t", "t": "AI *kontroluje* AI", "at": 1.6}  # the idea, one word shared with the speech
+        self.assertEqual(accepted.r_card_echoes_caption({}, edl, card(idea), ass), [])
+        self.assertEqual(accepted.r_card_echoes_caption({}, edl, card(say, canvas="h"), ass), [])  # 16:9 long: no captions under cards
+        later = {"k": "text", "id": "t", "t": "więc jest to", "at": 0.0}  # said 1 s after the line has gone: not next to it
+        self.assertEqual(accepted.r_card_echoes_caption({}, {"overlays": [{"id": "c", "at": 0.0, "dur": 2.0}]}, card(later), ass), [])
+        self.assertEqual(accepted.r_card_echoes_caption({}, edl, card({"k": "text", "id": "t", "t": "AI", "at": 2.5}), ass), [])  # one word: a label
+        pause = "\n".join([dlg(30.0, 31.0, "WIĘC JEST TO")])  # captions read, none under the card: a pause, measured, no echo
+        self.assertEqual(accepted.r_card_echoes_caption({}, edl, card(say), pause), [])
+        no_caps = accepted.r_card_echoes_caption({}, edl, card(idea), "")  # nothing read is not a pass
+        self.assertEqual(len(no_caps), 1); self.assertIn("cannot be checked", no_caps[0])
+        self.assertEqual(accepted.r_card_echoes_caption({}, edl, card(idea, canvas="h"), ""), [])  # 16:9 long: no captions, nothing to check
+
     def test_voice_rules_never_pass_what_they_cannot_measure(self):  # pg-review 2026-12-06 code-2: silent skip
         src = self.wav([(1.0, True)])
         past = {"sources": {"A": src}, "segments": [{"src": "A", "in": 3.0, "out": 4.0}]}  # the piece lies past the file's end

@@ -354,6 +354,62 @@ def r_sentence_start(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
 FIRST_WORD_S = 0.1  # s: how much of a keep's first word a piece may start after (a soft onset, a breath)
 
 
+ECHO_SHARE = 0.6  # this share of a card line's words in the caption shown with it = the card repeats the speech
+ECHO_AFTER_S = 1.0  # a caption that follows the line this soon still reads next to it
+
+
+def _norm_words(t: str) -> list[str]:
+    """words of a card line or caption, lower case, markers and punctuation off; one-letter words do not count"""
+    t = re.sub(r"\{[^}]*\}|\\N", " ", t).lower()
+    return [w for w in re.findall(r"[^\W\d_]+|\d+", t) if len(w) > 1]
+
+
+def _cap_times(ass: str) -> list[tuple[float, float, set[str]]]:
+    """(start, end, words) of every caption line (style Cap)"""
+    def sec(x: str) -> float:
+        h, m, s_ = x.split(":"); return int(h) * 3600 + int(m) * 60 + float(s_)
+    out = []
+    for ln in ass.splitlines():
+        if ln.startswith("Dialogue:") and ",Cap," in ln:
+            f = ln.split(",", 9)
+            out.append((sec(f[1]), sec(f[2]), set(_norm_words(f[9]))))
+    return out
+
+
+def r_card_echoes_caption(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """a 9:16 card line (a "say" or "text" piece) is the idea, never the words the caption under it is saying
+    (orch-card-echoes-caption-09: finale 09 typed "Więc to AI" while the caption said it)"""
+    caps = _cap_times(ass)
+    at = {o.get("id"): o.get("at", 0.0) for o in edl.get("overlays", [])}
+    out = []
+    lined = [sp["id"] for sp in specs if sp.get("type") == "scene" and sp.get("canvas") == "v" and sp.get("id") in at
+             and any(e.get("k") in ("say", "text") for e in sp.get("els", []))]
+    if not caps:  # nothing measured is not a pass (pg-review 2026-12-06 run4): a short's cards with lines and no caption read
+        return [f"cards {', '.join(map(repr, lined))} have lines but no caption (style Cap) was read: the echo cannot be checked"] if lined else []
+    for sp in specs:
+        if sp.get("type") != "scene" or sp.get("canvas") != "v" or sp.get("id") not in at:
+            continue
+        for e in sp.get("els", []):
+            if e.get("k") == "say" and isinstance(e.get("words"), list) and e["words"]:
+                text, t0, t1 = " ".join(str(w[0]) for w in e["words"]), min(w[1] for w in e["words"]), max(w[1] for w in e["words"])
+            elif e.get("k") == "text" and isinstance(e.get("t"), str):
+                text, t0 = e["t"], float(e.get("at", 0) or 0); t1 = t0
+            else:
+                continue
+            words = set(_norm_words(text))
+            if len(words) < 2:
+                continue
+            win_start, win_end = at[sp["id"]] + t0, at[sp["id"]] + t1 + ECHO_AFTER_S
+            # captions were read (caps non-empty), so an empty window is measured: the line sits in a pause of the
+            # speech, nothing is said under it and it cannot echo the caption (pg-review run5 code-1)
+            said = set().union(*[w for s0, s1, w in caps if s0 < win_end and s1 > win_start])
+            share = len(words & said) / len(words)
+            if share >= ECHO_SHARE:
+                out.append(f"card {sp['id']!r} {e.get('k')} {e.get('id', '')!r}: {text!r} at {win_start:.2f} s repeats the caption "
+                           f"({round(share * 100)} % of its words are said under it): draw the idea, not the spoken words")
+    return out
+
+
 def r_first_word_in_cut(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     """own D7 review 2026-12-06: whisper stretched 'działa.' (1478) over 'Czasami całą' (1479-1480), build_edl began the last
     piece after the word before it ended, and the short opened its last sentence on 'noc'; no gate saw it, only the
@@ -536,6 +592,7 @@ RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (134, "cięcie nie ucina słowa w trakcie (bez chamskiego ucięcia)", r_cut_in_voice),
     (135, "kawałek zaczyna się od początku zdania (bez chamskich przeskoków)", r_sentence_start),
     (148, "kawałek nie gubi pierwszego słowa zdania (zły czas w transkrypcie)", r_first_word_in_cut),
+    (151, "tekst karty to idea, nie słowa, które mówi napis pod nią", r_card_echoes_caption),
     (111, "subtelne ruchome tło pod rysunkiem", r_moving_bg),
     (114, "muzyka nie rozprasza, nie za głośna", r_calm_music),
     (117, "bez długich myślników nigdzie", r_no_long_dash),
