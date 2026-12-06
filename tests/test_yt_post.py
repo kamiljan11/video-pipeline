@@ -91,6 +91,30 @@ class YtPostTest(unittest.TestCase):
         self.assertTrue(any("aspect" in b for b in bad), bad)
         self.assertTrue(any("square" in b for b in bad), bad)
 
+    def test_squares_older_than_their_pictures_or_a_changed_count_fail(self):  # review 2026-12-06 r3 code-1 / data-1
+        import os
+        Y.make(self.d)
+        st = (self.d / "grafika.png").stat().st_mtime
+        os.utime(self.d / "yt_01.png", (st - 60, st - 60))  # the graphic redrawn after make
+        self.assertTrue(any("older than grafika.png" in b for b in Y.check(self.d)[0]))
+        Y.make(self.d)
+        self.assertEqual(Y.check(self.d)[0], [])
+        Image.new("RGB", (1080, 1080)).save(self.d / "grafika_1x1.png")  # a new native square after make
+        os.utime(self.d / "yt_01.png", (st - 60, st - 60))
+        self.assertTrue(any("older than" in b for b in Y.check(self.d)[0]))
+        (self.d / "grafika.png").unlink(); (self.d / "grafika_1x1.png").unlink()
+        for i in (1, 2, 3): Image.new("RGB", (1080, 1350)).save(self.d / f"slide_{i:02d}.png")
+        self.assertTrue(any("1 images vs 3" in b for b in Y.check(self.d)[0]))
+        Y.make(self.d)
+        self.assertEqual(Y.check(self.d)[0], [])
+
+    def test_the_post_links_the_film_in_the_linkedin_comment_and_fill_refuses_a_wrong_folder(self):  # r3 code-2 / code-3
+        Y.make(self.d); Y.fill("https://youtu.be/abc123def45", self.d)
+        yt = json.loads((self.d / Y.FILE).read_text())
+        yt["text"] = yt["text"].replace("abc123def45", "zzz999zzz99"); (self.d / Y.FILE).write_text(json.dumps(yt))
+        self.assertTrue(any("is not the film" in b for b in Y.check(self.d)[0]))
+        self.assertEqual(Y.main(["fill", "https://youtu.be/abc123def45", str(self.d / "nope")]), 1)
+
     def test_no_file_is_a_problem(self):
         self.assertIn("no youtube_post.json", Y.check(self.d)[0][0])
 

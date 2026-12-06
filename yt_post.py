@@ -115,8 +115,21 @@ def check(d: Path) -> tuple[list[str], list[str]]:
     if not FILM_LINK.search(text): bad.append("no link to the film (a YouTube URL or {{LONG_URL}})")
     elif PLACEHOLDER in text: warn.append("{{LONG_URL}} not filled yet: python3 yt_post.py fill <url> after the long is out")
     if "#" in re.sub(r"https?://\S+", "", text): bad.append("hashtags in the text (the LinkedIn rule is 0, the same words go here)")
+    li_url = VIDEO_URL.search(str(li.get("first_comment", "")))
+    for u in FILM_LINK.finditer(text):
+        if li_url and u.group() not in (PLACEHOLDER, li_url.group()):  # review 2026-12-06 r3 code-3: one film, both channels
+            bad.append(f"{u.group()} is not the film in the LinkedIn comment ({li_url.group()}): python3 yt_post.py make")
     imgs = yt["images"]
     if not imgs: bad.append("no image: a YouTube post of a graphic or a carousel shows it")
+    # review 2026-12-06 r3 code-1/data-1: the squares are made from the current pictures, as linkedin.py holds the PDF
+    src = images(d)
+    if len(imgs) != len(src): bad.append(f"{len(imgs)} images vs {len(src)} pictures now in the folder: python3 yt_post.py make")
+    else:
+        for name, s in zip(imgs, src):
+            p = d / name
+            newest = max((q.stat().st_mtime for q in (d / s, d / s.replace(".png", "_1x1.png")) if q.exists()), default=0)
+            if isinstance(name, str) and p.exists() and p.stat().st_mtime < newest:
+                bad.append(f"{name} is older than {s}: python3 yt_post.py make")
     if len(imgs) > lim["images_max"]: bad.append(f"{len(imgs)} images, a YouTube post takes {lim['images_max']}")
     elif len(imgs) > lim["images_warn"]: warn.append(f"{len(imgs)} images: above {lim['images_warn']} some accounts cannot post them (check before posting)")
     for name in imgs:
@@ -153,8 +166,12 @@ def main(argv: list[str]) -> int:
     if cmd == "fill":
         if len(rest) < 2: print("usage: python3 yt_post.py fill <url> <item dir>...", file=sys.stderr); return 2
         url, dirs = rest[0], rest[1:]
-        for a in dirs: print(f"{Path(a).name}: {'filled' if fill(url, Path(a)) else 'nothing to fill'}")
-        return 0
+        rc = 0
+        for a in dirs:
+            if not (Path(a) / "linkedin.json").exists():  # review 2026-12-06 r3 code-2: a mistyped folder is an error, not "nothing"
+                print(f"{a}: no linkedin.json, not a post folder", file=sys.stderr); rc = 1; continue
+            print(f"{Path(a).name}: {'filled' if fill(url, Path(a)) else 'nothing to fill (already filled?)'}")
+        return rc
     rc = 0
     for a in rest:
         bad, warn = check(Path(a))
