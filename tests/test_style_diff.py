@@ -90,5 +90,16 @@ class StyleDiffTest(unittest.TestCase):
         self.assertIn("other 0", out)
 
 
+class HookMotionTest(unittest.TestCase):
+    def test_a_hook_that_stands_still_past_the_refs_fails_unwaived(self):  # NOTES_LOG 155: D2 dry after K105, first movement 0.9 s
+        refs = [{"hook.first_overlay_change_s": v} for v in (0.1, 0.1, 0.2, 0.3, 0.5, 0.64, 0.1, 0.4)]
+        band = style_diff.bands(refs)
+        rows = style_diff.compare({"hook.first_overlay_change_s": 0.9}, band)
+        bad, _ = style_diff.gate(rows, {})
+        self.assertTrue(any(b.startswith("hook.first_overlay_change_s") for b in bad), bad)
+        ok, _ = style_diff.gate(style_diff.compare({"hook.first_overlay_change_s": 0.3}, band), {})  # the head pulse at 0.3 s
+        self.assertFalse(any(b.startswith("hook.first_overlay_change_s") for b in ok), ok)
+
+
 if __name__ == "__main__":
     unittest.main()
