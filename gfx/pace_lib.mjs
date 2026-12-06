@@ -15,6 +15,10 @@ export function pageCount(cpus, load1, env = '') {
   return Math.max(1, Math.min(PAGES_MAX, Math.floor((cpus - load1) / 4)));
 }
 
+// browsers for the pages: one per two pages (each browser has one GPU/compositor process all its pages wait on); stills
+// are quick and stay in one
+export const browsersFor = (pages, stills = false) => (stills ? 1 : Math.max(1, Math.ceil(pages / 2)));
+
 const isTimeout = e => e?.name === 'TimeoutError' || /Timeout \d+ms exceeded/.test(String(e?.message));
 
 // page.screenshot with longer waits on a timeout; any other error, or the last timeout, is thrown with the card id

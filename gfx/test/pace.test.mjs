@@ -79,3 +79,11 @@ test('a card is done for this run: the full render never takes a draft, a draft 
   assert.equal(freshCard(k, k, true, true), true);  // behind card in a draft run: its plain key
   assert.equal(cardSeconds([{ dur: 4 }, { dur: 3, behind: {} }, {}]), 10);
 });
+
+test('one browser per two pages, stills in one', async () => {
+  const { browsersFor } = await import('../pace_lib.mjs');
+  assert.equal(browsersFor(1), 1);
+  assert.equal(browsersFor(6), 3);
+  assert.equal(browsersFor(10), 5);
+  assert.equal(browsersFor(10, true), 1);
+});

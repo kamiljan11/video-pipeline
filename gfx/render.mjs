@@ -15,7 +15,7 @@ import { camKeyframes, colFollow, frameStops, pieceTimes, resolveExtends, scene,
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
 import { esc, icon, prose } from './html_lib.mjs';
-import os from 'os'; import { cardSeconds, diskCheck, freshCard, movArgs, movKey, pageCount, shot } from './pace_lib.mjs';
+import os from 'os'; import { browsersFor, cardSeconds, diskCheck, freshCard, movArgs, movKey, pageCount, shot } from './pace_lib.mjs';
 import { chapHtml, checkCard, listHtml, lowerHtml, noteHtml, usesCardsLib } from './cards_lib.mjs';
 const [specFile, outDir, mode, ...only] = process.argv.slice(2);
 const STILLS = mode === '--stills';
@@ -286,7 +286,8 @@ if (specs.some(s => s.type === 'web')) {
   try { execFileSync('node', [new URL('./webshot.mjs', import.meta.url).pathname, specFile, outDir], { stdio: 'inherit', timeout: limit, killSignal: 'SIGKILL' }); }
   catch { console.error('FAILED gfx: page capture for "web" cards (lines FAILED webshot above)'); process.exit(1); }
 }
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
+const LAUNCH = { executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] };
+const browser = await chromium.launch(LAUNCH);
 // pieces attached to ids get their numbers before any key, still or frame (anchor_lib.mjs, visual upgrade item 2)
 try { await resolveAnchors(specs, opener(browser), esc, icon); } catch (e) { console.error(`FAILED gfx ${e.message}`); await browser.close(); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
@@ -308,7 +309,7 @@ if (accepted && process.env.STILLS !== 'off') {
   for (const sp of refused) console.error(`FAILED gfx ${sp.id}: no accepted still for this version of the card (python3 stills.py <plan.json> --only ${sp.id}, then stills.py accept <plan.json> ${sp.id})`);
   if (refused.length) { await browser.close(); process.exit(1); }
 }
-async function one(sp) {
+async function one(sp, br = browser) {
   // a "web" card's .mov belongs to its spec and to one capture (a new capture of the same page included): either changes
   // -> rendered again. Every other card belongs to its spec: a changed scene, text or timing renders it again (until
   // 2026-11-04 only the theme was in the key, so a retimed scene kept its old .mov unless someone moved it aside).
@@ -318,7 +319,7 @@ async function one(sp) {
   if (!STILLS && fresh(sp, key)) return;
   // canvas "v" = 9:16 graphic for shorts (1080x1920, own layout in template.html under html.v); default 16:9
   const v = sp.canvas === 'v';
-  const page = await browser.newPage({ viewport: v ? { width: 1080, height: 1920 } : { width: 2560, height: 1440 } });
+  const page = await br.newPage({ viewport: v ? { width: 1080, height: 1920 } : { width: 2560, height: 1440 } });
   await page.goto(new URL('./template.html', import.meta.url).href);  // next to this file: a worktree renders with its own template
   if (v) await page.evaluate(() => document.documentElement.classList.add('v'));
   if (THEME) await page.evaluate(css => { for (const [k, val] of Object.entries(css)) document.documentElement.style.setProperty(k, val); }, THEME.css);
@@ -387,8 +388,11 @@ if (!STILLS) {
 // pages from the free cores (gfx/pace_lib.mjs): another job's load means fewer pages, not 30 s timeouts on all of them
 const PAGES = pageCount(os.cpus().length, os.loadavg()[0], process.env.GFX_PAGES ?? '');
 console.log(`gfx pages ${PAGES} (cpus ${os.cpus().length}, load ${os.loadavg()[0].toFixed(1)})`);
-const q = [...specs]; await Promise.all(Array.from({ length: PAGES }, async () => { while (q.length) await one(q.shift()); }));
-await browser.close();
+// one browser per two pages (2026-12-06 dry long: 10 pages in one browser drew ~1 card a minute, its one software-GL
+// process at 75 % was the limit, not the cores)
+const pool = [browser, ...await Promise.all(Array.from({ length: browsersFor(PAGES, STILLS) - 1 }, () => chromium.launch(LAUNCH)))];
+const q = [...specs]; await Promise.all(Array.from({ length: PAGES }, async (_, w) => { while (q.length) await one(q.shift(), pool[w % pool.length]); }));
+await Promise.all(pool.map(b => b.close()));
 // "behind" cards: behind.py cuts the speaker out of each one's alpha (text behind the head); skipped when nothing changed
 if (!STILLS && specs.some(sp => sp.behind)) {
   const PY = path.join(VP, 'matte', '.venv', 'bin', 'python');
