@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { spawnSync } from 'child_process';
-import { focusProblems, emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_, grownRect, KV_GROW, mouseProblems, blankBoxProblems, BLANK_BOX_MAX_S, widthProblems, WIDTH_MIN, blankStartProblems, START_MAX_S, halfFillProblems } from '../scene_check.mjs';
+import { focusProblems, emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_, grownRect, KV_GROW, mouseProblems, blankBoxProblems, BLANK_BOX_MAX_S, widthProblems, WIDTH_MIN, blankStartProblems, START_MAX_S, halfFillProblems, paneFillProblems } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -548,4 +548,22 @@ test('halfFillProblems: each half of a caption-band scene is measured alone (orc
   assert.match(halfFillProblems({ ...sp, caption_band: [0, 1180] }, lone)[0], /cannot be measured/);
   assert.match(halfFillProblems({ ...sp, caption_band: [1000, 1850] }, lone)[0], /cannot be measured/);
   assert.match(halfFillProblems({ ...sp, cam: [{ t: 0, x: 0, y: 0, z: 1 }, { t: 3, x: 0, y: 200, z: 1.2 }] }, lone)[0], /one still camera stop/);
+});
+
+test('paneFillProblems: the drawing under a split card\'s headline is measured without the headline (orch-sparse-split-card-07, K111)', () => {
+  // finale 07 "skrot": the headline spans the width, a 330 px strip comes in at 1.37 s -> the box of all pieces passed
+  const sp = { id: 'skrot', canvas: 'v', dur: 6.4, layout: 'split_full', els: [{ k: 'prop', at: 1.37 }, { k: 'head', at: 0 }] };
+  const safe = { x: 60, y: 130, w: 960, h: 760 }, cam = [[0, 1]];
+  const rects = [{ i: 0, x: 40, y: 250, w: 330, h: 590 }, { i: 1, x: 0, y: 0, w: 900, h: 180 }];
+  const bad = paneFillProblems(sp, rects, cam, safe);
+  assert.equal(bad.length, 1); assert.match(bad[0], /skrot: the drawing under the headline fills 3\d % of its pane from 0\.0/);
+  // the fix: the strip in with the card, a big word beside it -> the pane is drawn from the start
+  const fixed = { ...sp, els: [{ k: 'prop', at: 0.1 }, { k: 'head', at: 0 }, { k: 'big', at: 0.1 }] };
+  assert.deepEqual(paneFillProblems(fixed, [...rects, { i: 2, x: 450, y: 380, w: 500, h: 200 }], cam, safe), []);
+  // a zoomed-out camera shrinks the drawing on the frame: measured after its scale
+  assert.equal(paneFillProblems(fixed, [...rects, { i: 2, x: 450, y: 380, w: 500, h: 200 }], [[0, 0.4]], safe).length, 1);
+  // a build of exactly 1.5 s passes (float steps), a caption-band card is left to halfFillProblems, 16:9 is not measured
+  assert.deepEqual(paneFillProblems({ ...fixed, els: fixed.els.map(e => (e.k === 'head' ? e : { ...e, at: 1.5 })) }, [...rects, { i: 2, x: 450, y: 380, w: 500, h: 200 }], cam, safe), []);
+  assert.deepEqual(paneFillProblems({ ...sp, caption_band: [1000, 1180] }, rects, cam, safe), []);
+  assert.deepEqual(paneFillProblems({ ...sp, canvas: 'h' }, rects, cam, safe), []);
 });

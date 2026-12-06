@@ -446,6 +446,32 @@ export function halfFillProblems(sp, rects) {
   return out;
 }
 
+// pane fill (orch-sparse-split-card-07 2026-12-06, K111): emptyProblems measures the box of ALL pieces, and on a split card the
+// headline alone spans the width, so finale 07 "skrot" passed for ~3 s with its title over a 330 px bar (~6 % of the pane).
+// On a 9:16 card without a caption band (split / corner: the face is in its own pane) the drawing (every piece but the
+// headline and overlays) must fill PANE_FILL_MIN of the pane under the headline, after the camera's scale at that moment;
+// a run under it longer than EMPTY_MAX_S fails the card (the same 1.5 s build as an empty screen)
+export const PANE_FILL_MIN = 0.4;
+export function paneFillProblems(sp, rects, cam, safe) {
+  if (sp.canvas !== 'v' || !(sp.dur > 0) || sp.caption_band !== undefined || !sp.els?.length) return [];
+  const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k));
+  const heads = solid.filter(r => sp.els[r.i].k === 'head'), draw = solid.filter(r => sp.els[r.i].k !== 'head');
+  const scale = t => { let k = cam.length ? cam[0][1] : 1; for (const [ct, ck] of cam) if (ct <= t) k = ck; return k; };
+  let start = null, worst = null, low = 1;
+  const close = t => { if (start !== null && t - start > EMPTY_MAX_S + 1e-6 && (!worst || t - start > worst[1] - worst[0])) worst = [start, t]; start = null; };
+  for (let t = 0; t <= sp.dur + 1e-9; t += 0.1) {
+    const k = scale(t), inn = draw.filter(r => (Number(sp.els[r.i].at) || 0) <= t + 1e-9).map(r => grownRect(sp.els[r.i], r, t));
+    const headH = Math.max(0, ...heads.filter(r => (Number(sp.els[r.i].at) || 0) <= t + 1e-9).map(r => r.h)) * k;
+    const paneH = Math.max(1, safe.h - headH);
+    const share = inn.length ? Math.min(1, (Math.max(...inn.map(r => r.x + r.w)) - Math.min(...inn.map(r => r.x))) * k / safe.w)
+      * Math.min(1, (Math.max(...inn.map(r => r.y + r.h)) - Math.min(...inn.map(r => r.y))) * k / paneH) : 0;
+    if (t >= EMPTY_MAX_S) low = Math.min(low, share);
+    if (share < PANE_FILL_MIN) { if (start === null) start = t; } else close(t);
+  }
+  close(sp.dur);
+  return worst ? [`${sp.id}: the drawing under the headline fills ${Math.round(low * 100)} % of its pane from ${worst[0].toFixed(1)} to ${worst[1].toFixed(1)} s (at least ${PANE_FILL_MIN * 100}, max ${EMPTY_MAX_S} s; orch-sparse-split-card-07): bring the main drawing in with the card, larger`] : [];
+}
+
 // band fill (observe, 2026-12-01, house-style 9): in 9:16 the references fill the band above the face with their cards
 // (EricWTech card 940x680 in a 960x930 band = 0.72 of it); one wide card 300 px tall in that band reads as a slide. The
 // share = drawn pieces' box x the largest camera scale, over the free area. Below FILL_MIN: narrower pieces (the camera
@@ -907,7 +933,7 @@ async function main() {
       bad.push(...clippedWords(all, texts), ...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
       fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
       fill.push(...widthProblems(all, rects, cam));
-      bad.push(...emptyProblems(all, rects, cam, sceneSafe(sp)));
+      bad.push(...emptyProblems(all, rects, cam, sceneSafe(sp)), ...paneFillProblems(all, rects, cam, sceneSafe(sp)));
       bad.push(...hangingProps(sp), ...stiffDrawings(sp), ...stateProblems(sp));
       (failsOnHoleAndHero(sp) ? bad : fill).push(...heroProblems(all, texts, cam));
       bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...halfFillProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
