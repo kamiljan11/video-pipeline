@@ -420,7 +420,12 @@ export function bandProblems(sp, rects) {
 export const HALF_FILL_MIN = 0.4, HALF_BOTTOM = 120, FRAME_H_V = 1920;
 export function halfFillProblems(sp, rects) {
   const b = sp.caption_band, c = Array.isArray(sp.cam) && sp.cam.length === 1 ? sp.cam[0] : null;
-  if (sp.canvas !== 'v' || !(sp.dur > 0) || !Array.isArray(b) || b.length !== 2 || !c || ![c.x, c.y, c.z].every(Number.isFinite)) return [];
+  if (sp.canvas !== 'v' || !(sp.dur > 0) || b === undefined) return [];
+  // a scene it cannot measure is named, not passed (pg-review run8: a bad band gave a NaN share, several stops were skipped)
+  if (!Array.isArray(b) || b.length !== 2 || !(b[0] > 0) || !(b[1] > b[0]) || !(b[1] < FRAME_H_V - HALF_BOTTOM))
+    return [`${sp.id}: "caption_band" ${JSON.stringify(b)} is not [top, bottom] inside 0..${FRAME_H_V - HALF_BOTTOM}: the half fill cannot be measured`];
+  if (!c || ![c.x, c.y, c.z].every(Number.isFinite))
+    return [`${sp.id}: a caption-band scene keeps one still camera stop (cam: [{x, y, z}]): the half fill cannot be measured on a moving camera`];
   const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k)).map(r => ({ r, at: Number(sp.els[r.i].at) || 0,
     x0: (r.x - c.x) * c.z, x1: (r.x + r.w - c.x) * c.z, y0: (r.y - c.y) * c.z, y1: (r.y + r.h - c.y) * c.z }));
   const out = [];

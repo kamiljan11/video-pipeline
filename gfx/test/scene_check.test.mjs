@@ -544,4 +544,8 @@ test('halfFillProblems: each half of a caption-band scene is measured alone (orc
   // a half empty only while its first piece builds (<= EMPTY_MAX_S) passes
   const late = { ...fixed, els: fixed.els.map((e, i) => (i >= 2 ? { ...e, at: 1.0 } : e)) };
   assert.deepEqual(halfFillProblems(late, [...top, { i: 2, x: 100, y: 1190, w: 360, h: 360 }, { i: 3, x: 500, y: 1215, w: 520, h: 230 }]), []);
+  // a scene it cannot measure is named, not passed (pg-review run8: a band from 0 gave a NaN share; two stops were skipped)
+  assert.match(halfFillProblems({ ...sp, caption_band: [0, 1180] }, lone)[0], /cannot be measured/);
+  assert.match(halfFillProblems({ ...sp, caption_band: [1000, 1850] }, lone)[0], /cannot be measured/);
+  assert.match(halfFillProblems({ ...sp, cam: [{ t: 0, x: 0, y: 0, z: 1 }, { t: 3, x: 0, y: 200, z: 1.2 }] }, lone)[0], /one still camera stop/);
 });
