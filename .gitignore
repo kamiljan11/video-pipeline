@@ -42,3 +42,5 @@ APPROVALS-*.md
 
 # Kamil's preview notes: local queue (public repo); the lessons go to style/readiness_kamil.json (ADR-0041)
 style/kamil_inbox.jsonl
+# ACE-Step runtime data (progress estimates), machine-local; no comment on a pattern line (git reads it as part of the name)
+.cache/

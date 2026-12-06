@@ -16,7 +16,7 @@ import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
 import { esc, icon, prose } from './html_lib.mjs';
 import os from 'os'; import { browsersFor, cardSeconds, diskCheck, freshCard, movArgs, movKey, pageCount, shot } from './pace_lib.mjs';
-import { chapHtml, checkCard, listHtml, lowerHtml, noteHtml, usesCardsLib } from './cards_lib.mjs';
+import { chapHtml, checkCard, listHtml, lowerHtml, noteHtml, paperLook, usesCardsLib } from './cards_lib.mjs';
 const [specFile, outDir, mode, ...only] = process.argv.slice(2);
 const STILLS = mode === '--stills';
 // a scene's "extends" (S11) is resolved on the whole file, before the stills filter: the scene it goes on from may not be drawn
@@ -48,7 +48,9 @@ const endBrand = sp => {
   if (!fs.existsSync(f)) { console.error(`FAILED gfx ${sp.id}: logo ${f} not found`); process.exit(1); }
   return `<div class="brand"><img src="${pathToFileURL(f).href.replace(/"/g, '%22')}"${sp.logo_h ? ` style="height:${+sp.logo_h}px"` : ''}>${sp.logo_sub ? `<div class="u">${esc(sp.logo_sub)}</div>` : ''}</div>`;
 };
-const html = sp => {
+// "look": "paper" = the light paper card (cards_lib paperLook) around a text card's html
+const html = sp => paperLook(sp, cardHtml(sp));
+const cardHtml = sp => {
   if (sp.type === 'kw') return kwBox(sp, prose(sp.text));
   if (sp.type === 'count') {  // "from" (S11, count_lib countFrom): the start of each number; without it 0 and the same html as before
     const parts = countParts(sp.text), fr = countFrom(sp, parts.filter(p => typeof p !== 'string').length); let k = 0;

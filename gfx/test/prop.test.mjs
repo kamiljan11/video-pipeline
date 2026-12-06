@@ -205,3 +205,12 @@ test('a part does not leave its drawing: the note that slid onto the captions (D
   assert.deepEqual(checkCan(note('translateY(300px)'), undefined, 'w'), []);  // a library icon: no viewBox to measure
   assert.equal(LEAVE, 0.2);
 });
+
+test('no pulse and no whole-picture hop / shake / spin (Kamil 2026-12-06 "pulsowanie elementow to pojscie na latwizne - MUSI BYC BRAMKA")', async () => {
+  const { lazyMotion } = await import('../prop_acts.mjs');
+  const sp = els => ({ id: 's', els });
+  assert.match(lazyMotion(sp([{ k: 'big', id: 'b', pulse_at: [1.2] }]))[0], /s: big b pulses \(pulse_at\)/);
+  assert.match(lazyMotion(sp([{ k: 'prop', id: 'p', src: 'ph:rocket', acts: [{ do: 'hop', at: 1 }, { do: 'shake', at: 2 }] }]))[0], /hop \/ shakes as a whole picture/);
+  assert.deepEqual(lazyMotion(sp([{ k: 'prop', id: 'p', acts: [{ do: 'enter', at: 0 }, { do: 'tip', at: 1 }, { do: 'move', at: 2 }] },
+    { k: 'big', id: 'b', set: [[2, 'x']], pulse_at: [] }])), []);
+});

@@ -17,6 +17,7 @@ import math
 import sys
 
 MIN_GAP = 0.14  # s between two kept sounds
+SPARSE_GAP = 0.8  # s between two sounds in sparse mode (the refs are nearly silent: a sound a moment, not a rattle)
 MAX_PER_S = 2.2  # average density cap over the scene
 # kind -> sound when it comes in (None = silent: helpers that ride on another element's sound)
 ENTER = {
@@ -29,6 +30,46 @@ ENTER = {
 ACT_AT = {"strike": (0.7, "impact"), "roll": (0.8, "scatter"), "hop": (0.85, "pop"), "enter": (0.0, "swoosh"),
           "exit": (0.0, "swoosh"), "spin": (0.0, "swoosh"), "shake": (0.0, "click")}
 ACT_DUR = {"enter": 0.6, "move": 0.6, "hop": 0.45, "strike": 0.5, "roll": 0.9, "shake": 0.4, "spin": 0.6, "exit": 0.5}  # = gfx/prop_acts.mjs DUR
+
+
+# a drawing's own act sounds like what the thing does (Kamil 2026-12-06 "fx sa jedne i te same a rozne przeciez sa animacje i
+# elementy wiec tez powinno to wdl ich natury reagowac"): its can may name the sound ("sfx": {act: sound}); else the act's
+# verb picks it. First match wins; an act matching nothing stays silent
+NATURE = (
+    (("crack", "break", "smash", "crash", "hit", "slam", "bang", "knock"), "impact"),
+    (("drop", "fall", "sink", "land", "stamp", "seal", "tip", "weigh", "thud", "plant", "set_down"), "drop"),
+    (("close", "shut", "lock", "click", "snap", "snip", "cut", "press", "toggle", "latch", "clip"), "click"),
+    (("write", "cross", "mark", "draw", "sign", "tick", "circle", "underline", "scribble"), "pencil"),
+    (("pour", "drip", "fill", "spill", "scatter", "spray", "rain", "sand", "grow"), "scatter"),
+    (("ring", "beep", "buzz", "alarm", "led", "light", "blink", "flash", "glow", "on", "off"), "tick"),
+    (("open", "swing", "turn", "flip", "slide", "pull", "push", "carry", "fly", "wave", "sweep", "roll", "spin", "lift", "rise"), "swoosh"),
+)
+
+
+def nature_sound(act: str, can) -> str | None:
+    """the sound of a drawing's own act: the can's own "sfx" map, else by its verb (NATURE)"""
+    for c in can if isinstance(can, list) else [can]:
+        if isinstance(c, dict) and isinstance(c.get("sfx"), dict) and isinstance(c["sfx"].get(act), str):
+            return c["sfx"][act]
+    name = act.lower().replace("-", "_")
+    words = name.split("_")
+    hit = lambda k: ("_" in k and f"_{k}_" in f"_{name}_") or any(  # set_down: the whole phrase in the name
+        w == k or (len(k) >= 4 and w.startswith(k)) for w in words)  # drops, opening; on / led / tip only as a word (not online, ledge)
+    for keys, snd in NATURE:
+        if any(hit(k) for k in keys):
+            return snd
+    return None
+
+
+def own_acts(e: dict) -> list[tuple[float, str]]:
+    """(time, sound) of the acts a drawing's can defines (its moving parts), each with its nature's sound"""
+    can = e.get("can")
+    names = {k for c in (can if isinstance(can, list) else [can]) if isinstance(c, dict) for k in (c.get("acts") or {})}
+    out = []
+    for a in e.get("acts") or []:
+        if isinstance(a, dict) and _num(a.get("at")) and a.get("do") in names and (snd := nature_sound(a["do"], can)):
+            out.append((float(a["at"]), snd))
+    return out
 
 
 RANK = {"impact": 0, "drop": 1, "scatter": 2, "pen": 3, "swoosh": 4, "paper": 5}  # who wins a clash: lower = keep
@@ -55,14 +96,13 @@ def _el_events(e: dict) -> list[tuple[float, str]]:
         frac, snd = ACT_AT[a["do"]]
         d = _f(a.get("d")) or ACT_DUR[a["do"]]
         out.append((float(a["at"]) + d * frac, snd))
+    out += own_acts(e)
     for r in e.get("rows") or []:
         if isinstance(r, dict):
             if _num(r.get("mark_at")): out.append((r["mark_at"], "pen"))
             if _num(r.get("hl_at")): out.append((r["hl_at"], "pencil"))
     for key, snd in (("strike_at", "pencil"), ("sweep_at", "pencil")):
         if _num(e.get(key)): out.append((e[key], snd))
-    for t in e.get("pulse_at") or []:
-        if _num(t): out.append((t, "click"))
     for m in e.get("mark") or []:  # code marks: [t, line, phrase]
         if isinstance(m, list) and m and _num(m[0]): out.append((m[0], "pencil"))
     for f in e.get("fields") or []:
@@ -84,9 +124,14 @@ HITS = ("impact", "drop")  # the only sounds sparse mode keeps after the scene's
 def events(spec: dict, sparse: bool = False) -> list[tuple[float, str]]:
     if spec.get("type") != "scene" or spec.get("sfx_auto") is False:
         return []
-    if sparse:
+    if sparse:  # the opening pop, the hits and what each drawing does by its nature (its own acts), one a SPARSE_GAP at most
         full = events(spec)
-        return ([(full[0][0], "pop")] if full else []) + [(t, n) for t, n in full[1:] if n in HITS]
+        own = {(round(t, 3), n) for e in spec.get("els") or [] if isinstance(e, dict) for t, n in own_acts(e)}
+        kept: list[tuple[float, str]] = [(full[0][0], "pop")] if full else []
+        for t, n in full[1:]:
+            if (n in HITS or (t, n) in own) and (not kept or t - kept[-1][0] >= SPARSE_GAP):
+                kept.append((t, n))
+        return kept
     raw = []
     for e in spec.get("els") or []:
         if not isinstance(e, dict):

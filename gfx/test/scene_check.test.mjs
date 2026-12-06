@@ -439,7 +439,9 @@ test('EMPTY: a 9:16 scene whose pieces in fill under 45 % of the band for > 1.5 
   assert.match(late[0], /near empty from 0\.0 to 3\.4 s/);
   assert.deepEqual(emptyProblems(sp(1.2), [form, bubble], [[0, 1]], safe), []);  // under EMPTY_MAX_S: the card is being built
   assert.equal(EMPTY_MAX_S, 1.5);
-  assert.deepEqual(emptyProblems({ ...sp(3.33), canvas: undefined }, [form, bubble], [[0, 1]], safe), []);  // 16:9: the long
+  assert.deepEqual(emptyProblems({ ...sp(3.33), canvas: undefined }, [form, bubble], [[0, 1]], safe), []);  // 16:9 card, not a scene
+  // a 16:9 drawn scene of the long is measured too (orch-long-empty-boards 2026-12-06: boards blank 2-4 s in the long DRY)
+  assert.match(emptyProblems({ ...sp(3.33), canvas: undefined, type: 'scene' }, [form, bubble], [[0, 1]], safe)[0], /near empty from 0\.0 to 3\.4 s/);
 });
 
 test('K50/R31 kinetic word: a 9:16 big word has depth and may do its verb on the word; a wrong verb or late verb_at fails', async () => {
@@ -475,6 +477,7 @@ test('R42 state change: 16 s of 9:16 drawing with no piece changing on the word 
   assert.equal(stateEvents({ els: [{ k: 'prop', src: 'file:pp/barrier.svg', acts: [{ do: 'enter', from: 'left', at: 0 }, { do: 'close', at: 2 }] }] }), 1);
   assert.equal(stateEvents({ els: [{ k: 'fan', cards: [{ flip_at: 1 }, { flip_at: 2 }] }] }), 2);
   assert.deepEqual(stateProblems({ ...sp([]), dur: 9 }), []);  // under 15 s: no count
+  assert.match(stateProblems({ id: 'lg', type: 'scene', dur: 16, els: [{ k: 'chip', text: 'a' }] })[0], /need 1/);  // a long's scene too (2026-12-06)
 });
 
 test('grownRect: a big word with verb grow counts 1.3x about its centre from verb_at; other pieces and earlier times keep their box', () => {
@@ -505,7 +508,8 @@ test('START: a 9:16 card is never bare paper at its start (orch-reopen3-d1-blank
   assert.deepEqual(blankStartProblems(card(START_MAX_S, 1)), []);
   assert.match(blankStartProblems({ ...card(0.3), els: [{ k: 'ring', at: 0 }, { k: 'big', at: 0.3 }] })[0], /0\.30 s/, 'an overlay does not fill the card');
   assert.deepEqual(blankStartProblems({ ...card(0.4), _held: [{ k: 'big', at: 0 }] }), [], 'pieces held over from the card before');
-  assert.deepEqual(blankStartProblems({ ...card(0.4), canvas: undefined }), [], '16:9 cards come in over the face');
+  assert.deepEqual(blankStartProblems({ ...card(0.4), canvas: undefined }), [], '16:9 cards that are not drawn scenes come in over the face');
+  assert.match(blankStartProblems({ ...card(0.4), canvas: undefined, type: 'scene' })[0], /0\.40 s/, 'a long scene board is bare paper too (orch-long-empty-boards)');
 });
 
 test('an empty command box is not held on screen before its text (orch-empty-frames-d1)', () => {
@@ -565,5 +569,37 @@ test('paneFillProblems: the drawing under a split card\'s headline is measured w
   // a build of exactly 1.5 s passes (float steps), a caption-band card is left to halfFillProblems, 16:9 is not measured
   assert.deepEqual(paneFillProblems({ ...fixed, els: fixed.els.map(e => (e.k === 'head' ? e : { ...e, at: 1.5 })) }, [...rects, { i: 2, x: 450, y: 380, w: 500, h: 200 }], cam, safe), []);
   assert.deepEqual(paneFillProblems({ ...sp, caption_band: [1000, 1180] }, rects, cam, safe), []);
-  assert.deepEqual(paneFillProblems({ ...sp, canvas: 'h' }, rects, cam, safe), []);
+  assert.deepEqual(paneFillProblems({ ...sp, canvas: 'h' }, rects, cam, safe), []);  // a 16:9 card that is not a drawn scene
+  assert.equal(paneFillProblems({ ...sp, canvas: 'h', type: 'scene' }, rects, cam, safe).length, 1, 'a long scene board is measured (orch-long-empty-boards)');
+});
+
+test('a quote or post writes itself on; kept whole only with a reason (Kamil 2026-12-06 "teksty ... moga sie pisac")', async () => {
+  const { unwritten } = await import('../scene_check.mjs');
+  const { writeOn, writeEnd } = await import('../scene_lib.mjs');
+  assert.match(unwritten({ id: 's', els: [{ k: 'post', id: 'p', t: 'Mam swój sposób', write: false }] })[0], /no "write_why"/);
+  assert.deepEqual(unwritten({ id: 's', els: [{ k: 'post', id: 'p', t: 'x', write: false, write_why: 'a logo line, read at once' }, { k: 'quote', t: 'y' }] }), []);
+  const html = writeOn({ t: 'ab *cd* ef' }, 1, 'ab <span class="qch">cd</span> ef');
+  assert.equal((html.match(/class="wro"/g) ?? []).length, 3);
+  assert.match(html, /<span class="qch"><span class="wro" style="animation:scfade \.12s linear 1\.13s both">cd<\/span><\/span>/);
+  assert.equal(writeOn({ t: 'ab', write: false }, 1, 'ab'), 'ab');
+  assert.ok(Math.abs(writeEnd({ t: 'ab *cd*' }, 1) - (1 + 5 / 24)) < 1e-9);
+});
+
+test('a 16:9 full card with a chip in one corner and a small panel in the other is near empty (orch DRY 15:16 637-646 s)', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-empty16-'));
+  try {
+    const f = path.join(d, 'specs.json');
+    const card = extra => ({ id: 'ch3_formularz', type: 'scene', dur: 15.8, els: [
+      { k: 'chip', id: 'zrob', x: 140, y: 80, text: 'W czasie zrób 1/3', at: 0 },
+      { k: 'form', id: 'ust', x: 1300, y: 600, w: 460, title: 'Ustawienia', fields: [{ label: 'Model', value: 'Sonnet' }], at: 0 },
+      { k: 'flow', id: 'f', x: 140, y: 300, steps: [{ text: 'Formularz' }, { text: 'Test' }, { text: 'Błąd' }, { text: 'Poprawka' }], at: 7.5 },
+      ...extra] });
+    const run = sc => { fs.writeFileSync(f, JSON.stringify([sc])); return spawnSync('node', [path.join(import.meta.dirname, '..', 'scene_check.mjs'), f], { encoding: 'utf8', cwd: d }); };
+    const r = run(card([]));
+    // the two pieces span the whole band (the old box measure passed it); together they cover ~4 % of the frame
+    assert.match(r.stdout, /ch3_formularz: the screen is near empty from 0\.0 to 7\.5 s .*covering under 20 % of the frame/, r.stdout + r.stderr);
+    assert.equal(r.status, 1);
+    const filled = run(card([{ k: 'prop', id: 'p', x: 140, y: 300, w: 900, src: 'ph:rocket', at: 0, acts: [{ do: 'roll', at: 3 }] }]));
+    assert.doesNotMatch(filled.stdout, /near empty from 0\.0/, filled.stdout);  // the main drawing in with the card: measured as filled
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

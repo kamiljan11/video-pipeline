@@ -1670,7 +1670,9 @@
    "file": "accepted.py",
    "token": "r_no_long_dash",
    "kind": "accepted"
-  }
+  },
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
  },
  {
   "id": "L118",
@@ -1682,7 +1684,9 @@
    "file": "accepted.py",
    "token": "r_forbidden_names",
    "kind": "accepted"
-  }
+  },
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
  },
  {
   "id": "K71",
@@ -2312,5 +2316,234 @@
   "gate": null,
   "one_off": "a request about this night's working tree, not a lesson for the next short: once committed nothing is left to gate",
   "fixed": "16 local commits since 171f9fa, the last a425e26 / 08cbfd3 (K101-K110); git status shows only style/FORMATY-SOCIAL.md (never committed by rule)"
+ },
+ {
+  "id": "K113",
+  "quote": "Kamil o DRY longa: przezroczystość okienka po jego stronie + rysunek słabszy niż na shorcie",
+  "date": "2026-12-06",
+  "notes_log": 159,
+  "requirement": "Light-tone words written on paper are mixed toward the ink, so a long's paper headlines read",
+  "gate": {
+   "file": "gfx/test/scene.test.mjs",
+   "token": "a light tone written on paper is mixed toward the ink",
+   "kind": "test",
+   "covers": "gfx/scene_lib.mjs"
+  },
+  "fixed": "ef3cfbb, 9a87ea8",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K114",
+  "quote": "Kamil: wstęp ucięty, tnij tylko faile i powtórzenia, nie treść",
+  "date": "2026-12-06",
+  "notes_log": 161,
+  "requirement": "Every cut of >= 15 words in a long is heard in the recording and names its mistake; no off switch",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.cuts_heard",
+   "kind": "other"
+  },
+  "fixed": "70ef13a, 852c401",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K115",
+  "quote": "Kamil: \"zamiast pulsowania czy skakania czyli pojscia na latwizne realnie rzeczy wdl swojej natury sie zachowywaly ... MUSI BYC BRAMKA\"",
+  "date": "2026-12-06",
+  "notes_log": 162,
+  "requirement": "pulse_at / hop / shake / spin = fail (gfx/prop_acts.mjs lazyMotion, scene_check); scene_beat ignores pulses and gestures: a card changes by what its pieces do (can acts, set, marks, rows, typing)",
+  "gate": {
+   "file": "gfx/prop_acts.mjs",
+   "token": "lazyMotion",
+   "kind": "check",
+   "covers": "gfx/scene_check.mjs"
+  },
+  "fixed": "2026-12-06 long hard gates: gfx/prop_acts.mjs lazyMotion",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K116",
+  "quote": "Kamil: \"jak jest jakis research albo cos co wymaga pokazania ekranu ... np na github ... to tez musi byc bramka\" + \"mowimy higher mind i nie pokazujesz nagrania z githuba\"",
+  "date": "2026-12-06",
+  "notes_log": 163,
+  "requirement": "a named outside source (paper, institute, X posts, article, GitHub repo / issue) needs a web card or screenshot, not a source_why excuse (scene_map.py outside_problem); bible.json screens: a named thing is on screen within 5 s (film_check long.named_screens, no_skip)",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "outside_problem",
+   "kind": "other"
+  },
+  "fixed": "2026-12-06 long hard gates: scene_map.py outside_problem",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K117",
+  "quote": "Kamil: \"np mowisz napisz w komentarzu to przeciez mozna bylo zrobic taki jak by niby nagranie z yt\"",
+  "date": "2026-12-06",
+  "notes_log": 164,
+  "requirement": "a spoken screen action (napisz w komentarzu / kliknij / subskrybuj) needs a UI piece (post, chat, form, term, code, win) in its card (scene_map.py ui_problem)",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "ui_problem",
+   "kind": "other"
+  },
+  "fixed": "2026-12-06 long hard gates: scene_map.py ui_problem",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K118",
+  "quote": "Kamil: \"teksty ... one sie moga pisac a nie tylko pojawiac\"",
+  "date": "2026-12-06",
+  "notes_log": 165,
+  "requirement": "quote / post write themselves on word by word (scene_lib writeOn); write: false needs write_why (scene_check unwritten)",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "unwritten",
+   "kind": "check",
+   "covers": "gfx/scene_lib.mjs"
+  },
+  "fixed": "2026-12-06 long hard gates: gfx/scene_check.mjs unwritten",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K119",
+  "quote": "Kamil: \"fx sa jedne i te same a rozne przeciez sa animacje i elementy wiec tez powinno to wdl ich natury reagowac\"",
+  "date": "2026-12-06",
+  "notes_log": 166,
+  "requirement": "each act sounds by its nature (music/scene_sfx.py nature_sound); long >= 4 kinds, one <= 50 % (film_check long.sfx_variety, no_skip)",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.sfx_variety",
+   "kind": "other"
+  },
+  "fixed": "2026-12-06 long hard gates: style/checklist.json long.sfx_variety",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K120",
+  "quote": "Kamil: \"czy realnie sie generuje unikatowa muzyka z silnikiem ktory mamy na longach?\"",
+  "date": "2026-12-06",
+  "notes_log": 167,
+  "requirement": "plan_long music_engine ace, checked for the film's real length (ACE beds > 600 s in 540 s parts, music/ace_bed.py parts); make_beds stops when ACE fails (ACE_FALLBACK=synth only by hand) (film_check long.music_engine, no_skip)",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.music_engine",
+   "kind": "other"
+  },
+  "fixed": "2026-12-06 long hard gates: style/checklist.json long.music_engine",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K121",
+  "quote": "Kamil: \"bramka przestala pilnowac tych napisow za glowa tylko jeden sie pojawia\"",
+  "date": "2026-12-06",
+  "notes_log": 168,
+  "requirement": "words behind the head: one per 180 s, no stretch > 300 s without one (film_check long.behind_spread, no_skip; a long.behind skip with a reason waives it)",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.behind_spread",
+   "kind": "other"
+  },
+  "fixed": "2026-12-06 long hard gates: style/checklist.json long.behind_spread",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K122",
+  "quote": "Kamil: \"bylo pulsowanie ekranu nie tylko zoomy ... bramka nie pilnuje\"",
+  "date": "2026-12-06",
+  "notes_log": 169,
+  "requirement": "a zoom that dips and punches again within 1.5 s = fail (film_check long/short.zoom_pulse); build_edl pushes on from the current level (PUSH_STEP) instead of re-punching",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.zoom_pulse",
+   "kind": "other"
+  },
+  "fixed": "2026-12-06 long hard gates: style/checklist.json long.zoom_pulse",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K123",
+  "quote": "Kamil: \"osstatnie 2 sekundy jest jakis freeze na ekranie po tym koncowym mnie pokazuje\"",
+  "date": "2026-12-06",
+  "notes_log": 170,
+  "requirement": "no frozen last frame: EDL tail <= 0.6 s, the recording plays on instead (film_check long.tail_live, no_skip)",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.tail_live",
+   "kind": "other"
+  },
+  "fixed": "2026-12-06 long hard gates: style/checklist.json long.tail_live",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K124",
+  "quote": "Kamil: \"bramka musi pilnowac % ... 1. tylko my nic nie ma 2. pokazujemy ekran 3. my plus rzeczy do okola nas\"",
+  "date": "2026-12-06",
+  "notes_log": 171,
+  "requirement": "face 15-30 %, screen 25-50 %, beside 30-55 % of the long and looser bands in each third (film_check long.layout_balance, no_skip); one screen type <= 43 % (long.screen_types)",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.layout_balance",
+   "kind": "other"
+  },
+  "fixed": "2026-12-06 long hard gates: style/checklist.json long.layout_balance",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K125",
+  "quote": "Kamil: \"jakie sa realnie bramki ... poki nie zrobi to nie pusci dalej ... utwardz sobie logiki\" + \"popros orkiestratora niech cie pilnuje\"",
+  "date": "2026-12-06",
+  "notes_log": 172,
+  "requirement": "15 long items lost \"level\": \"warn\" (pace_flat, roadmap, recap, proof_early, web_marked, end_bookend, action_word, framing, read_along, list_said, chap_roadmap, define, note, chapters_as_questions, first_part_by): they fail; the orchestrator asked to watch the gates run",
+  "gate": {
+   "file": "tests/test_film_check.py",
+   "token": "test_complete_long_passes",
+   "kind": "test",
+   "covers": "film_check.py"
+  },
+  "fixed": "2026-12-06 long hard gates: tests/test_film_check.py test_complete_long_passes",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K126",
+  "quote": "Kamil: long jest ucięty, na początku co innego mówiłem (row 160 checked against a stitched transcript, wrong; row 161 holds the fix)",
+  "date": "2026-12-06",
+  "notes_log": 160,
+  "requirement": "Every cut of >= 15 words in a long is heard in the recording and names its mistake; no off switch",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.cuts_heard",
+   "kind": "other"
+  },
+  "fixed": "70ef13a, 852c401",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K127",
+  "quote": "Kamil: \"tutaj naleciałosc w starym stylu\" (a dark keyword box \"Realne problemy\" in the long's DRY, 2026-12-06)",
+  "date": "2026-12-06",
+  "notes_log": 173,
+  "requirement": "every text card of a long (kw, count, lower, cta, end) has \"look\": \"paper\" (gfx/cards_lib.mjs paperLook: light board, serif title in the pen colour); the old dark panels fail film_check long.card_look, no_skip",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.card_look",
+   "kind": "other"
+  },
+  "fixed": "2026-12-06 long hard gates: style/checklist.json long.card_look",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
  }
 ]

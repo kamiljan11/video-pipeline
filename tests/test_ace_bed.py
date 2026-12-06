@@ -35,3 +35,64 @@ def test_cache_key_follows_the_request():
 def test_finish_cuts_fades_and_levels():
     cmd = " ".join(ace_bed.finish_cmd(Path("a.flac"), Path("m.wav"), 59.0))
     assert "-t 59.000" in cmd and "afade=t=out:st=57.500:d=1.5" in cmd and f"loudnorm=I={ace_bed.LUFS}" in cmd
+
+
+def test_a_long_bed_is_made_in_parts_that_cover_it():
+    r = ace_bed.request(OK, 2235.0)  # the 2026-12-06 long: refused as "10-600 s" before
+    ps = ace_bed.parts(r)
+    assert len(ps) == 5 and all(p["seconds"] == ace_bed.PART_S for p in ps)
+    assert ace_bed.parts(ace_bed.request(OK, 2200.0)) == ps  # a re-cut long reuses the parts it has
+    assert [p["seed"] for p in ps] == [3, 4, 5, 6, 7] and {p["caption"] for p in ps} == {r["caption"]}
+    assert sum(p["seconds"] for p in ps) - ace_bed.XFADE_S * (len(ps) - 1) >= r["seconds"]  # stitched, never short
+    assert len({ace_bed.cache_key(p) for p in ps}) == 5
+    assert ace_bed.parts(ace_bed.request(OK, 600)) == [ace_bed.request(OK, 600)]  # one run when it fits
+    with unittest.TestCase().assertRaises(ValueError):
+        ace_bed.request(OK, ace_bed.MAX_S + 1)
+
+
+def test_parts_are_joined_by_crossfades():
+    cmd = " ".join(ace_bed.stitch_cmd([Path("a.flac"), Path("b.flac"), Path("c.flac")], Path("o.flac")))
+    assert "[0:a][1:a]acrossfade=d=6:c1=qsin:c2=qsin[x1]" in cmd and "[x1][2:a]acrossfade" in cmd and "-map [x2]" in cmd
+    assert "acrossfade" not in " ".join(ace_bed.stitch_cmd([Path("a.flac")], Path("o.flac")))
+
+
+def test_a_failed_ace_bed_stops_the_film(tmp_path, monkeypatch):
+    monkeypatch.setattr(ace_bed, "ACE_HOME", tmp_path / "no-ace")  # no venv
+    calls = []
+    with unittest.TestCase().assertRaises(SystemExit) as stop:
+        ace_bed.bed_or_stop(OK, 60, str(tmp_path / "m.wav"), run=lambda *a, **k: calls.append(a), environ={})
+    assert "ACE-Step bed failed" in str(stop.exception.code) and "ACE_FALLBACK=synth" in str(stop.exception.code)
+    assert calls == []
+    with unittest.TestCase().assertRaises(SystemExit):  # a bad field stops it the same way
+        ace_bed.bed_or_stop({**OK, "bpm": 300}, 60, str(tmp_path / "m.wav"), run=lambda *a, **k: None, environ={})
+
+
+def test_a_failed_ace_bed_falls_back_only_when_asked(tmp_path, monkeypatch):
+    monkeypatch.setattr(ace_bed, "ACE_HOME", tmp_path / "no-ace")
+    assert ace_bed.bed_or_stop(OK, 60, str(tmp_path / "m.wav"), run=lambda *a, **k: None, environ={"ACE_FALLBACK": "synth"}) is False
+
+
+def test_a_generation_error_stops_and_a_good_run_says_ace(tmp_path, monkeypatch):
+    import subprocess
+    py = tmp_path / ".venv" / "bin" / "python"
+    py.parent.mkdir(parents=True)
+    py.write_text("")
+    monkeypatch.setattr(ace_bed, "ACE_HOME", tmp_path)
+    seen = {}
+
+    def ok(cmd, **kw):
+        seen.update(cmd=cmd, **kw)
+
+    assert ace_bed.bed_or_stop(OK, 2235.0, str(tmp_path / "m.wav"), run=ok, environ={}) is True
+    assert seen["check"] is True and seen["timeout"] >= 2235 * 6 and seen["cmd"][0] == str(py) and seen["cmd"][3] == "2235.00"
+
+    def boom(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, 1)
+
+    with unittest.TestCase().assertRaises(SystemExit):
+        ace_bed.bed_or_stop(OK, 60, str(tmp_path / "m.wav"), run=boom, environ={})
+
+
+def test_ace_own_run_limit_fits_a_part_on_cpu():  # 2026-12-06: part 1/5 (540 s) died at ACE-Step's default 600 s
+    assert ace_bed.gen_timeout(ace_bed.PART_S) >= ace_bed.PART_S * 3 * 2
+    assert ace_bed.gen_timeout(30) == 600

@@ -80,3 +80,10 @@ def test_a_card_may_start_inside_its_keep_after_words_on_the_face(tmp_path):  # 
     assert p1.rel(2, 3) == 0.6 and p1.dur_over(2, 4) == round((14.0 + 0.05 - 13.0) + (21.0 + 0.05 - 20.0), 2)
     cut = _clock(tmp_path, segs=[{"in": 9.9, "out": 11.3}, {"in": 19.9, "out": 21.16}])  # keep 0's second piece was cut away
     assert raises(lambda: cut.span(3), "word 3: cut from the film")
+
+
+def test_a_keep_with_its_live_end_is_the_same_cut(tmp_path):  # 2026-12-06: [w0, w1, {"t1"}] turned the long's clock off
+    (tmp_path / "plan.json").write_text(json.dumps({"keeps": [[0, 3], [4, 5, {"t1": 21.16}]]}))
+    (tmp_path / "edl.json").write_text(json.dumps({"segments": SEGS}))
+    c = card_clock.Clock(W, [(0, 3), (4, 5, {"t1": 21.16})], tmp_path / "edl.json", tmp_path / "plan.json")
+    assert c.on_film and close(c.rel(4, 5), 0.7)

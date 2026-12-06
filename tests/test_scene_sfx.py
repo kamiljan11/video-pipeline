@@ -52,7 +52,7 @@ def test_code_typing_ticks():
 def test_malformed_element_loses_its_sounds_not_the_render(capsys):
     # pg-review 2026-12-05: a number where a list belongs raised TypeError and stopped make_beds
     spec = {"type": "scene", "id": "s", "dur": 4, "els": [
-        {"k": "chip", "id": "bad", "at": 1, "pulse_at": 5},
+        {"k": "chip", "id": "bad", "at": 1, "rows": 5},  # a number where a list belongs
         {"k": "chip", "id": "ok", "at": 2},
     ]}
     out = scene_sfx.events(spec)
@@ -79,3 +79,26 @@ def test_sparse_keeps_opening_pop_and_hits_only():
     assert scene_sfx.events(sc(els), sparse=True) == [(1.0, "pop"), (3.0, "drop"), (5.35, "impact")]
     assert scene_sfx.events(sc([]), sparse=True) == []
     assert scene_sfx.events(sc(els, sfx_auto=False), sparse=True) == []
+
+
+def test_a_drawing_sounds_like_what_it_does():  # Kamil 2026-12-06 "fx ... powinno to wdl ich natury reagowac"
+    can = {"part": "lid", "acts": {"shut_in": ["a", "b", 0.5], "click": ["b", "c", 0.2], "pour": ["a", "b", 1]}}
+    el = {"k": "prop", "id": "d", "at": 0.0, "can": can, "acts": [{"do": "shut_in", "at": 1.0}, {"do": "click", "at": 2.5}, {"do": "pour", "at": 4.0}]}
+    ev = scene_sfx.events(sc([el], dur=6))
+    assert ("click" in [n for t, n in ev if t == 1.0]) and (2.5, "click") in ev and (4.0, "scatter") in ev
+    sparse = scene_sfx.events(sc([el], dur=6), sparse=True)
+    assert {n for _, n in sparse} >= {"click", "scatter"}  # the thing's own acts sound in sparse mode too
+    assert scene_sfx.nature_sound("tip", {"sfx": {"tip": "impact"}}) == "impact"  # the can names its own sound
+    assert scene_sfx.nature_sound("idle", None) is None
+
+
+def test_a_pulse_makes_no_sound():  # gfx/prop_acts.mjs lazyMotion: a pulse is no event of its own
+    assert scene_sfx.events(sc([{"k": "chip", "at": 1.0, "pulse_at": [2.0, 3.0]}], dur=5)) == [(1.0, "click")]
+
+
+def test_nature_matches_whole_words_not_their_starts():  # pg-review code-3 2026-12-06
+    assert scene_sfx.nature_sound("set_down", None) == "drop"
+    assert scene_sfx.nature_sound("dropped", None) == "drop" and scene_sfx.nature_sound("door-opening", None) == "swoosh"
+    assert scene_sfx.nature_sound("light_on", None) == "tick"
+    for act in ("one_shot", "online", "ledge", "tipsy_idle"):
+        assert scene_sfx.nature_sound(act, None) is None, act

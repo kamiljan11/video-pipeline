@@ -22,11 +22,12 @@ SLACK = 0.5  # s: a piece with no word of any keep in it (pad only) still belong
 
 
 class Clock:
-    def __init__(self, words: list[dict], keeps: list[tuple[int, int]], edl: Path, plan: Path):
+    def __init__(self, words: list[dict], keeps: list, edl: Path, plan: Path):  # keeps: (w0, w1) or plan rows [w0, w1, {"t0","t1"}]
         self.f = [w["offsets"]["from"] / 1000 for w in words]
         self.t = [w["offsets"]["to"] / 1000 for w in words]
-        self.keeps = [tuple(k) for k in keeps]
-        same = plan.exists() and json.loads(plan.read_text()).get("keeps") == [list(k) for k in self.keeps]
+        self.keeps = [(int(k[0]), int(k[1])) for k in keeps]
+        # the plan's keeps may carry {"t0", "t1"} as a third item (build_edl): the words decide whether the EDL is this cut
+        same = plan.exists() and [list(k[:2]) for k in json.loads(plan.read_text()).get("keeps") or []] == [list(k) for k in self.keeps]
         self.segs = json.loads(edl.read_text())["segments"] if same and edl.exists() else None
 
     @property

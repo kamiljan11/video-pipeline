@@ -41,3 +41,30 @@ item (~10 min of a session); `readiness.py --check` adds < 1 s to each short; py
 **Limit:** `short.standalone` (phase B) proves a named read of the exact cut (hash of its words, "reader" field), not that the reader was independent: the RUNBOOK gives the sheet to a fresh-context subagent. "done" proves the gate is present, armed and run, not that it catches the problem: that is the gate's test
 (failing on the old case, NOTES_LOG row). Phase C (2026-12-05) closed the last 16 deferred items; K29, K39, K60 and K11 rest on word lists in data (`FACT_CUES`, `BACK_CUES`, `style/hook_lint.json` tension, `style/names.json`): a cue the list misses passes, and a cue with another meaning needs the thought's stated reason (`source_why`, `back_why`, `logo_why`). The lists grow with each missed case (NOTES_LOG row). **Jak dodać uwagę Kamila:** NOTES_LOG row -> the gate + its test -> an item in
 `readiness_kamil.json` with `notes_log` -> `python3 readiness.py`.
+
+## Zmiana 2026-12-06 — the long's rules block too
+
+**Kontekst:** Kamil 2026-12-06 on the long's DRY: "póki nie zrobi to nie puści dalej". 15 `long.*` checklist items had
+`level: warn` (they reported and the long went on); the readiness lists measure the shorts loop, so a long rule had no home.
+
+**Decyzja:**
+- No `long.*` checklist item keeps `level: warn`. A rule fails `film_check <work> long` (rc 1) or is skipped in the plan's
+  `skip` with a reason of >= `SKIP_MIN` chars; items marked `no_skip` cannot be skipped at all.
+- New hard long gates (Film methods in `film_check.py`): `behind_spread` (1 behind card per 180 s, no gap > 300 s),
+  `zoom_pulse` (no dip-and-punch within 1.5 s), `tail_live` (tail <= 0.6 s), `music_engine` (ACE at the film's length,
+  ADR-0039 change), `sfx_variety` (>= 4 kinds, <= 50 % one sound), `named_screens` (bible.json `screens`: each named repo /
+  site / tool shown by a web card or screenshot within 5 s), `layout_balance` (face 15-30 / screen 25-50 / beside 30-55 %
+  of the film, wider bands per third), plus scene_check's write-on, lazyMotion and 16:9 fill (union area >= 20 %).
+- `card_look` (Kamil 2026-12-06 "naleciałość w starym stylu" on a dark keyword box): every text card of a long (kw, count,
+  lower, cta, end) has `"look": "paper"` (`gfx/cards_lib.mjs` paperLook, the light board of the drawn scenes; CSS comes
+  with the card, so template.html and the meme / web keys stay). With `tail_live` an `"END"` card started after the last
+  frame and never showed: the long's end card sits on his last live words (`"over_face": true`, a paper board beside him).
+- Thresholds live in the method signatures (`film_check.py`) and `LAYOUT_BANDS` / `LAYOUT_THIRD`; `gfx/scene_check.mjs`
+  holds `EMPTY_AREA_16`. Changing one is a code change with its test, not a plan edit.
+- Readiness: each long remark is an item with `scope: "long"` and a `skip` naming the long gate that enforces it (the
+  shorts loop does not run them); `kind: film_check` stays for short items.
+
+**Konsekwencje:** + a long that breaks a rule cannot reach the DRY render unnoticed (the orchestrator runs `film_check long`
+and needs rc 0); − an old work dir fails until it is reworked; − bands come from ref data (90 ref shorts, the CCC course)
+and may need retuning after Kamil watches a long. Tests: `tests/test_film_check.py` (complete long passes, each gate fails
+its own mutation), `gfx/test/scene_check.test.mjs` (the DRY 15:16 near-empty card).

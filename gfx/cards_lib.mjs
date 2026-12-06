@@ -35,12 +35,15 @@ const isInt = v => Number.isInteger(v);
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 
 // a spec that uses one of these features: its key holds this file's hash too (render.mjs), like "motion": "tokens" cards
-export const usesCardsLib = sp => sp.type === 'note' || (sp.type === 'lower' && sp.define !== undefined)
+const usesFeature = sp => sp.type === 'note' || (sp.type === 'lower' && sp.define !== undefined)
   || (sp.type === 'chap' && sp.chap_style !== undefined) || (sp.type === 'list' && (sp.upto !== undefined || sp.dim_done !== undefined));
+const textLook = sp => sp.look !== undefined && LOOK_TYPES.includes(sp.type);  // a scene's own "look" is scene_lib's (LOOKS)
+export const usesCardsLib = sp => usesFeature(sp) || textLook(sp);
 
 // every field of a new-feature card checked before any page opens; a legacy card passes untouched
 export function checkCard(sp) {
-  if (!usesCardsLib(sp)) return;
+  if (textLook(sp)) checkLook(sp);
+  if (!usesFeature(sp)) return;
   if (sp.canvas === 'v') fail(sp, `this "${sp.type}" card is 16:9 only (a Long feature): no canvas "v"`);
   if (!(isNum(sp.dur) && sp.dur > 0)) fail(sp, `"dur" = seconds > 0, got ${JSON.stringify(sp.dur)}`);
   if (sp.type === 'list') checkList(sp);
@@ -170,3 +173,26 @@ export function noteHtml(sp) {
   const text = String(sp.text).split('\n').map(l => prose(l.trim())).join('<br>');
   return `${NOTE_CSS}<div class="note">${sp.icon ? `<span class="ni">${icon(sp.icon)}</span>` : ''}<div class="t">${text}</div></div>`;
 }
+
+// ---- "look": "paper" (Kamil 2026-12-06 on the long's DRY: "naleciałość w starym stylu" on a dark keyword box): the light paper
+// card of the drawn scenes (scene_lib .scene.side.paper: light board, serif title in the pen colour, dark ink) for the text cards
+// that were dark panels. Opt-in per card; film_check long.card_look fails a long whose text card has no paper look.
+export const LOOK_TYPES = ['kw', 'count', 'lower', 'cta', 'end'];
+function checkLook(sp) {
+  if (sp.look !== 'paper') fail(sp, `"look" = "paper", got ${JSON.stringify(sp.look)}`);
+}
+const SERIF = "Georgia,'DejaVu Serif',serif";
+const PAPER_CSS = '<style>.paper .kw,.paper .lower .box,.paper .cta{background:rgba(250,250,248,.94);box-shadow:0 24px 70px rgba(0,0,0,.28);border:2px solid rgba(22,24,29,.08)}'
+  + `.paper .kw .t{font-family:${SERIF};font-weight:700;color:var(--pen);letter-spacing:-1px;text-shadow:none}`
+  + '.paper .kw .s{color:var(--paper-ink);text-shadow:none}.paper .kw .bar,.paper .lower .acc,.paper .endc .bar{background:var(--pen)}'
+  + '.paper .ic{background:var(--pen)}.paper .ic svg{stroke:#fff}'
+  + `.paper .lower .n{font-family:${SERIF};color:var(--paper-ink)}.paper .lower .r{color:var(--paper-ink)}.paper .lower.define .n{color:var(--pen)}`
+  + '.paper .cta .btn{background:var(--pen);color:#fff}.paper .cta .btn svg{stroke:#fff}.paper .cta .s{color:var(--paper-ink)}'
+  + `.paper .endc{background:var(--paper)}.paper .endc .t{font-family:${SERIF};color:var(--paper-ink)}.paper .endc .s{color:var(--pen)}`
+  // "over_face": the end card lies over his last live words (no frozen tail, long.tail_live): 9:16 a light scrim from the
+  // bottom, 16:9 a paper board beside him on the right (the face sits in the middle of the frame)
+  + 'html.v .paper .endc.over{background:linear-gradient(to top,rgba(250,250,248,.94) 0%,rgba(250,250,248,.8) 40%,rgba(250,250,248,0) 64%)}.paper .endc.over .t{text-shadow:none}'
+  + 'html:not(.v) .paper .endc.over{inset:auto;right:80px;top:50%;transform:translateY(-50%);max-width:600px;padding:56px 70px;border-radius:44px;'
+  + 'background:rgba(250,250,248,.94);box-shadow:0 30px 90px rgba(0,0,0,.3);border:2px solid rgba(22,24,29,.08)}html:not(.v) .paper .endc.over .t{font-size:84px;line-height:1.05}html:not(.v) .paper .endc.over .s{font-size:60px}html:not(.v) .paper .endc.over .bar{width:300px;margin:28px 0}</style>';
+// the card's own html inside the paper wrapper (a static div: the card keeps its absolute place on the canvas)
+export const paperLook = (sp, inner) => (textLook(sp) && sp.look === 'paper' ? `${PAPER_CSS}<div class="paper">${inner}</div>` : inner);

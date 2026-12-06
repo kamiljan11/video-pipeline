@@ -151,6 +151,23 @@ export function stiffDrawings(sp) {
       + `(<g class="pp-<part>">), give it "can" {part, origin, poses, acts} and turn the part on its word (a scale tips, a door opens, a tag swings)`);
 }
 
+// Kamil 2026-12-06 "te pulsowanie elementow to pojscie na latwizne mialy byc pilnowane elementy wdl ich natury - MUSI BYC
+// BRAMKA": no piece pulses and no picture hops, shakes or spins as a whole to fill a still moment; a drawing moves its own
+// part on its word, a text changes ("set"), writes itself on or comes in. Every scene of every new film (old work dirs fail
+// when checked again: new films only)
+export const LAZY = ['hop', 'shake', 'spin'];
+export function lazyMotion(sp) {
+  const out = [];
+  for (const e of sp.els ?? []) {
+    const id = `${sp.id}: ${e?.k ?? '?'} ${e?.id ?? '?'}`;
+    if (Array.isArray(e?.pulse_at) ? e.pulse_at.length : e?.pulse_at !== undefined)
+      out.push(`${id} pulses (pulse_at): a pulse is the lazy way; let it do what it does on its word (its own part, a "set", a mark, a row) or leave the moment to another piece that changes`);
+    const lazy = [...new Set((e?.acts ?? []).map(a => a?.do).filter(d => LAZY.includes(d)))];
+    if (lazy.length) out.push(`${id} ${lazy.join(' / ')}s as a whole picture: move the part that moves by its nature (a scale tips, a door opens, a lamp lights) instead`);
+  }
+  return out;
+}
+
 // Kamil 2026-12-05 "co do ikon ty ich nie animowales ich ruch tylko po prostu one sobie wiszą zawieszone" (readiness K49):
 // in a scene every prop, drawn or an icon, does something on its word: at least one act (a gesture of ACTS or its own
 // PROP_CAN act); an "idle" float alone is hanging. Shorts since 2026-12-05, the long since 2026-12-06 (Kamil 2026-12-06:

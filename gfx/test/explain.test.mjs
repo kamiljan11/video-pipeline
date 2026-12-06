@@ -148,10 +148,11 @@ test('quote: serif card, the *starred* part gets a marker sweep on sweep_at; bad
   assert.deepEqual(checkScene(sc([q])), []);
   const h = scene(sc([q]), esc, icon);
   assert.ok(h.includes('.scene .qch{'), 'quote CSS in');
-  assert.match(h, /<span class="qch" style="--qc:[^;]+;animation:scsweep \.4s [^"]* 2\.00s both">perfect<\/span>/);
+  // the quote writes itself on (writeOn, Kamil 2026-12-06): the sweep waits for its words, 0.9 + 28 letters / 24 = 2.07 s
+  assert.match(h, /<span class="qch" style="--qc:[^;]+;animation:scsweep \.4s [^"]* 2\.07s both"><span class="wro"[^>]*>perfect<\/span><\/span>/);
   assert.match(h, /class="qcb">Reid Hoffman</);
   const plain = scene(sc([{ ...q, sweep_at: undefined }]), esc, icon);
-  assert.match(plain, /scsweep \.4s [^"]* 0\.90s both/, 'default sweep 0.4 s after the card');
+  assert.match(plain, /scsweep \.4s [^"]* 2\.07s both/, 'default sweep: after the quote is written on (writeOn)');
   assert.match(checkScene(sc([{ ...q, t: 'open *half' }])).join(';'), /does not close/);
   assert.match(checkScene(sc([{ ...q, t: 'no star', sweep_at: 2 }])).join(';'), /"sweep_at" needs/);
   assert.match(checkScene(sc([{ ...q, hl_at: 2 }])).join(';'), /lights the whole card/);
@@ -201,7 +202,8 @@ test('post: social post / pinned comment / follow box with a swept part and a Fo
   const html = scene(spec, esc, icon);
   assert.match(html, /<div class="psk">Pinned comment<\/div>/);
   assert.match(html, /class="psa"[^>]*>K<\/span>/);
-  assert.match(html, /<span class="qch"[^>]*scsweep[^>]*0\.70s both">free repo<\/span>/);
+  // written on word by word from 0.7 s; the sweep after the last letter (0.7 + 22 / 24 = 1.62 s)
+  assert.match(html, /<span class="qch"[^>]*scsweep[^>]*1\.62s both"><span class="wro"[^>]*>free<\/span> <span class="wro"[^>]*>repo<\/span><\/span>/);
   assert.match(html, /class="psf"[^>]*scfadeout \.2s 2\.00s forwards">Follow<\/span><span class="psd"[^>]*scfade \.2s 2\.00s both"><\/span>/);
   assert.match(html, /\.psd::before\{content:'Following'\}/);
   assert.match(checkScene(sc([{ ...p, name: '' }])).join(';'), /"name" = who posted it/);

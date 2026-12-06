@@ -254,7 +254,7 @@ test('"no_fade_in": the scene root is opaque on frame 0 (the first card of a sho
 
 test('a quote marker never starts before its text has come in (Kamil 2026-12-04)', () => {
   const q = sw => scene(ok([{ k: 'quote', id: 'q', x: 0, y: 0, t: 'Tak orzekł *Sąd*', at: 2, sweep_at: sw }]), esc, icon);
-  assert.match(q(2.16), /scsweep [^"]*? 2\.40s both/);
+  assert.match(q(2.16), /scsweep [^"]*? 2\.98s both/);  // written on from 2.4 s: 14 letters / 24 per s
   assert.match(q(3.1), /scsweep [^"]*? 3\.10s both/);
 });
 

@@ -189,3 +189,13 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
   state on the card's first frame, so a card switch never shows bare paper (NOTES_LOG 150 + 152, K103 + K105).
 - **half fill** (`halfFillProblems`, `HALF_FILL_MIN`, gfx/scene_check.mjs): on a 9:16 full-screen card with a `caption_band`, the share of each half (over / under the captions) that its pieces' box covers; under 40 % for more than 1.5 s fails the card (K107, orch-halfempty-fullcards).
 - **web card opening** (gfx/render.mjs `web()`): a 9:16 web card is drawn on frame 0, no fade of the page background and no pop of the window; `WEB_CODE` puts web() and template.html in the web card's cache key (K106).
+
+## Twarde bramki longa (ADR-0040 zmiana 2026-12-06)
+- **behind_spread** — napisy za głową rozłożone w całym longu: 1 na 180 s filmu, żadna przerwa > 300 s (`film_check long.behind_spread`).
+- **zoom pulse** — kamera cofa zoom i zaraz znów wjeżdża (spadek, potem wzrost w ciągu 1,5 s); zakazane (`long.zoom_pulse`); kolejne pchnięcia na słowa dodaje `framing.push_on`, zawsze w górę, do `ZOOM_CAP`.
+- **tail live** — koniec filmu gra nagranie do końca zamiast zamrożonej ostatniej klatki (`tail` w EDL <= 0,6 s).
+- **paper look** — karta tekstowa longa (kw, count, lower, cta, end) na jasnej kartce jak rysowane sceny, `"look": "paper"`; ciemne panele starego szablonu nie przechodzą (`long.card_look`). Karta końcowa leży na jego ostatnich słowach (`"over_face": true`), nie po filmie.
+- **bed w częściach** — podkład ACE dłuższy niż 600 s składany z części po 540 s z crossfade 6 s (`ace_bed.parts`); awaria ACE zatrzymuje film, syntezator tylko z `ACE_FALLBACK=synth` (ADR-0039 zmiana).
+- **trzy stany longa** — tylko on (face), osobny ekran (screen), on + rzeczy obok (beside); udział każdego w pasmach dla filmu i każdej tercji (`long.layout_balance`).
+- **named screen** — repo, strona albo narzędzie, które nazywa; wpis `bible.json` `screens` {"say": regex, "what"} musi mieć kartę web albo zrzut w 5 s od słowa (`long.named_screens`).
+- **write-on** — tekst cytatu / posta pisze się sam na ekranie (`scene_check` unwritten); `write: false` tylko z `write_why`.

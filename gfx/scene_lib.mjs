@@ -150,6 +150,21 @@ const tone = t => TONES[t] ?? TONES.acc;
 const PAPER_DARK = new Set(['acc', 'warn', 'lime', 'blue', 'orange']);
 export const ink = (e, tn, pp) => (pp && PAPER_DARK.has(e.tone ?? 'acc') ? `color-mix(in srgb, ${tn} 60%, #16181d)` : tn);
 const f2 = x => (+x).toFixed(2);
+
+// a written text writes itself on word by word at "cps" letters a second (Kamil 2026-12-06 "teksty ... one sie moga pisac a nie
+// tylko pojawiac"): quotes and posts by default; "write": false keeps it whole (with "write_why", scene_check unwritten)
+export const WRITE_CPS = 24;
+const writes = e => e.write !== false && typeof e.t === 'string';
+export const writeEnd = (e, start) => (writes(e) ? start + e.t.replace(/\*/g, '').length / num(e.cps, WRITE_CPS) : start);
+export function writeOn(e, start, html) {
+  if (!writes(e)) return html;
+  const cps = num(e.cps, WRITE_CPS); let n = 0;
+  return html.replace(/(<[^>]+>)|([^<\s]+)/g, (all, tag, word) => {
+    if (tag) return tag;
+    const t = start + n / cps; n += word.replace(/&[a-z#0-9]+;/gi, '_').length + 1;
+    return `<span class="wro" style="animation:scfade .12s linear ${f2(t)}s both">${word}</span>`;
+  });
+}
 // a piece of a 9:16 card that comes in by OPEN_S opens the card: its entrance is shifted PLAYED_S back (longer than any
 // entrance), so the first frame shows its end state; scene_check (START_MAX_S) asks every 9:16 card for one such piece
 export const OPEN_S = 0.05;
@@ -829,16 +844,17 @@ const PIECES = {
   // the highlighted part (*...*) gets a marker sweep left to right on "sweep_at" (default: 0.4 s after the card lands)
   quote: (e, { esc, at, tn, m, pp }) => {
     // the marker never runs ahead of its text (Kamil 2026-12-04: "najpierw idzie podkreslenie a potem tekst"): it starts once the entrance (0.4 s) is done
-    const ha = f2(Math.max(num(e.sweep_at, at + 0.4), at + 0.4)), w = num(e.w, 860);
-    const body = esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`);
+    // and, when the words write themselves on, once they are written
+    const ha = f2(Math.max(num(e.sweep_at, at + 0.4), at + 0.4, writeEnd(e, at + 0.4))), w = num(e.w, 860);
+    const body = writeOn(e, at + 0.4, esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`));
     return { style: `width:${w}px;`, inner: `<div class="qcm" style="color:${tn}">\u201C</div><div class="qct" style="font-size:${num(e.size, 64)}px;color:${pp ? '#16181d' : '#f1f2f4'}">${body}</div>`
       + `${e.by ? `<div class="qcb">${esc(kt(e.by))}</div>` : ''}` };
   },
   // avatar (initial in the accent), name + handle, optional kicker ("Pinned comment"), text with a swept *part*, likes,
   // and a Follow button that flips to "Following" on "follow_at" (the end card of 15 of 15 Saraev-family Shorts)
   post: (e, { esc, at, tn, m, pp }) => {
-    const ha = f2(Math.max(num(e.sweep_at, at + 0.5), at + 0.5)), w = num(e.w, 900), ink = pp ? '#16181d' : '#f1f2f4';
-    const body = e.t ? esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`) : '';
+    const ha = f2(Math.max(num(e.sweep_at, at + 0.5), at + 0.5, writeEnd(e, at + 0.5))), w = num(e.w, 900), ink = pp ? '#16181d' : '#f1f2f4';
+    const body = e.t ? writeOn(e, at + 0.5, esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`)) : '';
     const fa = e.follow_at !== undefined ? f2(num(e.follow_at, at)) : null;
     const btn = fa === null ? '' : `<span class="psb"><span class="psf" style="background:${tn};animation:scfadeout .2s ${fa}s forwards">Follow</span>`
       + `<span class="psd" style="animation:scfade .2s ${fa}s both"></span></span>`;  // "Following" from CSS: the two states share one place

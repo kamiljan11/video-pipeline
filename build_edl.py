@@ -405,12 +405,13 @@ for em in sorted(EMPH, key=lambda e: e.get("word", e.get("near", 0))) if BEAT_FX
                 PUNCHED.add(k)
                 print("emph", em.get("find", em.get("word")), "seg", k, "(back before", hits[0]["id"] + ")"); break
             if hits: print("emph skipped (box on screen)", em.get("find", em.get("word")), [o["id"] for o in hits]); break
-            if BEAT_FX is not None and k in PUNCHED:  # editing grammar: next moment in the same long shot = snap back to the shot's level, punch again
-                z = sg["zoom"]; keys = z.get("keys") or [[0.0, z["a"]], [z["t0"], z["a"]], [z["t1"], z["b"]]]
-                t0 = max(t0, keys[-1][0] + 0.2)
-                keys += [[round(t0 - 0.034, 3), keys[-1][1]], [round(t0, 3), z["a"]], [round(t0 + em.get("speed", 0.3), 3), round(min(z["a"] + em.get("amt", 0.2), 1.38), 3)]]
-                z["keys"] = keys; z["b"] = max(v for _, v in keys)
-                print("emph", em.get("find", em.get("word")), "seg", k, em.get("beat", "manual"), "(+keys)"); break
+            if BEAT_FX is not None and k in PUNCHED:
+                # the next moment in the same long shot pushes in a step from where the camera is; it never snaps back to the
+                # shot's level and punches again: that dip-and-punch read as the screen pulsing (Kamil 2026-12-06 "tez bylo
+                # pulsowanie ekranu"; film_check zoom_pulse). At the cap the moment gets no move of its own
+                if not framing.push_on(sg["zoom"], t0, em.get("speed", 0.3)):
+                    print("emph", em.get("find", em.get("word")), "seg", k, "(at the zoom cap: no move)"); break
+                print("emph", em.get("find", em.get("word")), "seg", k, em.get("beat", "manual"), "(+push)"); break
             sg["zoom"] = {"a": base, "b": round(min(base + em.get("amt", 0.2), 1.38), 3), "t0": round(t0, 3), "t1": round(t0 + em.get("speed", 0.3), 3)}
             PUNCHED.add(k)
             print("emph", em.get("find", em.get("word")), "seg", k, *([em["beat"]] if "beat" in em else [])); break

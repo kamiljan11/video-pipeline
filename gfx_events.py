@@ -65,17 +65,18 @@ def _cam_moves(cam: Any) -> list[float]:
     return out
 
 
-def drawn_acts(els: list[dict]) -> list[float]:
+def drawn_acts(els: list[dict], skip: frozenset = frozenset()) -> list[float]:
     """card seconds at which the drawing itself moves: a prop act (enter, hop, move, strike, shake, its own part act), a piece
     that comes in after the card started, a chat message, a bar, a strike. Kamil 2026-12-05 ("myszki się bugują przy każdym
     przyciśnięciu"): short.panel_moves counted only the camera, a cursor and typing, so cursors were added to still cards to
-    pass it (19 in one short); a drawing that acts is not a still panel (NOTES_LOG 129)"""
+    pass it (19 in one short); a drawing that acts is not a still panel (NOTES_LOG 129). skip: acts not counted (film_check
+    GESTURES when a pulse or hop must not count as a change, 2026-12-06)"""
     out: list[float] = []
     for e in els:
         if e.get("k") == "cursor": continue  # a cursor is a "move" already
         at = piece_at(e)
         if at > 0: out.append(at)
-        out += [t for a in e.get("acts") or [] if isinstance(a, dict) and (t := _num(a.get("at"))) is not None]
+        out += [t for a in e.get("acts") or [] if isinstance(a, dict) and a.get("do") not in skip and (t := _num(a.get("at"))) is not None]
         out += [t for k in ("msgs", "items") for m in e.get(k) or [] if isinstance(m, dict) and (t := _num(m.get("at"))) is not None]
         # a tick that turns into an X, a big word that grows, a typed text (each line as it starts, each marker): the picture
         # changes with no cursor (D1 from zero 2026-12-05: a 9 s typed command counted as a still panel)

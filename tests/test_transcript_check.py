@@ -33,6 +33,11 @@ class TranscriptCheck(unittest.TestCase):
         W = words(LOOP, 0.0) + words(LOOP, 30.0)
         self.assertEqual(tc.problems(self.plan(W, 23), W, lambda a, b: LOOP, total_s=40.0), [])
 
+    def test_a_keep_with_its_live_end_is_read(self):  # 2026-12-06: [w0, w1, {"t1"}] raised "too many values to unpack"
+        W = words(LOOP, 0.0) + words(LOOP, 30.0)
+        plan = {**self.plan(W, 23), "keeps": [[23, len(W) - 1, {"t1": 99.0}]]}
+        self.assertEqual(tc.problems(plan, W, lambda a, b: LOOP, total_s=40.0), [])  # read as the keep it is, no ValueError
+
     def test_content_said_once_cut_as_retake_fails(self):
         W = words(INTRO, 0.0) + words(LOOP, 30.0)
         heard = lambda a, b: INTRO if a < 20 else LOOP

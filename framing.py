@@ -317,3 +317,21 @@ def snap_to_cuts(segs: list[dict], ovs: list[dict], snap: float) -> list[str]:
             o["dur"] = round(e - o["at"], 3)
             moved.append(f"{o.get('id')} end {d:+g} s")
     return moved
+
+
+PUSH_STEP = 0.08  # a second moment in one shot pushes in this much more (never back out and in again: a pulse)
+ZOOM_CAP = 1.38
+
+
+def push_on(zoom: dict, t0: float, speed: float, step: float = PUSH_STEP, cap: float = ZOOM_CAP) -> bool:
+    """the next moment in a shot that is already punched in pushes in a step from where the camera is, from t0 (at least
+    0.2 s after its last key); it never snaps back to the shot's level and punches again: that dip-and-punch read as the
+    screen pulsing (Kamil 2026-12-06 "tez bylo pulsowanie ekranu"; film_check zoom_pulse). False = at the cap, no move"""
+    keys = zoom.get("keys") or [[0.0, zoom["a"]], [zoom["t0"], zoom["a"]], [zoom["t1"], zoom["b"]]]
+    t0 = max(t0, keys[-1][0] + 0.2); cur = keys[-1][1]; new = round(min(cur + step, cap), 3)
+    if new - cur < 0.03:
+        return False
+    zoom["keys"] = [*keys, [round(t0, 3), cur], [round(t0 + speed, 3), new]]
+    zoom["b"] = max(v for _, v in zoom["keys"])
+    return True
+

@@ -75,7 +75,7 @@ def problems(plan: dict, W: list[dict], hear: Hear, total_s: float) -> list[str]
     bad: list[str] = []
     t = lambda i, k="from": W[i]["offsets"][k] / 1000
     keeps = plan.get("keeps") or []
-    kept = [[x for i in range(int(a), int(b) + 1) for x in norm(W[i]["text"])] for a, b in keeps]
+    kept = [[x for i in range(int(k[0]), int(k[1]) + 1) for x in norm(W[i]["text"])] for k in keeps]  # [w0, w1, {"t0","t1"}] too
     named = {}
     for k, v in (plan.get("cuts") or {}).items():
         m = cuts.KEY.match(k)

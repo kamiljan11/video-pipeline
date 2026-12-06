@@ -79,8 +79,20 @@ class SceneMapTest(unittest.TestCase):
         self.assertEqual(names_s(stat(set=[[25.2, "40"]])), [])  # changes on its words (said at 25-26 s of card a, which starts on word 10)
         self.assertEqual(names_s(stat(verb_at=25.4)), [])
         self.assertEqual(names_s(stat(acts=[{"do": "pop", "at": 25.0}])), [])
+        self.assertEqual(names_s(stat(items=[{"label": "x", "v": 0.5, "at": 25.3}])), [])  # a bar drawn on its word
+        self.assertEqual(len(names_s(stat(items=[{"label": "x", "v": 0.5, "at": 9.0}]))), 1)
+        self.assertEqual(names_s(stat(mark=[[25.1, 0, "x"]])), [])  # a code line marked on its word
+        for part in ({"fill": [[25.2, 30, "bad"]]}, {"lit": [[25.0, 1]]}, {"rows": [{"t": "x", "mark_at": 25.5}]},
+                     {"steps": [{"text": "x", "at": 25.3}]}, {"button": {"text": "x", "press_at": 25.1}}, {"sweep_at": 25.2}):
+            self.assertEqual(names_s(stat(**part)), [], part)  # orch-long-empty-boards: what the piece shows changes on its word
+        self.assertEqual(len(names_s(stat(pulse_at=[25.2]))), 1)  # a pulse only stresses it: no change
         late = names_s(stat(set=[[9.0, "40"]]))  # a change off its words still names it
         self.assertEqual(len(late), 1); self.assertIn("comes in at 3.00 s and changes at no word", late[0])
+
+    def test_change_times_reads_every_timed_part(self):
+        e = {"at": 0.0, "pulse_at": [1.0], "fill": [[2.0, 3, "bad"]], "head": [[3.0, 0.5]], "rows": ["a", {"t": "b", "hl_at": 4.0}],
+             "lanes": [{"segs": [{"from": 0, "to": 1, "at": 5.0}]}], "on_at": 6.0, "points": [[7.0, 8.0]], "flag": True}
+        self.assertEqual(sorted(scene_map.change_times(e)), [0.0, 2.0, 3.0, 4.0, 5.0, 6.0])  # pulses and coordinates are not changes
 
     def test_a_card_over_two_keeps_is_timed_on_the_film_clock(self):  # D1 2026-12-05: words 11-12 cut out under card a
         under = {"a": [10.0, 10.5, 13.0, 13.5, 14.0, 14.5, 15.0]}  # build_edl card_times: source second at card 0, 0.5, 1.0 ...
@@ -213,6 +225,22 @@ class FactAndWayBackTest(unittest.TestCase):
         self.assertEqual(self.run_(words, {"source": "src_study.png", "pieces": ["f", "r"]}, marked), [])
         self.assertEqual(self.run_(words, {"source": None, "source_why": "an imagined case, no study behind it"}), [])
 
+    def test_an_action_on_a_screen_shows_that_screen(self):  # Kamil 2026-12-06: "napisz w komentarzu" as a YT comment being written
+        words = list(self.WORDS); words[21] = " napisz"; words[22] = " w komentarzu"
+        drawn = [{"id": "f", "k": "stat", "at": 0.1}, {"id": "c", "k": "prop", "at": 5.0}]  # a drawing, no screen
+        bad = self.run_(words, {}, drawn)
+        self.assertTrue(any("action on a screen" in b and "napisz w komentarzu" in b for b in bad), bad)
+        post = [{"id": "f", "k": "post", "at": 0.1, "name": "Ty", "t": "Mam swój sposób"}, {"id": "c", "k": "prop", "at": 5.0}]
+        self.assertEqual([b for b in self.run_(words, {}, post) if "action on a screen" in b], [])
+
+    def test_an_excuse_naming_an_outside_source_fails(self):  # Kamil 2026-12-06: research / GitHub shown as a screen, a gate
+        for why in ("his summary of a Princeton paper (arXiv 2610.06522)", "Lemkin's own posts on X; no screenshot in the work dir",
+                    "an issue title he quotes"):
+            bad = self.run_(list(self.WORDS), {"source": None, "source_why": why})
+            self.assertTrue(any("names an outside source" in x for x in bad), (why, bad))
+        self.assertEqual([x for x in self.run_(list(self.WORDS), {"source": None, "source_why": "his own story and system"})
+                          if "outside source" in x], [])
+
     def test_k39_way_back_said_but_not_drawn_fails(self):  # short 3 thought 9: "z powrotem" drawn as a form
         words = list(self.WORDS); words[21] = " z"; words[22] = " powrotem"
         bad = self.run_(words)
@@ -248,3 +276,11 @@ class LogoAtTheNameTest(unittest.TestCase):
         self.assertFalse(cues["claude"].search(" klocki"))
         self.assertFalse(cues["claude"].search(" Klaudia"))  # a name, not the model (pg-review r2)
         self.assertTrue(cues["claude"].search(" klaudem"))
+
+
+def test_ui_cue_is_an_instruction_not_a_story():  # pg-review r2 2026-12-06: a comment someone left asks no screen
+    for said in ("napisz w komentarzu co myślisz", "zostawcie komentarz pod filmem", "kliknij dzwonek", "zasubskrybuj kanał"):
+        assert scene_map.UI_CUES.search(said), said
+    for said in ("ktoś zostawił komentarz pod filmem", "piszą w komentarzach pod tym filmem", "napisałem komentarz pod postem",
+                 "kliknięcie nic nie dało"):
+        assert not scene_map.UI_CUES.search(said), said

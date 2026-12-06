@@ -10,7 +10,7 @@ import fs from 'fs'; import path from 'path';
 import { OPEN_S, camKeyframes, NO_UNVEIL, colFollow, frameStops, drawnEls, PIP_ZONE, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
-import { DUR as ACT_DUR, cansOf, hangingProps, propName, stiffDrawings } from './prop_acts.mjs';
+import { DUR as ACT_DUR, cansOf, hangingProps, lazyMotion, propName, stiffDrawings } from './prop_acts.mjs';
 import { motionProblems, staggerProblems } from './motion_tokens.mjs';
 import { esc, icon } from './html_lib.mjs';
 import { isMain } from './cli.mjs';
@@ -153,9 +153,12 @@ export function blankBoxProblems(sp) {
 // screen from its first frame (no fade), so a first piece that comes in at 0.1-0.2 s with its 0.45 s entrance left ~0.3 s of
 // bare paper at every switch of cards (D1 final 05 at 15.75 s); emptyProblems lets a card build for 1.5 s and never saw it.
 // The first solid piece comes in by START_MAX_S, unless pieces are held over from the card before ("extends")
+// The long's drawn scenes too (orch-long-empty-boards 2026-12-06: long DRY boards blank for 2-4 s at a card's start, ~277 s
+// and ~1317 s): a board beside the face or a full card on paper is a blank flash the same way
 export const START_MAX_S = OPEN_S;  // scene_lib draws such a piece in its end state at frame 0
+export const measuredFill = sp => sp.canvas === 'v' || sp.type === 'scene';  // 9:16 cards and every 16:9 drawn scene
 export function blankStartProblems(sp) {
-  if (sp.canvas !== 'v' || (sp._held ?? []).length) return [];
+  if (!measuredFill(sp) || (sp._held ?? []).length) return [];
   const ats = (sp.els ?? []).filter(e => e && !OVERLAY_KINDS.has(e.k)).map(e => Number(e.at) || 0);
   if (!ats.length) return [];
   const first = Math.min(...ats);
@@ -453,7 +456,7 @@ export function halfFillProblems(sp, rects) {
 // a run under it longer than EMPTY_MAX_S fails the card (the same 1.5 s build as an empty screen)
 export const PANE_FILL_MIN = 0.4;
 export function paneFillProblems(sp, rects, cam, safe) {
-  if (sp.canvas !== 'v' || !(sp.dur > 0) || sp.caption_band !== undefined || !sp.els?.length) return [];
+  if (!measuredFill(sp) || !(sp.dur > 0) || sp.caption_band !== undefined || !sp.els?.length) return [];
   const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k));
   const heads = solid.filter(r => sp.els[r.i].k === 'head'), draw = solid.filter(r => sp.els[r.i].k !== 'head');
   const scale = t => { let k = cam.length ? cam[0][1] : 1; for (const [ct, ck] of cam) if (ct <= t) k = ck; return k; };
@@ -539,8 +542,18 @@ export function widthProblems(sp, rects, cam) {
 // under it longer than EMPTY_MAX_S fails the scene. Measured on 4 of our short work dirs: 0.30 caught only 3 scenes and
 // missed both weak frames of the contact sheet (stop, formularz); 0.45 caught them.
 export const EMPTY_MIN = 0.45, EMPTY_MAX_S = 1.5;  // = FILL_MIN (refs ~70 %); a card may build for 1.5 s
+// a 16:9 full card is also judged by the area its pieces really cover (orch-long-empty-boards 2026-12-06, DRY 15:16 637-646 s:
+// a chip top left and a small settings panel bottom right spanned the whole band, so the box measure passed a near-empty
+// screen for 7 s); 9:16 keeps the box measure its refs were calibrated on
+export const EMPTY_AREA_16 = 0.2;
+const unionShare = (rs, k, safe) => {  // share of the safe frame the pieces cover, on a 20 px grid (overlaps counted once)
+  const G = 20, on = new Set();
+  for (const r of rs) for (let x = Math.floor(r.x * k / G); x < Math.ceil((r.x + r.w) * k / G); x++)
+    for (let y = Math.floor(r.y * k / G); y < Math.ceil((r.y + r.h) * k / G); y++) on.add(x * 100000 + y);
+  return Math.min(1, on.size * G * G / (safe.w * safe.h));
+};
 export function emptyProblems(sp, rects, cam, safe) {
-  if (sp.canvas !== 'v' || !(sp.dur > 0)) return [];
+  if (!measuredFill(sp) || !(sp.dur > 0)) return [];
   const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k));
   const scale = t => { let k = cam.length ? cam[0][1] : 1; for (const [ct, ck] of cam) if (ct <= t) k = ck; return k; };
   let start = null, worst = null;
@@ -553,11 +566,21 @@ export function emptyProblems(sp, rects, cam, safe) {
       const bw = Math.max(...inn.map(r => r.x + r.w)) - Math.min(...inn.map(r => r.x));
       const bh = Math.max(...inn.map(r => r.y + r.h)) - Math.min(...inn.map(r => r.y));
       share = Math.min(1, (bw * k) / safe.w) * Math.min(1, (bh * k) / safe.h);
+      if (sp.canvas !== 'v' && unionShare(inn, k, safe) < EMPTY_AREA_16) share = 0;  // scattered small pieces: still empty
     }
     if (share < EMPTY_MIN) { if (start === null) start = t; } else close(t);
   }
   close(sp.dur);
-  return worst ? [`${sp.id}: the screen is near empty from ${worst[0].toFixed(1)} to ${worst[1].toFixed(1)} s (pieces in fill under ${Math.round(EMPTY_MIN * 100)} % of the band, max ${EMPTY_MAX_S} s): bring the main piece in with the card, or a big word while it comes`] : [];
+  const why = sp.canvas === 'v' ? `pieces in fill under ${Math.round(EMPTY_MIN * 100)} % of the band` :
+    `pieces in fill under ${Math.round(EMPTY_MIN * 100)} % of the band or covering under ${Math.round(EMPTY_AREA_16 * 100)} % of the frame`;
+  return worst ? [`${sp.id}: the screen is near empty from ${worst[0].toFixed(1)} to ${worst[1].toFixed(1)} s (${why}, max ${EMPTY_MAX_S} s): bring the main piece in with the card, or a big word while it comes`] : [];
+}
+
+// a quote or a post writes itself on (gfx/scene_lib.mjs writeOn, Kamil 2026-12-06 "teksty ... one sie moga pisac a nie tylko
+// pojawiac jezeli to sensowne"): kept whole only with "write": false and a "write_why" saying why it lands at once
+export function unwritten(sp) {
+  return (sp.els ?? []).filter(e => ['quote', 'post'].includes(e?.k) && e.write === false && !(typeof e.write_why === 'string' && e.write_why.trim()))
+    .map(e => `${sp.id}: ${e.k} ${e.id ?? '?'} "write": false with no "write_why": a written text writes itself on, or say why it lands whole`);
 }
 
 // state change in the same element (ref lesson R42, arjay "5 -> 6", a row turns red; morph in 12/12 ref channels): a 9:16
@@ -576,7 +599,7 @@ export function stateEvents(sp) {
   return n;
 }
 export function stateProblems(sp) {
-  if (sp.canvas !== 'v' || !(sp.dur >= STATE_EVERY)) return [];
+  if (!measuredFill(sp) || !(sp.dur >= STATE_EVERY)) return [];  // the long's drawn scenes too (Kamil 2026-12-06: short logics that fit the long)
   const need = Math.floor(sp.dur / STATE_EVERY), have = stateEvents(sp);
   return have < need ? [`${sp.id}: ${sp.dur.toFixed(1)} s of drawing with ${have} state change(s), need ${need} (one per ${STATE_EVERY} s): change a piece on the word ("set", a field, a flip, a prop's own act, a verb, an unveil) instead of adding pieces (ref lesson R42)`] : [];
 }
@@ -934,7 +957,7 @@ async function main() {
       fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
       fill.push(...widthProblems(all, rects, cam));
       bad.push(...emptyProblems(all, rects, cam, sceneSafe(sp)), ...paneFillProblems(all, rects, cam, sceneSafe(sp)));
-      bad.push(...hangingProps(sp), ...stiffDrawings(sp), ...stateProblems(sp));
+      bad.push(...hangingProps(sp), ...stiffDrawings(sp), ...lazyMotion(sp), ...stateProblems(sp), ...unwritten(sp));
       (failsOnHoleAndHero(sp) ? bad : fill).push(...heroProblems(all, texts, cam));
       bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...halfFillProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();

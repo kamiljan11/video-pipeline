@@ -2574,6 +2574,18 @@
    "why": "when the verb plays (the time of its word), not an effect to choose"
   },
   {
+   "id": "pfx.write",
+   "kind": "pfx",
+   "name": "write",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "quote / post write themselves on by default (Kamil 2026-12-06); write: false is an opt-out that scene_check unwritten fails without write_why, not an effect to choose"
+  },
+  {
    "id": "pfx.anim",
    "kind": "pfx",
    "name": "anim",

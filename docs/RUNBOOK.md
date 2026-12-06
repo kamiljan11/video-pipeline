@@ -90,6 +90,14 @@ equalizer / deesser / dynaudnorm / anlmdn albo `voice_clean: "dfn"`. Usuń je. N
 ## Muzyka z ACE-Step przed publikacją (ADR-0039)
 Film z `"music_source": "ace"` w `edl.json` (albo `"source": "ace"` w `render/music_ledger.json`): najpierw prywatny upload i YouTube Studio > Checks (Content ID). Zgłoszenie -> przebuduj podkład z innym `seed`/`caption` albo synth (usuń `music_engine` z planu). Dane treningowe ACE-Step nie są ujawnione, więc sprawdzamy każdy utwór (decyzja Kamila przy publikacji).
 
+## Long: twarde bramki i podkład ACE (ADR-0039, ADR-0040, 2026-12-06)
+- Podkład longa (> 600 s) = części po 540 s, ~25 min CPU każda (31-min long ~2 h). Wygeneruj go z wyprzedzeniem we własnej jednostce, poza cgroup sesji:
+  `systemd-run --user --unit vp-ace-long -p MemoryMax=20G -p WorkingDirectory=$PWD bash -c '${ACE_HOME:-$HOME/Dane/bakeoff/acestep}/.venv/bin/python music/ace_bed.py ~/.cache/vp-ace-long.wav <sekundy> "<music_engine z planu bez name, JSON>" > ~/.cache/vp-ace-long.log 2>&1'`.
+  Części trafiają do `~/.cache/ace-beds` i `make_beds.py` bierze je z cache (klucz nie zależy od długości filmu).
+- ACE padł -> `make_beds.py` zatrzymuje film. Napraw ACE; syntezator tylko świadomie na jeden przebieg: `ACE_FALLBACK=synth` (log + `edl.music_source: "synth"`).
+- Przed DRY: `python3 film_check.py <work> long; echo rc=$?` musi dać rc 0. Reguły longa nie mają `warn`; pominięcie tylko w `skip` planu z powodem >= `SKIP_MIN` znaków, a pozycje `no_skip` nie dają się pominąć.
+- `bible.json` `"screens"`: każde repo / strona / praca, którą nazywa, `{"say": regex, "what"}`; karta web albo zrzut w 5 s od słowa.
+
 ## GPU: whisper (Vulkan) i enkoder VAAPI (ADR-0032, `docs/gpu-2026-11-28.md`)
 
 | objaw / potrzeba | co zrobić |

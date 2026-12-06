@@ -146,7 +146,11 @@ class LongResearchTest(unittest.TestCase):
         self.assertFalse(self.film([], [], said=kto, length=40, retakes_ok={"to jest bardzo ważne": "said twice on purpose for emphasis"}).retakes_left()[0])
 
     def test_a_scene_scene_check_rejects_fails_the_film(self):  # 2026-11-09: 8 of 18 shorts passed with scenes run_v4 rejects
-        good = {"id": "sc", "type": "scene", "dur": 6, "els": [{"k": "chip", "id": "c", "x": 0, "y": 500, "text": "exit 2", "tone": "bad", "at": 2}]}
+        good = {"id": "sc", "type": "scene", "dur": 6, "els": [  # drawn from the first frame and filled (16:9 fill gates, 2026-12-06)
+            {"k": "prop", "id": "p", "x": 140, "y": 260, "w": 900, "src": "ph:rocket", "at": 0, "acts": [{"do": "roll", "at": 2}]},
+            {"k": "big", "id": "b", "x": 140, "y": 60, "t": "Wyjście", "at": 0, "set": [[3.5, "Wyjście: błąd"]]},
+            {"k": "chip", "id": "c", "x": 1100, "y": 300, "text": "exit 2", "tone": "bad", "at": 0},
+            {"k": "prop", "id": "p2", "x": 1100, "y": 480, "w": 560, "src": "ph:scales", "at": 0, "acts": [{"do": "strike", "at": 4.5}]}]}
         bad = {**good, "canvas_zoom": [{"t": 1, "on": "c", "k": 5}]}  # k 1.05..1.6
         ok, detail = self.film([{"id": "sc", "at": 10, "dur": 6}], [good]).scenes_valid()
         self.assertTrue(ok, detail)
@@ -206,8 +210,11 @@ class LongResearchTest(unittest.TestCase):
     def test_a_scene_with_a_file_prop_finds_it_in_the_work_dir(self):  # short "bramka" 2026-12-05: from a temp dir it was "missing"
         (self.d / "pp").mkdir()
         (self.d / "pp/box.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>')
-        sc = {"id": "sc", "type": "scene", "dur": 6, "els": [{"k": "prop", "id": "p", "x": 400, "y": 600, "w": 200, "src": "file:pp/box.svg", "at": 1,
-                                                          "acts": [{"do": "hop", "at": 2}]}]}  # a prop acts on its word, long too (2026-12-06)
+        # a prop acts on its word, long too (2026-12-06); drawn from the first frame and filled, no hop (lazyMotion, 16:9 fill gates)
+        sc = {"id": "sc", "type": "scene", "dur": 6, "els": [
+            {"k": "prop", "id": "p", "x": 140, "y": 260, "w": 900, "src": "file:pp/box.svg", "at": 0, "acts": [{"do": "roll", "at": 2}]},
+            {"k": "big", "id": "b", "x": 140, "y": 60, "t": "Pudełko", "at": 0, "set": [[3.5, "Pudełko: jest"]]},
+            {"k": "prop", "id": "p2", "x": 1100, "y": 260, "w": 600, "src": "file:pp/box.svg", "at": 0, "acts": [{"do": "strike", "at": 4.5}]}]}
         ok, detail = self.film([{"id": "sc", "at": 10, "dur": 6}], [sc]).scenes_valid()
         self.assertTrue(ok, detail)
         self.assertEqual(sorted(p.name for p in self.d.glob(".fc-scenes-*")), [])  # the spec file is gone after the check
@@ -584,10 +591,16 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
     def test_a_scene_brings_pieces_and_arrows(self):
         boxes = [{"k": "node", "id": "a", "at": 0}, {"k": "chip", "id": "b", "at": 2}, {"k": "node", "id": "c", "at": 4}]
         ok, detail = self.film([{"id": "s", "at": 0, "dur": 9}], [{"id": "s", "type": "scene", "els": boxes}]).scene_detail()
-        self.assertFalse(ok); self.assertIn("boxes without an arrow", detail); self.assertNotIn("pieces in", detail)
+        self.assertFalse(ok); self.assertIn("boxes without an arrow", detail); self.assertNotIn("changes in", detail)
         joined = boxes + [{"k": "line", "id": "l", "from": "a", "to": "b", "at": 5}]
         self.assertTrue(self.film([{"id": "s", "at": 0, "dur": 9}], [{"id": "s", "type": "scene", "els": joined}]).scene_detail()[0])
-        self.assertIn("4 pieces in 20 s", self.film([{"id": "s", "at": 0, "dur": 20}], [{"id": "s", "type": "scene", "els": joined}]).scene_detail()[1])
+        self.assertIn("4 changes in 20 s", self.film([{"id": "s", "at": 0, "dur": 20}], [{"id": "s", "type": "scene", "els": joined}]).scene_detail()[1])
+        acting = [{"k": "prop", "id": "p", "at": 0, "acts": [{"do": "strike", "at": t} for t in (2, 4.5, 7)]},
+                  {"k": "big", "id": "b", "at": 0, "set": [[8.5, "tak"]]}]  # two pieces that do what they do: detailed
+        self.assertTrue(self.film([{"id": "s", "at": 0, "dur": 10}], [{"id": "s", "type": "scene", "els": acting}]).scene_detail()[0])
+        hops = [{"k": "prop", "id": "p", "at": 0, "acts": [{"do": "hop", "at": t} for t in (2, 4.5, 7)]}, acting[1]]
+        self.assertIn("2 changes in 10 s", self.film([{"id": "s", "at": 0, "dur": 10}], [{"id": "s", "type": "scene", "els": hops}]).scene_detail()[1])
+        self.assertIn("1 piece in 8 s", self.film([{"id": "s", "at": 0, "dur": 8}], [{"id": "s", "type": "scene", "els": acting[:1]}]).scene_detail()[1])
 
     def test_a_scene_changes_on_the_word(self):  # style/REF-shorts-arjay.md 2026-11-16
         still = [{"k": "table", "id": "t", "at": 0.5}, {"k": "chip", "id": "c", "at": 1.0}]

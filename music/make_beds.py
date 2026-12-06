@@ -234,22 +234,14 @@ if pal is not None and not (isinstance(pal, dict) and isinstance(pal.get("name")
     sys.exit(f"music_palette: {{\"name\": <palette>, \"key\": <semitones -6..6>}}, got {pal!r}")
 pal_args = ["--palette", pal["name"], "--key", str(pal.get("key", 0))] if pal else []
 # "music_engine": {"name": "ace", "caption", "bpm", "key", "seed"} = a bed from ACE-Step 1.5 (music/ace_bed.py: real instruments,
-# any genre; Kamil 2026-12-05 "nie zostawiamy rzeczy bez wprowadzania"). Any failure (no venv, bad field, generation error)
-# is printed and the synth bed below is made instead: the film never waits on the engine.
+# any genre; Kamil 2026-12-05 "nie zostawiamy rzeczy bez wprowadzania"). A failure (no venv, bad field, generation error)
+# stops the film (Kamil 2026-12-06: a gate that lets it through is no gate; the 2026-12-06 long got the synth bed without a
+# word): ACE_FALLBACK=synth in the environment draws the synth bed instead, said in the log and in edl music_source.
 eng, ace_ok = edl.get("music_engine"), False
 if isinstance(eng, dict) and eng.get("name") == "ace":
     sys.path.insert(0, os.path.dirname(__file__))
     import ace_bed  # next to this script; its plan half needs no torch
-    apy = ace_bed.ACE_HOME / ".venv" / "bin" / "python"
-    try:
-        ace_bed.request(eng, total + 1)
-        if not apy.exists():
-            raise FileNotFoundError(f"no ACE-Step venv {apy} (set ACE_HOME)")
-        subprocess.run([str(apy), os.path.join(os.path.dirname(__file__), "ace_bed.py"), os.path.join(od, "music.wav"), f"{total + 1:.2f}",
-                        json.dumps({k: v for k, v in eng.items() if k != "name"})], check=True, timeout=3600)
-        ace_ok = True
-    except (ValueError, OSError, subprocess.SubprocessError) as e:
-        print(f"make_beds: ACE-Step bed failed, synth bed instead: {e}", file=sys.stderr)
+    ace_ok = ace_bed.bed_or_stop(eng, total + 1, os.path.join(od, "music.wav"))
 if not ace_ok:
     subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "gen_music.py"), os.path.join(od, "music.wav"), f"{total + 1:.2f}",
                     str(edl.get("music_seed", 7)), *([json.dumps(moods)] if moods else []), *pal_args], check=True)

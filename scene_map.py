@@ -55,6 +55,33 @@ PAIR_SHAPES = {"contrast", "compare"}  # two pieces of one kind, side by side, d
 HELPERS = {"stamp", "ring", "tag", "line", "check", "cursor", "arrow"}  # mark another piece, fit any shape
 ANY_SHAPE = {"prop"}  # a metaphor object (gfx/prop_lib.mjs) draws whatever the sentence pictures: its "picture" line decides
 SYNC_EARLY, SYNC_LATE = 0.6, 1.2  # s before / after a word of the thought
+# timed lists whose rows start with the second they show on screen (grid fill, flow lit / fail / packet, timeline head,
+# table state / set_cell, read-along, big "set", code "mark")
+TIMED_ROWS = frozenset({"set", "mark", "fill", "lit", "fail", "packet", "head", "show", "state", "set_cell", "read_along"})
+
+
+def change_times(e: dict) -> list[float]:
+    """every second a piece changes what it shows (orch-long-empty-boards 2026-12-06: a piece in with the card meets its
+    thought when it changes on its word): its entrance, its timed rows, any "<x>_at" and the "at" of its parts (acts,
+    items, steps, segments, rows). A pulse only stresses what is already there, so "pulse_at" is not a change"""
+    out: list[float] = []
+
+    def walk(v) -> None:
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if isinstance(x, (int, float)) and not isinstance(x, bool) and (k == "at" or (k.endswith("_at") and k != "pulse_at")):
+                    out.append(float(x))
+                elif k in TIMED_ROWS and isinstance(x, list):
+                    out.extend(float(r[0]) for r in x if isinstance(r, list) and r and isinstance(r[0], (int, float)))
+                elif isinstance(x, (dict, list)) and k != "pulse_at":
+                    walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    walk(e)
+    return out
+
 MIN_KINDS = 4
 # words of a thing seen or read: its card is the real screenshot, not a redrawn replica (NOTES_LOG 104)
 SOURCE_CUES = re.compile(r"\b(widzia\w*|zobaczy\w*|przeczyta\w*|napisa[łl]\w*|wpis\w*|post\w*|tweet\w*|artyku\w*|zrzut\w*|screen\w*)",
@@ -68,6 +95,46 @@ def word_times(cw: dict) -> list[float]:
 
 def word_texts(cw: dict) -> list[str]:
     return [w["text"] for w in cw["transcription"]]
+
+
+# a "source_why" that names an outside work (a paper, a post, an article, a report, a repo or issue): that source exists, so it
+# is shown, never excused (Kamil 2026-12-06: "jak jest jakis research albo cos co wymaga pokazania ekranu nagranego ... np na
+# github ... czy nagrywasz ekran i pokazujesz? ... to tez musi byc bramka"; the long excused Lemkin's posts, a Princeton
+# arXiv paper and a UK institute study as "no screenshot exists in the work dir")
+OUTSIDE_WHY = re.compile(r"arxiv|https?://|\b(?:a|the|his|its|their|\w+'s) (?:\w+ )?(?:paper|study|report|article)\b|\binstitute\b|"
+                         r"\bposts? on x\b|\btweets?\b|\bgithub\b|\bissues?\b|\brepo\b|\bfortune\b|\bdocs? page\b", re.IGNORECASE)
+# ("no study behind it" is an imagined case: an article of a named work, "a Princeton paper", "the institute's study", is a source)
+
+
+# words telling the viewer to do something on a screen (write a comment, type in the chat, click, subscribe): the thought
+# shows that screen being used, a comment box written into, not a drawing (Kamil 2026-12-06 "mowisz napisz w komentarzu to
+# przeciez mozna bylo zrobic taki jak by niby nagranie z yt")
+# (the imperative only: "napisz / zostaw komentarz", "kliknij", "subskrybuj"; a story about a comment someone left is not an
+# action asked of the viewer, pg-review r2 2026-12-06)
+UI_CUES = re.compile(r"\b(?:napisz|wpisz|zostaw)(?:cie)? (?:\w+ ){0,3}(?:w |pod )?(?:komentarz\w*|czac\w*|okienk\w*|okn\w*)|"
+                     r"\bkliknij(?:cie)?\b|\b(?:za)?subskrybuj(?:cie)?\b", re.IGNORECASE)
+UI_KINDS = {"post", "chat", "form", "term", "code", "win"}
+
+
+def ui_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
+    """the words ask for an action on a screen: one of the thought's pieces is that screen (a post / chat / form / terminal /
+    window), or a screenshot of it (a panel or post "img")"""
+    if not (cue := UI_CUES.search(said)):
+        return None
+    pieces = [els[p] for p in b.get("pieces", []) if p in els]
+    if any(e.get("k") in UI_KINDS or (e.get("k") in SOURCE_KINDS and e.get("img")) for e in pieces):
+        return None
+    return (f"{tag}: the words ask for an action on a screen ({cue.group(0)!r}): show that screen being used (a comment written "
+            f"into a post, a message typed in a chat, a click in a window: {'/'.join(sorted(UI_KINDS))} or a screenshot panel)")
+
+
+def outside_problem(tag: str, b: dict) -> str | None:
+    """a thought excused from its screen by a reason that itself names an outside source: capture that source"""
+    why = b.get("source_why")
+    if b.get("source") is not None or not isinstance(why, str) or not (m := OUTSIDE_WHY.search(why)):
+        return None
+    return (f"{tag}: \"source_why\" names an outside source ({m.group(0)!r}): it exists, so show it: capture the page "
+            f"(gfx/webshot.mjs: url + find, crop away what must not show) into a panel/post piece with \"source\" = that file")
 
 
 def source_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
@@ -199,9 +266,11 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
         els = {e.get("id"): e for e in by_id[card].get("els", []) if e.get("id")}
         if words is not None and (sp := source_problem(tag, b, els, "".join(words[w[0]:w[1] + 1]))):
             out.append(sp)
+        if op := outside_problem(tag, b):
+            out.append(op)
         if words is not None:
             said = "".join(words[w[0]:w[1] + 1])
-            out += [p for p in (fact_problem(tag, b, els, said), back_problem(tag, b, els, said)) if p]
+            out += [p for p in (fact_problem(tag, b, els, said), back_problem(tag, b, els, said), ui_problem(tag, b, els, said)) if p]
         main = ""
         # a pair of the same thing side by side (two quotes, two forms) draws any contrast/compare: the thought decides, not a menu
         kinds = [els[p].get("k") for p in b.get("pieces", []) if p in els]
@@ -225,10 +294,8 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
                 else:
                     said = [times[i] - start[card] for i in range(w[0], w[1] + 1)]
                 # a piece in with the card that changes on its word (K107: the big word in as a question, "set" to the answer)
-                # lands when it changes: its entrance, each "set", its verb or an act is a moment it can meet its thought
-                lands = [e["at"], *[v[0] for v in e.get("set") or [] if isinstance(v, list) and v and isinstance(v[0], (int, float))],
-                         *[t for t in [e.get("verb_at")] if isinstance(t, (int, float))],
-                         *[a["at"] for a in e.get("acts") or [] if isinstance(a, dict) and isinstance(a.get("at"), (int, float))]]
+                # lands when it changes: its entrance, each "set", its verb, an act, an item or a mark is a moment it can meet its thought
+                lands = change_times(e)
                 if any(-SYNC_LATE <= s - t <= SYNC_EARLY for s in said for t in lands):
                     synced += 1
                 else:
