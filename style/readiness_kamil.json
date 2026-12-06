@@ -2208,6 +2208,65 @@
    "kind": "test",
    "covers": "gfx/scene_lib.mjs"
   },
-  "fixed": "K103 alone left 2-5 blank frames at every card start (frame sheet ~/Dane/shorts-renders-2026-12-05/framecheck/2026-12-06_05-D1-card-switches.jpg: 5.73, 15.69, 28.00 s); the renderer now draws opening pieces in their end state; 4 D1 cards re-rendered: ink in frame 0 from 0.0 to 1.7-7.0 %; finals 04-09 re-rendered (chain10)"
+  "fixed": "K103 alone left 2-5 blank frames at every card start (frame sheet ~/Dane/shorts-renders-2026-12-05/framecheck/2026-12-06_05-D1-card-switches.jpg: 5.73, 15.69, 28.00 s); the renderer now draws opening pieces in their end state; 4 D1 cards re-rendered: ink in frame 0 from 0.0 to 1.7-7.0 %; finals 04-09 re-rendered (chain10/11); new 05 sheet framecheck/2026-12-06_05-D14-card-switches-v2.jpg: scene cards 5.73 / 15.69 / 28.00 s drawn on frame 0; side effect caught by style_diff in the 04 dry (hook first movement 0.9 s): D2 hook head pulse_at 0.3 (NOTES_LOG 155), 04 re-rendered (chain14)"
+ },
+ {
+  "id": "K106",
+  "quote": "own frame sheet of the new finale 05 (2026-12-06_05-D14-card-switches-v2.jpg, 41.11 s): the web card faded in over the face tile, the camera's face showed through it, two faces for 4-5 frames; K105 'te same bledy w kolko' class",
+  "date": "2026-12-06",
+  "notes_log": 153,
+  "inbox": [],
+  "requirement": "A 9:16 web card is drawn on its first frame (no background fade, no window pop), and a change to how web cards are drawn re-renders them",
+  "gate": {
+   "file": "gfx/test/end.test.mjs",
+   "token": "a 9:16 web card is drawn on frame 0",
+   "kind": "test",
+   "covers": "gfx/render.mjs"
+  },
+  "fixed": "render.mjs web(): canvas v = root and window animation:none; webStamp holds WEB_CODE (web() + template.html; cache.test 'a web card is rendered again'). Test: white px at frame 0 = 0 before, >= 90 % of 1.0 s after. 08 (D17) and 04 (D2) rendered with it (chain10/11), 05 re-rendered (chain12)"
+ },
+ {
+  "id": "K107",
+  "quote": "orch-halfempty-fullcards: Finals 06/07/08 full-screen cards where the lower half is mostly blank paper with one small icon (~15 % of the area). Replacing the face pane with an empty half is the same defect as an empty frame.",
+  "date": "2026-12-06",
+  "notes_log": 154,
+  "inbox": [
+   "orch-halfempty-fullcards"
+  ],
+  "requirement": "Each half of a 9:16 full-screen (caption band) card is drawn: its pieces fill >= 40 % of that half from 1.5 s on",
+  "gate": {
+   "file": "gfx/test/scene_check.test.mjs",
+   "token": "halfFillProblems: each half of a caption-band scene is measured alone",
+   "kind": "test",
+   "covers": "gfx/scene_check.mjs"
+  },
+  "fixed": "scene_check halfFillProblems (CLASH): measured 06 bramka 11 %, 07 instrukcje 13 %, 08 sprawdzenie 21 % until 3.5 s; 04/05/09 clean. The three cards: the big word in with the card as a question, answered by 'set' on its word (Zapisze? -> Nie zapisze, Zostają? -> Zostają, Gotowe? -> Sprawdź), props 300 -> 360 px; scene_check 0 clashes; finals 06-08 re-rendered (chain13). Left: the band 1450-1800 px under the row stays paper; scene_map: a piece in with the card lands when it changes on its word (set / verb_at / act), test_a_piece_in_with_the_card_lands_when_it_changes_on_its_word (chain13 dries failed on the big word's entrance)",
+  "note": "covers the fill of each half only; card width 85-90 % and tiny text cards = K109 (deferred to B, NOTES_LOG 156)"
+ },
+ {
+  "id": "K108",
+  "quote": "own dry of finale 04 after K105 (chain11 03:08): style_diff hook.first_overlay_change_s ours 0.9 s, refs 0.1 / 0.1 / 0.64 — the hook stood still once opening pieces stopped entering",
+  "date": "2026-12-06",
+  "notes_log": 155,
+  "inbox": [],
+  "requirement": "A short's hook moves over the picture within the refs' band (first movement <= ~0.6 s), now that its opening pieces are drawn from frame 0",
+  "gate": {
+   "file": "tests/test_style_diff.py",
+   "token": "test_a_hook_that_stands_still_past_the_refs_fails_unwaived",
+   "kind": "test",
+   "covers": "style_diff.py"
+  },
+  "fixed": "D2 hook head pulse_at 0.3 s (drawn from frame 0, pulses on the first word); 04 re-rendered (chain14)"
+ },
+ {
+  "id": "K109",
+  "quote": "orch-halfempty-fullcards (rest after K107): grow the drawing to fill the card (refs: 85-90 % width). Also tiny text cards (07 'Mowisz ciagle Zenbook' bubbles, 08 checklist 0:00-0:07).",
+  "date": "2026-12-06",
+  "notes_log": 156,
+  "requirement": "A 9:16 full card's drawing spans 85-90 % of the card width and its text reads large (letter height vs card area)",
+  "gate": null,
+  "defer": "finish-film-first (Kamil 2026-11-15): a new width / text-size gate mid-batch would re-open finals 04-09 already in the render queue; widthProblems stays observe until phase B measures 04-09 against the refs and sets both thresholds",
+  "defer_phase": "B",
+  "note": "also split cards (face tile under): final 04 (2026-12-06 03:40, framecheck/2026-12-06_04-D2-card-switches-v2.jpg) has the top half carrying only its title for 3-6 s (11.3-17.8 s, 24.3-30.9 s, 36.9-37.4 s); halfFillProblems measures caption-band full cards only"
  }
 ]

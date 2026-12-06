@@ -187,3 +187,5 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
   card draws the idea, the caption carries the spoken words (accepted `r_card_echoes_caption`, NOTES_LOG 151, K104).
 - **opening piece** (`OPEN_S`, gfx/scene_lib.mjs): a piece of a 9:16 card that comes in by 0.05 s; it is drawn in its end
   state on the card's first frame, so a card switch never shows bare paper (NOTES_LOG 150 + 152, K103 + K105).
+- **half fill** (`halfFillProblems`, `HALF_FILL_MIN`, gfx/scene_check.mjs): on a 9:16 full-screen card with a `caption_band`, the share of each half (over / under the captions) that its pieces' box covers; under 40 % for more than 1.5 s fails the card (K107, orch-halfempty-fullcards).
+- **web card opening** (gfx/render.mjs `web()`): a 9:16 web card is drawn on frame 0, no fade of the page background and no pop of the window; `WEB_CODE` puts web() and template.html in the web card's cache key (K106).
