@@ -15,7 +15,7 @@ import { camKeyframes, colFollow, frameStops, pieceTimes, resolveExtends, scene,
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
 import { esc, icon, prose } from './html_lib.mjs';
-import os from 'os'; import { DRAFT_TAG, diskCheck, movArgs, pageCount, shot } from './pace_lib.mjs';
+import os from 'os'; import { cardSeconds, diskCheck, freshCard, movArgs, movKey, pageCount, shot } from './pace_lib.mjs';
 import { chapHtml, checkCard, listHtml, lowerHtml, noteHtml, usesCardsLib } from './cards_lib.mjs';
 const [specFile, outDir, mode, ...only] = process.argv.slice(2);
 const STILLS = mode === '--stills';
@@ -294,16 +294,13 @@ function keyFor(sp) {
   const base = sp.type === 'web' ? webStamp(sp) : sp.type === 'sticker' && sp.toon !== undefined ? toonStamp(sp) : (sp.type === 'meme' || sp.type === 'sticker') ? memeStamp(sp) : sp.logo ? logoStamp(sp) : specStamp(sp);
   return THEME ? `${base ?? ''}|${THEME.key}` : base;
 }
-// GFX_DRAFT=1 (run_v4.sh DRY=1): half-size, coarser cards for the 640x360 dry film; their .mov key carries DRAFT_TAG, so
-// the full render draws them again at full quality (and a draft run takes a full card as it is: it is good enough)
+// GFX_DRAFT=1 (run_v4.sh DRY=1): half-size, coarser cards for the dry film (640x360 out; assemble scales them up to the
+// frame first); their .mov key carries DRAFT_TAG, so the full render draws them again (pace_lib freshCard / movKey)
 const DRAFT = process.env.GFX_DRAFT === '1';
 const behindCard = sp => !!sp.behind;
-const movKey = (sp, key) => (DRAFT && !behindCard(sp) ? `${key ?? ''}${DRAFT_TAG}` : key);
-const fresh = (sp, key) => {  // its .mov exists and was made from this key (a draft run also takes the full card)
+const fresh = (sp, key) => {  // its .mov exists and its .key says it is done for this run
   const out = `${outDir}/${sp.id}.mov`, stamp = `${out}.key`;
-  if (!fs.existsSync(out)) return false;
-  const have = fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8') : null;
-  return key ? have === movKey(sp, key) || (DRAFT && have === key) : have === null || (DRAFT && have === DRAFT_TAG);
+  return fs.existsSync(out) && freshCard(fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8') : null, key, DRAFT, behindCard(sp));
 };
 // stills gate before any page opens: every card that would render without its accepted still is named, nothing is half done
 if (accepted && process.env.STILLS !== 'off') {
@@ -376,18 +373,18 @@ async function one(sp) {
   // the parallel gfx suite hit its 16G cap on 2026-11-15 (OOM kill). Encode slows ~1.6x, still ~1-2 s per card.
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', `${dir}/%04d.png`, ...movArgs(DRAFT, behindCard(sp)), out]);
   fs.rmSync(dir, { recursive: true });
-  const mk = movKey(sp, key);
+  const mk = movKey(key, DRAFT, behindCard(sp));
   if (mk) fs.writeFileSync(stamp, mk); else fs.rmSync(stamp, { force: true });
   console.log('gfx', sp.id);
 }
-// pages from the free cores (gfx/pace_lib.mjs): another job's load means fewer pages, not 30 s timeouts on all of them
 // disk gate before any frame: the cards still to draw must leave DISK_KEEP_GB free on the gfx folder's disk
 if (!STILLS) {
   const todo = specs.filter(sp => !fresh(sp, keyFor(sp))), st = fs.statfsSync(outDir);
-  const d = diskCheck(todo.reduce((a, sp) => a + (sp.dur || 0), 0), DRAFT, st.bavail * st.bsize);
+  const d = diskCheck(cardSeconds(todo), DRAFT, st.bavail * st.bsize);
   console.log(`gfx disk: ${todo.length} cards to draw, ~${d.need} GB${DRAFT ? ' (draft)' : ''}, ${d.free} GB free`);
   if (!d.ok) { console.error(`FAILED gfx disk: ${todo.length} cards need ~${d.need} GB, ${d.free} GB free leaves under the 15 GB kept free (free space or DRY=1 drafts)`); await browser.close(); process.exit(1); }
 }
+// pages from the free cores (gfx/pace_lib.mjs): another job's load means fewer pages, not 30 s timeouts on all of them
 const PAGES = pageCount(os.cpus().length, os.loadavg()[0], process.env.GFX_PAGES ?? '');
 console.log(`gfx pages ${PAGES} (cpus ${os.cpus().length}, load ${os.loadavg()[0].toFixed(1)})`);
 const q = [...specs]; await Promise.all(Array.from({ length: PAGES }, async () => { while (q.length) await one(q.shift()); }));

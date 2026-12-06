@@ -54,5 +54,28 @@ test('disk gate: the cards to draw must leave 15 GB free (2026-12-06: the dry lo
   assert.equal(diskCheck(1604, true, 22 * GB).ok, false);   // 9.4 GB of drafts on 22 free leaves 12.6 < 15
   assert.equal(diskCheck(1604, true, 40 * GB).ok, true);
   assert.equal(diskCheck(0, false, 15 * GB).ok, true);
-  assert.equal(diskCheck(0, false, 14 * GB).ok, false);
+  assert.equal(diskCheck(0, false, 1 * GB).ok, true);   // nothing to draw never stops the render
+  assert.equal(diskCheck(10, false, 15 * GB).ok, false);
+});
+
+test('a card is done for this run: the full render never takes a draft, a draft run takes a full card', async () => {
+  const { freshCard, movKey, DRAFT_TAG, cardSeconds } = await import('../pace_lib.mjs');
+  const k = 'abc', d = `abc${DRAFT_TAG}`;
+  assert.equal(movKey(k, true, false), d);
+  assert.equal(movKey(k, true, true), k);      // behind: never a draft
+  assert.equal(movKey(k, false, false), k);
+  // full run
+  assert.equal(freshCard(k, k, false, false), true);
+  assert.equal(freshCard(d, k, false, false), false);
+  assert.equal(freshCard(null, k, false, false), false);
+  assert.equal(freshCard(DRAFT_TAG, null, false, false), false);
+  assert.equal(freshCard(null, null, false, false), true);
+  // draft run
+  assert.equal(freshCard(d, k, true, false), true);
+  assert.equal(freshCard(k, k, true, false), true);
+  assert.equal(freshCard('old', k, true, false), false);
+  assert.equal(freshCard(DRAFT_TAG, null, true, false), true);
+  assert.equal(freshCard(DRAFT_TAG, null, true, true), false);
+  assert.equal(freshCard(k, k, true, true), true);  // behind card in a draft run: its plain key
+  assert.equal(cardSeconds([{ dur: 4 }, { dur: 3, behind: {} }, {}]), 10);
 });
