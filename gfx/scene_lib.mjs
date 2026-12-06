@@ -135,6 +135,10 @@ export const MOTIONS = Object.keys(MOTION);
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const tone = t => TONES[t] ?? TONES.acc;
 const f2 = x => (+x).toFixed(2);
+// a piece of a 9:16 card that comes in by OPEN_S opens the card: its entrance is shifted PLAYED_S back (longer than any
+// entrance), so the first frame shows its end state; scene_check (START_MAX_S) asks every 9:16 card for one such piece
+export const OPEN_S = 0.05;
+const PLAYED_S = 10;
 // when a piece comes in: its "at", a kinetic line just before its first word, else the card start
 const pieceAt = e => num(e.at, e.k === 'say' && Array.isArray(e.words) && e.words.length ? Math.max(0, Math.min(...e.words.map(w => w[1])) - 0.05) : 0);
 // lines a "read_along" may point at: a terminal's output lines, a window's or file's rows
@@ -960,7 +964,14 @@ const PIECES = {
 
 // the common box of a piece: place and size, then the drawer's inner HTML wrapped in its entrance and later moves
 function piece(e, esc, icon, m = MOTION.legacy, pp = false, v = false) {
-  const at = pieceAt(e);
+  // a 9:16 card's opening pieces are on from its first frame, their entrance and their drawer's own build (typed words, a
+  // prop sliding in) already played: a card follows another with a hard cut, never a few frames of bare paper while they
+  // come in (orch-reopen3-d1-blank-top; frame sheet of finale 05 2026-12-06: 2-5 empty frames at every card start although
+  // each first piece came in at 0). Their acts at their own times (prop "acts", "mark_at", say words) play as before.
+  const open = v && pieceAt(e) <= OPEN_S;
+  const at = open ? pieceAt(e) - PLAYED_S : pieceAt(e);
+  // a prop's own "enter" act at the card's start (prop_acts.mjs: it slides in from a side) is that build too: it stands
+  if (open && Array.isArray(e.acts) && e.acts[0]?.do === 'enter' && num(e.acts[0].at, 0) <= OPEN_S) e = { ...e, acts: e.acts.slice(1) };  // checkCard: "enter" only as the first act
   const anim = m.anims[e.anim ?? DEF_ANIM[e.k] ?? 'up'];
   const tn = tone(e.tone);
   const drawn = PIECES[e.k]?.(e, { esc, icon, at, tn, m, pp, v }) ?? { inner: '' };

@@ -7,7 +7,7 @@
 // stagger step over 12 frames. Cards without it keep the timings from before tokens and are only counted.
 import { chromium } from 'playwright-core';
 import fs from 'fs'; import path from 'path';
-import { camKeyframes, NO_UNVEIL, colFollow, frameStops, drawnEls, PIP_ZONE, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
+import { OPEN_S, camKeyframes, NO_UNVEIL, colFollow, frameStops, drawnEls, PIP_ZONE, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
 import { DUR as ACT_DUR, cansOf, hangingProps, propName, stiffDrawings } from './prop_acts.mjs';
@@ -153,7 +153,7 @@ export function blankBoxProblems(sp) {
 // screen from its first frame (no fade), so a first piece that comes in at 0.1-0.2 s with its 0.45 s entrance left ~0.3 s of
 // bare paper at every switch of cards (D1 final 05 at 15.75 s); emptyProblems lets a card build for 1.5 s and never saw it.
 // The first solid piece comes in by START_MAX_S, unless pieces are held over from the card before ("extends")
-export const START_MAX_S = 0.05;
+export const START_MAX_S = OPEN_S;  // scene_lib draws such a piece in its end state at frame 0
 export function blankStartProblems(sp) {
   if (sp.canvas !== 'v' || (sp._held ?? []).length) return [];
   const ats = (sp.els ?? []).filter(e => e && !OVERLAY_KINDS.has(e.k)).map(e => Number(e.at) || 0);

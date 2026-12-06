@@ -336,3 +336,19 @@ test('term: "hl_at" lights only its "hl" lines, not the whole terminal (D3 2026-
   const chip = scene(ok([{ k: 'chip', id: 'c', x: 0, y: 0, text: 'x', hl_at: 1 }]), esc, icon);
   assert.match(chip, /class="ghl"/);  // other pieces keep the whole-box highlight
 });
+
+test('a 9:16 card opens on its first frame: pieces in by OPEN_S are drawn in their end state, later ones come in (finale 05 frame sheet)', () => {
+  const prop = at => ({ k: 'prop', id: `p${at}`, x: 0, y: 300, w: 200, svg: '<svg viewBox="0 0 10 10"></svg>', at,
+    acts: [{ do: 'enter', from: 'left', at, d: 0.45 }, { do: 'shake', at: 1.0 }] });
+  const els = [{ k: 'head', id: 'h', x: 0, y: 0, w: 900, title: 'Tytuł karty', at: 0 }, prop(0), prop(0.5)];
+  const v = scene(ok(els, { canvas: 'v', layout: 'split_full' }), esc, icon), h = scene(ok(els), esc, icon);
+  const delays = html => [...html.matchAll(/class="pi" style="animation:[^"]*? (-?[\d.]+)s both/g)].map(m => +m[1]);
+  assert.ok(delays(v).filter(d => d < -9).length >= 2, `the head and the first prop: entrance already played (${delays(v)})`);
+  assert.ok(delays(v).includes(0.5), 'a piece at 0.5 s still comes in at its time');
+  assert.ok(!delays(h).some(d => d < 0), '16:9: every piece comes in at its time');
+  const hidden = html => (html.match(/@keyframes pa[^{]*\{0\.000%\{[^}]*opacity:0[;}]/g) ?? []).length;  // a prop that starts unseen
+  assert.equal(hidden(h), 2, 'both props slide in on 16:9');
+  assert.equal(hidden(v), 1, 'the opening prop stands from frame 0 (its "enter" act dropped), the later one slides in');
+  const late = { ...prop(0), id: 'q', acts: [{ do: 'shake', at: 1.0 }, { do: 'enter', from: 'left', at: 0, d: 0.45 }] };  // enter not first
+  assert.throws(() => scene(ok([late], { canvas: 'v', layout: 'split_full' }), esc, icon), /"enter" only as the first act/, 'so acts[0] is the only place an opening enter can be');
+});
