@@ -38,3 +38,21 @@ test('a scene is rendered again when scene_lib.mjs changes (its source is in the
   fs.appendFileSync(path.join(copy, 'scene_lib.mjs'), '\n// changed\n');
   assert.notEqual(render(sc, copy), first, 'a changed scene_lib.mjs kept the old .mov');
 });
+
+test('a web card is rendered again when how it is drawn changes (web() + template.html in its key, K106)', { skip: !fs.existsSync('/usr/bin/google-chrome') && 'no Chrome' }, async () => {
+  // the key held only the spec and the capture: the frame-0 fix of 2026-12-06 would have left every cached web card as it was
+  const copy = path.join(work, 'gfxweb');
+  fs.cpSync(GFX, copy, { recursive: true, filter: f => !/\/(test|test_out)(\/|$)/.test(f.slice(GFX.length)) });
+  for (const d of ['node_modules', 'fonts']) if (!fs.existsSync(path.join(work, d))) fs.symlinkSync(path.join(GFX, '..', d), path.join(work, d));
+  const { keyOf } = await import('../webshot_lib.mjs');
+  const sp = { id: 'web1', type: 'web', canvas: 'v', layout: 'split', dur: 4, url: 'https://example.com/a', find: 'quote' };
+  const dir = path.join(work, 'gfx', 'web'); fs.mkdirSync(dir, { recursive: true });
+  const key = keyOf(path.join(work, 'specs.json'), sp);
+  spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=white:s=1290x2400', '-frames:v', '1', path.join(dir, `${key}.png`)]);
+  fs.writeFileSync(path.join(dir, `${key}.json`), JSON.stringify({ kind: 'page', url: sp.url, final_url: sp.url, host: 'example.com', title: 'Example',
+    width: 1290, height: 2400, phone: true, rects: [[200, 900, 800, 57]], text: [[900, 57]], captured: '2026-12-06T00:00:00.000Z' }));
+  const first = render(sp, copy);
+  assert.equal(render(sp, copy), first, 'the same web card was rendered again');
+  fs.appendFileSync(path.join(copy, 'template.html'), '\n<!-- changed -->\n');
+  assert.notEqual(render(sp, copy), first, 'a changed template kept the old web .mov');
+});

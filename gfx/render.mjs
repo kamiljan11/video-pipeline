@@ -120,7 +120,9 @@ function web(sp) {
   const addr = m.final_url ? m.final_url.replace(/^https:\/\//, '') : (m.host || '');
   const src = sp.src || `Źródło: ${m.host || m.title}${m.title && m.host ? ` · ${m.title}` : ''}${m.kind === 'pdf' ? ` · str. ${m.page}` : ''}`;
   return `<style>@keyframes ws_${id}{from{transform:translateY(0)}to{transform:translateY(-${mo.target.toFixed(0)}px)}}</style>`
-    + `<div class="web${v ? ` ${layout}` : ''}"${sp.no_fade_in ? ' style="animation:none"' : ''}><div class="win" style="left:${W.x}px;top:${W.y}px;width:${W.w}px">`
+    // a 9:16 web card opens on its first frame like a scene card (K105): no fade of the page background, no pop of the window, or the
+    // face tile (there from frame 0) sits under a see-through card: two faces for 4-5 frames (frame sheet 2026-12-06_05-D14 v2, K106)
+    + `<div class="web${v ? ` ${layout}` : ''}"${v || sp.no_fade_in ? ' style="animation:none"' : ''}><div class="win" style="left:${W.x}px;top:${W.y}px;width:${W.w}px${v ? ';animation:none' : ''}">`
     + `<div class="top"><i></i><i></i><i></i><span class="tab">${esc(m.title || m.host)}</span></div>`
     + `<div class="addr"><span class="lock"></span>${esc(addr)}</div>`
     + `<div class="view" style="height:${W.view}px"><div class="shot" style="${anim}"><img src="${pathToFileURL(path.resolve(`${base}.png`)).href}" style="width:${(m.width * z.s).toFixed(1)}px;margin-left:${(-z.x0 * z.s).toFixed(1)}px">${marks}</div></div></div>`
@@ -266,10 +268,14 @@ const MEME_CODE = crypto.createHash('sha1').update(JSON.stringify(MEME_BOX)).upd
 const CARDS_LIB = crypto.createHash('sha1').update(fs.readFileSync(new URL('./cards_lib.mjs', import.meta.url))).digest('hex').slice(0, 12);
 const specStamp = sp => crypto.createHash('sha1').update(JSON.stringify({ ...sp, behind: undefined, ...(sp.type === 'scene' ? { _lib: SCENE_LIB, ...(sp.motion === 'tokens' ? { _tok: TOKENS } : {}) } : {}),
   ...(usesCardsLib(sp) ? { _cards: CARDS_LIB } : {}) })).digest('hex');
+// web()'s own code, the window boxes, webshot_lib (vZoom, motion, markTimes) and the template in a web card's key: a change to
+// how the card is drawn re-renders it (K106: the key had only the spec and the capture, so a fixed web card stayed in its old .mov)
+const WEB_CODE = crypto.createHash('sha1').update(web.toString()).update(JSON.stringify([WIN, WIN_V, CHROME]))
+  .update(fs.readFileSync(new URL('./webshot_lib.mjs', import.meta.url))).update(fs.readFileSync(new URL('./template.html', import.meta.url))).digest('hex').slice(0, 12);
 function webStamp(sp) {
   const meta = `${outDir}/web/${keyOf(specFile, sp)}.json`;
   const captured = fs.existsSync(meta) ? JSON.parse(fs.readFileSync(meta, 'utf8')).captured : '';
-  return crypto.createHash('sha1').update(JSON.stringify([sp, keyOf(specFile, sp), captured])).digest('hex');
+  return crypto.createHash('sha1').update(JSON.stringify([sp, keyOf(specFile, sp), captured, WEB_CODE])).digest('hex');
 }
 // a new-feature card with a bad field stops the run by name before any page opens (cards_lib checkCard)
 const badCards = specs.flatMap(sp => { try { checkCard(sp); const h = sp.type === 'web' && safeHProblem(sp); if (h) throw new Error(h); return []; } catch (e) { return [`FAILED gfx ${sp.id}: ${e.message}`]; } });
