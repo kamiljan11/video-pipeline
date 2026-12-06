@@ -127,6 +127,23 @@ class EntrySpanTest(unittest.TestCase):
             self.assertEqual(re.findall(r'(?:"slug"|slug):\s*"([^"]+)"', src[sp[0]:sp[1]]), [x])
 
 
+class BotPromptTest(unittest.TestCase):
+    SRC = "x `- Blog, 11 posts so far: kamiljan.com/blog/a (y). Point people to them.` z"
+
+    def test_new_post_named_counted_and_template_safe(self):
+        out = P.add_bot_post(self.SRC, "nowy", "AI says done `code` ${x}")
+        self.assertIn("12 posts so far", out)
+        self.assertIn("kamiljan.com/blog/nowy (AI says done 'code' $ {x}). Point", out)
+        self.assertEqual(P.add_bot_post(out, "nowy", "again"), out)  # --update: already there
+        with self.assertRaises(SystemExit): P.add_bot_post("no blog line", "nowy", "b")
+
+    def test_new_post_becomes_the_newest_in_the_sites_e2e(self):
+        src = 'x.blog-item h2 a").first();\n  await expect(first).toHaveAttribute("href", "/blog/old");\n"/blog/old"'
+        out = P.set_newest(src, "nowy")
+        self.assertIn('toHaveAttribute("href", "/blog/nowy")', out); self.assertTrue(out.endswith('"/blog/old"'))
+        with self.assertRaises(SystemExit): P.set_newest("nothing", "nowy")
+
+
 class PicturesTest(unittest.TestCase):
     def test_a_filled_slot_poster_is_converted_with_the_pictures(self):
         a = {"cover": {"src": "cover.png"}, "youtube": None,
@@ -142,7 +159,8 @@ class UnmarkTest(unittest.TestCase):
                                                                                {"t": "list", "items": ["[f](#film)"]}]}
         out = json.dumps(P.unmark(b), ensure_ascii=False)
         self.assertNotIn("#film", out)
-        self.assertIn("see the film", out)
+        self.assertIn("see the film (wideo dodam tutaj, gdy wyjdzie)", out)
+        self.assertIn("the video goes here once it is out", json.dumps(P.unmark(b, "en")))
 
 
 class FetchTest(unittest.TestCase):
@@ -331,7 +349,7 @@ class SlotTest(unittest.TestCase):
         entry = P.ts_post(a, a["slug"])
         self.assertNotIn('"t": "youtube"', entry)  # --no-video: the slot is left out
         self.assertNotIn("#film", entry)  # and the draft's film links go out as plain words
-        self.assertIn("Obejrzyj film na YouTube.", entry)
+        self.assertIn("Obejrzyj film na YouTube (wideo dodam tutaj, gdy wyjdzie).", entry)  # the reader learns the video comes later
         src = 'export const POSTS: Post[] = [\n  {\n    slug: "old",\n    body: { pl: { text: "a } brace in a string" } },\n  },\n];\n'
         live = P.add_post(src, entry, a["slug"])
         BR.fill(self.d, YT)

@@ -335,6 +335,10 @@ def git(*a: str, cwd: Path) -> str:
     return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, check=True).stdout
 
 
+E2E_TS = 'const first = page.locator(".blog-item h2 a").first();\n  await expect(first).toHaveAttribute("href", "/blog/old");\n'
+BOT_TS = "export const SYSTEM = `- Blog at kamiljan.com/blog, 1 post so far: kamiljan.com/blog/old (x). Point people to them when asked.`;\n"
+
+
 class ConfirmTest(unittest.TestCase):
     """--confirm end to end: a bare 'origin' with the site's three files, a fake gh on PATH, the token never in argv"""
     POSTS_TS = 'export const POSTS: Post[] = [\n  {\n    slug: "old",\n  },\n];\n'
@@ -346,7 +350,7 @@ class ConfirmTest(unittest.TestCase):
     def site(self, posts: str = POSTS_TS, more: tuple[tuple[str, str], ...] = ()) -> None:
         d = Path(self.t.name)
         seed, self.bare, self.repo = d / "seed", d / "origin.git", d / "site"
-        for f, text in ((P.POSTS, posts),
+        for f, text in ((P.POSTS, posts), (".gitignore", "node_modules\n"), (P.BOT, BOT_TS), (P.BLOG_E2E, E2E_TS),
                         (P.SITEMAP, "<urlset>\n</urlset>\n"), (P.OG_SPEC, 'const PAGES = [\n  "/blog/old",\n];\n'), *more):
             (seed / f).parent.mkdir(parents=True, exist_ok=True); (seed / f).write_text(text)
         git("init", "-q", "-b", "main", cwd=seed); git("add", "-A", cwd=seed)
@@ -354,6 +358,8 @@ class ConfirmTest(unittest.TestCase):
         git("clone", "-q", "--bare", str(seed), str(self.bare), cwd=d)
         git("clone", "-q", str(self.bare), str(self.repo), cwd=d)
         git("config", "user.name", "t", cwd=self.repo); git("config", "user.email", "t@t", cwd=self.repo)
+        fmt = self.repo / "node_modules" / ".bin" / "prettier"; fmt.parent.mkdir(parents=True)  # the site's formatter, a no-op here
+        fmt.write_text(f'#!/bin/sh\necho "$@" >> {d / "prettier.args"}\n'); fmt.chmod(0o755)
         self.bin = d / "bin"; self.bin.mkdir()
         self.calls = d / "gh.args"
 
@@ -380,6 +386,10 @@ class ConfirmTest(unittest.TestCase):
         self.assertIn("public/blog/bramki-dla-agenta/cover.webp", git("ls-tree", "-r", "--name-only", "blog/bramki-dla-agenta", cwd=self.bare))
         self.assertIn("--head blog/bramki-dla-agenta", self.calls.read_text())
         self.assertNotIn("tok-SECRET-123", self.calls.read_text() + r.stdout + r.stderr)
+        bot = git("show", f"blog/bramki-dla-agenta:{P.BOT}", cwd=self.bare)  # the site's bot test wants every post and the count
+        self.assertIn("2 posts so far", bot); self.assertIn("kamiljan.com/blog/bramki-dla-agenta (", bot)
+        self.assertIn(P.POSTS, (self.repo.parent / "prettier.args").read_text())
+        self.assertIn('"/blog/bramki-dla-agenta")', git("show", f"blog/bramki-dla-agenta:{P.BLOG_E2E}", cwd=self.bare))  # newest first  # the site's lint formats as an error
 
     def test_a_failure_before_the_push_leaves_nothing_behind(self):
         self.site(posts="no anchor\n")  # the site changed: add_post refuses after the worktree exists

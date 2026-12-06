@@ -36,6 +36,11 @@ POSTS = "src/data/posts.ts"
 ANCHOR = "export const POSTS: Post[] = ["
 SITEMAP = "public/sitemap.xml"
 OG_SPEC = "e2e/og-meta.spec.ts"
+BLOG_E2E = "e2e/blog.spec.ts"  # asserts the newest post is first on /blog
+NEWEST = re.compile(r'(\.blog-item h2 a"\)\.first\(\);\s*await expect\(first\)\.toHaveAttribute\("href", "/blog/)([^"]+)("\))')
+BOT = "src/server/bot.prompt.ts"  # the site's chat bot must name every post and their count (bot.prompt.test.ts)
+BOT_COUNT = re.compile(r"(\d+) posts? so far")
+BOT_TAIL = ". Point people to them"
 WEBP_Q = 82
 TIMEOUT = int(os.environ.get("PUBLISH_TIMEOUT", "300"))  # seconds per git/ffmpeg/gh call: a hung network or a credential prompt ends with a message, not a hang
 
@@ -82,18 +87,22 @@ def ts_post(a: dict, slug: str) -> str:
             else: out.append(x)
         has_slot = any(x.get("t") == "youtube" for x in b["blocks"])
         return with_video(out, {"t": "youtube", "id": vid, "title": b["title"], "poster": cover}) if vid and not has_slot else out
-    body = {lang: unmark({**b, "blocks": blocks(b)}) if not vid else {**b, "blocks": blocks(b)} for lang, b in a["body"].items()}
+    body = {lang: unmark({**b, "blocks": blocks(b)}, lang) if not vid else {**b, "blocks": blocks(b)} for lang, b in a["body"].items()}
     post = {"slug": slug, "date": a["date"], "cover": {**a["cover"], "src": cover}, "body": body}
     return "  " + json.dumps(post, ensure_ascii=False, indent=2).replace("\n", "\n  ") + ","
 
 
 FILM_LINK = re.compile(r"\[([^\]]+)\]\(#film\)")
+NOT_YET = {"pl": " (wideo dodam tutaj, gdy wyjdzie)", "en": " (the video goes here once it is out)"}  # the reader is told, not left looking
 
 
-def unmark(b: dict) -> dict:
-    """before the film is up its draft links "[label](#film)" go out as plain words (no link to nowhere)"""
-    def plain(v):  # every string of the body (lead, title, description, text, caption, items): no field is left out
-        if isinstance(v, str): return FILM_LINK.sub(r"\1", v)
+def unmark(b: dict, lang: str = "pl") -> dict:
+    """before the film is up its draft links "[label](#film)" go out as plain words plus a note that the video comes
+    later (no link to nowhere, no promise the page cannot keep): every string of the body"""
+    note = NOT_YET.get(lang, NOT_YET["en"])
+
+    def plain(v):
+        if isinstance(v, str): return FILM_LINK.sub(lambda m: m.group(1) + note, v)
         if isinstance(v, list): return [plain(i) for i in v]
         if isinstance(v, dict): return {k: plain(i) for k, i in v.items()}
         return v
@@ -159,6 +168,30 @@ def add_og_page(src: str, slug: str) -> str:
     return src[:i] + "\n" + page + src[i:]
 
 
+def add_bot_post(src: str, slug: str, blurb: str) -> str:
+    """the bot's prompt learns the new post: its URL with a one-line English blurb, and the count goes up by one"""
+    url = f"kamiljan.com/blog/{slug}"
+    if url in src: return src
+    m = BOT_COUNT.search(src)
+    if not m or BOT_TAIL not in src: sys.exit(f"{BOT}: the blog line ('N posts so far' ... '{BOT_TAIL}') not found; the site changed, update publish_post.py")
+    n = int(m.group(1)) + 1
+    safe = blurb.replace("\\", "").replace("`", "'").replace("${", "$ {")  # the prompt is a JS template literal
+    src = src[: m.start()] + f"{n} post{'' if n == 1 else 's'} so far" + src[m.end():]
+    return src.replace(BOT_TAIL, f" and {url} ({safe}){BOT_TAIL}", 1)
+
+
+def set_newest(src: str, slug: str) -> str:
+    """the site's e2e names the post at the top of /blog: a new post (newest date) takes that place"""
+    if not NEWEST.search(src): sys.exit(f"{BLOG_E2E}: the 'newest first' assertion not found; the site changed, update publish_post.py")
+    return NEWEST.sub(lambda m: m.group(1) + slug + m.group(3), src, count=1)
+
+
+def prettier(wt: Path, *rel: str) -> None:
+    """the site's own formatter on the files we wrote (its lint runs prettier as an error); needs the site's node_modules"""
+    if (wt / "node_modules" / ".bin" / "prettier").exists(): run(str(wt / "node_modules" / ".bin" / "prettier"), "--write", *rel, cwd=wt)
+    else: sys.exit(f"{wt}: no node_modules/.bin/prettier (npm ci in the site clone): its lint would fail on our entry")
+
+
 def redact(text: str, token: str | None) -> str:
     return text.replace(token, "***") if token else text
 
@@ -191,9 +224,12 @@ def write_post(a: dict, folder: Path, wt: Path, pics: list[str], entry: str, upd
     for p in pics:
         run("ffmpeg", "-v", "error", "-y", "-i", str(folder / p), "-c:v", "libwebp", "-quality", str(WEBP_Q), str(out / Path(p).with_suffix(".webp").name))
     put = (lambda s: replace_post(s, entry, slug)) if update else (lambda s: add_post(s, entry, slug))
-    for rel, fn in ((POSTS, put), (SITEMAP, lambda s: add_sitemap(s, slug, a["date"])), (OG_SPEC, lambda s: add_og_page(s, slug))):
+    blurb = str(a["body"].get("en", a["body"]["pl"]).get("description", "")) + (" Kamil's YouTube video goes with it." if a.get("youtube") else "")
+    for rel, fn in ((POSTS, put), (SITEMAP, lambda s: add_sitemap(s, slug, a["date"])), (OG_SPEC, lambda s: add_og_page(s, slug)),
+                    (BOT, lambda s: add_bot_post(s, slug, blurb)), *(() if update else ((BLOG_E2E, lambda s: set_newest(s, slug)),))):
         f = wt / rel
         f.write_text(fn(f.read_text(encoding="utf-8")), encoding="utf-8")
+    prettier(wt, POSTS, OG_SPEC, BOT, BLOG_E2E)
 
 
 def main(argv: list[str]) -> int:
