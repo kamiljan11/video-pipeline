@@ -5,10 +5,12 @@ entry there (the film embedded as a `youtube` block after the first paragraph), 
 script writes all four on a new branch in a separate worktree (the main checkout is someone else's work in progress),
 commits, pushes and opens the PR. Merging it is Kamil's click (nothing goes live from here); Vercel deploys after the merge.
 
-It refuses an article that fails article_check, or that has no YouTube URL yet (the post links the film, so the film has
-to be up first). Without --confirm it only prints what it would write.
+It refuses an article that fails article_check, or that has no YouTube URL yet unless --no-video says so (Kamil
+2026-12-06: the text goes live first, the film's embed follows with --update once the long is on YouTube). Without --confirm it only prints what it would write.
 
   python3 publish_post.py out/blog/<slug> [--repo ~/src/comfy-container] [--words <film words json>] [--remote <push url>] [--confirm]
+      --no-video  publish the text before the film is up (its video slot is left out)
+      --update    after blog_ready.py fill <url>: a second PR that replaces the published entry, now with the film
   push and PR go through the secrets bridge: python3 ~/infisical/infisical_bridge.py run --secrets GITHUB_Token -- ...
 """
 from __future__ import annotations
@@ -55,15 +57,54 @@ def with_video(blocks: list[dict], video: dict) -> list[dict]:
 
 def ts_post(a: dict, slug: str) -> str:
     """the posts.ts entry: the article's JSON with picture paths moved to /blog/<slug>/ (JSON is a valid TS literal) and
-    the film embedded as a `youtube` block (site ADR 0009: our cover as the poster, YouTube loads only after a click)"""
+    the film embedded as a `youtube` block (site ADR 0009: our cover as the poster, YouTube loads only after a click).
+    An article with its own video slot (a `youtube` block, blog_ready.py) gets the film there; without one the player goes
+    after the first paragraph. No film yet ("youtube": null, --no-video): the slot is left out, blog_ready.py fill and
+    publish_post --update add it once the long is up (Kamil 2026-12-06: "embeda dorzucimy po prostu jak na yt wyjdzie")."""
     web = lambda f: f"/blog/{slug}/{Path(f).with_suffix('.webp').name}"
     cover = web(a["cover"]["src"])
-    vid = youtube_id(a["youtube"])
-    body = {lang: {**b, "blocks": with_video([{**x, "src": web(x["src"])} if x.get("t") == "img" else x for x in b["blocks"]],
-                                             {"t": "youtube", "id": vid, "title": b["title"], "poster": cover})}
-            for lang, b in a["body"].items()}
+    vid = youtube_id(a["youtube"]) if a.get("youtube") else None
+    def blocks(b: dict) -> list[dict]:
+        out = []
+        for x in b["blocks"]:
+            if x.get("t") == "img": out.append({**x, "src": web(x["src"])})
+            elif x.get("t") == "youtube":
+                if vid: out.append({**x, "id": vid, "poster": web(x["poster"])})
+            else: out.append(x)
+        has_slot = any(x.get("t") == "youtube" for x in b["blocks"])
+        return with_video(out, {"t": "youtube", "id": vid, "title": b["title"], "poster": cover}) if vid and not has_slot else out
+    body = {lang: {**b, "blocks": blocks(b)} for lang, b in a["body"].items()}
     post = {"slug": slug, "date": a["date"], "cover": {**a["cover"], "src": cover}, "body": body}
     return "  " + json.dumps(post, ensure_ascii=False, indent=2).replace("\n", "\n  ") + ","
+
+
+def entry_span(src: str, slug: str) -> tuple[int, int] | None:
+    """(start, end) of the posts.ts object literal whose slug is `slug` (the "{" line to its "}," after the matching
+    brace; strings are skipped so a brace in a text does not count); None when the post is not there"""
+    m = re.search(r'(?:"slug"|slug):\s*"' + re.escape(slug) + '"', src)
+    if not m: return None
+    start, depth, quote, i = src.rfind("{", 0, m.start()), 0, None, src.rfind("{", 0, m.start())
+    while i < len(src):
+        c = src[i]
+        if quote:
+            if c == "\\": i += 2; continue
+            if c == quote: quote = None
+        elif c in "\"'`": quote = c
+        elif c == "{": depth += 1
+        elif c == "}":
+            depth -= 1
+            if not depth:
+                end = i + 1 + (src[i + 1] == ",")
+                return src.rfind("\n", 0, start) + 1, end
+        i += 1
+    return None
+
+
+def replace_post(src: str, entry: str, slug: str) -> str:
+    """--update: the published entry of `slug` becomes `entry` (the video slot filled once the long is up)"""
+    span = entry_span(src, slug)
+    if span is None: sys.exit(f"{POSTS}: no post with slug {slug!r} to update; publish it first (without --update)")
+    return src[: span[0]] + entry + src[span[1]:]
 
 
 def add_post(src: str, entry: str, slug: str) -> str:
@@ -114,13 +155,14 @@ def opt(argv: list[str], name: str) -> str | None:
     return argv[argv.index(name) + 1] if name in argv else None
 
 
-def write_post(a: dict, folder: Path, wt: Path, pics: list[str], entry: str) -> None:
+def write_post(a: dict, folder: Path, wt: Path, pics: list[str], entry: str, update: bool = False) -> None:
     slug = a["slug"]
     out = wt / "public" / "blog" / slug
     out.mkdir(parents=True, exist_ok=True)
     for p in pics:
         run("ffmpeg", "-v", "error", "-y", "-i", str(folder / p), "-c:v", "libwebp", "-quality", str(WEBP_Q), str(out / Path(p).with_suffix(".webp").name))
-    for rel, fn in ((POSTS, lambda s: add_post(s, entry, slug)), (SITEMAP, lambda s: add_sitemap(s, slug, a["date"])), (OG_SPEC, lambda s: add_og_page(s, slug))):
+    put = (lambda s: replace_post(s, entry, slug)) if update else (lambda s: add_post(s, entry, slug))
+    for rel, fn in ((POSTS, put), (SITEMAP, lambda s: add_sitemap(s, slug, a["date"])), (OG_SPEC, lambda s: add_og_page(s, slug))):
         f = wt / rel
         f.write_text(fn(f.read_text(encoding="utf-8")), encoding="utf-8")
 
@@ -136,16 +178,21 @@ def main(argv: list[str]) -> int:
     if bad: print("\n".join(bad)); sys.exit("article_check failed: fix the article first")
     a = json.loads((folder / "article.json").read_text(encoding="utf-8"))
     slug = a["slug"]
-    if not a.get("youtube"): sys.exit('"youtube" is null: the post links the film, so publish the film first and put its URL in article.json')
+    update, no_video = "--update" in argv, "--no-video" in argv
+    if not a.get("youtube") and not no_video:
+        sys.exit('"youtube" is null: put the long\'s URL in (blog_ready.py fill), or publish the text now with --no-video and --update later')
+    if a.get("youtube") and no_video: sys.exit('--no-video with "youtube" set: drop --no-video, the film goes in')
+    if update and not a.get("youtube"): sys.exit("--update is for adding the film once it is up: blog_ready.py fill <url> first")
     pics = sorted({a["cover"]["src"], *(x["src"] for b in a["body"].values() for x in b["blocks"] if x.get("t") == "img")})
     entry = ts_post(a, slug)
     if "--confirm" not in argv:
-        print(f"dry run: branch blog/{slug} on {GH_REPO}, {len(pics)} pictures -> public/blog/{slug}/*.webp, "
+        print(f"dry run{' (update: the published post gets the film)' if update else ''}{' (no film yet)' if no_video else ''}: branch {'blog/' + slug + ('-video' if update else '')} on {GH_REPO}, {len(pics)} pictures -> public/blog/{slug}/*.webp, "
               f"{POSTS} +{entry.count(chr(10)) + 1} lines, {SITEMAP} +1 url, {OG_SPEC} +1 page. Add --confirm to open the PR.")
         return 0
     token = os.environ.pop("GITHUB_Token", None)  # out of the environment every child inherits (ffmpeg, git commit + the site's hooks)
     if not token: sys.exit("GITHUB_Token not set: run through python3 ~/infisical/infisical_bridge.py run --secrets GITHUB_Token -- ...")
-    wt, branch = repo.parent / f"comfy-blog-{slug}", f"blog/{slug}"
+    tail = "-video" if update else ""  # the update gets its own branch: blog/<slug> was merged and may be deleted
+    wt, branch = repo.parent / f"comfy-blog-{slug}{tail}", f"blog/{slug}{tail}"
     if wt.exists(): sys.exit(f"{wt} exists: a previous run left it (git -C {repo} worktree remove {wt})")
     run("git", "-C", str(repo), "fetch", "-q", "origin", BASE)
     run("git", "-C", str(repo), "worktree", "add", "-q", "-b", branch, str(wt), f"origin/{BASE}")
@@ -153,9 +200,11 @@ def main(argv: list[str]) -> int:
         (wt / "node_modules").symlink_to(repo / "node_modules")
     pushing = False
     try:  # until the push nothing left the laptop: a failure removes the worktree and the branch, the next run starts clean
-        write_post(a, folder, wt, pics, entry)
+        write_post(a, folder, wt, pics, entry, update)
         run("git", "add", "-A", cwd=wt)
-        run("git", "commit", "-q", "-m", f"feat(blog): {slug}\n\nArticle made from the film {a['youtube']} by video-pipeline (article_check passed).", cwd=wt)
+        film = a.get("youtube") or "(film not up yet: the video follows in an update PR)"
+        msg = f"feat(blog): {slug} video\n\nThe film {film} in the post's video slot." if update else f"feat(blog): {slug}\n\nArticle made from the film {film} by video-pipeline (article_check passed)."
+        run("git", "commit", "-q", "-m", msg, cwd=wt)
         hooks = Path(run("git", "rev-parse", "--path-format=absolute", "--git-path", "hooks", cwd=wt).strip())
         # only our own quality hooks are trusted (the git-hooks folder of PG), nothing else under it: a temp dir there passed
         # as trusted (test failed when TMPDIR sat in that folder)
@@ -174,8 +223,9 @@ def main(argv: list[str]) -> int:
         subprocess.run(["git", "-C", str(repo), "branch", "-D", branch], capture_output=True, check=False, timeout=TIMEOUT)
         raise
     title = a["body"]["pl"]["title"]
-    pr = ["gh", "pr", "create", "--repo", GH_REPO, "--base", BASE, "--head", branch, "--title", f"feat(blog): {title}"[:120],
-          "--body", f"Article made from the film {a['youtube']} (video-pipeline, article_check passed).\n\nMerge = publish (Vercel deploys main)."]
+    film = a.get("youtube") or "not up yet (the video embed follows in a second PR, publish_post.py --update)"
+    pr = ["gh", "pr", "create", "--repo", GH_REPO, "--base", BASE, "--head", branch, "--title", (f"feat(blog): {title}" + (" (film)" if update else ""))[:120],
+          "--body", f"Article made from the film: {film} (video-pipeline, article_check passed).\n\nMerge = publish (Vercel deploys main)."]
     try:
         r = subprocess.run(pr, cwd=wt, env={**os.environ, "GH_TOKEN": token}, capture_output=True, text=True, check=False, timeout=TIMEOUT)
         failed = f"rc {r.returncode}\n{redact(r.stderr[-800:], token)}" if r.returncode else ""

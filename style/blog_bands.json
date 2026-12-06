@@ -1,0 +1,144 @@
+{
+ "about": "blog_ref.py: p10-p90 of blog refs with proof of reach (HN points > 1.5 x the site's median), ~/Dane/ref-blog/<date>. Blocking metrics in block; fixed = our own rule over the refs.",
+ "refs_dir": "~/Dane/ref-blog/2026-12-06",
+ "block": [
+  "words_per_h2",
+  "visuals_per_1000",
+  "lead_words",
+  "para_max"
+ ],
+ "fixed": {
+  "ends_question": true
+ },
+ "fixed_why": {
+  "ends_question": "ADR-0015: our posts and articles end with one question to the reader (0/12 refs do; Kamil's rule wins)"
+ },
+ "refs": [
+  {
+   "url": "https://alexkondov.com/i-know-when-youre-vibe-coding/",
+   "hn": "https://news.ycombinator.com/item?id=44742251",
+   "points": 353,
+   "comments": 173
+  },
+  {
+   "url": "https://ben.stolovitz.com/posts/how-use-ai-oct-2026/",
+   "hn": "https://news.ycombinator.com/item?id=50355767",
+   "points": 265,
+   "comments": 323
+  },
+  {
+   "url": "https://chrisloy.dev/post/2025/09/28/the-ai-coding-trap",
+   "hn": "https://news.ycombinator.com/item?id=45405177",
+   "points": 685,
+   "comments": 409
+  },
+  {
+   "url": "https://claytonwramsey.com/blog/prompt/",
+   "hn": "https://news.ycombinator.com/item?id=43888803",
+   "points": 1444,
+   "comments": 839
+  },
+  {
+   "url": "https://www.dbreunig.com/2026/05/04/10-lessons-for-agentic-coding.html",
+   "hn": "https://news.ycombinator.com/item?id=48019025",
+   "points": 270,
+   "comments": 237
+  },
+  {
+   "url": "https://www.geoffreylitt.com/2025/04/12/how-i-made-a-useful-ai-assistant-with-one-sqlite-table-and-a-handful-of-cron-jobs",
+   "hn": "https://news.ycombinator.com/item?id=43681287",
+   "points": 800,
+   "comments": 174
+  },
+  {
+   "url": "https://harper.blog/2025/02/16/my-llm-codegen-workflow-atm/",
+   "hn": "https://news.ycombinator.com/item?id=43094006",
+   "points": 522,
+   "comments": 160
+  },
+  {
+   "url": "https://www.jamesshore.com/v2/blog/2026/you-need-ai-that-reduces-your-maintenance-costs",
+   "hn": "https://news.ycombinator.com/item?id=48089289",
+   "points": 380,
+   "comments": 108
+  },
+  {
+   "url": "https://lucumr.pocoo.org/2025/6/12/agentic-coding/",
+   "hn": "https://news.ycombinator.com/item?id=44255608",
+   "points": 296,
+   "comments": 203
+  },
+  {
+   "url": "https://www.oneusefulthing.org/p/no-elephants-breakthroughs-in-image",
+   "hn": "https://news.ycombinator.com/item?id=43590569",
+   "points": 445,
+   "comments": 364
+  },
+  {
+   "url": "https://www.philschmid.de/context-engineering",
+   "hn": "https://news.ycombinator.com/item?id=44427757",
+   "points": 915,
+   "comments": 518
+  }
+ ],
+ "bands": {
+  "words": {
+   "lo": 675.0,
+   "hi": 3184.0,
+   "median": 1457,
+   "n": 11
+  },
+  "h2": {
+   "lo": 3.0,
+   "hi": 10.0,
+   "median": 4,
+   "n": 11
+  },
+  "words_per_h2": {
+   "lo": 210.0,
+   "hi": 508.0,
+   "median": 318,
+   "n": 11
+  },
+  "visuals_per_1000": {
+   "lo": 0.0,
+   "hi": 5.98,
+   "median": 1.78,
+   "n": 11
+  },
+  "lead_words": {
+   "lo": 17.0,
+   "hi": 68.0,
+   "median": 51,
+   "n": 11
+  },
+  "para_median": {
+   "lo": 25.0,
+   "hi": 56.0,
+   "median": 33.0,
+   "n": 11
+  },
+  "para_max": {
+   "lo": 59.0,
+   "hi": 170.0,
+   "median": 91,
+   "n": 11
+  },
+  "lists": {
+   "lo": 0.0,
+   "hi": 6.0,
+   "median": 2,
+   "n": 11
+  },
+  "cta": {
+   "lo": 0.0,
+   "hi": 0.0,
+   "median": 0,
+   "n": 11
+  },
+  "ends_question": {
+   "share_true": 0.0,
+   "n": 11
+  }
+ }
+}

@@ -47,7 +47,9 @@ YT = re.compile(r"^https://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)[A-Za-
 NUM = re.compile(r"\d+(?:[.,]\d+)?")
 STEPS = re.compile(r"\b(\d+)\s+(?:krok(?:i|ach|ów|ami|iem)?|steps?)\b", re.IGNORECASE)  # "w 4 krokach", "4 kroki", "in 4 steps"
 STEP_H2 = re.compile(r"^\s*(?:krok|step)\s+\d+\b", re.IGNORECASE)
-KINDS = {"p": ("text",), "h2": ("id", "text"), "list": ("items",), "code": ("code",), "img": ("src", "alt", "caption", "width", "height")}
+KINDS = {"p": ("text",), "h2": ("id", "text"), "list": ("items",), "code": ("code",), "img": ("src", "alt", "caption", "width", "height"),
+         "youtube": ("id", "title", "poster")}  # the site's video block (posts.ts, site ADR 0009); "id": null = the slot until the long is up
+STATUSES = ("draft", "ready")  # "ready" only through blog_ready.py mark: needs the long's URL and the slot filled
 
 
 def block_text(b: dict) -> str:
@@ -108,10 +110,29 @@ def meta_problems(a: dict, folder: Path) -> list[str]:
         out.append(f"cover {cov['src']!r} is the thumbnail {twin}: make a cover for the article (its title and subject), not a copy of a film thumbnail")
     for lang in ("pl", "en"):
         if len(str((cov.get("alt") or {}).get(lang, ""))) < MIN_ALT: out.append(f"cover alt ({lang}): describe the picture, more than {MIN_ALT - 1} chars")
+    st = a.get("status", "draft")
+    if st not in STATUSES: out.append(f"status {st!r}: one of {', '.join(STATUSES)}")
+    if st == "ready" and not yt: out.append('status "ready" without the long\'s URL in "youtube": the blog is ready only with its film (blog_ready.py mark)')
     return out
 
 
-def block_problems(blocks: list, folder: Path, tag: str, howto: bool = False) -> list[str]:
+def video_id(url: object) -> str | None:
+    m = re.search(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{11})", url) if isinstance(url, str) and YT.match(url) else None
+    return m.group(1) if m else None
+
+
+def video_problems(x: dict, i: int, folder: Path, tag: str, yt_id: str | None) -> list[str]:
+    """the video slot: empty (id null) while "youtube" is null, then exactly the long's id; its poster is a file here"""
+    out = []
+    if x.get("id") is None:
+        if yt_id: out.append(f"block {i} {tag}: the video slot is empty but \"youtube\" is set: run blog_ready.py fill")
+    elif x.get("id") != yt_id: out.append(f"block {i} {tag}: video id {x.get('id')!r} is not the film in \"youtube\" ({yt_id})")
+    if not inside(folder, x.get("poster", "")): out.append(f"block {i} {tag}: video poster {x.get('poster')!r} not in {folder}")
+    if len(str(x.get("title", ""))) < 10: out.append(f"block {i} {tag}: video title, at least 10 chars")
+    return out
+
+
+def block_problems(blocks: list, folder: Path, tag: str, howto: bool = False, yt_id: str | None = None) -> list[str]:
     out: list[str] = []
     if len(blocks) < MIN_BLOCKS: out.append(f"blocks {tag}: at least {MIN_BLOCKS}, got {len(blocks)}")
     ids = [x.get("id") for x in blocks if x.get("t") == "h2"]
@@ -122,6 +143,9 @@ def block_problems(blocks: list, folder: Path, tag: str, howto: bool = False) ->
         need = KINDS.get(x.get("t"))
         if need is None: out.append(f"block {i} {tag}: type {x.get('t')!r}, want one of {sorted(KINDS)}"); continue
         if any(k not in x for k in need): out.append(f"block {i} {tag} ({x['t']}): needs {', '.join(need)}")
+        if x["t"] == "youtube":
+            out += video_problems(x, i, folder, tag, yt_id)
+            continue
         if x["t"] != "img": continue
         if not inside(folder, x.get("src", "")): out.append(f"block {i} {tag}: picture {x.get('src')!r} not in {folder}")
         if len(str(x.get("alt", ""))) < MIN_ALT: out.append(f"block {i} {tag}: alt more than {MIN_ALT - 1} chars")
@@ -183,7 +207,7 @@ def body_problems(b: dict, lang: str, folder: Path, yt: str | None, srcs: list[s
     if len(str(b.get("title", ""))) <= 10: out.append(f"title {tag}: more than 10 chars")
     if not DESC[0] <= len(str(b.get("description", ""))) <= DESC[1]: out.append(f"description {tag}: {DESC[0]}-{DESC[1]} chars, got {len(str(b.get('description', '')))}")
     blocks = b.get("blocks", [])
-    out += block_problems(blocks, folder, tag, is_howto(b))
+    out += block_problems(blocks, folder, tag, is_howto(b), video_id(yt))
     whole = json.dumps(b, ensure_ascii=False)
     if DASH.search(whole): out.append(f"{tag}: an em or en dash (the site's test fails on it)")
     hype = HYPE.search(whole)
