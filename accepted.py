@@ -81,7 +81,16 @@ def r_no_zoom_under_split(plan: dict, edl: dict, specs: list, ass: str) -> list[
         zmax = max(float(z.get("a", 1.0)), float(z.get("b", 1.0))) if isinstance(z, dict) else float(z)  # a ramp: {"a", "b", "t0", "t1"}
         # a card ending ON the cut is not over the next piece: film seconds summed from source pieces miss by float dust
         # (short "bramka" i2: card end 30.26 vs piece start 30.259999 read as an overlap); half a frame of slack
-        if zmax > SPLIT_ZOOM and any(a < t + d - TOUCH_S and t < b - TOUCH_S for a, b in wins):
+        under = [(a, b) for a, b in wins if a < t + d - TOUCH_S and t < b - TOUCH_S]
+        if isinstance(z, dict) and z.get("keys") and under:
+            # keyed moves (a punch on the face that goes back before the card, build_edl emph): the zoom while a card is on
+            # = the highest key from the card's start on, and the level held into it from the last key before it
+            for a, b in under:
+                ks = z["keys"]; ca = a - t
+                held = [float(v) for kt, v in ks if kt <= ca + TOUCH_S][-1:] or [float(ks[0][1])]
+                zon = max(held + [float(v) for kt, v in ks if ca + TOUCH_S < kt < b - t])
+                if zon > SPLIT_ZOOM: out.append(f"segment at {t:.2f} s zoom {zon:g} under a split card")
+        elif zmax > SPLIT_ZOOM and under:
             out.append(f"segment at {t:.2f} s zoom {zmax:g} under a split card")
         t += d
     return out
@@ -198,6 +207,12 @@ def tail_onsets(rms: list[float], step: float, quiet: float) -> float | None:
     return None
 
 
+def _words_file(wf: Path) -> list[tuple[float, float, str]]:
+    """the words file as (from s, to s, text) per word; raises OSError / ValueError / KeyError / TypeError when unreadable
+    (each rule names what it then cannot check)"""
+    return [(w["offsets"]["from"] / 1000, w["offsets"]["to"] / 1000, w["text"].strip()) for w in json.loads(wf.read_text())["transcription"]]
+
+
 def _rms(src: str, t0: float, d: float, step: float = 0.05) -> list[float]:
     import numpy as np
     a = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t0:.3f}", "-t", f"{d:.3f}", "-i", src, "-ac", "1", "-ar", "16000",
@@ -233,6 +248,139 @@ def r_clean_ends(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     return out
 
 
+LAST_WORD_S = 0.6  # s: a word ending this close to a cut is the segment's last word
+
+
+def r_last_word_voiced(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05 (D1 preview note 85f3a9e302): "cos uciete jest w transkrypcie nie poprawnie ta koncowka": whisper
+    put "wie." 0.9 s early, on silence, so the keep ended before the word was said. The last word of every segment must be
+    voiced at its words-file time; a silent window = a wrong time (fix it in the work dir's words file from the audio)"""
+    if not plan.get("words"):
+        return []
+    wf = WORK / plan["words"]
+    try:
+        ws = _words_file(wf)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return [f"words file {wf} unreadable ({type(e).__name__}): the last words of the cuts cannot be checked"]
+    out, srcs = [], edl.get("sources", {})
+    for k, s in enumerate(edl.get("segments", [])):
+        last = [w for w in ws if w[0] >= s["in"] - 0.05 and s["out"] - LAST_WORD_S <= w[1] <= s["out"] + 0.05]
+        src = srcs.get(s.get("src"))
+        if not last or not src or not Path(src).exists():
+            continue  # no word ends at this cut; a missing source is r_clean_ends' finding
+        a, b, text = max(last, key=lambda w: w[1])
+        t0 = max(s["in"], s["out"] - 1.5)
+        try:
+            rms = _rms(src, t0, s["out"] - t0)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+            out.append(f"segment {k}: ffmpeg could not read {src} at {s['out']:.2f} s ({type(e).__name__})")
+            continue
+        if not rms:  # pg-review 2026-12-06 code-2: a rule that cannot measure says so, never passes
+            out.append(f"segment {k}: no audio read before {s['out']:.2f} s, its last word {text!r} cannot be checked")
+            continue
+        quiet = max(300.0, 0.08 * max(rms))
+        win = rms[max(0, int((a - 0.05 - t0) / 0.05)):max(1, int((min(b, s["out"]) + 0.05 - t0) / 0.05) + 1)]
+        if win and all(v < quiet for v in win):
+            out.append(f"segment {k}: its last word {text!r} ({a:.2f}-{b:.2f} s) is silence in the audio: the words file has it at the "
+                       "wrong time and the cut may end before it is said; set its time from the audio")
+    return out
+
+
+CUT_STEP = 0.025  # s: the audio step around a cut (a 50 ms step blurs the last syllable into the pause after it)
+
+
+def r_cut_in_voice(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05 (D1): "otwierasz strone i szukasz cytatu (bez chamskiego uciecia)": whisper ended 'cytatu.' 0.4 s
+    early, the cut fell inside its last syllable and the word was chopped. r_last_word_voiced only asks whether the word's
+    window has any voice; this asks the cut itself: a cut (not the seam of two touching pieces) never falls while the voice
+    still sounds, i.e. loud both in the step before and the step after it"""
+    out, srcs, segs = [], edl.get("sources", {}), edl.get("segments", [])
+    for k, s in enumerate(segs):
+        nxt = segs[k + 1] if k + 1 < len(segs) else None
+        if nxt and nxt.get("src") == s.get("src") and abs(nxt["in"] - s["out"]) < 0.02:
+            continue  # one continuous take, no cut here
+        src = srcs.get(s.get("src"))
+        if not src or not Path(src).exists():
+            continue  # r_clean_ends names a missing source
+        t0 = max(s["in"], s["out"] - 1.5)
+        try:
+            rms = _rms(src, t0, s["out"] + 2 * CUT_STEP - t0, CUT_STEP)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+            out.append(f"segment {k}: ffmpeg could not read {src} at {s['out']:.2f} s ({type(e).__name__})")
+            continue
+        i = round((s["out"] - t0) / CUT_STEP)  # the first step after the cut
+        if len(rms) < 2:  # pg-review 2026-12-06 code-2: nothing decoded before the cut, the cut cannot be checked
+            out.append(f"segment {k}: {len(rms)} audio steps read around {s['out']:.2f} s (no audio?), its cut cannot be checked")
+            continue
+        if i < 1 or i >= len(rms):
+            continue  # the source ends at the cut: nothing sounds after it
+        quiet = max(300.0, 0.15 * max(rms))
+        if rms[i - 1] >= quiet and rms[i] >= quiet:
+            out.append(f"segment {k} (source {s['in']:.2f}-{s['out']:.2f} s) is cut while the voice still sounds (RMS "
+                       f"{rms[i - 1]:.0f} before, {rms[i]:.0f} after, quiet < {quiet:.0f}): the word goes on after the cut; set the "
+                       "last word's end from the audio in the words file")
+    return out
+
+
+SENTENCE_END = re.compile(r"[.?!:…]+[\"”»)]*$")
+
+
+def r_sentence_start(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """Kamil 2026-12-05 (D1): "co tam pare sekund dalej to albo utnij calkiem albo tak zrob zeby nie bylo chamskich przeskokow":
+    the last piece began at 'te miejsca' of 'I tam te miejsca, gdzie on nie wie...'. A keep that does not follow the one
+    before it starts where a sentence starts (the word before it ends one), or the plan says why in "mid_sentence_ok"
+    {"<word index>": "<why, >= 20 chars>"}"""
+    if not plan.get("words") or not plan.get("keeps"):
+        return []
+    wf = WORK / plan["words"]
+    try:
+        ws = [w[2] for w in _words_file(wf)]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return [f"words file {wf} unreadable ({type(e).__name__}): the starts of the keeps cannot be checked"]
+    ok = plan.get("mid_sentence_ok") or {}
+    out, prev = [], None
+    for k in plan["keeps"]:
+        a = k[0]
+        if 0 < a <= len(ws) and (prev is None or prev + 1 != a) and not SENTENCE_END.search(ws[a - 1]):
+            why = ok.get(str(a))
+            if not (isinstance(why, str) and len(why.strip()) >= 20):
+                out.append(f"keep {k[0]}-{k[1]} starts mid-sentence at {ws[a].strip() if a < len(ws) else '?'!r} (the word before it, "
+                           f"{ws[a - 1]!r}, ends no sentence): start it where the sentence starts, or give the reason in plan "
+                           f"\"mid_sentence_ok\": {{\"{a}\": \"why\"}}")
+        prev = k[1]
+    return out
+
+
+FIRST_WORD_S = 0.1  # s: how much of a keep's first word a piece may start after (a soft onset, a breath)
+
+
+def r_first_word_in_cut(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """own D7 review 2026-12-06: whisper stretched 'działa.' (1478) over 'Czasami całą' (1479-1480), build_edl began the last
+    piece after the word before it ended, and the short opened its last sentence on 'noc'; no gate saw it, only the
+    stranger's text. Each keep's first word starts inside a piece of the cut: a piece that opens later than the word's
+    start (by more than FIRST_WORD_S) has cut the word off, or the words file has it at the wrong time"""
+    if not plan.get("words") or not plan.get("keeps"):
+        return []
+    wf = WORK / plan["words"]
+    try:
+        ws = _words_file(wf)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return [f"words file {wf} unreadable ({type(e).__name__}): the first words of the keeps cannot be checked"]
+    segs = [s for s in edl.get("segments", []) if s.get("src", "A") == "A"]  # the keeps and the words file are of source A
+    out = []
+    for k in plan["keeps"]:
+        if not 0 <= k[0] < len(ws):
+            out.append(f"keep {k[0]}-{k[1]}: word {k[0]} is not in the words file, its start cannot be checked"); continue
+        a, b, text = ws[k[0]]
+        if any(s["in"] <= a + FIRST_WORD_S and s["out"] > a for s in segs):
+            continue
+        later = [s["in"] for s in segs if a < s["in"] < b + 1.0]
+        out.append(f"keep {k[0]}-{k[1]}: its first word {text!r} starts at {a:.2f} s but "
+                   + (f"the piece opens at {min(later):.2f} s" if later else "no piece holds it")
+                   + ": the word is cut off; set the times of it and the word before it from the audio in the words file")
+    return out
+
+
 FLASH_S = 0.5  # s: a format on screen shorter than this is a blink, not a shot
 
 
@@ -259,7 +407,11 @@ def r_end_card(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
         return ["no end card (Obejrzyj pełny odcinek + @kamiljan11)"]
     # placed but cut to nothing (D3 2026-12-05: framing.snap_to_cuts took its "at" rounded to ms as past the talk, dur 0)
     short = [f"{o['id']} {o.get('dur', 0)} s" for o in edl.get("overlays", []) if o.get("id") in ends and float(o.get("dur") or 0) < 1.0]
-    return [f"end card on screen under 1 s in the cut ({', '.join(short)}): nobody reads it"] if short else []
+    out = [f"end card on screen under 1 s in the cut ({', '.join(short)}): nobody reads it"] if short else []
+    # orch-reopen-black-end-card 2026-12-06 (NOTES_LOG 149): the ref shorts end on the face with the call over it; a dark
+    # board over the whole 9:16 frame for the last seconds reads as the film already over
+    board = [s.get("id") for s in specs if s.get("type") == "end" and s.get("canvas") == "v" and not s.get("over_face")]
+    return out + [f"end card {i!r} covers the whole frame: set \"over_face\": true (the call over the last face frame, as the refs end)" for i in board]
 
 
 def r_moving_bg(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
@@ -290,6 +442,7 @@ def r_calm_music(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
 LONG_DASH = "\u2014"  # the em dash; Kamil: "bez długich myślników nigdzie, także w tekstach na kartach i hookach"
 FORBIDDEN = Path(__file__).resolve().parent / "style" / "forbidden_names.json"
 BRAND = Path(__file__).resolve().parent / "style" / "brand.json"
+WORK = Path()  # the work dir, set by check(): the plan's words file is relative to it
 SPECS_DIR = Path()  # the specs file's folder, set by check(): card logo paths are relative to it
 
 
@@ -372,13 +525,17 @@ RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (89, "3 formaty: twarz full, wycięty na dole, full tłumaczenie", r_three_formats),
     (85, "zoom tylko na pełnej twarzy", r_no_zoom_under_split),
     (82, "bez 3D, nie jebitnie duże", r_flat_props),
-    (13, "plansza końcowa", r_end_card),
+    (13, "plansza końcowa; 9:16 nad twarzą jak refy (NOTES_LOG 149)", r_end_card),
     (92, "bez maskotki na siłę", r_no_mascot),
     (128, "tytuł rysowany jak na refach, nie na czarno", r_drawn_title),
     (99, "nic się nie obraca 360 (kicz)", r_no_spin),
     (100, "pełny ekran tylko gdy jest co pokazać nad i pod napisem", r_full_earned),
     (95, "żaden format nie miga (twarz 0.25 s na starcie)", r_no_flash),
     (93, "żadne cięcie nie łapie początku nowego słowa", r_clean_ends),
+    (132, "cięcie nie połyka ostatniego słowa (zły czas w transkrypcie)", r_last_word_voiced),
+    (134, "cięcie nie ucina słowa w trakcie (bez chamskiego ucięcia)", r_cut_in_voice),
+    (135, "kawałek zaczyna się od początku zdania (bez chamskich przeskoków)", r_sentence_start),
+    (148, "kawałek nie gubi pierwszego słowa zdania (zły czas w transkrypcie)", r_first_word_in_cut),
     (111, "subtelne ruchome tło pod rysunkiem", r_moving_bg),
     (114, "muzyka nie rozprasza, nie za głośna", r_calm_music),
     (117, "bez długich myślników nigdzie", r_no_long_dash),
@@ -392,7 +549,8 @@ def check(work: Path) -> list[str]:
     edl = json.loads((work / plan.get("edl_out", "edl.json")).read_text())
     specs = json.loads((work / plan.get("gfx_specs", "gfx_specs.json")).read_text())
     ass = (work / plan["ass_out"]).read_text() if plan.get("ass_out") else ""
-    global SPECS_DIR
+    global SPECS_DIR, WORK
+    WORK = work
     SPECS_DIR = (work / plan.get("gfx_specs", "gfx_specs.json")).parent  # logo paths are relative to the specs file
     return [f"NOTES_LOG {row} ({why}): {p}" for row, why, fn in RULES for p in fn(plan, edl, specs, ass)]
 

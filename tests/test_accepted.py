@@ -71,6 +71,14 @@ class AcceptedTest(unittest.TestCase):
         got = self.run_check()
         self.assertEqual(len(got), 1, got); self.assertIn("under a split card", got[0])
 
+    def test_a_punch_back_at_one_before_the_card_is_not_a_zoom_under_it(self):  # build_edl emph on a shot shared with a card
+        keys = lambda back: {"a": 1.0, "b": 1.12, "t0": 0.2, "t1": 0.5, "keys": [[0.0, 1.0], [0.2, 1.0], [0.5, 1.12], [back - 0.35, 1.12], [back, 1.0]]}
+        self.edl["overlays"][0].update(at=1.2, dur=0.8)
+        self.edl["segments"][0]["zoom"] = keys(1.15)
+        self.assertNotIn("under a split card", " ".join(self.run_check()))
+        self.edl["segments"][0]["zoom"] = keys(1.6)  # still zoomed when the card is on
+        self.assertIn("zoom 1.12 under a split card", " ".join(self.run_check()))
+
     def test_a_blink_of_the_bare_face_is_a_regression(self):
         self.edl["overlays"][0].update(at=0.07, dur=1.93)
         got = self.run_check()
@@ -163,6 +171,41 @@ class AcceptedTest(unittest.TestCase):
         ok = {"sources": {"A": self.wav([(1.2, True), (0.5, False)])}, "segments": [{"src": "A", "in": 0, "out": 1.7}]}
         self.assertEqual(accepted.r_clean_ends({}, ok, [], ""), [])
 
+    def test_the_last_word_of_a_cut_is_voiced_at_its_time(self):  # Kamil 2026-12-05 D1 note 85f3a9e302 (NOTES_LOG 132)
+        edl = {"sources": {"A": self.wav([(1.0, True), (0.5, False), (0.4, True)])}, "segments": [{"src": "A", "in": 0, "out": 1.5}]}
+        def words(*ws):
+            (self.d / "w.json").write_text(json.dumps({"transcription": [{"text": f" {t}", "offsets": {"from": int(a * 1000), "to": int(b * 1000)}} for t, a, b in ws]}))
+            return {"words": "w.json"}
+        with mock.patch.object(accepted, "WORK", self.d):
+            bad = accepted.r_last_word_voiced(words(("że", 0.2, 0.5), ("nie", 0.6, 0.95), ("wie.", 1.1, 1.45)), edl, [], "")
+            self.assertIn("'wie.'", bad[0]); self.assertIn("silence", bad[0])  # whisper put it on the pause: the cut ends before it
+            self.assertEqual(accepted.r_last_word_voiced(words(("że", 0.2, 0.5), ("wie.", 0.6, 0.98)), edl, [], ""), [])
+            self.assertEqual(accepted.r_last_word_voiced({}, edl, [], ""), [])  # no words file named: nothing to hold
+            (self.d / "w.json").write_text("{broken")
+            self.assertIn("unreadable", accepted.r_last_word_voiced({"words": "w.json"}, edl, [], "")[0])
+
+    def test_a_cut_never_falls_while_the_word_still_sounds(self):  # Kamil 2026-12-05 D1 'cytatu' (NOTES_LOG 134)
+        src = self.wav([(1.0, True), (0.6, False), (0.4, True)])
+        chopped = {"sources": {"A": src}, "segments": [{"src": "A", "in": 0, "out": 0.8}, {"src": "A", "in": 1.6, "out": 2.0}]}
+        bad = accepted.r_cut_in_voice({}, chopped, [], "")
+        self.assertEqual(len(bad), 1); self.assertIn("segment 0", bad[0]); self.assertIn("still sounds", bad[0])
+        clean = {"sources": {"A": src}, "segments": [{"src": "A", "in": 0, "out": 1.1}, {"src": "A", "in": 1.6, "out": 2.0}]}
+        self.assertEqual(accepted.r_cut_in_voice({}, clean, [], ""), [])  # cut in the pause; the last piece ends with the file
+        seam = {"sources": {"A": src}, "segments": [{"src": "A", "in": 0, "out": 0.5}, {"src": "A", "in": 0.5, "out": 1.1}]}
+        self.assertEqual(accepted.r_cut_in_voice({}, seam, [], ""), [])  # two touching pieces of one take: no cut
+
+    def test_a_piece_starts_where_its_sentence_starts(self):  # Kamil 2026-12-05 D1 'te miejsca' (NOTES_LOG 135)
+        (self.d / "w.json").write_text(json.dumps({"transcription": [{"text": f" {t}", "offsets": {"from": 0, "to": 0}} for t in
+                                                   ["Koniec.", "I", "tam", "te", "miejsca", "wie.", "Dalej", "coś."]]}))
+        with mock.patch.object(accepted, "WORK", self.d):
+            bad = accepted.r_sentence_start({"words": "w.json", "keeps": [[0, 0], [3, 5]]}, {}, [], "")
+            self.assertEqual(len(bad), 1); self.assertIn("'te'", bad[0])
+            self.assertEqual(accepted.r_sentence_start({"words": "w.json", "keeps": [[0, 0], [1, 5]]}, {}, [], ""), [])
+            self.assertEqual(accepted.r_sentence_start({"words": "w.json", "keeps": [[1, 2], [3, 5]]}, {}, [], ""), [])  # one run
+            why = {"3": "a reason long enough to be a reason"}
+            self.assertEqual(accepted.r_sentence_start({"words": "w.json", "keeps": [[0, 0], [3, 5]], "mid_sentence_ok": why}, {}, [], ""), [])
+            self.assertTrue(accepted.r_sentence_start({"words": "w.json", "keeps": [[0, 0], [3, 5]], "mid_sentence_ok": {"3": "x"}}, {}, [], ""))
+
     def test_clean_ends_never_passes_what_it_cannot_measure(self):  # pg-review 2026-12-05 r2 major: silent skip
         gone = {"sources": {"A": str(self.d / "missing.wav")}, "segments": [{"src": "A", "in": 0, "out": 1.0}]}
         self.assertIn("missing", accepted.r_clean_ends({}, gone, [], "")[0])
@@ -171,6 +214,35 @@ class AcceptedTest(unittest.TestCase):
         junk = self.d / "junk.mp4"; junk.write_text("not a film")
         bad = {"sources": {"A": str(junk)}, "segments": [{"src": "A", "in": 0, "out": 1.0}]}
         self.assertIn("ffmpeg could not read", accepted.r_clean_ends({}, bad, [], "")[0])
+
+    def test_a_piece_never_opens_after_its_first_word(self):  # own D7 review 2026-12-06 'Czasami całą' (NOTES_LOG 148)
+        (self.d / "w.json").write_text(json.dumps({"transcription": [{"text": f" {t}", "offsets": {"from": int(a * 1000), "to": int(b * 1000)}}
+                                                   for t, a, b in [("działa.", 0.2, 1.65), ("Czasami", 1.0, 1.4), ("całą", 1.4, 1.6), ("noc", 1.7, 1.9)]]}))
+        plan = {"words": "w.json", "keeps": [[1, 3]]}
+        with mock.patch.object(accepted, "WORK", self.d):
+            bad = accepted.r_first_word_in_cut(plan, {"segments": [{"src": "A", "in": 1.66, "out": 2.0}]}, [], "")
+            self.assertEqual(len(bad), 1); self.assertIn("'Czasami'", bad[0]); self.assertIn("opens at 1.66", bad[0])
+            self.assertEqual(accepted.r_first_word_in_cut(plan, {"segments": [{"src": "A", "in": 0.98, "out": 2.0}]}, [], ""), [])
+            self.assertEqual(accepted.r_first_word_in_cut(plan, {"segments": [{"src": "A", "in": 1.08, "out": 2.0}]}, [], ""), [])  # a soft onset
+            other = {"segments": [{"src": "B", "in": 0.5, "out": 3.0}, {"src": "A", "in": 1.66, "out": 2.0}]}
+            self.assertEqual(len(accepted.r_first_word_in_cut(plan, other, [], "")), 1)  # a piece of another source holds nothing
+            self.assertIn("not in the words file", accepted.r_first_word_in_cut({"words": "w.json", "keeps": [[9, 10]]}, {"segments": []}, [], "")[0])
+            self.assertEqual(accepted.r_first_word_in_cut({}, {"segments": []}, [], ""), [])  # no words file named: nothing to hold
+
+    def test_a_vertical_end_card_lies_over_the_face(self):  # orch-reopen-black-end-card 2026-12-06 (NOTES_LOG 149)
+        board = [{"id": "e", "type": "end", "canvas": "v"}]
+        bad = accepted.r_end_card({}, {"overlays": [{"id": "e", "dur": 2.0}]}, board, "")
+        self.assertEqual(len(bad), 1); self.assertIn("over_face", bad[0])
+        self.assertEqual(accepted.r_end_card({}, {"overlays": [{"id": "e", "dur": 2.0}]}, [{**board[0], "over_face": True}], ""), [])
+        self.assertEqual(accepted.r_end_card({}, {"overlays": [{"id": "e", "dur": 2.0}]}, [{"id": "e", "type": "end"}], ""), [])  # 16:9 long: its board
+
+    def test_voice_rules_never_pass_what_they_cannot_measure(self):  # pg-review 2026-12-06 code-2: silent skip
+        src = self.wav([(1.0, True)])
+        past = {"sources": {"A": src}, "segments": [{"src": "A", "in": 3.0, "out": 4.0}]}  # the piece lies past the file's end
+        self.assertIn("cannot be checked", accepted.r_cut_in_voice({}, past, [], "")[0])
+        (self.d / "w.json").write_text(json.dumps({"transcription": [{"text": " wie.", "offsets": {"from": 3500, "to": 3950}}]}))
+        with mock.patch.object(accepted, "WORK", self.d):
+            self.assertIn("cannot be checked", accepted.r_last_word_voiced({"words": "w.json"}, past, [], "")[0])
 
     def test_safe_h_defaults_match_the_renderer(self):  # build_edl.SAFE_H vs gfx/scene_lib.mjs sceneSafe
         js = (Path(__file__).resolve().parent.parent / "gfx" / "scene_lib.mjs").read_text()

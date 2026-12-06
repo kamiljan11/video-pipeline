@@ -10,7 +10,7 @@ import fs from 'fs'; import path from 'path';
 import { camKeyframes, NO_UNVEIL, colFollow, frameStops, drawnEls, PIP_ZONE, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
-import { DUR as ACT_DUR, hangingProps, PROP_CAN, propName } from './prop_acts.mjs';
+import { DUR as ACT_DUR, cansOf, hangingProps, propName, stiffDrawings } from './prop_acts.mjs';
 import { motionProblems, staggerProblems } from './motion_tokens.mjs';
 import { esc, icon } from './html_lib.mjs';
 import { isMain } from './cli.mjs';
@@ -132,6 +132,34 @@ export function mouseProblems(sp) {
     else if (a.gone !== undefined && +a.gone > at + 1e-6) out.push(`${sp.id}: cursor ${name(a)} stays to ${(+a.gone).toFixed(2)} s, after ${name(b)} comes in (${at.toFixed(2)} s): two pointers on screen`);
   }
   return out;
+}
+
+// an empty text box on screen (frame check orch-empty-frames-d1 2026-12-05: a white command box held 2.5 s before its first
+// letter): a "code" box types from type_at (default at + 0.3), a "term" from cmd_at (default at + 0.5); the box comes in at
+// most BLANK_BOX_MAX_S before its text starts, or it is an empty frame with a frame around it
+export const BLANK_BOX_MAX_S = 0.8;
+export function blankBoxProblems(sp) {
+  const out = [];
+  for (const e of [...(sp._held ?? []), ...(sp.els ?? [])]) {
+    const key = e.k === 'code' ? 'type_at' : e.k === 'term' ? 'cmd_at' : null;
+    if (!key || typeof e[key] !== 'number') continue;
+    const at = Number(e.at) || 0, wait = e[key] - at;
+    if (wait > BLANK_BOX_MAX_S + 1e-6) out.push(`${sp.id}: ${e.k} ${e.id ?? ''} stands empty ${wait.toFixed(2)} s (in at ${at.toFixed(2)} s, ${key} ${e[key].toFixed(2)} s; max ${BLANK_BOX_MAX_S} s): bring the box in with its first words`);
+  }
+  return out;
+}
+
+// empty paper at a card's start (orch-reopen3-d1-blank-top 2026-12-06, third reopen, NOTES_LOG 150): a 9:16 card is on
+// screen from its first frame (no fade), so a first piece that comes in at 0.1-0.2 s with its 0.45 s entrance left ~0.3 s of
+// bare paper at every switch of cards (D1 final 05 at 15.75 s); emptyProblems lets a card build for 1.5 s and never saw it.
+// The first solid piece comes in by START_MAX_S, unless pieces are held over from the card before ("extends")
+export const START_MAX_S = 0.05;
+export function blankStartProblems(sp) {
+  if (sp.canvas !== 'v' || (sp._held ?? []).length) return [];
+  const ats = (sp.els ?? []).filter(e => e && !OVERLAY_KINDS.has(e.k)).map(e => Number(e.at) || 0);
+  if (!ats.length) return [];
+  const first = Math.min(...ats);
+  return first > START_MAX_S + 1e-6 ? [`${sp.id}: its first piece comes in at ${first.toFixed(2)} s: the card is bare paper until then (a blank flash where one card follows another; max ${START_MAX_S} s): bring the first piece in at 0`] : [];
 }
 
 // Kamil 2026-12-04 (short feedback): "marker po tekście": a ring / underline / box that marks a text piece is drawn after the
@@ -363,13 +391,21 @@ export function bandProblems(sp, rects) {
   if (!Array.isArray(b) || b.length !== 2 || !b.every(Number.isFinite) || !(b[0] < b[1])) return [`${sp.id}: "caption_band" = [y0, y1] frame px, y0 < y1`];
   const c = Array.isArray(sp.cam) && sp.cam.length === 1 ? sp.cam[0] : null;
   if (!c || ![c.x, c.y, c.z].every(Number.isFinite)) return [`${sp.id}: "caption_band" needs one fixed camera stop {t, x, y, z}, so the pieces' frame boxes are known`];
-  const out = [], below = [];
+  const out = [], below = [], above = [];
   for (const r of rects) {
     const e = sp.els[r.i];
     if (!e) continue;
     const y0 = (r.y - c.y) * c.z, y1 = (r.y + r.h - c.y) * c.z;
     if (y0 < b[1] && y1 > b[0]) out.push(`${sp.id}: ${e.id ?? `#${r.i}`} (${e.k}) spans y ${Math.round(y0)}..${Math.round(y1)} across the caption band ${b[0]}..${b[1]}: above or below it`);
-    else if (y0 >= b[1]) below.push(e);
+    else (y0 >= b[1] ? below : above).push(e);
+  }
+  // orch note D3 final 2026-12-05 (0:22-0:26 the lower half empty under 'Moja bramka', no face pane): Kamil "every frame
+  // carries the face or a filled card, no empty half-screens". Each half of a full-screen scene has a piece in by
+  // EMPTY_MAX_S, the same build time a card gets (emptyProblems)
+  for (const [half, list] of [['under', below], ['over', above]]) {
+    const first = list.length ? Math.min(...list.map(e => (typeof e.at === 'number' ? e.at : 0))) : null;
+    if (first === null) out.push(`${sp.id}: nothing ${half} the caption band: half the frame stays empty (Kamil: the face or a filled card, no empty half-screens): draw a form there`);
+    else if (first > EMPTY_MAX_S + 1e-6) out.push(`${sp.id}: the half ${half} the caption band is empty until ${first.toFixed(2)} s (at most ${EMPTY_MAX_S}): bring its first piece in with the card, it acts on its word later`);
   }
   if (below.length && below.every(e => LOOSE_KINDS.has(e.k)))
     out.push(`${sp.id}: under the caption band only loose pieces (${below.map(e => e.k).join(', ')}): draw a NEW form there that adds to the sentence (flow, bars, table, chat, prop...), not pieces spread apart (Kamil K24, NOTES_LOG 98)`);
@@ -424,6 +460,19 @@ export function fillProblems(sp, rects, cam, safe) {
   return share < FILL_MIN ? [`${sp.id}: the drawing fills ${Math.round(share * 100)} % of the band above the face (references ~70 %, at least ${FILL_MIN * 100}): narrower pieces or a second piece under the first`] : [];
 }
 
+// card width (observe, 2026-12-06; orch-ref-gaps + self-card-size: D2 frames vs 12 ref hooks, our card ~60 % of the frame
+// width with text half the refs' size, the refs one card 85-90 % wide under a two-line headline). The drawn pieces' box x the
+// largest camera scale, over the 1080 px frame width. Printed as FILL (observe) until the shorts of 2026-12-05 are measured.
+export const WIDTH_MIN = 0.75, FRAME_W_V = 1080;
+export function widthProblems(sp, rects, cam) {
+  if (sp.canvas !== 'v') return [];
+  const solid = rects.filter(r => sp.els[r.i] && !OVERLAY_KINDS.has(sp.els[r.i].k)).map(r => grownRect(sp.els[r.i], r));
+  if (!solid.length) return [];
+  const k = Math.max(1e-9, ...cam.map(c => c[1]));
+  const share = (Math.max(...solid.map(r => r.x + r.w)) - Math.min(...solid.map(r => r.x))) * k / FRAME_W_V;
+  return share < WIDTH_MIN ? [`${sp.id}: the card is ${Math.round(share * 100)} % of the frame width (refs 85-90 %, at least ${WIDTH_MIN * 100}): wider pieces, or fewer pieces side by side so the camera frames them larger`] : [];
+}
+
 // near-empty screen (phase B 2026-12-05, rubric vs the_distilledai / marcinkrupinski / arjay_the_dev): short "bramka" showed
 // 3.3 s of a full-screen scene with one small chat bubble before its form came in; the ref frames are never empty. In 9:16 the
 // pieces already in (their "at" passed) must fill EMPTY_MIN of the band, after the camera's scale at that moment; a run
@@ -462,7 +511,7 @@ export function stateEvents(sp) {
     n += (Array.isArray(e.steps) && e.k === 'steps' ? e.steps.length : 0) + (e.verb ? 1 : 0) + (e.unveil !== undefined && !NO_UNVEIL.includes(e.k) ? 1 : 0) + (e.strike_at !== undefined ? 1 : 0);
     n += (e.fields ?? []).reduce((a, f) => a + (Array.isArray(f?.set) ? f.set.length : 0), 0) + (e.button?.press_at !== undefined ? 1 : 0) + (e.note ? 1 : 0);
     n += (e.cards ?? []).filter(c => c?.flip_at !== undefined).length;
-    n += (e.acts ?? []).filter(a => PROP_CAN[propName(e.src)]?.acts[a?.do]).length;
+    n += (e.acts ?? []).filter(a => cansOf(e.can ?? propName(e.src)).some(c => c.acts?.[a?.do])).length;
   }
   return n;
 }
@@ -799,7 +848,7 @@ async function main() {
   const specs = resolveProps(resolveExtends(file), path.dirname(path.resolve(specFile))).filter(s => s.type === 'scene' && (!only.length || only.includes(s.id)));
   const floats = file.filter(s => s.type === 'float' && typeof s.html === 'string' && (!only.length || only.includes(s.id)));
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
-  const hand = [...specs.flatMap(handPlaced), ...specs.flatMap(mouseProblems), ...itemProblems(specs)];  // before the ids become numbers (resolveAnchors)
+  const hand = [...specs.flatMap(handPlaced), ...specs.flatMap(mouseProblems), ...specs.flatMap(blankBoxProblems), ...specs.flatMap(blankStartProblems), ...itemProblems(specs)];  // before the ids become numbers (resolveAnchors)
   try { await resolveAnchors(specs, opener(browser), esc, icon); } catch (e) { await browser.close(); console.log(`CLASH ${e.message}`); process.exit(1); }
   const bad = [...hand, ...replayProblems(specs), ...(only.length ? [] : focusProblems(specs))], fill = [], motion = specs.flatMap(motionLint), legacy = specs.filter(s => s.motion !== 'tokens').length;
   try {
@@ -823,8 +872,9 @@ async function main() {
       (failsOnHoleAndHero(sp) ? bad : fill).push(...holeProblems(all, rects));
       bad.push(...clippedWords(all, texts), ...textOnText(all, texts), ...lineThroughWords(all, paths, texts), ...lonelyPieces(all, rects));
       fill.push(...fillProblems(all, rects, cam, sceneSafe(sp)));
+      fill.push(...widthProblems(all, rects, cam));
       bad.push(...emptyProblems(all, rects, cam, sceneSafe(sp)));
-      bad.push(...hangingProps(sp), ...stateProblems(sp));
+      bad.push(...hangingProps(sp), ...stiffDrawings(sp), ...stateProblems(sp));
       (failsOnHoleAndHero(sp) ? bad : fill).push(...heroProblems(all, texts, cam));
       bad.push(...seenProblems(sp), ...bandProblems(all, rects), ...readProblems(all, texts, cam), ...cutProblems(all, cuts), ...pipProblems(all, under), ...hiddenProblems(all, hidden), ...hiddenWhileRead(all, hid.filter(h => !hidden.includes(h.i))));
       await page.close();

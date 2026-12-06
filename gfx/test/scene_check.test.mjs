@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
 import { spawnSync } from 'child_process';
-import { focusProblems, emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_, grownRect, KV_GROW, mouseProblems } from '../scene_check.mjs';
+import { focusProblems, emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_, grownRect, KV_GROW, mouseProblems, blankBoxProblems, BLANK_BOX_MAX_S, widthProblems, WIDTH_MIN, blankStartProblems, START_MAX_S } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
 
@@ -243,6 +243,18 @@ test('a piece far from every other piece is lonely unless a line joins it; two p
   assert.equal(lonelyPieces(free, rects).length, 1);
 });
 
+test('WIDTH: a 9:16 card narrower than WIDTH_MIN of the frame after the camera scale is named; a wide one is not (orch-ref-gaps, self-card-size)', () => {
+  const sp = els => ({ id: 's', canvas: 'v', els });
+  const card = { k: 'post' }, mark = { k: 'ring' };
+  // 520 units x 1.23 = 640 px = 59 % of 1080 (D2 frames: ~60 %)
+  assert.match(widthProblems(sp([card]), [{ i: 0, x: 100, y: 300, w: 520, h: 300 }], [[0, 1.23]])[0], /the card is 59 % of the frame width .* at least 75/);
+  // two pieces side by side count as one card: their box 60..900 x 1.1 = 924 px = 86 %
+  assert.deepEqual(widthProblems(sp([card, card]), [{ i: 0, x: 60, y: 200, w: 400, h: 300 }, { i: 1, x: 500, y: 200, w: 400, h: 300 }], [[0, 1.1]]), []);
+  assert.deepEqual(widthProblems({ ...sp([card]), canvas: undefined }, [{ i: 0, x: 0, y: 0, w: 10, h: 10 }], [[0, 1]]), []);  // 16:9: not checked
+  assert.deepEqual(widthProblems(sp([mark]), [{ i: 0, x: 0, y: 0, w: 10, h: 10 }], [[0, 1]]), []);  // overlays alone
+  assert.equal(WIDTH_MIN, 0.75);
+});
+
 test('FILL: in 9:16 one short wide card fills too little of the band above the face; two stacked cards do (house-style 9)', () => {
   const safe = { x: 60, y: 130, w: 960, h: 930 }, sp = els => ({ id: 's', canvas: 'v', els });
   const card = { k: 'post' }, mark = { k: 'ring' };
@@ -303,7 +315,7 @@ test('K24 band: under the captions a NEW form, not loose pieces moved down (NOTE
   assert.equal(spread.length, 1); assert.match(spread[0], /only loose pieces \(chip, tag\)/);
   const form = { ...sp, els: [{ k: 'chip', id: 'a' }, { k: 'bars', id: 'b' }, { k: 'tag', id: 'c' }] };  // bars under the band
   assert.deepEqual(bandProblems(form, [top, { i: 1, x: 0, y: 1250, w: 900, h: 300 }, { i: 2, x: 0, y: 1600, w: 300, h: 60 }]), []);
-  assert.deepEqual(bandProblems(sp, [top, { i: 1, x: 0, y: 200, w: 300, h: 120 }, { i: 2, x: 0, y: 400, w: 300, h: 120 }]), []);  // nothing below
+  assert.match(bandProblems(sp, [top, { i: 1, x: 0, y: 200, w: 300, h: 120 }, { i: 2, x: 0, y: 400, w: 300, h: 120 }]).join(''), /nothing under the caption band: half the frame stays empty/);  // nothing below (orch D3 2026-12-05)
 });
 test('clashes: pieces next to each other keep AIR px of air: 2 px apart is named, 30 px is not, diagonal neighbours are not (NOTES_LOG 96)', () => {
   const sp = { id: 's', dur: 5, els: [{ k: 'tag', id: 'zost', text: 'zostało 14', at: 0 }, { k: 'tag', id: 'wyp', text: 'wypadło 336', at: 0 }] };
@@ -485,3 +497,33 @@ test('one mouse a card: a cursor that comes in before the one on screen clicked,
   assert.deepEqual(mouseProblems({ id: 's', els: [c('k1', 0.2, 1.0)] }), []);
   assert.match(mouseProblems({ id: 's', _held: [c('h', 0, 2.0)], els: [c('k2', 1.0, 3.0)] })[0], /k2 comes in/, 'a held cursor counts');
 });
+
+test('START: a 9:16 card is never bare paper at its start (orch-reopen3-d1-blank-top)', () => {
+  const card = (...ats) => ({ id: 'inna', canvas: 'v', els: ats.map((at, i) => ({ k: 'prop', id: `p${i}`, at })) });
+  assert.match(blankStartProblems(card(0.1, 0.2))[0], /inna: its first piece comes in at 0\.10 s: the card is bare paper/);
+  assert.deepEqual(blankStartProblems(card(0, 0.2)), []);
+  assert.deepEqual(blankStartProblems(card(START_MAX_S, 1)), []);
+  assert.match(blankStartProblems({ ...card(0.3), els: [{ k: 'ring', at: 0 }, { k: 'big', at: 0.3 }] })[0], /0\.30 s/, 'an overlay does not fill the card');
+  assert.deepEqual(blankStartProblems({ ...card(0.4), _held: [{ k: 'big', at: 0 }] }), [], 'pieces held over from the card before');
+  assert.deepEqual(blankStartProblems({ ...card(0.4), canvas: undefined }), [], '16:9 cards come in over the face');
+});
+
+test('an empty command box is not held on screen before its text (orch-empty-frames-d1)', () => {
+  const code = (at, typeAt) => ({ k: 'code', id: 'tekst', at, type_at: typeAt, lines: ['x'] });
+  assert.match(blankBoxProblems({ id: 's', els: [code(0, 2.5)] })[0], /s: code tekst stands empty 2\.50 s/);
+  assert.deepEqual(blankBoxProblems({ id: 's', els: [code(2.1, 2.5), { k: 'big', t: 'x' }] }), []);
+  assert.deepEqual(blankBoxProblems({ id: 's', els: [code(1, 1 + BLANK_BOX_MAX_S)] }), []);
+  assert.match(blankBoxProblems({ id: 's', els: [{ k: 'term', id: 'r', at: 0.2, cmd_at: 3, cmd: 'ls' }] })[0], /term r stands empty 2\.80 s/);
+  assert.deepEqual(blankBoxProblems({ id: 's', els: [{ k: 'term', id: 'r', at: 0.2, cmd: 'ls' }] }), []);  // default cmd_at = at + 0.5
+});
+
+test('bandProblems: each half of a full-screen scene has a piece by EMPTY_MAX_S (orch note D3 final 2026-12-05: 0:22-0:26 the lower half empty)', () => {
+  const sp = (atBelow, atAbove = 0) => ({ id: 'bramka', caption_band: [1000, 1180], cam: [{ t: 0, x: 0, y: 0, z: 1 }],
+    els: [{ k: 'term', at: atAbove }, { k: 'prop', at: atBelow }] });
+  const rects = [{ i: 0, x: 90, y: 300, w: 900, h: 500 }, { i: 1, x: 110, y: 1230, w: 280, h: 250 }];
+  assert.match(bandProblems(sp(4.2), rects).join(''), /the half under the caption band is empty until 4.20 s \(at most 1.5\)/);  // the D3 lock came in on its word
+  assert.deepEqual(bandProblems(sp(0.4), rects), []);  // the lock in with the card, it snaps on its word
+  assert.match(bandProblems(sp(0.4, 2.0), rects).join(''), /half over the caption band is empty until 2.00 s/);
+  assert.deepEqual(bandProblems(sp(EMPTY_MAX_S), rects), []);
+});
+
