@@ -104,10 +104,31 @@ export function lines(rects) {
   return out;
 }
 
+// text lines [[y, h]] -> one [y, h] per visual line: spans of one line (two columns, a link inside) merge, rounded to whole px
+export function textBands(ls) {
+  const out = [];
+  for (const [y, h] of [...ls].filter(([, h]) => h > 0).sort((a, b) => a[0] - b[0])) {
+    const l = out.at(-1);  // one visual line: they overlap by more than half the smaller height (two lines of a paragraph only touch)
+    if (l && Math.min(l[0] + l[1], y + h) - y > Math.min(l[1], h) * 0.5) l[1] = Math.max(l[1], y + h - l[0]);
+    else out.push([y, h]);
+  }
+  return out.map(([y, h]) => [Math.floor(y), Math.ceil(h)]);
+}
+
 // the card's motion: hold the top of the shot, scroll so the quote sits at 40 % of the window, then mark it
 export function motion(meta, viewH, dur) {
   const q = meta.rects.length ? Math.min(...meta.rects.map(r => r[1])) : 0;
-  const target = Math.max(0, Math.min(q - viewH * 0.4, meta.height - viewH));
+  let target = Math.max(0, Math.min(q - viewH * 0.4, meta.height - viewH));
+  // the window's top edge never cuts a line of the page's text in half (frame check orch-reopen-28eee0de8c 2026-12-05: the
+  // study's title cut under the address bar): the scroll stops in the nearest gap between lines (6 px over a line or 2 px
+  // under one) that keeps the whole quote 10 px inside the window; none such: as before. meta.text = [[y, h]] text lines
+  const tl = meta.text ?? [], inside = c => tl.some(([y, h]) => y < c && c < y + h);
+  if (inside(target)) {
+    const q1 = meta.rects.length ? Math.max(...meta.rects.map(r => r[1] + r[3])) : q;
+    const ok = c => c >= 0 && c <= Math.max(0, meta.height - viewH) && !inside(c) && q - c >= 10 && q1 - c <= viewH - 10;
+    const best = tl.flatMap(([y, h]) => [y - 6, y + h + 2]).filter(ok).sort((a, b) => Math.abs(a - target) - Math.abs(b - target))[0];
+    if (best !== undefined) target = best;
+  }
   const scroll = target < 1 ? 0 : Math.min(2.6, Math.max(0.9, target / 1400));
   const start = 1.0, mark = start + scroll + 0.25;
   if (mark + 0.6 > dur - 0.8) throw new Error(`karta za krótka: przewijanie i zaznaczenie trwają ${(mark + 1.4).toFixed(1)} s, dur ${dur} s`);
@@ -136,7 +157,7 @@ export function vZoom(meta, viewW) {
   const q1 = meta.rects.length ? Math.max(...meta.rects.map(r => r[0] + r[2])) : meta.width;
   const win = Math.min(meta.width, Math.max(meta.width * (meta.phone ? V_MIN_WIN_PHONE : V_MIN_WIN), (q1 - q0) * 1.1));
   const x0 = Math.min(Math.max((q0 + q1) / 2 - win / 2, 0), meta.width - win), s = viewW / win;
-  return { s, x0, height: meta.height * s, rects: meta.rects.map(([x, y, w, h]) => [(x - x0) * s, y * s, w * s, h * s]) };
+  return { s, x0, height: meta.height * s, rects: meta.rects.map(([x, y, w, h]) => [(x - x0) * s, y * s, w * s, h * s]), text: (meta.text ?? []).map(([y, h]) => [y * s, h * s]) };
 }
 
 // the capture depends on these only (not on dur/src/id); imgSum = content hash of an own screenshot, so a new file under the
@@ -144,7 +165,7 @@ export function vZoom(meta, viewW) {
 // a 9:16 card adds "phone" (its own capture at phone width); a 16:9 card's key is the same as before it existed
 export const cacheKey = (sp, imgSum = null) => crypto.createHash('sha1').update(JSON.stringify({ v: 2, url: sp.url ?? null,
   find: sp.find ?? null, img: sp.img ?? null, page: sp.page ?? null, box: sp.box ?? null, title: sp.title ?? null, imgSum,
-  ...(sp.canvas === 'v' && !sp.img ? { phone: true } : {}) })).digest('hex').slice(0, 16);
+  ...(sp.canvas === 'v' && !sp.img ? { phone: true, text: 2 } : {}) })).digest('hex').slice(0, 16);  // text: captures carry meta.text (2: one band per visual line)
 
 export const MAX_IMG = 50 << 20;
 // an own screenshot: a plain file name (as the panel accepts it) of a regular file in the folder of the specs
