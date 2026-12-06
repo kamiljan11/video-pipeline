@@ -1,7 +1,7 @@
 // node --test gfx/test/*.test.mjs   ("scene" card: explainer canvas with a camera, the face in the PiP circle)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PIP_ZONE, camKeyframes, checkScene, frameStops, scene, sceneFit, sceneSafe, soloKeys } from '../scene_lib.mjs';
+import { PIP_ZONE, camKeyframes, checkScene, frameStops, pieceTimes, scene, sceneFit, sceneSafe, soloKeys } from '../scene_lib.mjs';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const icon = n => `<svg data-i="${n}"></svg>`;
@@ -146,6 +146,10 @@ test('a 16:9 side scene sits on a board right of the speaker, see-through elsewh
   assert.match(h, /class="scene side col"/);
   assert.match(h, /class="board" style="left:1640px/);
   assert.doesNotMatch(h, /class="blobs"/);
+  // paper ink needs a paper board: dark on the see-through dark board was unreadable (long 2026-12-06 stills)
+  const hp = scene({ ...sp, look: 'paper' }, esc, icon);
+  assert.match(hp, /class="scene side col paper"/);
+  assert.match(hp, /\.scene\.side\.paper \.board\{background:rgba\(244,243,238,\.96\)/);
   for (const [more, want] of [[{ layout: 'split' }, '"layout" = "side"'], [{ layout: 'side', cam: 'none' }, '"cam": "none" has no place']])
     assert.ok(checkScene(ok([{ k: 'chip', x: 0, y: 0, text: 'x' }], more)).some(b => b.includes(want)), want);
 });
@@ -351,4 +355,11 @@ test('a 9:16 card opens on its first frame: pieces in by OPEN_S are drawn in the
   assert.equal(hidden(v), 1, 'the opening prop stands from frame 0 (its "enter" act dropped), the later one slides in');
   const late = { ...prop(0), id: 'q', acts: [{ do: 'shake', at: 1.0 }, { do: 'enter', from: 'left', at: 0, d: 0.45 }] };  // enter not first
   assert.throws(() => scene(ok([late], { canvas: 'v', layout: 'split_full' }), esc, icon), /"enter" only as the first act/, 'so acts[0] is the only place an opening enter can be');
+});
+
+test('pieceTimes: a still waits for flow steps, prop acts and timed lists, not only "at" (long 2026-12-06 stills)', () => {
+  assert.deepEqual(pieceTimes({ k: 'flow', at: 1.2, steps: [{ at: 1.2 }, { at: 7.36 }], lit: [[8.58, 2]], packet: [[14.04, 1]] }), [1.2, 1.2, 7.36, 8.58, 14.04]);
+  assert.deepEqual(pieceTimes({ k: 'prop', at: 0, acts: [{ do: 'enter', at: 0 }, { do: 'prep3', at: 13.05 }] }), [0, 0, 13.05]);
+  assert.deepEqual(pieceTimes({ k: 'big', at: 0.81, set: [[9.83, 'x']], words: [['a', 2.5]] }), [0.81, 2.5, 9.83]);
+  assert.deepEqual(pieceTimes({ k: 'chip' }), []);
 });

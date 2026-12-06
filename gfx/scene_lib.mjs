@@ -112,6 +112,16 @@ const MOVE = 0.9;      // default seconds a camera move takes, ending at its sto
 // L17 (research ledger) "canvas_zoom": a punch-in inside the drawing, the camera closes 1.0 -> 1.25 onto a piece's box in 0.4 s,
 // so a long scene gets the emphasis beat a talking shot gets from a punch-in; build_edl.py lists its times (overlay "zooms")
 export const CANVAS_ZOOM = { k: 1.25, d: 0.4 };
+// every second a piece changes on screen: its "at", the "at" of its steps / items / acts / messages / fields, and the
+// times in its timed lists (words ["word", s]; set / lit / packet / read_along [s, ...]). The still of a scene is taken
+// after the last of them (render.mjs stillTime): with "at" alone a flow whose steps come in later, or a prop whose acts
+// draw its parts later, was shot empty (long 2026-12-06 stills: ch4_program, ch6_leniwie)
+export const pieceTimes = e => [
+  e.at,
+  ...['steps', 'items', 'acts', 'msgs', 'fields'].flatMap(k => (Array.isArray(e[k]) ? e[k] : []).map(x => x?.at)),
+  ...(Array.isArray(e.words) ? e.words : []).map(w => w?.[1]),
+  ...['set', 'lit', 'packet', 'read_along'].flatMap(k => (Array.isArray(e[k]) ? e[k] : []).map(x => (Array.isArray(x) ? x[0] : undefined))),
+].filter(Number.isFinite);
 // S11 (research ledger): a list item ("item": n on a piece) stays at least this long, else it is gone before it is read
 export const ITEM_HOLD = 3;
 const TYPE_CPS = 28;   // terminal typing speed, characters per second
@@ -1528,6 +1538,9 @@ const EXPLAIN_CSS = `<style>
 // marker; a terminal stays dark (it is a real terminal). Only in a scene with the key.
 const PAPER_CSS = `<style>
 .scene.paper{background:#f4f3ee;background-image:none}
+/* paper beside the speaker (long 2026-12-06 stills): the dark see-through board under paper ink made the sub and the
+   outlines dark on dark; the paper look gets a paper board */
+.scene.side.paper .board{background:rgba(244,243,238,.96);border-color:rgba(22,24,29,.10)}
 .scene.paper.bggrid{background-image:linear-gradient(#e6e5de 1.5px,transparent 1.5px),linear-gradient(90deg,#e6e5de 1.5px,transparent 1.5px);background-size:26px 26px}
 .scene.paper .win .pi,.scene.paper .file .pi,.scene.paper .code .pi,.scene.paper .tbx{background:#fff;border:2px solid #e2e0d8;border-radius:16px;box-shadow:0 14px 40px rgba(40,36,20,.08)}
 .scene.paper .tb{border-bottom-color:#ecebe4;color:#2a2c31}.scene.paper .tb svg{stroke:#6b6f76}

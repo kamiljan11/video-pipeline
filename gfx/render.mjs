@@ -11,7 +11,7 @@ import { PER_CARD, keyOf, markTimes, motion, vZoom } from './webshot_lib.mjs';
 import { COUNT_DELAY, FADE_OUT, countFrom, countParts, countSeconds, fmtNum, numWidth } from './count_lib.mjs';
 import { CARET_HOLD, MARK_DUR, charTimes, maximSeek, maximWords, wordTimes } from './maxim_lib.mjs';
 import { loadTheme } from './theme_lib.mjs';
-import { camKeyframes, colFollow, frameStops, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
+import { camKeyframes, colFollow, frameStops, pieceTimes, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
 import { esc, icon, prose } from './html_lib.mjs';
@@ -30,7 +30,7 @@ if (accepted && process.env.STILLS === 'off') console.error('WARN stills gate of
 // the moment a still shows: "still" in the spec, else when every piece of a scene is in (+0.6 s), else 60 % into the card
 const stillTime = sp => {
   if (typeof sp.still === 'number') return Math.min(Math.max(sp.still, 0), sp.dur - 1 / 30);
-  const ins = sp.type === 'scene' ? (sp.els ?? []).flatMap(e => [e.at, ...(e.words ?? []).map(w => w[1]), ...(e.msgs ?? []).map(m => m.at)]).filter(Number.isFinite) : [];
+  const ins = sp.type === 'scene' ? (sp.els ?? []).flatMap(pieceTimes) : [];
   return Math.min(ins.length ? Math.max(...ins) + 0.6 : sp.dur * 0.6, sp.dur - 0.3);
 };
 const THEME = loadTheme(specFile);  // work/theme.json -> style/themes/<name>.json colors; null = the template's own
