@@ -2268,5 +2268,19 @@
   "defer": "finish-film-first (Kamil 2026-11-15): a new width / text-size gate mid-batch would re-open finals 04-09 already in the render queue; widthProblems stays observe until phase B measures 04-09 against the refs and sets both thresholds",
   "defer_phase": "B",
   "note": "also split cards (face tile under): final 04 (2026-12-06 03:40, framecheck/2026-12-06_04-D2-card-switches-v2.jpg) has the top half carrying only its title for 3-6 s (11.3-17.8 s, 24.3-30.9 s, 36.9-37.4 s); halfFillProblems measures caption-band full cards only"
+ },
+ {
+  "id": "K110",
+  "quote": "own dry 06 after K107: style_diff change_major.longest_static_hold_s 13.9 s vs refs 2.89 / 4.8 / 13.13",
+  "date": "2026-12-06",
+  "notes_log": 157,
+  "requirement": "A short has no stretch longer than the refs' band without a big change (a card's late big change is kept when a piece moves to the card start)",
+  "gate": {
+   "file": "tests/test_style_diff.py",
+   "token": "test_a_card_with_no_big_change_to_the_end_fails_unwaived",
+   "kind": "test",
+   "covers": "style_diff.py"
+  },
+  "fixed": "06 bramka: stamp STOP on the save on the verdict 'nie' (with 'Nie zapisze'), measured on gfx/bramka.mov 3.6 % + 5.2 % at 5.7-5.8 s of the card; save and big word lower (the band under them drawn); scene_check 0 clashes, scene_map 0 problems; re-render chain16"
  }
 ]

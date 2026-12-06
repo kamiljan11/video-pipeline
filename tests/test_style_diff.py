@@ -101,5 +101,14 @@ class HookMotionTest(unittest.TestCase):
         self.assertFalse(any(b.startswith("hook.first_overlay_change_s") for b in ok), ok)
 
 
+class StaticHoldTest(unittest.TestCase):
+    def test_a_card_with_no_big_change_to_the_end_fails_unwaived(self):  # NOTES_LOG 157: 06 dry after K107, 20.2-34 s = 13.9 s
+        refs = [{"change_major.longest_static_hold_s": v} for v in (2.0, 2.89, 3.5, 4.8, 5.0, 6.1, 13.13, 4.0)]
+        band = style_diff.bands(refs)
+        bad, _ = style_diff.gate(style_diff.compare({"change_major.longest_static_hold_s": 13.9}, band), {})
+        self.assertTrue(any(b.startswith("change_major.longest_static_hold_s") for b in bad), bad)
+        ok, _ = style_diff.gate(style_diff.compare({"change_major.longest_static_hold_s": 8.1}, band), {})  # STOP stamped on the verdict
+        self.assertFalse(any(b.startswith("change_major.longest_static_hold_s") for b in ok), ok)
+
 if __name__ == "__main__":
     unittest.main()
