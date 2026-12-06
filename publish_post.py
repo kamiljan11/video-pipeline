@@ -103,23 +103,27 @@ def unmark(b: dict) -> dict:
 
 
 def entry_span(src: str, slug: str) -> tuple[int, int] | None:
-    """(start, end) of the posts.ts object literal whose slug is `slug` (the "{" line to its "}," after the matching
-    brace; strings are skipped so a brace in a text does not count); None when the post is not there"""
-    m = re.search(r'(?:"slug"|slug):\s*"' + re.escape(slug) + '"', src)
-    if not m: return None
-    start, depth, quote, i = src.rfind("{", 0, m.start()), 0, None, src.rfind("{", 0, m.start())
-    while i < len(src):
+    """(start, end) of the posts.ts object literal whose slug is `slug`: from the line of its "{" to the "}," that closes
+    it. One pass over the file that skips strings and // or /* */ comments (posts.ts has comments with apostrophes),
+    so the slug key counts only in code and braces only outside text; None when the post is not there"""
+    key = re.compile(r'(?:"slug"|slug):\s*"' + re.escape(slug) + '"')
+    stack: list[int] = []
+    owner, i, n = None, 0, len(src)
+    while i < n:
+        if src.startswith("//", i):
+            e = src.find("\n", i); i = n if e < 0 else e; continue
+        if src.startswith("/*", i):
+            e = src.find("*/", i + 2); i = n if e < 0 else e + 2; continue
+        if owner is None and stack and key.match(src, i): owner = stack[-1]
         c = src[i]
-        if quote:
-            if c == "\\": i += 2; continue
-            if c == quote: quote = None
-        elif c in "\"'`": quote = c
-        elif c == "{": depth += 1
-        elif c == "}":
-            depth -= 1
-            if not depth:
-                end = i + 1 + (src[i + 1] == ",")
-                return src.rfind("\n", 0, start) + 1, end
+        if c in "\"'`":
+            j = i + 1
+            while j < n and src[j] != c: j += 2 if src[j] == "\\" else 1
+            i = j + 1; continue
+        if c == "{": stack.append(i)
+        elif c == "}" and stack and stack.pop() == owner:
+            end = i + 1 + (i + 1 < n and src[i + 1] == ",")
+            return src.rfind("\n", 0, owner) + 1, end
         i += 1
     return None
 
@@ -128,6 +132,7 @@ def replace_post(src: str, entry: str, slug: str) -> str:
     """--update: the published entry of `slug` becomes `entry` (the video slot filled once the long is up)"""
     span = entry_span(src, slug)
     if span is None: sys.exit(f"{POSTS}: no post with slug {slug!r} to update; publish it first (without --update)")
+    if len(re.findall(r'(?:"slug"|slug):\s*"', src[span[0]:span[1]])) != 1: sys.exit(f"{POSTS}: the entry of {slug!r} did not come out as one post; fix posts.ts by hand")
     return src[: span[0]] + entry + src[span[1]:]
 
 

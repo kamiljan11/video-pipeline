@@ -128,11 +128,14 @@ def frame(svgs: list[str], paper: str) -> str:
 
 
 def paper_of(theme: str) -> str:
+    if not re.fullmatch(r"[a-z0-9_-]{1,40}", str(theme)): raise ValueError(f"theme {theme!r}: a bare theme name")
     try:
         css = json.loads((ROOT / "style" / "themes" / f"{theme}.json").read_text(encoding="utf-8"))["css"]
     except (OSError, ValueError, KeyError) as e:
         raise ValueError(f"theme {theme!r}: not in style/themes ({e})") from e
-    return css.get("--paper", "#FAFAF8")
+    paper = css.get("--paper", "#FAFAF8")
+    if not re.fullmatch(r"#[0-9A-Fa-f]{3,8}", str(paper)): raise ValueError(f"theme {theme!r}: --paper {paper!r} is not a hex colour")
+    return paper
 
 
 def rasterise(svg: str, dst: Path) -> None:

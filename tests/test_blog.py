@@ -2,6 +2,7 @@
 blog_ready.py (video slot + ready gate) and the slot in article_check / publish_post; no network"""
 import email.message
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -87,6 +88,43 @@ class RefTest(unittest.TestCase):
         self.assertGreaterEqual(len(b["refs"]), 5)
         self.assertTrue(all(r["points"] >= R.MIN_POINTS for r in b["refs"]))
         self.assertTrue(set(b["block"]) <= set(b["bands"]))
+
+
+class EntrySpanTest(unittest.TestCase):
+    SRC = """export const posts: Post[] = [
+  {
+    // Kamil's note: an apostrophe in a comment, a { brace } too
+    title: "A {tricky} \\"title\\"",
+    meta: { lang: "pl" },
+    slug: "second-key",
+    blocks: [{ t: "p", text: "it's } here" }],
+  },
+  /* block comment with slug: "second-key" inside */
+  {
+    slug: "next",
+    blocks: [],
+  },
+];
+"""
+
+    def test_span_skips_comments_and_strings_and_ends_at_its_own_brace(self):
+        a, b = P.entry_span(self.SRC, "second-key") or (0, 0)
+        chunk = self.SRC[a:b]
+        self.assertTrue(chunk.lstrip().startswith("{") and chunk.endswith("},"), chunk)
+        self.assertNotIn("next", chunk)
+        self.assertIsNone(P.entry_span(self.SRC, "nope"))
+        out = P.replace_post(self.SRC, '  { slug: "second-key", blocks: [] },', "second-key")
+        self.assertIn('slug: "next"', out); self.assertNotIn("tricky", out)
+
+    @unittest.skipUnless((P.REPO / P.POSTS).is_file(), "no clone of the site")
+    def test_every_real_post_spans_alone(self):
+        src = (P.REPO / P.POSTS).read_text(encoding="utf-8")
+        slugs = re.findall(r'(?:"slug"|slug):\s*"([^"]+)"', src)
+        spans = [P.entry_span(src, x) for x in slugs]
+        self.assertTrue(all(spans), slugs)
+        for x, sp in zip(slugs, spans, strict=True):
+            assert sp is not None
+            self.assertEqual(re.findall(r'(?:"slug"|slug):\s*"([^"]+)"', src[sp[0]:sp[1]]), [x])
 
 
 class PicturesTest(unittest.TestCase):
