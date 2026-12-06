@@ -2175,5 +2175,39 @@
    "covers": "gfx/scene_check.mjs"
   },
   "fixed": "old final 05 frame sheet 14.0-16.75 s every 0.25 s: bare paper at 15.75 s (~/Dane/shorts-renders-2026-12-05/framecheck/2026-12-06_05-D1-blank-15.75-OLD.jpg); D1 inna + D7 dyrygent first piece at 0; the re-rendered 05 is checked the same way (frame sheet path added after the render)"
+ },
+ {
+  "id": "K104",
+  "quote": "orch-card-echoes-caption-09: the card types 'Wiec to / Wiec to AI' under the AI2 progress bar while the caption below says 'TEZ TAKI AI'. Card text = the idea (e.g. AI pilnuje AI), never the spoken words. Gate: card text != current caption words.",
+  "date": "2026-12-06",
+  "notes_log": 151,
+  "inbox": [
+   "orch-card-echoes-caption-09"
+  ],
+  "requirement": "A 9:16 card line (say or text, >= 2 words) never has >= 60 % of its words in the caption shown from its entry to 1 s after its last word",
+  "gate": {
+   "file": "tests/test_accepted.py",
+   "token": "test_a_card_line_is_the_idea_not_the_caption_under_it",
+   "kind": "test",
+   "covers": "accepted.py"
+  },
+  "fixed": "measured on the 6 shorts of 2026-12-05: 09 'Wiec to AI kontrolny' (100 %) and 04 'na pytania: prawie zero' (75 %), the rest clean; 09 card says 'AI *kontroluje* AI', 04 label 'zgoda: *prawie zero*'; both re-rendered"
+ },
+ {
+  "id": "K105",
+  "quote": "orch-reopen3-d1-blank-top (third reopen; Kamil: 'te same bledy w kolko'): empty top half (bare paper) at the card switch, finale 05 ~0:15",
+  "date": "2026-12-06",
+  "notes_log": 152,
+  "inbox": [
+   "orch-reopen3-d1-blank-top"
+  ],
+  "requirement": "A 9:16 card shows its opening pieces on its first frame: no frame of bare paper at a card switch",
+  "gate": {
+   "file": "gfx/test/scene.test.mjs",
+   "token": "a 9:16 card opens on its first frame",
+   "kind": "test",
+   "covers": "gfx/scene_lib.mjs"
+  },
+  "fixed": "K103 alone left 2-5 blank frames at every card start (frame sheet ~/Dane/shorts-renders-2026-12-05/framecheck/2026-12-06_05-D1-card-switches.jpg: 5.73, 15.69, 28.00 s); the renderer now draws opening pieces in their end state; 4 D1 cards re-rendered: ink in frame 0 from 0.0 to 1.7-7.0 %; finals 04-09 re-rendered (chain10)"
  }
 ]

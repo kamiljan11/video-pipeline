@@ -181,3 +181,9 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **one_off**: a readiness_kamil item that closes inbox notes fixing one film only (needs `fixed`); listed for Kamil.
 - **K / L / N / R ids**: K = Kamil remark item, L = NOTES_LOG row item (added 2026-12-05), N = NOTES_LOG row in the
   readiness report, R = creator (reference) lesson.
+- **over_face** (end card spec, 9:16): the end card lies over the last face frame with a scrim from the bottom, as the
+  ref shorts end; without it the dark board covers the frame (NOTES_LOG 149, K102).
+- **card echo**: a 9:16 card line (`say` / `text`, >= 2 words) whose words are >= 60 % of the caption shown with it; the
+  card draws the idea, the caption carries the spoken words (accepted `r_card_echoes_caption`, NOTES_LOG 151, K104).
+- **opening piece** (`OPEN_S`, gfx/scene_lib.mjs): a piece of a 9:16 card that comes in by 0.05 s; it is drawn in its end
+  state on the card's first frame, so a card switch never shows bare paper (NOTES_LOG 150 + 152, K103 + K105).
