@@ -328,3 +328,11 @@ test('flow "back": the way back is drawn under the row from a later step to an e
   assert.match(bad({ back: [{ at: 1, from: 2, to: 0 }], dir: 'col' }), /under a row/);
   assert.doesNotMatch(scene(ok([fl], { look: 'paper' }), esc, icon), /class="fbk"/);
 });
+
+test('term: "hl_at" lights only its "hl" lines, not the whole terminal (D3 2026-12-05: the dark box turned maroon)', () => {
+  const h = scene(ok([{ k: 'term', id: 't', x: 0, y: 0, cmd: 'ls', out: ['a', 'b'], hl: [1], hl_at: 2, tone: 'bad' }]), esc, icon);
+  assert.doesNotMatch(h, /class="ghl"/);
+  assert.equal((h.match(/class="rhl"/g) || []).length, 1);  // the one hl line
+  const chip = scene(ok([{ k: 'chip', id: 'c', x: 0, y: 0, text: 'x', hl_at: 1 }]), esc, icon);
+  assert.match(chip, /class="ghl"/);  // other pieces keep the whole-box highlight
+});

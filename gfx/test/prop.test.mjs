@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { propSource, resolveProps } from '../prop_lib.mjs';
 import { checkScene, scene } from '../scene_lib.mjs';
-import { actsTrack, checkActs, partTrack, propName } from '../prop_acts.mjs';
+import { actsTrack, checkActs, ENTER_PX, partTrack, propName } from '../prop_acts.mjs';
 import { propArtSvg } from '../prop_art.mjs';
 import { esc, icon } from '../html_lib.mjs';
 
@@ -57,10 +57,26 @@ test('prop acts: checked, turned into one time-absolute keyframe track with impa
   assert.match(checkActs([{ do: 'roll', at: 1 }, { do: 'hop', at: 1.2 }], 'p', 4).join(''), /starts before the previous act ends/);
   assert.match(checkActs([{ do: 'exit', to: 'left', at: 1 }, { do: 'hop', at: 2 }], 'p', 4).join(''), /nothing after "exit"/);
   const tr = actsTrack([{ do: 'enter', from: 'left', at: 0.5 }, { do: 'strike', at: 1.5 }], 'pa1');
-  assert.match(tr.css, /^@keyframes pa1\{0\.000%\{transform:translate\(-1300px,0px\)/);   // off frame until it enters
+  assert.match(tr.css, /^@keyframes pa1\{0\.000%\{transform:translate\(-180px,0px\)[^}]*opacity:0;/);   // hidden beside its place until it enters
   assert.match(tr.css, /100\.000%\{transform:translate\(0px,0px\) rotate\(0deg\)/);         // back home after the strike
   assert.equal(tr.style, 'animation:pa1 2.00s linear 0s both');
   assert.deepEqual(tr.bursts.map(t => +t.toFixed(2)), [1.6]);                              // the hit lands 0.1 s after "at"
+});
+
+test('an entering piece fades in from ENTER_PX beside its place, never from outside the frame (05 D1 tag cut at the edge, reopened twice)', () => {
+  // orch frame check 2026-12-05: 'inna firm|' cut by the right edge at 0:17 and the top half empty paper at 0:15.7 of
+  // 05-short-ai-zgaduje: every piece slid 1300 px from outside the frame
+  assert.equal(ENTER_PX, 180);
+  for (const from of ['left', 'right', 'top', 'bottom']) {
+    const tr = actsTrack([{ do: 'enter', from, at: 0.1 }, { do: 'exit', to: from, at: 2 }], 'pe');
+    const shifts = [...tr.css.matchAll(/translate\((-?\d+)px,(-?\d+)px\)/g)].map(m => Math.max(Math.abs(+m[1]), Math.abs(+m[2])));
+    assert.ok(Math.max(...shifts) <= ENTER_PX, `${from}: a key moves ${Math.max(...shifts)} px (at most ${ENTER_PX})`);
+    assert.match(tr.css, /^@keyframes pe\{0\.000%\{[^}]*opacity:0;/);   // invisible before it comes
+    assert.match(tr.css, /opacity:1;/);                                    // fully in after it came
+    assert.match(tr.css, /100\.000%\{[^}]*opacity:0;/);                  // an exit fades out where it is
+  }
+  const still = actsTrack([{ do: 'hop', at: 1 }], 'ph');                    // no enter: on screen from the first frame
+  assert.doesNotMatch(still.css, /opacity:0;/);
 });
 
 test('a strike has no wind-up turn before the hit', () => {  // ref lesson R49: 0 of 13 ref acts anticipate (readiness R49 gate)
@@ -151,4 +167,41 @@ test('R44: a prop label rides inside its act wrapper, so it travels with the pro
   // pg-review phase C code-3: the impact ring sits in the art box, not in the box that also holds the label
   const hit = draw({ id: 'l', type: 'scene', canvas: 'v', layout: 'full', dur: 4, els: [{ k: 'prop', id: 'p', x: 100, y: 100, w: 300, svg: '<svg></svg>', label: 'BRAMKA', acts: [{ do: 'strike', at: 0.5 }] }] }, esc, icon);
   assert.match(hit, /<div style="position:relative"><div class="prw"[^>]*><svg><\/svg><\/div><i class="prb"[^>]*><\/i><\/div><div class="prl">BRAMKA<\/div>/);
+});
+
+test('own drawings move their parts: a scale tips its beam, a hop alone fails (Kamil 2026-12-05 "waga powinna wazyc a nie podskakiwac")', async () => {
+  const { checkActs, checkCan, partTrack, stiffDrawings } = await import('../prop_acts.mjs');
+  const svg = '<svg><g class="pp-beam"><path d="M0 0"/></g><g class="pp-pan"><path d="M0 0"/></g></svg>';
+  const beam = { part: 'beam', origin: '200px 80px', poses: { level: 'rotate(0deg)', left: 'rotate(-12deg)' }, acts: { tip: ['level', 'left', 0.7] } };
+  const pan = { part: 'pan', origin: '60px 120px', poses: { up: 'translateY(0)', down: 'translateY(30px)' }, acts: { sink: ['up', 'down', 0.6] } };
+  const sp = (acts, can = [beam, pan]) => ({ id: 's', canvas: 'v', els: [{ k: 'prop', id: 'waga', svg, can, acts }] });
+  assert.match(stiffDrawings(sp([{ do: 'enter', from: 'right', at: 0.1 }, { do: 'hop', at: 1 }]))[0], /waga only enter \/ hop: draw its moving part/);
+  assert.deepEqual(stiffDrawings(sp([{ do: 'enter', from: 'right', at: 0.1 }, { do: 'tip', at: 1 }])), []);
+  assert.deepEqual(stiffDrawings({ ...sp([{ do: 'hop', at: 1 }]), canvas: undefined }), []);  // the long: not checked
+  assert.deepEqual(stiffDrawings({ id: 's', canvas: 'v', els: [{ k: 'prop', src: 'ph:rocket', svg, acts: [{ do: 'hop', at: 1 }] }] }), []);  // a library icon
+  // two parts turn at once; one part never starts before its own previous act ends
+  assert.deepEqual(checkActs([{ do: 'tip', at: 1 }, { do: 'sink', at: 1.1 }], 'w', 5, [beam, pan]), []);
+  assert.match(checkActs([{ do: 'tip', at: 1 }, { do: 'tip', at: 1.2 }], 'w', 5, [beam, pan]).join(''), /previous beam act ends \(1\.70 s\)/);
+  assert.match(checkActs([{ do: 'hop', at: 1 }], 'w', 5, beam).join(''), /this drawing can tip \(its beam\)/);
+  const css = partTrack([{ do: 'tip', at: 1 }, { do: 'sink', at: 1.1 }], [beam, pan], '.ppW', 'ppW');
+  assert.match(css, /@keyframes ppW\{.*rotate\(-12deg\)/); assert.match(css, /@keyframes ppW_1\{.*translateY\(30px\)/);
+  assert.match(css, /\.ppW \.pp-beam\{transform-box:view-box;transform-origin:200px 80px/);
+  assert.deepEqual(checkCan([beam, pan], svg, 'w'), []);
+  const bad = checkCan({ part: 'lid', origin: 'top', poses: { a: 'none' }, acts: { hop: ['a', 'b', 0.5] } }, svg, 'w').join('\n');
+  for (const m of [/no <g class="pp-lid">/, /"origin" = /, /"poses" = at least two/, /"hop" is a gesture name/, /act "hop" = \[from pose/]) assert.match(bad, m);
+});
+
+test('a part does not leave its drawing: the note that slid onto the captions (D4 2026-12-05) fails, a hidden fall or a pencil down its own list passes', async () => {
+  const { checkCan, LEAVE } = await import('../prop_acts.mjs');
+  const svg = '<svg viewBox="20 10 360 320"><g class="pp-note"><path d="M0 0"/></g></svg>';
+  const note = (off, origin = '186px 275px') => ({ part: 'note', origin, poses: { in: 'translateY(0px) rotate(0deg)', off }, acts: { slip: ['in', 'off', 0.7] } });
+  // pivot y 275 + 260 = 535, the drawing ends at 330: 205 / 320 = 64 % outside
+  assert.match(checkCan(note('translateY(260px) rotate(30deg)'), svg, 'w').join(''), /pose "off" .* carries the part's pivot 64 % of the drawing outside it \(at most 20 %\)/);
+  assert.deepEqual(checkCan(note('translateY(96px) rotate(24deg) scale(0.9)'), svg, 'w'), []);  // the fixed D4 fall: 13 %
+  assert.deepEqual(checkCan(note('translateY(-260px) scale(0)'), svg, 'w'), []);  // a block that waits unseen above (D3 tower)
+  assert.deepEqual(checkCan(note('translateY(200px)', '300px 60px'), svg, 'w'), []);  // a pencil stepping down its own list
+  assert.match(checkCan(note('translate(140px, 10px)', '340px 100px'), svg, 'w').join(''), /pivot 28 %/);  // x: 480 - 380 = 100 / 360
+  assert.match(checkCan(note('translateX(-130px) scaleY(1)', '30px 100px'), svg, 'w').join(''), /pivot 33 %/);
+  assert.deepEqual(checkCan(note('translateY(300px)'), undefined, 'w'), []);  // a library icon: no viewBox to measure
+  assert.equal(LEAVE, 0.2);
 });

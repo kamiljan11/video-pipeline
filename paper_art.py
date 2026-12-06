@@ -5,6 +5,7 @@ imports these and draws its OWN pictures for its own thoughts (ideas.md); no dra
 short cannot take one off the shelf. Every drawing function returns one <svg> for a scene prop's inline "svg"."""
 INK = "#16181d"
 S = f'stroke="{INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"'
+MOTIF = 'data-motif="robot"'  # the mark of the recurring character in a drawing's svg (film_check motif_share)
 S4 = f'stroke="{INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"'
 
 
@@ -27,8 +28,9 @@ def rrect(x: float, y: float, w: float, h: float, r: float) -> str:
 
 
 def head(x: float, y: float, face: str = "#dfe7f2", side: str = "#93a6c2", eyes: str = "open", mouth: str = "flat", glasses: bool = False) -> str:
-    """a robot head 200 x 170 with its top-left at x, y (antenna above)"""
-    b = f'<path d="M{x + 100} {y} L{x + 100} {y - 34}" {S}/><circle cx="{x + 100}" cy="{y - 44}" r="13" fill="#ff8a3d" {S}/>'
+    """a robot head 200 x 170 with its top-left at x, y (antenna above); the antenna ball carries data-motif="robot", so
+    film_check motif_share can count how much of a short is this one character (Kamil 2026-12-05)"""
+    b = f'<path d="M{x + 100} {y} L{x + 100} {y - 34}" {S}/><circle cx="{x + 100}" cy="{y - 44}" r="13" fill="#ff8a3d" {S} {MOTIF}/>'
     b += solid(rrect(x, y, 200, 170, 38), face, side)
     b += f'<path d="{rrect(x - 22, y + 62, 22, 50, 8)}" fill="{side}" {S}/><path d="{rrect(x + 200, y + 62, 22, 50, 8)}" fill="{side}" {S}/>'
     ex, ey = x + 62, y + 70

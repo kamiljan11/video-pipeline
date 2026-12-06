@@ -10,7 +10,7 @@
 import { EASE, F, STAGGER, sec } from './motion_tokens.mjs';
 import { keepTogether as kt } from './html_lib.mjs';  // a short Polish word stays with its neighbour when a line wraps (side column)
 import { annotation, autoShape, seedOf } from './rough_lib.mjs';  // rough box / underline (visual upgrade item 3)
-import { actsTrack, checkActs, partTrack, propName } from './prop_acts.mjs';  // prop acts: enter, move, strike, roll... on the spoken word (Kamil 2026-12-05)
+import { actsTrack, checkActs, checkCan, partTrack, propName } from './prop_acts.mjs';  // prop acts: enter, move, strike, roll... on the spoken word (Kamil 2026-12-05)
 
 export const W = 2560, H = 1440;
 // the PiP circle (assemble.py: pip_size 600, margin 72, 20 px up) + its 40 px frame, with some air
@@ -220,7 +220,7 @@ const EXPLAIN_CHECKS = {
     if (e.idle !== undefined && !['float', 'tilt', 'pulse', 'none'].includes(e.idle)) bad.push(`${n}: "idle" = float, tilt, pulse or none`);
     if (e.label !== undefined && typeof e.label !== 'string') bad.push(`${n}: "label" = text under the prop`);
     if (e.over !== undefined && typeof e.over !== 'string') bad.push(`${n}: "over" = the id of the piece the prop is laid on`);
-    bad.push(...checkActs(e.acts, n, dur, propName(e.src)));
+    bad.push(...checkCan(e.can, e.svg, n), ...checkActs(e.acts, n, dur, e.can ?? propName(e.src)));
   },
   table(e, { n, bad, sec0 }) {
     const nc = Array.isArray(e.cols) ? e.cols.length : 0;
@@ -517,6 +517,7 @@ const readBand = spans => (spans ?? []).map(([t, u]) => `<span class="rhl rd" st
 
 // a short stable id from a piece's spec (keyframes per piece need a unique name; same spec = same name, renders repeat)
 const uid = e => 'u' + Math.abs([...JSON.stringify(e)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(36);
+const OWN_HL = new Set(['term']);  // pieces whose drawer uses "hl_at" for its "hl" lines (no whole-box highlight)
 const DEF_ANIM = { stamp: 'drop', line: 'fade', check: 'fade', cursor: 'fade', ring: 'fade', say: 'fade', steps: 'blur' };
 
 // one drawer per piece kind (KINDS): (e, c) -> { inner, style } for a piece in the common box (entrance, pulse, dim, gone added
@@ -737,7 +738,7 @@ const PIECES = {
     const prw = `<div class="prw" style="${loop}">${art}</div>`;
     let body = `${prw}${label}`;
     if (Array.isArray(e.acts) && e.acts.length) {  // acts (gfx/prop_acts.mjs): one track on a wrapper, impacts get a burst ring
-      const tr = actsTrack(e.acts, `pa${uid(e)}`), parts = partTrack(e.acts, propName(e.src), `.pp${uid(e)}`, `pp${uid(e)}`);
+      const tr = actsTrack(e.acts, `pa${uid(e)}`), parts = partTrack(e.acts, e.can ?? propName(e.src), `.pp${uid(e)}`, `pp${uid(e)}`);
       const rings = tr.bursts.map(t => `<i class="prb" style="border-color:${tn};animation:scburst .45s ${EASE_IN} ${f2(t)}s both"></i>`).join('');
       // the rings sit in a box the size of the art, so a label under it does not push them down (pg-review phase C code-3)
       body = `<style>${tr.css}${parts}</style><div class="pra pp${uid(e)}" style="${tr.style}"><div style="position:relative">${prw}${rings}</div>${label}</div>`;
@@ -966,7 +967,9 @@ function piece(e, esc, icon, m = MOTION.legacy, pp = false, v = false) {
   if (drawn.html !== undefined) return drawn.html;
   const style = `left:${e.x}px;top:${e.y}px;${e.w ? `width:${e.w}px;` : ''}${e.h ? `height:${e.h}px;` : ''}${drawn.style ?? ''}`;
   let inner = drawn.inner;
-  if (e.hl_at !== undefined) inner = `<i class="ghl" style="background:${tn};animation:scgrow .4s ${EASE_IN} ${f2(e.hl_at)}s both"></i><span class="ght">${inner}</span>`;
+  // "hl_at" lights the whole box, except where the piece's own drawer times its "hl" lines with it (a terminal: D3 2026-12-05,
+  // the whole dark terminal turned maroon instead of its two lines)
+  if (e.hl_at !== undefined && !OWN_HL.has(e.k)) inner = `<i class="ghl" style="background:${tn};animation:scgrow .4s ${EASE_IN} ${f2(e.hl_at)}s both"></i><span class="ght">${inner}</span>`;
   if (e.strike_at !== undefined) inner += `<i class="gstrk" style="animation:scgrow .25s ${m.strike} ${f2(e.strike_at)}s both"></i>`;
   if (e.unveil !== undefined) inner = `<span class="rvl" style="display:block;animation:screveal .1s linear ${f2(e.unveil)}s both">${inner}</span>`;
   const outs = [`${anim} ${f2(at)}s both`];

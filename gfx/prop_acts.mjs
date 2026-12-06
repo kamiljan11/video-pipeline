@@ -1,6 +1,6 @@
 // prop "acts" (Kamil 2026-12-05): a prop does something on the spoken word instead of only floating. The reference shorts move
 // their objects: a thief walks in, a drone flies over and fires, a window cracks, a phone drops in. One act list per prop:
-//   {"do": "enter", "from": "left"|"right"|"top"|"bottom", "at": s}   slides in from off the frame (overshoots, settles)
+//   {"do": "enter", "from": "left"|"right"|"top"|"bottom", "at": s}   fades in while it slides ENTER_PX from that side (settles)
 //   {"do": "move", "to": [dx, dy], "at": s}                            goes to an offset from its home x/y (walk, fly)
 //   {"do": "hop" | "strike" | "roll" | "shake" | "spin", "at": s}      a gesture in place; strike and roll land with a burst
 //   {"do": "exit", "to": "left"|"right"|"top"|"bottom", "at": s}       leaves the frame
@@ -38,9 +38,19 @@ export const PROP_CAN = {
     acts: { tick: ['empty', 'ticked', 0.5] }, words: 'sprawdzone, raport, zatwierdzone, audyt' },
 };
 export const propName = src => (typeof src === 'string' ? (/([\w-]+)\.svg$/.exec(src) || [])[1] : undefined);
-const affordance = (prop, a) => PROP_CAN[prop]?.acts[a?.do];
+// a prop's moving parts: a PROP_CAN name (a drawing of the library) or the prop's own "can" (a drawing made for one short:
+// Kamil 2026-12-05 "zrob zeby te obrazki realnie sie animowaly a nie tylko podskakiwaly", "waga powinna wazyc"), one
+// {part, origin, poses, acts, words?} or a list of them (a scale: the beam tips, then the pans)
+export const cansOf = prop => (typeof prop === 'string' ? (PROP_CAN[prop] ? [PROP_CAN[prop]] : [])
+  : Array.isArray(prop) ? prop.filter(c => c && typeof c === 'object') : prop && typeof prop === 'object' ? [prop] : []);
+const affordance = (prop, a) => cansOf(prop).find(c => c.acts?.[a?.do]);
+const canActs = cans => cans.flatMap(c => Object.keys(c.acts ?? {}));
 
-const SIDES = { left: [-1300, 0], right: [1300, 0], top: [0, -1500], bottom: [0, 1500] };
+// an entrance or exit moves ENTER_PX and fades, it never crosses the frame edge: from 1300 px outside, the piece was cut by the
+// edge while it slid (orch frame check 05-short-ai-zgaduje 2026-12-05 'inna firm|' at the right edge, reopened twice) and the
+// card's half stayed empty paper for its first ~0.4 s (every piece still outside); a short slide + fade is the refs' entrance
+export const ENTER_PX = 180;
+const SIDES = { left: [-ENTER_PX, 0], right: [ENTER_PX, 0], top: [0, -ENTER_PX], bottom: [0, ENTER_PX] };
 export const DUR = { enter: 0.6, move: 0.6, hop: 0.45, strike: 0.5, roll: 0.9, shake: 0.4, spin: 0.6, exit: 0.5 };
 export const ACTS = Object.keys(DUR);
 const OUT = 'cubic-bezier(.2,.9,.3,1.15)', INOUT = 'cubic-bezier(.65,0,.35,1)', IN = 'cubic-bezier(.5,0,.9,.4)', LIN = 'linear';
@@ -50,22 +60,26 @@ const num = v => typeof v === 'number' && Number.isFinite(v);
 
 // problems with an act list (empty = fine); n = piece name for the message
 export function checkActs(acts, n, dur, prop) {
-  const can = PROP_CAN[prop];
-  if (acts === undefined) return can ? [`${n}: prop "${prop}" can ${Object.keys(can.acts).join(' / ')} (its ${can.part}); use it on the word (${can.words}), not only a gesture`] : [];
+  const cans = cansOf(prop), can = cans[0], label = typeof prop === 'string' ? `prop "${prop}"` : 'this drawing';
+  const offer = `${label} can ${canActs(cans).join(' / ')} (its ${cans.map(c => c.part).join(', ')}); use it on the word${can?.words ? ` (${can.words})` : ''}, not only a gesture`;
+  if (acts === undefined) return can ? [`${n}: ${offer}`] : [];
   if (!Array.isArray(acts) || !acts.length) return [`${n}: "acts" = a list of {"do", "at"}`];
   const bad = [];
-  let end = -1, partEnd = -1;
+  let end = -1;
+  const partEnd = {};
   for (const [i, a] of acts.entries()) {
     const m = `${n} act ${i + 1}`;
     if (i > 0 && acts[i - 1]?.do === 'exit') { bad.push(`${m}: nothing after "exit" (the prop is off the frame)`); break; }
-    if (affordance(prop, a)) {  // a part act: the prop stays where it is, only its part turns; one at a time (partTrack)
+    const own = affordance(prop, a);
+    if (own) {  // a part act: the prop stays where it is, only its part turns; one at a time per part (partTrack)
       if (!num(a.at) || a.at < 0 || (num(dur) && a.at >= dur)) bad.push(`${m}: "at" = seconds 0..dur`);
       if (a.d !== undefined && !(num(a.d) && a.d > 0.05 && a.d < 5)) bad.push(`${m}: "d" = seconds 0.05..5`);
-      if (num(a.at) && a.at < partEnd - 1e-6) bad.push(`${m}: starts before the previous ${can.part} act ends (${f2(partEnd)} s)`);
-      if (num(a.at)) partEnd = a.at + (a.d ?? can.acts[a.do][2]);
+      const prev = partEnd[own.part] ?? -1;
+      if (num(a.at) && a.at < prev - 1e-6) bad.push(`${m}: starts before the previous ${own.part} act ends (${f2(prev)} s)`);
+      if (num(a.at)) partEnd[own.part] = a.at + (a.d ?? own.acts[a.do][2]);
       continue;
     }
-    if (!ACTS.includes(a?.do)) { bad.push(`${m}: "do" = ${[...ACTS, ...Object.keys(can?.acts ?? {})].join(', ')}`); continue; }
+    if (!ACTS.includes(a?.do)) { bad.push(`${m}: "do" = ${[...ACTS, ...canActs(cans)].join(', ')}`); continue; }
     if (!num(a.at) || a.at < 0 || (num(dur) && a.at >= dur)) bad.push(`${m}: "at" = seconds 0..dur`);
     if (a.d !== undefined && !(num(a.d) && a.d > 0.05 && a.d < 5)) bad.push(`${m}: "d" = seconds 0.05..5`);
     if (['enter', 'exit'].includes(a.do) && !SIDES[a.do === 'enter' ? a.from : a.to]) bad.push(`${m}: "${a.do === 'enter' ? 'from' : 'to'}" = left, right, top or bottom`);
@@ -74,8 +88,67 @@ export function checkActs(acts, n, dur, prop) {
     if (num(a.at) && a.at < end - 1e-6) bad.push(`${m}: starts before the previous act ends (${f2(end)} s)`);
     if (num(a.at)) end = a.at + (a.d ?? DUR[a.do]);
   }
-  if (can && !acts.some(a => affordance(prop, a))) bad.push(`${n}: prop "${prop}" can ${Object.keys(can.acts).join(' / ')} (its ${can.part}); use it on the word (${can.words}), not only a gesture`);
+  if (can && !acts.some(a => affordance(prop, a))) bad.push(`${n}: ${offer}`);
   return bad;
+}
+
+// D4 2026-12-05 (frames, 26.4 s): the agreement note slid 260 units down a 320-unit drawing and lay on the captions. The
+// camera frames a drawing by its own box, not by where a part goes, so in a seen pose the part's pivot ("origin" moved by
+// the pose's translate) stays in the drawing's viewBox or at most LEAVE of its width / height outside it; a pencil moving
+// down its own list stays in. A part that leaves for good hides on the way (scale(0)), like a falling block
+export const LEAVE = 0.2;
+const hidden = tf => /scale[XY]?\(\s*0(\.0+)?\s*[,)]/.test(tf);
+function leaves(tf, origin, svg) {
+  const vb = typeof svg === 'string' && svg.match(/viewBox="\s*(-?[\d.]+)[\s,]+(-?[\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/);
+  const o = typeof origin === 'string' && origin.match(/^(-?[\d.]+)px (-?[\d.]+)px$/);
+  if (!vb || !o || typeof tf !== 'string' || hidden(tf)) return null;
+  const [x0, y0, w, h] = vb.slice(1).map(Number);
+  let x = +o[1], y = +o[2];
+  for (const [, f, a, b] of tf.matchAll(/translate(X|Y)?\(\s*(-?[\d.]+)px(?:\s*,\s*(-?[\d.]+)px)?\s*\)/g)) {
+    if (f === 'X') x += +a; else if (f === 'Y') y += +a; else { x += +a; y += +(b ?? 0); }
+  }
+  const out = Math.max((x0 - x) / w, (x - x0 - w) / w, (y0 - y) / h, (y - y0 - h) / h);
+  return out > LEAVE ? out : null;
+}
+
+// a prop's own "can" as written in a spec (problems; empty = fine): the part must be drawn in the art (class="pp-<part>"),
+// every act names two of its poses, no seen pose carries the part out of its drawing (LEAVE)
+export function checkCan(can, svg, n) {
+  if (can === undefined) return [];
+  const list = Array.isArray(can) ? can : [can], bad = [];
+  if (!list.length) return [`${n}: "can" = {part, origin, poses, acts} or a list of them`];
+  for (const [i, c] of list.entries()) {
+    const m = `${n} can ${i + 1}`;
+    if (!(c && typeof c === 'object')) { bad.push(`${m}: {part, origin, poses, acts}`); continue; }
+    if (!(typeof c.part === 'string' && /^[\w-]+$/.test(c.part))) { bad.push(`${m}: "part" = the name in class="pp-<part>"`); continue; }
+    if (typeof svg === 'string' && !svg.includes(`pp-${c.part}`)) bad.push(`${m}: the drawing has no <g class="pp-${c.part}"> to move`);
+    if (!(typeof c.origin === 'string' && /^-?[\d.]+px -?[\d.]+px$/.test(c.origin))) bad.push(`${m}: "origin" = "<x>px <y>px", the pivot in svg units`);
+    const poses = c.poses && typeof c.poses === 'object' ? c.poses : {};
+    if (Object.keys(poses).length < 2) bad.push(`${m}: "poses" = at least two {name: CSS transform}`);
+    for (const [k, tf] of Object.entries(poses)) {
+      const far = leaves(tf, c.origin, svg);
+      if (far !== null) bad.push(`${m}: pose "${k}" (${tf}) carries the part's pivot ${Math.round(far * 100)} % of the drawing outside it (at most ${LEAVE * 100} %): the camera frames the drawing, so the part lands on the captions or another piece; move it less or hide it on the way (scale(0))`);
+    }
+    const acts = c.acts && typeof c.acts === 'object' ? Object.entries(c.acts) : [];
+    if (!acts.length) bad.push(`${m}: "acts" = {name: [from pose, to pose, seconds]}`);
+    for (const [k, v] of acts) {
+      if (ACTS.includes(k)) bad.push(`${m}: act "${k}" is a gesture name; name what the part does (tip, swing, light...)`);
+      if (!(Array.isArray(v) && v.length === 3 && poses[v[0]] !== undefined && poses[v[1]] !== undefined && num(v[2]) && v[2] > 0.05))
+        bad.push(`${m}: act "${k}" = [from pose, to pose, seconds] with poses of "poses"`);
+    }
+  }
+  return bad;
+}
+
+// Kamil 2026-12-05 "zrob zeby te obrazki realnie sie animowaly a nie tylko podskakiwaly" / "waga powinna wazyc a nie
+// podskakiwac": in a 9:16 scene a drawing made for this short (inline "svg", no library "src") moves a part of itself on
+// its word (its "can"); a hop, shake or slide of the whole picture is not the thing doing what it does
+export function stiffDrawings(sp) {
+  if (sp?.canvas !== 'v') return [];
+  return (sp.els ?? []).filter(e => e?.k === 'prop' && e.src === undefined && typeof e.svg === 'string'
+    && !(e.acts ?? []).some(a => affordance(e.can, a)))
+    .map(e => `${sp.id}: drawing ${e.id ?? '?'} only ${[...new Set((e.acts ?? []).map(a => a.do))].join(' / ') || 'hangs'}: draw its moving part `
+      + `(<g class="pp-<part>">), give it "can" {part, origin, poses, acts} and turn the part on its word (a scale tips, a door opens, a tag swings)`);
 }
 
 // Kamil 2026-12-05 "co do ikon ty ich nie animowales ich ruch tylko po prostu one sobie wiszą zawieszone" (readiness K49):
@@ -90,32 +163,35 @@ export function hangingProps(sp) {
 // the part acts of a prop -> CSS for its part inside the piece (sel = a selector unique to the piece), '' when none. Before the
 // first act the part holds that act's first pose (a barrier comes in open and closes on the word).
 export function partTrack(acts, prop, sel, name) {
-  const can = PROP_CAN[prop], own = (acts ?? []).filter(a => affordance(prop, a)).sort((a, b) => a.at - b.at);
-  if (!can || !own.length) return '';
-  const pts = [];
-  for (const a of own) {
-    const [from, to, d0] = can.acts[a.do], d = a.d ?? d0;
-    pts.push([a.at, can.poses[from], OUT], [a.at + d, can.poses[to], LIN]);
-  }
-  const span = Math.max(pts.at(-1)[0], 0.01);
-  const frames = [[0, pts[0][1], LIN], ...pts].map(([t, tf, e]) => `${(t / span * 100).toFixed(3)}%{transform:${tf};animation-timing-function:${e}}`).join('');
-  return `@keyframes ${name}{${frames}}${sel} .pp-${can.part}{transform-box:view-box;transform-origin:${can.origin};animation:${name} ${f2(span)}s linear 0s both}${sel} svg{overflow:visible}`;
+  const out = cansOf(prop).map((can, k) => {
+    const own = (acts ?? []).filter(a => can.acts?.[a?.do]).sort((a, b) => a.at - b.at);
+    if (!own.length) return '';
+    const pts = [];
+    for (const a of own) {
+      const [from, to, d0] = can.acts[a.do], d = a.d ?? d0;
+      pts.push([a.at, can.poses[from], OUT], [a.at + d, can.poses[to], LIN]);
+    }
+    const span = Math.max(pts.at(-1)[0], 0.01), kn = k ? `${name}_${k}` : name;
+    const frames = [[0, pts[0][1], LIN], ...pts].map(([t, tf, e]) => `${(t / span * 100).toFixed(3)}%{transform:${tf};animation-timing-function:${e}}`).join('');
+    return `@keyframes ${kn}{${frames}}${sel} .pp-${can.part}{transform-box:view-box;transform-origin:${can.origin};animation:${kn} ${f2(span)}s linear 0s both}`;
+  }).join('');
+  return out ? `${out}${sel} svg{overflow:visible}` : '';
 }
 
 // act list -> { css, style, bursts }: css = one @keyframes, style = the wrapper's animation, bursts = [seconds] of impacts
 export function actsTrack(acts, name) {
-  let p = { x: 0, y: 0, r: 0, s: 1, sy: 1 };
+  let p = { x: 0, y: 0, r: 0, s: 1, sy: 1, o: 1 };
   const pts = [];
   const key = (t, q, ease) => { pts.push([t, { ...q }, ease]); p = { ...q }; };
   const bursts = [];
   acts = acts.filter(a => ACTS.includes(a.do));  // part acts (PROP_CAN) are drawn by partTrack
-  if (acts[0]?.do === 'enter') { const [x, y] = SIDES[acts[0].from]; p = { ...p, x, y }; }
+  if (acts[0]?.do === 'enter') { const [x, y] = SIDES[acts[0].from]; p = { ...p, x, y, o: 0 }; }
   key(0, p, LIN);
   for (const a of acts) {
     const t = a.at, d = a.d ?? DUR[a.do], home = { ...p };
     key(t, p, a.do === 'shake' ? LIN : a.do === 'exit' ? IN : a.do === 'enter' ? OUT : INOUT);
-    if (a.do === 'enter') key(t + d, { ...p, x: 0, y: 0 }, LIN);
-    else if (a.do === 'exit') key(t + d, { ...p, x: SIDES[a.to][0], y: SIDES[a.to][1] }, LIN);
+    if (a.do === 'enter') key(t + d, { ...p, x: 0, y: 0, o: 1 }, LIN);
+    else if (a.do === 'exit') key(t + d, { ...p, x: p.x + SIDES[a.to][0], y: p.y + SIDES[a.to][1], o: 0 }, LIN);
     else if (a.do === 'move') key(t + d, { ...p, x: a.to[0], y: a.to[1] }, LIN);
     else if (a.do === 'hop') {
       key(t + d * 0.15, { ...home, sy: 0.86 }, 'ease-out');           // crouch
@@ -139,6 +215,6 @@ export function actsTrack(acts, name) {
   }
   const span = Math.max(...pts.map(q => q[0]), 0.01);
   const tf = q => `translate(${Math.round(q.x)}px,${Math.round(q.y)}px) rotate(${Math.round(q.r)}deg) scale(${q.s},${q.sy})`;
-  const frames = pts.map(([t, q, e]) => `${(t / span * 100).toFixed(3)}%{transform:${tf(q)};animation-timing-function:${e}}`).join('');
+  const frames = pts.map(([t, q, e]) => `${(t / span * 100).toFixed(3)}%{transform:${tf(q)};opacity:${q.o};animation-timing-function:${e}}`).join('');
   return { css: `@keyframes ${name}{${frames}}`, style: `animation:${name} ${f2(span)}s linear 0s both`, bursts };
 }
