@@ -2298,7 +2298,7 @@
    "kind": "test",
    "covers": "gfx/scene_check.mjs"
   },
-  "fixed": "07 skrot: the strip in with the card and unrolled at once, 'Za długa' beside it turns into 'Streszcza' on its word; scene_check 0 clashes; 07 re-rendered (chain17). Measured below 40 % and NOT re-rendered (finish-film-first, Kamil 2026-11-15): 04 wiadomosci, roznica; 05 zgaduje, zalozenie; 06 gotowe, czesc; 08 porcje; 09 zespol"
+  "fixed": "07 skrot: the strip in with the card and unrolled at once, 'Za długa' beside it turns into 'Streszcza' on its word; scene_check 0 clashes; 07 re-rendered (chain17). Measured below 40 % and NOT re-rendered (finish-film-first, Kamil 2026-11-15): 04 wiadomosci, roznica; 05 zgaduje, zalozenie; 06 gotowe, czesc; 08 porcje; 09 zespol Proof: finale/07 re-rendered 05:56 (chain17b, h264_vaapi in asm.log), frames 16.5/19.5 s: the strip and 'Za długa' fill the pane under the headline: shorts-renders-2026-12-05/framecheck/2026-12-06_07-D16-card-switches-v3.jpg."
  },
  {
   "id": "K112",
