@@ -1,7 +1,7 @@
 // node --test gfx/test/*.test.mjs   ("scene" card: explainer canvas with a camera, the face in the PiP circle)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PIP_ZONE, camKeyframes, checkScene, frameStops, pieceTimes, scene, sceneFit, sceneSafe, soloKeys } from '../scene_lib.mjs';
+import { PIP_ZONE, camKeyframes, checkScene, frameStops, ink, pieceTimes, scene, sceneFit, sceneSafe, soloKeys } from '../scene_lib.mjs';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const icon = n => `<svg data-i="${n}"></svg>`;
@@ -363,4 +363,12 @@ test('pieceTimes: a still waits for flow steps, prop acts and timed lists, not o
   assert.deepEqual(pieceTimes({ k: 'prop', at: 0, acts: [{ do: 'enter', at: 0 }, { do: 'prep3', at: 13.05 }] }), [0, 0, 13.05]);
   assert.deepEqual(pieceTimes({ k: 'big', at: 0.81, set: [[9.83, 'x']], words: [['a', 2.5]] }), [0.81, 2.5, 9.83]);
   assert.deepEqual(pieceTimes({ k: 'chip' }), []);
+});
+
+test('a light tone written on paper is mixed toward the ink; dark tones and fills stay (long 2026-12-06 faint headlines)', () => {
+  assert.equal(ink({ tone: 'warn' }, '#f5b84a', true), 'color-mix(in srgb, #f5b84a 60%, #16181d)');
+  assert.equal(ink({}, 'var(--acc)', true), 'color-mix(in srgb, var(--acc) 60%, #16181d)');  // no tone = acc
+  assert.equal(ink({ tone: 'bad' }, '#ff5f57', true), '#ff5f57');  // the shorts' ok/bad headlines unchanged
+  assert.equal(ink({ tone: 'ok' }, '#3ecf8e', true), '#3ecf8e');
+  assert.equal(ink({ tone: 'warn' }, '#f5b84a', false), '#f5b84a');  // dark look: the tone as it was
 });

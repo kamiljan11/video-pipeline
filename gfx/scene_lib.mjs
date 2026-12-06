@@ -144,6 +144,11 @@ export const MOTIONS = Object.keys(MOTION);
 
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const tone = t => TONES[t] ?? TONES.acc;
+// words in a light tone on paper (long 2026-12-06 stills: a cyan or amber headline on #f4f3ee is ~1.7:1, "Nic poważnego"
+// and "AI nie pamięta całej rozmowy" unreadable; the shorts' headlines were ok/bad only): the text of those tones is mixed
+// toward the paper ink. Fills (bars, bands, rings) keep the tone; only letters change
+const PAPER_DARK = new Set(['acc', 'warn', 'lime', 'blue', 'orange']);
+export const ink = (e, tn, pp) => (pp && PAPER_DARK.has(e.tone ?? 'acc') ? `color-mix(in srgb, ${tn} 60%, #16181d)` : tn);
 const f2 = x => (+x).toFixed(2);
 // a piece of a 9:16 card that comes in by OPEN_S opens the card: its entrance is shifted PLAYED_S back (longer than any
 // entrance), so the first frame shows its end state; scene_check (START_MAX_S) asks every 9:16 card for one such piece
@@ -613,7 +618,7 @@ const PIECES = {
   text: (e, { esc, at, tn, m, pp }) => {
     const band = `<span class="tband"><i class="tbg" style="background:${e.tone ? tn : 'var(--acc)'};animation:scgrow .4s ${m.draw} ${f2(at + 0.2)}s both"></i><em>$1</em></span>`;
     const fmt = v => esc(kt(v)).replace(/\*([^*]+)\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]/g, band);
-    return { style: `font-size:${num(e.size, 64)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};${e.w ? '' : 'white-space:nowrap;'}`,
+    return { style: `font-size:${num(e.size, 64)}px;color:${e.tone ? ink(e, tn, pp) : pp ? '#16181d' : '#f1f2f4'};${e.w ? '' : 'white-space:nowrap;'}`,
       inner: e.set ? swap(setVals(e, fmt(e.t), fmt), m) : fmt(e.t) };
   },
   bar: (e, { esc, at, tn }) => {
@@ -791,7 +796,7 @@ const PIECES = {
   // hero word): in a 9:16 scene the word has depth (a 3-step extrusion + a soft drop, .bgd) and may do the verb it says on
   // the word: "verb" grow / shrink / shake / fall / rise / sink at "verb_at" (seconds in the card)
   big: (e, { esc, tn, m, pp, v }) => ({
-    inner: `<div class="bgv${v || e.depth ? ' bgd' : ''}" style="font-size:${num(e.size, 220)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'}${e.verb ? `;animation:kv${e.verb} ${KV_D[e.verb]}s ${KV_EASE[e.verb]} ${f2(e.verb_at)}s both` : ''}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
+    inner: `<div class="bgv${v || e.depth ? ' bgd' : ''}" style="font-size:${num(e.size, 220)}px;color:${e.tone ? ink(e, tn, pp) : pp ? '#16181d' : '#f1f2f4'}${e.verb ? `;animation:kv${e.verb} ${KV_D[e.verb]}s ${KV_EASE[e.verb]} ${f2(e.verb_at)}s both` : ''}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
       + `${e.sub ? `<div class="bgs">${esc(kt(e.sub))}</div>` : ''}`,
   }),
   // "crop" [x, y, w] (parts of the screenshot width): the card shows only that detail, zoomed to the card width, so its text reads
