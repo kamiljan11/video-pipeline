@@ -146,6 +146,9 @@ test('look paper wraps a text card in the paper look, a card without it draws as
   assert.doesNotMatch(out, /panel-rgb/);  // not the dark panel
   for (const type of LOOK_TYPES) { assert.equal(usesCardsLib({ type, look: 'paper' }), true, type); assert.doesNotThrow(() => checkCard({ id: 'x', type, look: 'paper', dur: 3 })); }
   assert.equal(usesCardsLib({ type: 'lower' }), false);  // a legacy lower keeps its key
+  const tag = paperLook({ type: 'chap', look: 'paper' }, chapHtml({ type: 'chap', chap_style: 'part_tag', parts: ['a', 'b'], current: 1, dur: 3 }));
+  assert.match(tag, /\.paper \.ptag\{background:rgba\(250,250,248/);  // the part tag on paper too (roadmap and tags were dark panels)
+  assert.match(tag, /\.paper \.chap\{background:radial-gradient\(ellipse at center,rgba\(250,250,248/);
 });
 
 test('a bad look on a text card stops by name; a scene keeps its own look (scene_lib LOOKS) and its key', () => {

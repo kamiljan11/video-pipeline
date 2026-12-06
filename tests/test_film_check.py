@@ -213,7 +213,7 @@ class FilmCheckTest(unittest.TestCase):
         """a long that meets every item: chapters at each part start, an explainer in each part, dense cards and punches"""
         ovs, specs = [], []
         for k, at in enumerate((0.5, 200.5, 400.5)):
-            ovs.append({"id": f"c{k}", "at": at, "dur": 3.5}); specs.append({"id": f"c{k}", "type": "chap"})
+            ovs.append({"id": f"c{k}", "at": at, "dur": 3.5}); specs.append({"id": f"c{k}", "type": "chap", "look": "paper"})
         for k in range(12):  # an animated explanation every 50 s: the separate screen ~27 % of the film (long.layout_balance)
             ovs.append({"id": f"s{k}", "at": 4.0 + 50 * k, "dur": 12}); specs.append(drawn_scene(k))  # 0, 4, 8 right after a chapter: one screen  # drawable: long.scenes runs scene_check
         for k, at in enumerate(t for t in range(24, 600, 10) if (t - 4) % 50 > 13):  # beside him ~40 %, kw and floats (long.screen_types)

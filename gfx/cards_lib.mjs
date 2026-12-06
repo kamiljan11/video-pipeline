@@ -177,7 +177,7 @@ export function noteHtml(sp) {
 // ---- "look": "paper" (Kamil 2026-12-06 on the long's DRY: "naleciałość w starym stylu" on a dark keyword box): the light paper
 // card of the drawn scenes (scene_lib .scene.side.paper: light board, serif title in the pen colour, dark ink) for the text cards
 // that were dark panels. Opt-in per card; film_check long.card_look fails a long whose text card has no paper look.
-export const LOOK_TYPES = ['kw', 'count', 'lower', 'cta', 'end'];
+export const LOOK_TYPES = ['kw', 'count', 'lower', 'cta', 'end', 'chap'];
 function checkLook(sp) {
   if (sp.look !== 'paper') fail(sp, `"look" = "paper", got ${JSON.stringify(sp.look)}`);
 }
@@ -189,6 +189,15 @@ const PAPER_CSS = '<style>.paper .kw,.paper .lower .box,.paper .cta{background:r
   + `.paper .lower .n{font-family:${SERIF};color:var(--paper-ink)}.paper .lower .r{color:var(--paper-ink)}.paper .lower.define .n{color:var(--pen)}`
   + '.paper .cta .btn{background:var(--pen);color:#fff}.paper .cta .btn svg{stroke:#fff}.paper .cta .s{color:var(--paper-ink)}'
   + `.paper .endc{background:var(--paper)}.paper .endc .t{font-family:${SERIF};color:var(--paper-ink)}.paper .endc .s{color:var(--pen)}`
+  // chapter cards: the roadmap and the classic card on a light paper veil (the face shows through faintly), the part tag a paper pill
+  + '.paper .chap{background:radial-gradient(ellipse at center,rgba(250,250,248,.90),rgba(244,243,238,.97))}.paper .chap .no{color:var(--pen)}'
+  + `.paper .chap .t,.paper .chap.roadmap .h{font-family:${SERIF};color:var(--paper-ink)}`
+  + '.paper .rm .r{color:var(--paper-ink)}.paper .rm .r b{border-color:var(--pen);color:var(--pen)}.paper .rm .r.done{color:var(--pen-soft)}'
+  + '.paper .rm .r.done b{background:var(--pen);border-color:var(--pen)}.paper .rm .r.done b svg{stroke:#fff}.paper .rm .r.next{color:var(--pen-soft)}'
+  + '.paper .rm .r.next b{border-color:var(--paper-line);color:var(--pen-soft)}.paper .rm .r.cur{background:rgba(10,125,140,.12);color:var(--paper-ink)}'
+  + '.paper .rm .r.cur b{background:var(--pen);color:#fff}.paper .rm .r.cur{animation-name:rmcurp!important}'
+  + '@keyframes rmcurp{from{background:transparent;transform:scale(1)}60%{transform:scale(1.04)}to{background:rgba(10,125,140,.12);transform:scale(1)}}'
+  + '.paper .ptag{background:rgba(250,250,248,.94);color:var(--paper-ink);box-shadow:0 16px 50px rgba(0,0,0,.25);border:2px solid rgba(22,24,29,.08)}.paper .ptag b{background:var(--pen);color:#fff}'
   // "over_face": the end card lies over his last live words (no frozen tail, long.tail_live): 9:16 a light scrim from the
   // bottom, 16:9 a paper board beside him on the right (the face sits in the middle of the frame)
   + 'html.v .paper .endc.over{background:linear-gradient(to top,rgba(250,250,248,.94) 0%,rgba(250,250,248,.8) 40%,rgba(250,250,248,0) 64%)}.paper .endc.over .t{text-shadow:none}'

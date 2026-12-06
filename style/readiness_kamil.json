@@ -2536,7 +2536,7 @@
   "quote": "Kamil: \"tutaj naleciałosc w starym stylu\" (a dark keyword box \"Realne problemy\" in the long's DRY, 2026-12-06)",
   "date": "2026-12-06",
   "notes_log": 173,
-  "requirement": "every text card of a long (kw, count, lower, cta, end) has \"look\": \"paper\" (gfx/cards_lib.mjs paperLook: light board, serif title in the pen colour); the old dark panels fail film_check long.card_look, no_skip",
+  "requirement": "every text card of a long (kw, count, lower, cta, end, chap: the roadmap and part tags too) has \"look\": \"paper\" (gfx/cards_lib.mjs paperLook: light board, serif title in the pen colour); the old dark panels fail film_check long.card_look, no_skip",
   "gate": {
    "file": "style/checklist.json",
    "token": "long.card_look",

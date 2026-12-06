@@ -75,7 +75,7 @@ def load(p: Path, what: str):
 
 TEXT_CARDS = ("kw", "lower", "maxim", "cta")  # words only: a sticker or meme carries a picture (judged in content_review)
 # = gfx/cards_lib.mjs LOOK_TYPES: the text cards a long draws on paper (long.card_look)
-LOOK_TYPES = ("kw", "count", "lower", "cta", "end")
+LOOK_TYPES = ("kw", "count", "lower", "cta", "end", "chap")
 # "on", "owner", "extends": piece / film / scene ids (a camera stop "on": ["au"]), not words: a new camera is not a new text (2026-11-08)
 TEXT_SKIP_KEYS = {"id", "type", "file", "icon", "bg", "tone", "anim", "k", "src", "url", "photo", "layout", "who", "mark", "head", "font",
                   "on", "owner", "extends", "from", "to"}  # "from"/"to": a line or cursor attached to piece ids (gfx/anchor_lib.mjs)
@@ -510,7 +510,7 @@ class Film:
         return tail <= max_s, f"tail {tail:g} s of the last frame frozen (want <= {max_s:g} s: play the recording instead)"
 
     def card_look(self):
-        """every text card of a long (keyword, count, name strap, definition, subscribe, end) wears the paper look of the drawn
+        """every text card of a long (keyword, count, name strap, definition, subscribe, end, chapter roadmap / part tag) wears the paper look of the drawn
         scenes (Kamil 2026-12-06 on a dark keyword box in the long's DRY: "tutaj naleciałość w starym stylu"): spec "look":
         "paper" (gfx/cards_lib.mjs paperLook); the dark panels of the old template are the old style"""
         old = sorted({o["id"] for o in self.ovs if self.typ(o) in LOOK_TYPES and self.specs.get(o["id"], {}).get("look") != "paper"})

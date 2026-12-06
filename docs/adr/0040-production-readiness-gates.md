@@ -56,7 +56,7 @@ item (~10 min of a session); `readiness.py --check` adds < 1 s to each short; py
   site / tool shown by a web card or screenshot within 5 s), `layout_balance` (face 15-30 / screen 25-50 / beside 30-55 %
   of the film, wider bands per third), plus scene_check's write-on, lazyMotion and 16:9 fill (union area >= 20 %).
 - `card_look` (Kamil 2026-12-06 "naleciałość w starym stylu" on a dark keyword box): every text card of a long (kw, count,
-  lower, cta, end) has `"look": "paper"` (`gfx/cards_lib.mjs` paperLook, the light board of the drawn scenes; CSS comes
+  lower, cta, end, chap) has `"look": "paper"` (`gfx/cards_lib.mjs` paperLook, the light board of the drawn scenes; CSS comes
   with the card, so template.html and the meme / web keys stay). With `tail_live` an `"END"` card started after the last
   frame and never showed: the long's end card sits on his last live words (`"over_face": true`, a paper board beside him).
 - Thresholds live in the method signatures (`film_check.py`) and `LAYOUT_BANDS` / `LAYOUT_THIRD`; `gfx/scene_check.mjs`
