@@ -74,6 +74,12 @@ def fill(folder: Path, url: str) -> str:
     a["youtube"] = url
     for s in slots(a).values():
         for x in s: x["id"] = m.group(1)
+    link = f"]({url})"  # the draft's [label](#film) links become the film's URL
+    for b in (a.get("body") or {}).values():
+        b["lead"] = str(b.get("lead", "")).replace(article_check.FILM_MARK, link)
+        for x in b.get("blocks", []):
+            if "text" in x: x["text"] = str(x["text"]).replace(article_check.FILM_MARK, link)
+            if "items" in x: x["items"] = [str(i).replace(article_check.FILM_MARK, link) for i in x["items"]]
     save(folder, a)
     return m.group(1)
 

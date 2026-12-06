@@ -150,12 +150,12 @@ class SlotTest(unittest.TestCase):
         self.t.cleanup()
 
     def draft(self) -> dict:
-        """the test article before the film is up: no URL, one empty slot per language, no film links"""
+        """the test article before the film is up: no URL, one empty slot per language, film links as [label](#film)"""
         a = article(self.d, youtube=None)
         for lang, b in a["body"].items():
-            b["lead"] = b["lead"].replace(f" [Obejrzyj film na YouTube]({YT}).", "")
+            b["lead"] = b["lead"].replace(f"({YT})", "(#film)")
             for x in b["blocks"]:
-                if x["t"] == "p": x["text"] = x["text"].replace(f"[obejrzyj na YouTube]({YT})", "film wkrótce")
+                if x["t"] == "p": x["text"] = x["text"].replace(f"({YT})", "(#film)")
             b["blocks"].insert(1, {"t": "youtube", "id": None, "title": f"Film do artykułu {lang}", "poster": "cover.png"})
         save(self.d, a)
         return a
@@ -165,6 +165,11 @@ class SlotTest(unittest.TestCase):
         self.assertEqual(A.problems(self.d), [])
         a["status"] = "ready"; save(self.d, a)
         self.assertIn('status "ready" without', " | ".join(A.problems(self.d)))
+
+    def test_draft_needs_the_film_marker_in_the_lead_and_ending(self):
+        a = self.draft()
+        a["body"]["pl"]["lead"] = a["body"]["pl"]["lead"].replace("(#film)", "(https://example.org/x)"); save(self.d, a)
+        self.assertIn("(pl): the film ](#film) is not linked in the lead", " | ".join(A.problems(self.d)))
 
     def test_slot_must_match_the_film_and_have_a_poster(self):
         a = self.draft()
@@ -180,7 +185,16 @@ class SlotTest(unittest.TestCase):
         a = BR.load(self.d)
         self.assertEqual(a["youtube"], YT)
         self.assertEqual(BR.embed_state(a), ([], "filled"))
+        self.assertNotIn("#film", json.dumps(a))  # every draft link now points at the film
+        self.assertIn(f"[Obejrzyj film na YouTube]({YT})", a["body"]["pl"]["lead"])
+        self.assertEqual(A.problems(self.d), [])
         with self.assertRaises(ValueError): BR.fill(self.d, "https://evil.example/watch?v=abcdefghijk")
+
+    def test_a_marker_left_after_the_url_fails(self):
+        a = self.draft()
+        BR.fill(self.d, YT)
+        a = BR.load(self.d); a["body"]["en"]["blocks"][-1]["text"] = "See [the film](#film). Which gate first?"; save(self.d, a)
+        self.assertIn("(en): a ](#film) link is left", " | ".join(A.problems(self.d)))
 
     def test_mark_refuses_without_the_film_and_writes_nothing(self):
         self.draft()
@@ -197,6 +211,8 @@ class SlotTest(unittest.TestCase):
         a = self.draft()
         entry = P.ts_post(a, a["slug"])
         self.assertNotIn('"t": "youtube"', entry)  # --no-video: the slot is left out
+        self.assertNotIn("#film", entry)  # and the draft's film links go out as plain words
+        self.assertIn("Obejrzyj film na YouTube.", entry)
         src = 'export const POSTS: Post[] = [\n  {\n    slug: "old",\n    body: { pl: { text: "a } brace in a string" } },\n  },\n];\n'
         live = P.add_post(src, entry, a["slug"])
         BR.fill(self.d, YT)

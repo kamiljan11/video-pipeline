@@ -189,3 +189,6 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
   state on the card's first frame, so a card switch never shows bare paper (NOTES_LOG 150 + 152, K103 + K105).
 - **half fill** (`halfFillProblems`, `HALF_FILL_MIN`, gfx/scene_check.mjs): on a 9:16 full-screen card with a `caption_band`, the share of each half (over / under the captions) that its pieces' box covers; under 40 % for more than 1.5 s fails the card (K107, orch-halfempty-fullcards).
 - **web card opening** (gfx/render.mjs `web()`): a 9:16 web card is drawn on frame 0, no fade of the page background and no pop of the window; `WEB_CODE` puts web() and template.html in the web card's cache key (K106).
+- **slot wideo (bloga)** — blok `youtube` z `"id": null` w artykule (jeden na język), wypełniany `blog_ready.py fill <url>` po wrzuceniu longa; linki `[etykieta](#film)` to znaczniki tego samego slotu w tekście (ADR-0043).
+- **reuse (grafiki bloga)** — obrazek bloga złożony z czystych rysunków (`art`) postów i karuzel tego filmu, bez tekstu slajdów; `fresh` = narysowany od nowa, z powodem w `art_plan.json` (ADR-0043).
+- **ref z dowodem (bloga)** — wpis, którego najlepsze zgłoszenie na Hacker News ma >= 200 pkt i > 1,5x medianę innych zgłoszeń tej strony; tylko takie wchodzą do pasm `style/blog_bands.json`.

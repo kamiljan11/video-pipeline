@@ -73,9 +73,20 @@ def ts_post(a: dict, slug: str) -> str:
             else: out.append(x)
         has_slot = any(x.get("t") == "youtube" for x in b["blocks"])
         return with_video(out, {"t": "youtube", "id": vid, "title": b["title"], "poster": cover}) if vid and not has_slot else out
-    body = {lang: {**b, "blocks": blocks(b)} for lang, b in a["body"].items()}
+    body = {lang: unmark({**b, "blocks": blocks(b)}) if not vid else {**b, "blocks": blocks(b)} for lang, b in a["body"].items()}
     post = {"slug": slug, "date": a["date"], "cover": {**a["cover"], "src": cover}, "body": body}
     return "  " + json.dumps(post, ensure_ascii=False, indent=2).replace("\n", "\n  ") + ","
+
+
+FILM_LINK = re.compile(r"\[([^\]]+)\]\(#film\)")
+
+
+def unmark(b: dict) -> dict:
+    """before the film is up its draft links "[label](#film)" go out as plain words (no link to nowhere)"""
+    plain = lambda t: FILM_LINK.sub(r"\1", str(t))
+    blocks = [{**x, **({"text": plain(x["text"])} if "text" in x else {}), **({"items": [plain(i) for i in x["items"]]} if "items" in x else {})}
+              for x in b["blocks"]]
+    return {**b, "lead": plain(b.get("lead", "")), "blocks": blocks}
 
 
 def entry_span(src: str, slug: str) -> tuple[int, int] | None:

@@ -173,9 +173,9 @@ def build_one(folder: Path, p: dict, paper: str) -> dict:
 
 
 def build(folder: Path) -> list[dict]:
-    plan = json.loads((folder / PLAN).read_text(encoding="utf-8"))
-    paper = paper_of(plan.get("theme", "kamiljan"))
-    recs = [build_one(folder, p, paper) for p in plan.get("pictures", [])]
+    spec_plan = json.loads((folder / PLAN).read_text(encoding="utf-8"))
+    paper = paper_of(spec_plan.get("theme", "kamiljan"))
+    recs = [build_one(folder, p, paper) for p in spec_plan.get("pictures", [])]
     (folder / MANIFEST).write_text(json.dumps({"pictures": recs}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return recs
 

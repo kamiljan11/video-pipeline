@@ -170,7 +170,8 @@ def structure_problems(b: dict, tag: str, yt: str | None) -> list[str]:
     lead = str(b.get("lead", ""))
     h2s = [i for i, x in enumerate(blocks) if x.get("t") == "h2"]
     head = lead + " " + " ".join(block_text(x) for x in blocks[: h2s[0] if h2s else len(blocks)])
-    if yt and not any(same_film(u, yt) for u in LINK.findall(head)): out.append(f"{tag}: the film {yt} is not linked in the lead or before the first h2 (the reader meets it at once)")
+    slot = has_slot(blocks)
+    if (yt or slot) and not film_linked(head, yt): out.append(f"{tag}: the film {yt or FILM_MARK} is not linked in the lead or before the first h2 (the reader meets it at once)")
     n_lead = len(lead.split())
     if n_lead > MAX_LEAD: out.append(f"lead {tag}: {n_lead} words, at most {MAX_LEAD} (promise, number of parts, one measured line)")
     if not re.search(r"\d", lead): out.append(f"lead {tag}: no digit (the promise carries a number: parts, minutes or a measured result)")
@@ -182,8 +183,20 @@ def structure_problems(b: dict, tag: str, yt: str | None) -> list[str]:
     last = blocks[-1] if blocks else {}
     if last.get("t") != "p" or not block_text(last).rstrip().endswith("?"): out.append(f"ending {tag}: the last block must be a paragraph ending with '?' (the one question to the reader)")
     if not any(x.get("t") == "list" for x in tail[:-1]): out.append(f"ending {tag}: no recap list before the closing question (after the last h2)")
-    if yt and not any(same_film(u, yt) for x in tail for u in LINK.findall(block_text(x))): out.append(f"ending {tag}: the film {yt} is not linked in the ending")
+    if (yt or slot) and not film_linked(" ".join(block_text(x) for x in tail), yt): out.append(f"ending {tag}: the film {yt or FILM_MARK} is not linked in the ending")
     return out
+
+
+FILM_MARK = "](#film)"  # "[label](#film)": the film's link in a draft, before the long is up (blog_ready.py fill puts the URL in)
+
+
+def has_slot(blocks: list) -> bool:
+    return any(isinstance(x, dict) and x.get("t") == "youtube" for x in blocks)
+
+
+def film_linked(text: str, yt: str | None) -> bool:
+    """the film's URL as a link, or before the film is up the #film marker"""
+    return any(same_film(u, yt) for u in LINK.findall(text)) if yt else FILM_MARK in text
 
 
 def is_howto(b: object) -> bool:
@@ -215,6 +228,7 @@ def body_problems(b: dict, lang: str, folder: Path, yt: str | None, srcs: list[s
     text = " ".join(block_text(x) for x in blocks) + " " + str(b.get("lead", ""))
     links = LINK.findall(text)
     if yt and not any(same_film(u, yt) for u in links): out.append(f"{tag}: the film {yt} is not linked in the text")
+    if yt and FILM_MARK in whole: out.append(f"{tag}: a {FILM_MARK} link is left after the film went up: run blog_ready.py fill")
     out += structure_problems(b, tag, yt)
     if not any(u in srcs for u in links): out.append(f"{tag}: no source from \"sources\" is linked in the text")
     return out, text

@@ -24,10 +24,23 @@
 - Format = typ `Post` strony (comfy-container `src/data/posts.ts`): bloki `p`, `h2` (unikalne `id`), `list`, `code`, `img`
   (plik w folderze artykułu, alt > 20 znaków). Okładka: miniatura longa A albo grafika posta.
 
+**Grafiki (ADR-0043):** najpierw reuse: `art_plan.json` w folderze artykułu, każdy obrazek `from` 1-3 rysunków postów/karuzel
+(`<spec>.json#N`), alt PL/EN; `fresh` tylko z `why`. `python3 blog_art.py build <folder>` -> PNG 1600x900 + `art_manifest.json`.
+
+**Wideo przed filmem:** od pierwszego szkicu jeden blok `{"t":"youtube","id":null,"title":…,"poster":"cover.png"}` na język
+przed pierwszym H2, a linki do filmu jako `[etykieta](#film)`. `blog_ready.py fill <url>` wpisuje URL wszędzie naraz.
+
+**Struktura vs refy:** `blog_ref.py check` w pasmach `style/blog_bands.json` (słowa na H2, obrazki na 1000 słów, lead,
+najdłuższy akapit blokują). Jedna komenda na wszystko: `python3 blog_ready.py status <folder> --words <json>`.
+
 **Sprawdzenie:** `python3 article_check.py out/blog/<slug> --words work/<film>.json` (zasady testów strony + >= 1200 słów PL i >= 3 H2,
 poradnik z obietnicą N kroków: >= 1500 słów i N sekcji "Krok N", lead, link do filmu na górze, zakończenie, źródła, liczby, liczba z tytułu w filmie; WARN gęstość obrazów).
 
-**Publikacja (dopiero po filmie na YouTube i po obejrzeniu przez Kamila):**
+**Publikacja przed filmem (Kamil 2026-12-06: "nie musisz czekac mozesz pchac"):** `publish_post.py <folder> --no-video --confirm`
+(slot i linki `#film` znikają, tekst zostaje); po filmie `blog_ready.py fill <url>`, `publish_post.py <folder> --update --confirm`,
+`blog_ready.py mark`.
+
+**Publikacja z filmem (gdy film już jest):**
 `python3 ~/infisical/infisical_bridge.py run --secrets GITHUB_Token -- python3 publish_post.py out/blog/<slug> --confirm`
 -> gałąź `blog/<slug>` + PR na kamiljan11/comfy-container. Merge = publikacja (klik Kamila), Vercel wdraża main.
 
