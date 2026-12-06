@@ -49,8 +49,9 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(e.codec, ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"])
         self.assertEqual((e.pre, e.tail), ([], ""))
 
-    def test_preview_is_crf_18_so_keyframes_do_not_pulse(self):  # U12 eed4aa0; 18fb6d2 regressed it to crf 30 (dry 2026-12-06: 3.03x)
-        self.assertEqual(V.x264(True).codec, ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p"])
+    def test_preview_is_crf_16_so_keyframes_do_not_pulse(self):  # U12 eed4aa0; 18fb6d2 regressed it to crf 30 (dry 2026-12-06: 3.03x);
+        # crf 18 still read 1.81x on the redrawn long (vp-long-dry9) over the 1.8 bar
+        self.assertEqual(V.x264(True).codec, ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p"])
 
     def test_preview_is_ultrafast_even_with_vaapi_asked(self):
         e = V.choose(True, {"VP_ENCODER": "vaapi"}, self.node)
