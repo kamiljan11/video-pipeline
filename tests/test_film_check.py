@@ -13,6 +13,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_article  # an article folder that passes article_check
@@ -133,6 +134,8 @@ class FilmCheckTest(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp(prefix="fcheck-"))
         self.addCleanup(shutil.rmtree, self.d, True)
+        import film_check  # the fixture has no recording: long.cuts_heard is stubbed here and has its own tests below
+        stub = mock.patch.object(film_check.transcript_check, "check", return_value=[]); stub.start(); self.addCleanup(stub.stop)
         # the research ledger of this computer has open items: the fixture films get an empty one (own test below)
         self.research = self.d / "research.jsonl"; self.research.write_text("")
         (self.d / "w.json").write_text(json.dumps(words(600)))
@@ -149,7 +152,6 @@ class FilmCheckTest(unittest.TestCase):
         import capabilities
         plan["skip"] = {**{f"cap.{c['id']}": "fixture film: feature coverage has its own tests (test_capabilities.py)"
                            for c in capabilities.load() if c["use"]["long"] == "required"},
-                        "long.cuts_heard": "fixture film: no recording to hear; test_transcript_check.py has its tests",
                         **plan.get("skip", {})}
         kinds = {sp["id"]: sp.get("type") for sp in specs}  # note 19: every meme on screen reviewed, its sentence said (words w<i> at i s)
         cat = json.loads((Path(__file__).resolve().parents[1] / "style" / "memes.json").read_text(encoding="utf-8"))  # note 44: a picture meme maps each box to its role
@@ -179,6 +181,7 @@ class FilmCheckTest(unittest.TestCase):
     def run_check(self, *args):
         env_code = (f"import sys, film_check; film_check.LEDGER = __import__('pathlib').Path({str(self.ledger)!r}); "
                     f"film_check.research_gate.LEDGER = __import__('pathlib').Path({str(self.research)!r}); "
+                    "film_check.transcript_check.check = lambda work, plan: []; "  # the fixture has no recording to hear
                     f"sys.exit(film_check.main(sys.argv[1:]))")
         r = subprocess.run([sys.executable, "-c", env_code, str(self.d), *args, "--json"], cwd=ROOT, capture_output=True, text=True, check=False)
         rep = json.loads(r.stdout) if r.stdout.strip().startswith("[") else []
@@ -221,6 +224,21 @@ class FilmCheckTest(unittest.TestCase):
                      music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]])
         r, rep = self.run_check("long")
         self.assertEqual(r.returncode, 0, json.dumps({k: v for k, v in rep.items() if v["status"] != "OK"}, ensure_ascii=False))
+
+    def test_cuts_heard_runs_on_the_long_and_has_no_off_switch(self):  # Kamil 2026-12-06 "zapisz se te zasade i jej sie pilnuj"
+        import film_check
+        ovs, specs, segs = self.full_long()
+        self.project(ovs, specs, segs)
+        plan = json.loads((self.d / "plan_long.json").read_text())
+        item = next(i for i in json.loads(film_check.CHECKLIST.read_text())["items"] if i["id"] == "long.cuts_heard")
+        self.assertTrue(item.get("no_skip"))
+        self.assertEqual(film_check.judge(film_check.Film(self.d, "long"), item)[0], "OK")
+        with mock.patch.object(film_check.transcript_check, "check", return_value=["w0-40 is cut with no mistake named"]):
+            st, detail = film_check.judge(film_check.Film(self.d, "long"), item)
+            self.assertEqual(st, "FAIL"); self.assertIn("no mistake named", detail)
+        (self.d / "plan_long.json").write_text(json.dumps({**plan, "skip": {**plan.get("skip", {}), "long.cuts_heard": "no time to hear the cuts today"}}))
+        st, detail = film_check.judge(film_check.Film(self.d, "long"), item)
+        self.assertEqual(st, "FAIL"); self.assertIn("is not allowed", detail)
 
     def test_the_capability_map_runs_on_the_film_and_has_no_off_switch(self):  # pg-review 2026-11-09 code-1, code-2
         import film_check

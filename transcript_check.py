@@ -38,6 +38,11 @@ HEAR_MAX_S = 30.0  # the first 30 s of a cut are enough to tell what it is
 SAMPLE_EVERY = 300.0
 SAMPLE_S = 20.0
 CACHE = "transcript_check.json"
+# the only things a long may cut (Kamil 2026-12-06): his mistakes. The reason of a cut starts with one of these words
+MISTAKES = ("retake", "false start", "slip")
+TIMEOUT_CUT_S = 120  # ffmpeg cutting <= 30 s of audio
+TIMEOUT_WHISPER_S = 600  # whisper of <= 30 s on the CPU build
+MIN_HEARD = 8  # a window with this many words said must be heard too
 
 Hear = Callable[[float, float], str]  # (start s, end s) of the recording -> what whisper hears there
 
@@ -86,7 +91,12 @@ def problems(plan: dict, W: list[dict], hear: Hear, total_s: float) -> list[str]
                        f"re-transcribe the recording before cutting")
             continue
         why = next((v for (x, y), v in named.items() if x <= a and b <= y), "")
-        if isinstance(why, str) and why.split(":", 1)[0].strip() == "retake":
+        kind = why.split(":", 1)[0].strip() if isinstance(why, str) else ""
+        if kind not in MISTAKES:
+            bad.append(f"w{a}-{b} ({t0:.0f}-{t1:.0f} s) is cut with no mistake named ({why!r}): a long cuts only "
+                       f"{' / '.join(MISTAKES)} (\"cuts\": {{\"w{a}-{b}\": \"retake: ...\"}}), content stays")
+            continue
+        if kind == "retake":
             tw = best_twin(heard, kept)
             if tw < SIM:
                 bad.append(f"w{a}-{b} ({t0:.0f}-{t1:.0f} s) is cut as a retake but no kept words say it again "
@@ -94,7 +104,10 @@ def problems(plan: dict, W: list[dict], hear: Hear, total_s: float) -> list[str]
     s0 = 0.0
     while s0 + SAMPLE_S <= total_s:
         heard, said = norm(hear(s0, s0 + SAMPLE_S)), words_in(W, s0, s0 + SAMPLE_S)
-        if len(heard) >= 8 and (s := sim(heard, said)) < SIM:  # fewer words heard = a pause or music: nothing to compare
+        if len(said) >= MIN_HEARD and len(heard) < MIN_HEARD:  # speech in the words, nothing heard: not measured is not a pass
+            bad.append(f"sample {s0:.0f}-{s0 + SAMPLE_S:.0f} s: the words say {' '.join(said[:12])!r} but the recording gives "
+                       f"{len(heard)} word(s) there: the transcript is not the recording")
+        elif len(heard) >= MIN_HEARD and (s := sim(heard, said)) < SIM:  # fewer words both ways = a pause or music
             bad.append(f"sample {s0:.0f}-{s0 + SAMPLE_S:.0f} s: the transcript is not the recording (sim {s:.2f} < {SIM}): "
                        f"heard {' '.join(heard[:12])!r}, words say {' '.join(said[:12])!r}")
         s0 += SAMPLE_EVERY
@@ -105,8 +118,10 @@ def whisper_hear(src: Path, cache_file: Path) -> Hear:
     """whisper of the recording's audio in a window, cached by file identity and window"""
     import whisper_bin
     st = src.stat(); ident = f"{src.resolve()}|{st.st_size}|{int(st.st_mtime)}"
-    cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
-    if cache.get("src") != ident: cache = {"src": ident, "heard": {}}
+    try: cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
+    except (OSError, ValueError): cache = {}  # a cache cut by a killed run: hear again
+    if not isinstance(cache, dict) or cache.get("src") != ident or not isinstance(cache.get("heard"), dict):
+        cache = {"src": ident, "heard": {}}
 
     def hear(t0: float, t1: float) -> str:
         key = f"{t0:.2f}-{t1:.2f}"
@@ -114,11 +129,12 @@ def whisper_hear(src: Path, cache_file: Path) -> Hear:
             with tempfile.TemporaryDirectory() as d:
                 wav = Path(d) / "w.wav"
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t0:.3f}", "-t", f"{t1 - t0:.3f}", "-i", str(src),
-                                "-vn", "-ac", "1", "-ar", "16000", str(wav)], check=True)
+                                "-vn", "-ac", "1", "-ar", "16000", str(wav)], check=True, timeout=TIMEOUT_CUT_S)
                 whisper_bin.run(["-nt", "-otxt", "-of", str(Path(d) / "w"), str(wav)], check=True,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=TIMEOUT_WHISPER_S)
                 cache["heard"][key] = (Path(d) / "w.txt").read_text()
-            cache_file.write_text(json.dumps(cache, ensure_ascii=False, indent=0))
+            tmp = cache_file.with_name(cache_file.name + ".tmp")  # atomic: a killed run leaves the old cache whole
+            tmp.write_text(json.dumps(cache, ensure_ascii=False, indent=0)); tmp.replace(cache_file)
         return cache["heard"][key]
     return hear
 
@@ -128,9 +144,13 @@ def check(work: Path, plan: dict) -> list[str]:
     if not plan.get("src") or not plan.get("words"): return ["plan has no \"src\" or \"words\": the cuts cannot be heard"]
     src = Path(plan["src"]); src = src if src.is_absolute() else work / src
     if not src.exists(): return [f"recording {src} is missing: the cuts cannot be heard"]
-    W = json.loads((work / plan["words"]).read_text())["transcription"]
-    total = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)]))
-    return problems(plan, W, whisper_hear(src, work / CACHE), total)
+    try:
+        W = json.loads((work / plan["words"]).read_text())["transcription"]
+        total = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                               str(src)], timeout=TIMEOUT_CUT_S))
+        return problems(plan, W, whisper_hear(src, work / CACHE), total)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:  # fail closed, with a name
+        return [f"the cuts could not be heard ({type(e).__name__}: {e}): fix the tool or the file and run again"]
 
 
 def main(argv: list[str]) -> int:

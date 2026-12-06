@@ -6,6 +6,7 @@
    "fmt": "long",
    "metric": "cuts_heard",
    "op": "true",
+   "no_skip": "Kamil 2026-12-06 'zapisz se te zasade i jej sie pilnuj': a long cuts only his mistakes, the check has no off switch; a cut that fails is put back or proven on the recording",
    "why": "Kamil 2026-12-06: 'miales miec zasade ze tylko tniesz faile i powtorzenia a nie tniesz ogolnie tresci bo tresc jest dobrze napisana - zapisz to w zasadach blokadach na stale'. The 2026-12-06 long lost its 4-min opening: a part transcript sat at the wrong offset, the cut 'retake' was checked against the transcript, not the audio (transcript_check.py)"
   },
   {
