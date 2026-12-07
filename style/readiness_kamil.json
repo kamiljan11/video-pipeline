@@ -2560,5 +2560,117 @@
   "fixed": "2026-12-07 long opening: style/checklist.json long.open_on_face",
   "scope": "long",
   "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K129",
+  "quote": "Kamil: \"zoom in i nagle uciecie na zoom out\" (1213.5), \"ten zooming jest popsuty\" (1352.1), \"krotki zly zoom nie potrzbny byl powrot\" (2024.5), \"lekki glitch przy ucieciu\" (180.5)",
+  "date": "2026-12-07",
+  "notes_log": 175,
+  "requirement": "no zoom out inside a shot without a card, no punch in a shot's last 1.5 s, no tiny cut steps; framing.tidy_moves in build_edl",
+  "gate": {
+   "file": "framing.py",
+   "token": "def tidy_moves",
+   "kind": "build_edl"
+  },
+  "fixed": "2026-12-07 framing.tidy_moves + tests/test_tidy_moves.py",
+  "scope": "long",
+  "skip": "a long's gate: build_edl / gfx render in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K130",
+  "quote": "Kamil: \"zostawiasz teksty za soba ... zamiast ten tekst realnie napisac wtedy kiedy trzeba\" (465.6, 532.1, 805.2, 392.5, 342.1, 561.8), \"dwie rzeczy jest dwukrotnie\" (95.9), \"Pewnego dnia... nic nie wnosi\" (509.0)",
+  "date": "2026-12-07",
+  "notes_log": 176,
+  "requirement": "a big text's \"set\" values are written on at their word with a marker, one cell, the old value leaves",
+  "gate": {
+   "file": "gfx/test/scene.test.mjs",
+   "token": "a big \"set\" writes each value on when it is said, in one cell, with its marker after it",
+   "kind": "test",
+   "covers": "gfx/scene_lib.mjs"
+  },
+  "fixed": "2026-12-07 gfx/scene_lib.mjs bigSwap",
+  "scope": "long",
+  "skip": "a long's gate: build_edl / gfx render in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K131",
+  "quote": "Kamil: \"piszesz co to jest orkiestrator a takiego typu boksik to jest zeby ... przedstawic rozmowce\" (1213.5)",
+  "date": "2026-12-07",
+  "notes_log": 177,
+  "requirement": "the define card reads as a dictionary entry (rule, italic term, kicker), not a name plate",
+  "gate": {
+   "file": "gfx/cards_lib.mjs",
+   "token": "lower.define .rule",
+   "kind": "render"
+  },
+  "fixed": "2026-12-07 gfx/cards_lib.mjs define",
+  "scope": "long",
+  "skip": "a long's gate: build_edl / gfx render in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K132",
+  "quote": "Kamil: \"znaczek cytatu powinen byc blizej tekstu\" (1132.5), \"suwaki ... teksty sa zasloniete\" (264.9), \"tekst nie widoczny bo jest za rysunkiem mapy\" (1937.4), \"dwoch ekefotw ... nalozyly\" (1906.3), \"formularz ... zaslaniajac element\" (645.6)",
+  "date": "2026-12-07",
+  "notes_log": 178,
+  "requirement": "scene_check misses overflow overlaps (a bar label, a quote mark, a prop over text): the overlap measure on the drawn boxes, not only the text nodes",
+  "gate": null,
+  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
+  "defer_phase": "B",
+  "scope": "long"
+ },
+ {
+  "id": "K133",
+  "quote": "Kamil: \"te tablice zostawiasz ją wczesniej a nawet nie byl na to czas zeby to wspomniec\" (542.3), \"tekst ktory wisi a dopeiro wspomniane jest duzo pozniej\" (956.9)",
+  "date": "2026-12-07",
+  "notes_log": 179,
+  "requirement": "a board starts at its first mention; the empty-board gate measured from the mention (un-pull 2026-12-07 failed 40 cards empty, reverted)",
+  "gate": null,
+  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
+  "defer_phase": "B",
+  "scope": "long"
+ },
+ {
+  "id": "K134",
+  "quote": "Kamil: \"zamiast tych tekstów bialych za głowa ... cytat\" (716.4, 1359.4), \"ten bialy tekst nademna ... super dopasowany\" (996.5), \"tekstow cytatow przestalismy pisac podemna (zgubiona bramka ... nastepnym razem na longu)\" (1049.4)",
+  "date": "2026-12-07",
+  "notes_log": 180,
+  "requirement": "a quote under him where the words are a quotable thought, text over the head where it names the situation, never both; count quotes under the face per long",
+  "gate": null,
+  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
+  "defer_phase": "B",
+  "scope": "long"
+ },
+ {
+  "id": "K135",
+  "quote": "Kamil: \"fajnie nam pulsowal ekran ... nie ma bramki\" (722.9), \"pilnowac FX bardziej bo nie bylo realnych fx\" (1199.9)",
+  "date": "2026-12-07",
+  "notes_log": 181,
+  "requirement": "zoom pulse on beats and real FX per minute as film_check long gates",
+  "gate": null,
+  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
+  "defer_phase": "B",
+  "scope": "long"
+ },
+ {
+  "id": "K136",
+  "quote": "Kamil: \"nie slysze muzyki wcale ... staly poziom glosnosci muzyki\" (1272.9), \"tutaj slychac muzyke\" (1386.8)",
+  "date": "2026-12-07",
+  "notes_log": 182,
+  "requirement": "one music level under speech; words-sound and music_check measured on the offline mix before DRY (audio preflight in run_v4)",
+  "gate": null,
+  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
+  "defer_phase": "B",
+  "scope": "long"
+ },
+ {
+  "id": "K137",
+  "quote": "Kamil: \"upewnij sie ze podkreslasz realnie to o czym mowie\" (201.9), \"miales w shorcie realnie logo uzywales\" (489.8)",
+  "date": "2026-12-07",
+  "notes_log": 183,
+  "requirement": "a marker only on words said within 1 s; a real logo when a named tool or company is said",
+  "gate": null,
+  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
+  "defer_phase": "B",
+  "scope": "long"
  }
 ]

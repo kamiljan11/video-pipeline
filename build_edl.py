@@ -452,6 +452,12 @@ if P.get("vertical") and P.get("podcast", False) is False:
 # the push-in is a face-only camera): a segment that a split / split_full / corner card covers keeps zoom 1.0
 _flat = [] if P.get("zoom_on_split") else framing.flat_under_cards(out, ovs)
 if _flat: print("face zoom 1.0 under a split card (zoom only on the full-screen face):", " ".join(_flat))
+# the zoom grammar of the face shots last, over every pass above (framing.tidy_moves; Kamil 2026-12-07 long review: punch
+# then a cut out, cut out then punch in again, zoom back and in again). The long only for now: the shorts' punch and spread
+# gates were tuned on the passes above (next: the shorts, with their own check)
+if not P.get("vertical"):
+    _tidy = framing.tidy_moves(out, ovs, EXACT)
+    if _tidy: print(f"zoom grammar ({len(_tidy)} shots):", " ".join(_tidy))
 BROLL = None
 if "broll" in P:  # stock b-roll (broll.py): full-frame cutaways from their anchor words, never under a graphic
     from broll import place

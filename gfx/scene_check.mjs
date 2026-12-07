@@ -819,14 +819,16 @@ function measurePieces() {
   const wr = world.getBoundingClientRect();
   const rects = [...world.querySelectorAll(':scope > .p, :scope > svg.ln')].map((el, i) => {
     if (el.tagName.toLowerCase() === 'svg') return null;
-    const boxes = [el, ...el.querySelectorAll(':not(.tagl):not(.tagl *)')].map(n => n.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
+    // a big text's written-on words and marker (.bgv .wro / .qch): inline boxes of the font's content area, taller than the
+    // big's line-height; the text block holds them (as sceneFit measures)
+    const boxes = [el, ...el.querySelectorAll(':not(.tagl):not(.tagl *):not(.bgv .wro):not(.bgv .qch)')].map(n => n.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
     if (!boxes.length) return null;
     const x0 = Math.min(...boxes.map(r => r.left)), y0 = Math.min(...boxes.map(r => r.top));
     const x1 = Math.max(...boxes.map(r => r.right)), y1 = Math.max(...boxes.map(r => r.bottom));
     return { i, x: x0 - wr.left, y: y0 - wr.top, w: x1 - x0, h: y1 - y0 };
   }).filter(Boolean);
   // one rect per drawn line of words, per piece (ranges over its text nodes)
-  const texts = [], swaps = new Map();
+  const texts = [], swaps = new Map(), written = new Map();
   const cellId = cell => { if (!swaps.has(cell)) swaps.set(cell, swaps.size); return swaps.get(cell); };  // one number per swap cell
   [...world.querySelectorAll(':scope > .p, :scope > svg.ln')].forEach((el, i) => {
     if (el.tagName.toLowerCase() === 'svg') return;
@@ -835,6 +837,9 @@ function measurePieces() {
       if (!n.textContent.trim()) continue;
       const rg = document.createRange(); rg.selectNodeContents(n);
       // a "set" value (scene_lib swap: values stacked in one cell, one after another): its cell and its slot in it
+      // a text written on word by word (scene_lib writeOn: one .wro span a word) is one text: its words wrap like one node
+      const wro = n.parentElement?.classList.contains('wro') ? n.parentElement.parentElement : null;
+      if (wro) { if (!written.has(wro)) written.set(wro, `w${written.size}`); }
       const sv = n.parentElement?.closest('.swv');
       let sw = sv ? cellId(sv.parentElement) : null;
       let swv = sv ? [...sv.parentElement.children].filter(c => c.classList.contains('swv')).indexOf(sv) : null;
@@ -847,7 +852,7 @@ function measurePieces() {
       for (const r of rg.getClientRects()) {
         if (!(r.width > 2 && r.height > 2)) continue;
         const vis = own.length ? Math.max(0, Math.min(r.right, ...own.map(o => o.right)) - Math.max(r.left, ...own.map(o => o.left))) / r.width : 1;
-        texts.push({ i, node, sw, swv, x: r.left - wr.left, y: r.top - wr.top, w: r.width, h: r.height, s: n.textContent.trim(), clip: +(1 - vis).toFixed(3) });
+        texts.push({ i, node: wro ? written.get(wro) : node, sw, swv, x: r.left - wr.left, y: r.top - wr.top, w: r.width, h: r.height, s: n.textContent.trim(), clip: +(1 - vis).toFixed(3) });
       }
     }
   });

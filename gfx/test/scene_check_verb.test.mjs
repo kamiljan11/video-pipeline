@@ -19,9 +19,10 @@ function check(spec) {
     return r.stdout + r.stderr;
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
-const CUT = /"20\+ ODHACZONYCH" \(big\) is cut by the edge of the frame/;
+// a big "set" value is written on word by word (scene_lib bigSwap, 2026-12-07): each word is its own text, so the cut one is named
+const CUT = /"(20\+ )?ODHACZONYCH" \(big\) is cut by the edge of the frame/;
 // a still camera cannot follow the grow: the 1.3x word runs off the frame and is named; without the verb it fits
-const STILL = { ...SPEC, cam: undefined, grow_zmax: undefined, els: SPEC.els.map(e => (e.k === 'big' ? { ...e, x: 40, w: 1000 } : e)) };
+const STILL = { ...SPEC, cam: undefined, grow_zmax: undefined, els: SPEC.els.map(e => (e.k === 'big' ? { ...e, x: 40, w: 1000, size: 140 } : e)) };  // 140: the written-on value wraps after "20+", so the one word must grow past the frame alone
 
 test('a still camera: a big word that grows off the frame on its verb is named; the same word without the verb is not', () => {
   assert.match(check(STILL), CUT);

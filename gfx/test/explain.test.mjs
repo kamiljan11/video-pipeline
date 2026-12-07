@@ -54,7 +54,8 @@ test('set: a chip, text, big number or stat changes on the word; not before it c
   for (const e of [{ k: 'chip', text: 'v5' }, { k: 'text', t: 'v5' }, { k: 'big', t: '5' }, { k: 'stat', value: '5', label: 'v' }]) {
     const p = { ...e, x: 0, y: 0, at: 1, set: [[3, '6']] };
     assert.deepEqual(checkScene(sc([p])), [], e.k);
-    assert.match(scene(sc([p]), esc, icon), /scswin \.32s [^"]* 3\.00s both">6</, e.k);
+    // a big value is written on at its word (Kamil 2026-12-07, bigSwap), the others swing in
+    assert.match(scene(sc([p]), esc, icon), e.k === 'big' ? /class="wro" style="animation:scfade [^"]* 3\.00s both">6</ : /scswin \.32s [^"]* 3\.00s both">6</, e.k);
     assert.ok(checkScene(sc([{ ...p, set: [[0.5, '6']] }])).length, `${e.k}: a value set before the piece came in`);
   }
   assert.ok(checkScene(sc([{ k: 'node', x: 0, y: 0, set: [[3, 'a']] }])).some(b => b.includes('"set" only on')));

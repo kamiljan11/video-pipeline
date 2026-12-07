@@ -2016,6 +2016,18 @@
    "why": "the content of the card itself (no choice to make: a card of that type has it)"
   },
   {
+   "id": "opt.kicker",
+   "kind": "opt",
+   "name": "kicker",
+   "owner": "motion-designer",
+   "check": "gate:gfx/cards_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "define card: 1-2 word label over the term, like a dictionary entry (Kamil notes 2026-12-07); the content of the card itself"
+  },
+  {
    "id": "opt.text",
    "kind": "opt",
    "name": "text",

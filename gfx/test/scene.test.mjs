@@ -372,3 +372,26 @@ test('a light tone written on paper is mixed toward the ink; dark tones and fill
   assert.equal(ink({ tone: 'ok' }, '#3ecf8e', true), '#3ecf8e');
   assert.equal(ink({ tone: 'warn' }, '#f5b84a', false), '#f5b84a');  // dark look: the tone as it was
 });
+
+test('a big sub leaves with the first title at the first "set" swap, never stays under a later value', () => {
+  const big = (e) => scene({ id: 'b', type: 'scene', dur: 9, els: [{ k: 'big', id: 'h', x: 0, y: 0, t: 'Mój Obsidian', sub: 'baza notatek', ...e }] }, String, () => '<svg></svg>');
+  const sub = (html) => html.match(/<div class="bgs"[^>]*>/)[0];
+  assert.match(sub(big({ set: [[3.3, 'Baza notatek']] })), /animation:scfadeout[^"]* 3\.30s forwards/);
+  assert.doesNotMatch(sub(big({})), /animation/);  // no swap: the sub is the title's own line for the whole card
+});
+
+test('a big "set" writes each value on when it is said, in one cell, with its marker after it', () => {
+  const big = (e) => scene({ id: 'b', type: 'scene', dur: 20, els: [{ k: 'big', id: 'h', x: 0, y: 0, at: 1, t: 'Jak nie wierzyć', ...e }] }, String, () => '<svg></svg>');
+  const html = big({ set: [[3, 'kiedy pisze gotowe?'], [6, 'Poproś o dowód']] });
+  const vals = html.match(/<span class="swv"[^>]*>/g);
+  assert.equal(vals.length, 3);  // one cell: the values take turns, the box keeps its footprint
+  assert.match(vals[0], /scfadeout[^"]* 3\.00s forwards/);  // the first leaves as the second starts
+  assert.equal(vals[2], '<span class="swv">');  // the last stays
+  assert.match(html, /<span class="wro" style="animation:scfade \.12s linear 6\.00s both">Poproś<\/span>/);  // written when said
+  assert.match(html, /<span class="wro" style="animation:scfade \.12s linear 1\.20s both">Jak<\/span>/);  // the first with the piece
+  assert.match(html, /class="qch" style="--qc:[^;]+;animation:scsweep \.4s .*\) 6\.58s both"/);  // marker once "Poproś o dowód" is written (14 letters / 24 cps)
+  assert.equal(html.match(/class="swf"/g).length, 2);  // the lime flash of each change, as in every swap
+  const whole = big({ set: [[3, 'kiedy pisze gotowe?']], write: false, write_why: 'a label read at once' });
+  assert.ok(!whole.includes('class="wro"'));  // "write": false keeps each value whole (pg-review code-1)
+  assert.match(whole, />kiedy pisze gotowe\?<\/span>/);
+});

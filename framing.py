@@ -335,3 +335,80 @@ def push_on(zoom: dict, t0: float, speed: float, step: float = PUSH_STEP, cap: f
     zoom["b"] = max(v for _, v in zoom["keys"])
     return True
 
+
+
+# the zoom grammar of the face shots, applied after every other zoom pass (build_edl): talking-head editors change the
+# framing ON a cut or with one push that then holds; they never punch in just before a cut, never cut out and punch back in,
+# and never zoom out inside a shot except to hand the face to a card (Kamil 2026-12-07 review of the long: 1213.5 "zoom in
+# i nagle uciecie na zoom out i in", 1352.1 "zooming jest popsuty", 2024.5 "nie potrzebny byl powrot i znowu")
+LATE_RISE_S = 1.5   # a punch that starts this close to its shot's end is cut away before it reads: dropped
+EARLY_RISE_S = 0.8  # a punch this soon after a cut that went out (wider): the cut takes the punch's level instead
+MIN_STEP = 0.08     # a framing change on a cut smaller than this reads as a glitch, not a jump cut: it grows to a full step
+QUICK_S = 1.0       # a move faster than this is a punch / a snap back; a slower one is the drift of a long shot and stays
+FALL_TO_CARD_S = 0.5  # a zoom out inside a shot stays only when a card comes within this after it
+
+
+def _keys(z) -> list[list[float]]:
+    if not isinstance(z, dict):
+        return [[0.0, float(z)]]
+    return [list(k) for k in z.get("keys") or [[0.0, z["a"]], [z["t0"], z["a"]], [z["t1"], z["b"]]]]
+
+
+def _from_keys(keys: list[list[float]]):
+    # a key between two of the same level is a no-op, so is a last key that only repeats the level before it
+    keys = [k for i, k in enumerate(keys) if i == 0 or k[1] != keys[i - 1][1] or (i + 1 < len(keys) and keys[i + 1][1] != k[1])]
+    vals = [v for _, v in keys]
+    if max(vals) - min(vals) < 1e-6:
+        return round(vals[0], 4)
+    if len(keys) == 3 and keys[0][1] == keys[1][1] and keys[0][0] == 0.0:  # one move: the plain {a, b, t0, t1} form
+        return {"a": keys[0][1], "b": keys[2][1], "t0": keys[1][0], "t1": keys[2][0]}
+    if len(keys) == 2 and keys[0][0] == 0.0:
+        return {"a": keys[0][1], "b": keys[1][1], "t0": 0.0, "t1": keys[1][0]}
+    rise = next(((ta, tb) for (ta, va), (tb, vb) in pairwise(keys) if vb != va), (0.0, keys[-1][0]))
+    return {"a": keys[0][1], "b": max(vals), "t0": rise[0], "t1": rise[1], "keys": keys}
+
+
+def tidy_moves(segs: list[dict], ovs: list[dict], exact: bool = False) -> list[str]:
+    """the zoom grammar above, on segs in output order (ovs "at"/"dur" in output time). Per shot: (1) a zoom out inside it
+    (a quick one, under QUICK_S) holds the level instead, unless a card starts within FALL_TO_CARD_S of its end (the hand-off to it, build_edl emph); (2) a punch (quick)
+    that starts under LATE_RISE_S before the shot ends is dropped; (3) a punch under EARLY_RISE_S after a cut that went out
+    (wider: in, cut out, in again) starts at its top level on the cut; (4) a cut that changes the framing by less than MIN_STEP changes it
+    by MIN_STEP the same way (the other way at 1.0 / ZOOM_CAP; the rest of the shot moves with it). A cut that keeps the
+    level exactly is left as planned. Changes segs in place; returns one
+    "<source in> <rule>" per change."""
+    starts = timeline.starts(segs, exact)
+    boxes = [o["at"] for o in ovs]  # any card: a split / corner one takes the face, a side or full one comes over it
+    done, prev = [], None
+    for sg, st in zip(segs, starts, strict=True):
+        d = timeline.piece_len(sg, exact)
+        keys, why = _keys(sg.get("zoom", 1.0)), []
+        for i in range(1, len(keys)):  # (1) no zoom out inside a shot, unless a card takes the face
+            if keys[i][1] < keys[i - 1][1] - 1e-6 and keys[i][0] - keys[i - 1][0] < QUICK_S and not any(-0.1 <= b - (st + keys[i][0]) <= FALL_TO_CARD_S for b in boxes):
+                keys[i][1] = keys[i - 1][1]; why.append("no zoom out")
+        rises = [(i, keys[i - 1][0]) for i in range(1, len(keys)) if keys[i][1] > keys[i - 1][1] + 0.03 and keys[i][0] - keys[i - 1][0] < QUICK_S]
+        for i, t in reversed(rises):  # (2) no punch just before the cut
+            if t > d - LATE_RISE_S and t > 0.01:
+                lv = keys[i - 1][1]
+                for k in keys[i:]:
+                    k[1] = min(k[1], lv)
+                why.append("late punch")
+        cut_moved = prev is not None and prev - keys[0][1] >= 0.03  # the cut went out (wider) and the shot punches back in
+        first = next((i for i, _ in rises), None)
+        if cut_moved and first is not None and keys[first - 1][0] < EARLY_RISE_S:  # (3) the cut does the punch
+            top = keys[first][1]
+            keys = [[0.0, top]] + [k for k in keys[first + 1:]]
+            why.append("punch on the cut")
+        step = keys[0][1] - prev if prev is not None else 0.0
+        if prev is not None and 1e-6 < abs(step) < MIN_STEP:  # (4) no twitch of a cut: a jump cut changes the framing by a full step
+            to = prev + MIN_STEP if step > 0 else prev - MIN_STEP
+            if not 1.0 - 1e-6 <= to <= ZOOM_CAP:  # no room that way: the other way
+                to = prev - MIN_STEP if step > 0 else prev + MIN_STEP
+            if 1.0 - 1e-6 <= to <= ZOOM_CAP:
+                dv = to - keys[0][1]
+                keys = [[t, round(min(max(v + dv, 1.0), ZOOM_CAP), 4)] for t, v in keys]
+                why.append("full step")
+        if why:
+            sg["zoom"] = _from_keys(keys)
+            done.append(f"{sg['in']:.2f} {'+'.join(dict.fromkeys(why))}")
+        prev = _keys(sg["zoom"])[-1][1]
+    return done

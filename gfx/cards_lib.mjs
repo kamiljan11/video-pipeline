@@ -143,15 +143,21 @@ function checkDefine(sp) {
   if (!def.length || def.length > DEFINE.max_words) fail(sp, `"sub" = the definition, 1..${DEFINE.max_words} words, got ${def.length}`);
   if (lineCount(sp.sub, DEFINE.line_chars) > DEFINE.max_lines) fail(sp, `the definition takes more than ${DEFINE.max_lines} lines (${DEFINE.line_chars} characters a line): shorten it`);
   if (sp.dur < DEFINE.min_dur) fail(sp, `a definition stays >= ${DEFINE.min_dur} s (ledger plan2:L12), got ${sp.dur}`);
+  if (sp.kicker !== undefined && !(typeof sp.kicker === 'string' && words(sp.kicker).length <= 2)) fail(sp, `"kicker" = 1-2 words over the term, got ${JSON.stringify(sp.kicker)}`);
 }
 
-const DEFINE_CSS = '<style>.lower.define .box{max-width:1100px}.lower.define .n{color:var(--acc)}'
+// a definition is a dictionary entry, not a name strip (Kamil 2026-12-07 long review 1213.5: "takiego typu boksik jest żeby
+// przedstawić rozmówcę"): no accent bar, the term in italic serif over a thin rule, an optional "kicker" (e.g. "pojęcie") above
+const DEFINE_CSS = '<style>.lower.define .box{max-width:1100px;border-radius:6px}.lower.define .n{color:var(--acc);font-style:italic}'
+  + '.lower.define .k{font-size:28px;letter-spacing:3px;text-transform:uppercase;opacity:.7;margin-bottom:6px}'
+  + '.lower.define .rule{height:3px;width:120px;background:currentColor;opacity:.35;margin-top:14px;animation:fade .45s .25s both}'
   + '.lower.define .r{font-size:42px;line-height:1.28;margin-top:12px;animation:fade .45s .35s both}</style>';
 
 export function lowerHtml(sp) {
   if (sp.define === undefined) return `<div class="lower"><div class="acc"></div><div class="box"><div class="n">${prose(sp.text)}</div><div class="r">${prose(sp.sub)}</div></div></div>`;  // legacy
   checkDefine(sp);
-  return `${DEFINE_CSS}<div class="lower define"><div class="acc"></div><div class="box"><div class="n">${prose(sp.text)}</div><div class="r">${prose(sp.sub)}</div></div></div>`;
+  const k = sp.kicker ? `<div class="k">${prose(sp.kicker)}</div>` : '';
+  return `${DEFINE_CSS}<div class="lower define"><div class="box">${k}<div class="n">${prose(sp.text)}</div><div class="rule"></div><div class="r">${prose(sp.sub)}</div></div></div>`;
 }
 
 // ---- L21 "note": a short caveat or pointer, bottom left (the face circle is bottom right), no sound of its own

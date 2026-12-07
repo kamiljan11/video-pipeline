@@ -582,6 +582,16 @@ const swap = (vals, m) => {
     return `${flash}<span class="swv"${parts.length ? ` style="animation:${parts.join(',')}"` : ''}>${h}</span>`;
   }).join('')}</span>`;
 };
+// "set" on a big text (Kamil 2026-12-07 long review 501.9 / 532.1 / 805.2: "żeby rzeczy się realnie pisały na bieżąco",
+// "podkreślaj po prostu jakieś słowa"): each value writes itself on word by word when it is said and gets its marker once
+// written, in the one cell of the swap (the box as wide as the widest value, so no other piece is covered, the lime flash
+// of a change as before); the value before leaves as it starts
+const bigSwap = (e, vals, { esc, at, tn, m }) => `<span class="sw">${vals.map(([t, raw], i) => {
+  const t0 = i ? num(t, at) : at + 0.2, nx = vals[i + 1]?.[0], w = { t: raw, cps: e.cps, write: e.write };  // "write": false keeps each value whole
+  const body = writeOn(w, t0, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${f2(writeEnd(w, t0))}s both">${esc(raw)}</span>`);
+  const flash = i ? `<i class="swf" style="animation:scflash .9s ${EASE_IN} ${f2(t0)}s both"></i>` : '';
+  return `${flash}<span class="swv"${nx !== undefined ? ` style="animation:${m.fadeOut} ${f2(nx)}s forwards"` : ''}>${body}</span>`;
+}).join('')}</span>`;
 const setVals = (e, first, fmt) => [[null, first], ...(Array.isArray(e.set) ? e.set.map(([t, v]) => [t, fmt(v)]) : [])];
 // code colouring: keywords, strings, numbers, comments (a token at a time, each escaped)
 const KW = {
@@ -810,9 +820,11 @@ const PIECES = {
   // phase C (Kamil 2026-12-05 "teksty ... mają taką głębię jak je ludzie robią, nie są takie płaskie", K50; ref lesson R31
   // hero word): in a 9:16 scene the word has depth (a 3-step extrusion + a soft drop, .bgd) and may do the verb it says on
   // the word: "verb" grow / shrink / shake / fall / rise / sink at "verb_at" (seconds in the card)
-  big: (e, { esc, tn, m, pp, v }) => ({
-    inner: `<div class="bgv${v || e.depth ? ' bgd' : ''}" style="font-size:${num(e.size, 220)}px;color:${e.tone ? ink(e, tn, pp) : pp ? '#16181d' : '#f1f2f4'}${e.verb ? `;animation:kv${e.verb} ${KV_D[e.verb]}s ${KV_EASE[e.verb]} ${f2(e.verb_at)}s both` : ''}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
-      + `${e.sub ? `<div class="bgs">${esc(kt(e.sub))}</div>` : ''}`,
+  big: (e, { esc, at, tn, m, pp, v }) => ({
+    inner: `<div class="bgv${v || e.depth ? ' bgd' : ''}" style="font-size:${num(e.size, 220)}px;color:${e.tone ? ink(e, tn, pp) : pp ? '#16181d' : '#f1f2f4'}${e.verb ? `;animation:kv${e.verb} ${KV_D[e.verb]}s ${KV_EASE[e.verb]} ${f2(e.verb_at)}s both` : ''}">${Array.isArray(e.set) && e.set.length ? bigSwap(e, setVals(e, e.t, v => v), { esc, at, tn, m }) : esc(e.t)}</div>`
+      // the sub belongs to the first title only: it leaves with it at the first "set" swap (long 2026-12-07, Kamil review
+      // 95.9 / 392.5 / 489.8: "jeden tekst zmieniasz a drugi zostawiasz na stałe", "baza notatek" written twice)
+      + `${e.sub ? `<div class="bgs"${Array.isArray(e.set) && e.set.length ? ` style="animation:${m.fadeOut} ${f2(e.set[0][0])}s forwards"` : ''}>${esc(kt(e.sub))}</div>` : ''}`,
   }),
   // "crop" [x, y, w] (parts of the screenshot width): the card shows only that detail, zoomed to the card width, so its text reads
   // on a phone (references zoom one button until its text is 40-70 px, house-style 9); "crop_at": the push-in from the whole
@@ -847,7 +859,7 @@ const PIECES = {
     // and, when the words write themselves on, once they are written
     const ha = f2(Math.max(num(e.sweep_at, at + 0.4), at + 0.4, writeEnd(e, at + 0.4))), w = num(e.w, 860);
     const body = writeOn(e, at + 0.4, esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`));
-    return { style: `width:${w}px;`, inner: `<div class="qcm" style="color:${tn}">\u201C</div><div class="qct" style="font-size:${num(e.size, 64)}px;color:${pp ? '#16181d' : '#f1f2f4'}">${body}</div>`
+    return { style: `width:${w}px;`, inner: `<div class="qcm" style="color:${tn}"></div><div class="qct" style="font-size:${num(e.size, 64)}px;color:${pp ? '#16181d' : '#f1f2f4'}">${body}</div>`
       + `${e.by ? `<div class="qcb">${esc(kt(e.by))}</div>` : ''}` };
   },
   // avatar (initial in the accent), name + handle, optional kicker ("Pinned comment"), text with a swept *part*, likes,
@@ -1215,6 +1227,9 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
     let x0 = 0, y0 = 0, x1 = el.offsetWidth, y1 = el.offsetHeight, grown = null;
     for (const d of el.querySelectorAll ? el.querySelectorAll('*') : []) {
       if (!(d.offsetWidth > 0 && d.offsetHeight > 0)) continue;
+      // a word written on (.wro) and its marker span (.qch) inside a big text: their inline box is the font's content area,
+      // taller than the big's line-height .95, so they grew the piece and zoomed the camera out; the text block holds them
+      if (d.closest && d.closest('.bgv') && d.classList && (d.classList.contains('wro') || d.classList.contains('qch'))) continue;
       // a span wrapped over two lines (a swept *part* of a quote or post) reports one box as wide as both lines: the camera
       // zoomed out to fit a box that is not there (post at 0.89 instead of 1.23, 2026-12-01); its block parent holds it anyway
       if (d.getClientRects && d.getClientRects().length > 1) continue;
@@ -1451,7 +1466,11 @@ const EXPLAIN_CSS = `<style>
 .scene .hdt{font-family:Georgia,'DejaVu Serif',serif;line-height:1.1;margin-top:10px;white-space:normal}
 .scene .hdr-rule{display:block;height:5px;margin-top:22px;border-radius:3px;transform-origin:left;width:100%}
 .scene .hdsub{margin-top:18px;font-size:38px;color:#8a9099;white-space:normal}
-.scene .qcm{font-family:Georgia,'DejaVu Serif',serif;font-size:150px;line-height:.6;height:135px}
+/* the quote mark sits right over its text (long 2026-12-07 review 1132.5 "znaczek cytatu powinien być bliżej tekstu": 135 px
+   box under a glyph ~70 px tall left a gap of a text line) */
+.scene .qcm{font-family:Georgia,'DejaVu Serif',serif;font-size:150px;line-height:.6;height:84px}
+/* the mark is drawn by CSS, not a text node: its glyph box (taller than its ink) is no word over the quote's first line */
+.scene .qcm::before{content:'\\201C'}
 .scene .qct{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;line-height:1.18;white-space:normal}
 .scene .qch{background:linear-gradient(var(--qc),var(--qc)) no-repeat 0 88%/0% 38%;padding:0 4px}
 .scene .qcb{margin-top:22px;font-weight:700;font-size:40px;color:#9aa0a8}
@@ -1520,7 +1539,9 @@ const EXPLAIN_CSS = `<style>
 .scene .gc{position:relative;display:block;aspect-ratio:1;border-radius:22%;background:#3a3d43;overflow:hidden}
 .scene .gc b{position:absolute;inset:0}
 .scene .bars .bd,.scene .quiz .bd,.scene .form .bd{padding:0}
-.scene .brw{position:relative;display:grid;grid-template-columns:340px 1fr 220px;align-items:center;column-gap:30px;min-height:104px;padding:0 20px;border-radius:14px}
+/* label and value columns at least 340 / 220 px and as wide as their text: a longer label ran under its track and the value
+   wrapped a word a line (long 2026-12-07 review 264.9, "AI przytakuje na stwierdzenia" under the red bar) */
+.scene .brw{position:relative;display:grid;grid-template-columns:minmax(340px,max-content) 1fr minmax(220px,max-content);align-items:center;column-gap:30px;min-height:104px;padding:0 20px;border-radius:14px}
 .scene .bd.nar .brw{grid-template-columns:1fr auto;row-gap:8px;padding:14px 20px}.scene .bd.nar .brl{grid-column:1/-1}
 .scene .brl{position:relative;font-weight:700;font-size:46px;color:#f1f2f4;white-space:nowrap}
 .scene .brt{position:relative;height:40px;border-radius:20px;background:#2a2d33}
