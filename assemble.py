@@ -159,7 +159,8 @@ def cut(i_s):
     ss, gtag = seek(s)
     dst = os.path.join(seg_dir, f"{i:04d}_{s['in']:.3f}_{s['out']:.3f}_{zkey(s.get('zoom',1.0))}_{'-'.join(str(v) for v in s.get('face', []))}{'_tr' + __import__('hashlib').md5(str(s.get('track')).encode()).hexdigest()[:6] if s.get('track') else ''}{gtag}.mkv")
     if s.get("stack"): dst = dst[:-4] + "_st" + __import__('hashlib').md5(str([s["stack"], edl.get("stack_zoom")]).encode()).hexdigest()[:6] + ".mkv"
-    if EXACT: dst = dst[:-4] + "_x.mkv"
+    # "_sx": sample-exact sound (2026-12-06): pieces cut before it lost up to 16 samples each (timeline.exact_sound)
+    if EXACT: dst = dst[:-4] + "_x_sx.mkv"
     # the crop also depends on face_target_y: without it in the name a re-render after a plan change reused segments cut
     # for the old height (2026-10-25 shorts: fixed-zoom shots kept the 0.40 head line). Only when the key is set, so old
     # EDLs keep their segment names (video-pipeline-panel tests/test_pipeline_compat.py)
@@ -167,8 +168,8 @@ def cut(i_s):
     if os.path.exists(dst): return dst
     d = s["out"] - s["in"]
     vf, extra = (stack_vf(s["stack"]) if vertical and s.get("stack") else vf_for(s.get("zoom", 1.0), s.get("face"), s.get("track"))), []
-    n = max(1, round(d * 30))
-    if EXACT: d = n / 30  # n whole frames from 0 and exactly n/30 s of sound, so the concat below has no gaps for the sound to drift by
+    n = max(1, round(d * timeline.FPS))
+    if EXACT: d = n / timeline.FPS  # n whole frames from 0 and exactly n/30 s of sound, so the concat below has no gaps for the sound to drift by
     cpre, ctag = colour(s, ss, d, dst)
     if ctag:
         dst = dst[:-4] + ctag + ".mkv"
@@ -178,10 +179,16 @@ def cut(i_s):
         vf, extra = "setpts=PTS-STARTPTS," + vf, ["-frames:v", str(n)]
     f = min(0.012, d / 4)
     af = f"afade=t=in:d={f},afade=t=out:st={d - f:.3f}:d={f},aresample=48000"
-    if EXACT: af = f"asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=0:{d:.6f}," + af
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{ss:.4f}", "-i", edl["sources"][s["src"]], "-t", f"{d:.3f}",
+    t_out = f"{d:.3f}"
+    if EXACT:  # whole samples, not the ms clock: -t f"{d:.3f}" cut 16 samples off every x.xxx333 s piece (timeline.exact_sound)
+        t_out, trim = timeline.exact_sound(n)
+        af = f"asetpts=PTS-STARTPTS,aresample={timeline.SOUND_SR},apad,{trim}," + af
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{ss:.4f}", "-i", edl["sources"][s["src"]], "-t", t_out,
                     "-vf", vf, *extra, "-af", af, "-c:v", "libx264", *SEG_ENC,
-                    "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", "-ac", "1", dst], check=True)
+                    "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", "-ac", "1", dst[:-4] + ".part.mkv"], check=True)
+    # under its name only when whole: os.path.exists(dst) above takes a piece as done, so a killed run (OOM 2026-11-04) must
+    # not leave a cut-short piece there (pg-review 2026-12-07 ops: the overnight recut of every exact piece)
+    os.replace(dst[:-4] + ".part.mkv", dst)
     return dst
 
 with ThreadPoolExecutor(6) as ex:

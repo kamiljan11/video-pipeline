@@ -516,6 +516,13 @@ test('an empty command box is not held on screen before its text (orch-empty-fra
   const code = (at, typeAt) => ({ k: 'code', id: 'tekst', at, type_at: typeAt, lines: ['x'] });
   assert.match(blankBoxProblems({ id: 's', els: [code(0, 2.5)] })[0], /s: code tekst stands empty 2\.50 s/);
   assert.deepEqual(blankBoxProblems({ id: 's', els: [code(2.1, 2.5), { k: 'big', t: 'x' }] }), []);
+  // orch-dry13-placeholder-tiles 2026-12-06: a grid is empty tiles until its first fill
+  const grid = (at, fill) => ({ k: 'grid', id: 'g', n: 24, cols: 6, at, fill });
+  assert.match(blankBoxProblems({ id: 's', els: [grid(1, [[11.2, 24, 'ok']])] })[0], /s: grid g stands as empty tiles 10\.00 s/);
+  assert.match(blankBoxProblems({ id: 's', els: [{ ...grid(0, [[5.2, 1, 'bad']]), show: [[1.7, 20], [4.2, 40]] }] })[0], /empty tiles 3\.50 s/);  // ch5_komunikaty
+  assert.deepEqual(blankBoxProblems({ id: 's', els: [{ ...grid(0, [[13.1, 1, 'bad']]), show: [[13, 1]] }] }), []);  // tiles come with their count
+  assert.deepEqual(blankBoxProblems({ id: 's', els: [grid(1, [[1.3, 24, 'ok'], [11, 24, 'ok']])] }), []);
+  assert.deepEqual(blankBoxProblems({ id: 's', els: [grid(1, undefined)] }), []);  // no fill: a grid drawn as it is
   assert.deepEqual(blankBoxProblems({ id: 's', els: [code(1, 1 + BLANK_BOX_MAX_S)] }), []);
   assert.match(blankBoxProblems({ id: 's', els: [{ k: 'term', id: 'r', at: 0.2, cmd_at: 3, cmd: 'ls' }] })[0], /term r stands empty 2\.80 s/);
   assert.deepEqual(blankBoxProblems({ id: 's', els: [{ k: 'term', id: 'r', at: 0.2, cmd: 'ls' }] }), []);  // default cmd_at = at + 0.5

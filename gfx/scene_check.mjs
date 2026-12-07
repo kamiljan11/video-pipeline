@@ -141,6 +141,15 @@ export const BLANK_BOX_MAX_S = 0.8;
 export function blankBoxProblems(sp) {
   const out = [];
   for (const e of [...(sp._held ?? []), ...(sp.els ?? [])]) {
+    // a grid of cells is placeholders until its first "fill" (orch-dry13-placeholder-tiles 2026-12-06: the long's ch8_dry
+    // showed 24 empty beige tiles for ~10 s, filled only at the end): the same limit as an empty text box
+    if (e.k === 'grid' && Array.isArray(e.fill) && e.fill.length) {
+      // the tiles show from the first "show" step (scene_lib grid; without "show" from at + 0.2)
+      const at = Array.isArray(e.show) && e.show.length ? Math.min(...e.show.map(x => Number(x?.[0]) || 0)) : (Number(e.at) || 0) + 0.2;
+      const first = Math.min(...e.fill.map(f => Number(f?.[0]) || 0)), wait = first - at;
+      if (wait > BLANK_BOX_MAX_S + 1e-6) out.push(`${sp.id}: grid ${e.id ?? ''} stands as empty tiles ${wait.toFixed(2)} s (tiles in at ${at.toFixed(2)} s, first fill ${first.toFixed(2)} s; max ${BLANK_BOX_MAX_S} s): fill the first cells as they come in`);
+      continue;
+    }
     const key = e.k === 'code' ? 'type_at' : e.k === 'term' ? 'cmd_at' : null;
     if (!key || typeof e[key] !== 'number') continue;
     const at = Number(e.at) || 0, wait = e[key] - at;

@@ -157,9 +157,10 @@ class FilmCheckTest(unittest.TestCase):
         stub = mock.patch.object(film_check.transcript_check, "check", return_value=[]); stub.start(); self.addCleanup(stub.stop)
         # the research ledger of this computer has open items: the fixture films get an empty one (own test below)
         self.research = self.d / "research.jsonl"; self.research.write_text("")
-        (self.d / "w.json").write_text(json.dumps(words(600)))
+        w = words(600); w["transcription"][5]["text"] = " w5."  # the hook's first sentence ends at 5 s (long.open_on_face)
+        (self.d / "w.json").write_text(json.dumps(w))
         (self.d / "story.json").write_text(json.dumps({"parts": [
-            {"id": "p1", "title": "Wstęp", "start_word": 0}, {"id": "p2", "title": "Szlaban", "start_word": 200},
+            {"id": "p1", "title": "Wstęp", "start_word": 10}, {"id": "p2", "title": "Szlaban", "start_word": 200},
             {"id": "p3", "title": "Blizna", "start_word": 400}]}))
         self.ledger = self.d / "ledger.json"
 
@@ -212,11 +213,12 @@ class FilmCheckTest(unittest.TestCase):
     def full_long(self):
         """a long that meets every item: chapters at each part start, an explainer in each part, dense cards and punches"""
         ovs, specs = [], []
-        for k, at in enumerate((0.5, 200.5, 400.5)):
+        # the first 10 s are his hook to the camera, no screen (long.open_on_face, Kamil 2026-12-06); part 1 starts after it
+        for k, at in enumerate((10.5, 200.5, 400.5)):
             ovs.append({"id": f"c{k}", "at": at, "dur": 3.5}); specs.append({"id": f"c{k}", "type": "chap", "look": "paper"})
         for k in range(12):  # an animated explanation every 50 s: the separate screen ~27 % of the film (long.layout_balance)
-            ovs.append({"id": f"s{k}", "at": 4.0 + 50 * k, "dur": 12}); specs.append(drawn_scene(k))  # 0, 4, 8 right after a chapter: one screen  # drawable: long.scenes runs scene_check
-        for k, at in enumerate(t for t in range(24, 600, 10) if (t - 4) % 50 > 13):  # beside him ~40 %, kw and floats (long.screen_types)
+            ovs.append({"id": f"s{k}", "at": 14.0 + 50 * k, "dur": 12}); specs.append(drawn_scene(k))  # 0, 4, 8 right after a chapter: one screen  # drawable: long.scenes runs scene_check
+        for k, at in enumerate(t for t in range(34, 600, 10) if (t - 14) % 50 > 13):  # beside him ~40 %, kw and floats (long.screen_types)
             kind = {"type": "kw", "title": f"{k + 2} kroki", "look": "paper"} if k % 2 else {"type": "float", "text": f"krok {k + 2}"}
             ovs.append({"id": f"k{k}", "at": at, "dur": 7.5}); specs.append({"id": f"k{k}", **kind})
         for k, at in enumerate((2, 165, 305, 455)):  # spread over the film (long.effect_spread, long.behind_spread)
@@ -268,7 +270,8 @@ class FilmCheckTest(unittest.TestCase):
             self.assertNotEqual(item.get("level"), "warn", name)  # hard: no warn level on any of them
             return film_check.judge(film_check.Film(self.d, "long"), item)
 
-        for name in ("behind_spread", "tail_live", "music_engine", "zoom_pulse", "layout_balance", "sfx_variety", "named_screens", "card_look"):
+        for name in ("behind_spread", "tail_live", "music_engine", "zoom_pulse", "layout_balance", "sfx_variety", "named_screens", "card_look",
+                     "open_on_face"):
             st, why = gate(name)
             self.assertEqual(st, "OK", f"{name}: {why}")
         bad = {
@@ -282,6 +285,7 @@ class FilmCheckTest(unittest.TestCase):
                                     if x.get("type") == "scene" else x for x in ok_specs]},
             "named_screens": {"o": ovs, "sp": specs},
             "card_look": {"sp": [{k: v for k, v in x.items() if k != "look"} if x["id"] == "end" else x for x in ok_specs]},  # Kamil 2026-12-06 old style
+            "open_on_face": {"o": [{"id": "w0", "at": 0.5, "dur": 3}, *ok_ovs]},  # Kamil 2026-12-06: a screen in the first seconds
         }
         for name, mut in bad.items():
             st, why = gate(name, **mut)

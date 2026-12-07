@@ -502,6 +502,20 @@ class Film:
                     bad.append(f"segment {i} at {a[0]:.2f}-{c[0]:.2f} s")
         return not bad, f"{len(bad)} zoom pulses: {', '.join(bad[:6])}" if bad else "no zoom pulse"
 
+    def open_on_face(self, min_s: float = 4.0):
+        """the long opens on him: no separate screen (full card or the corner tile) before his first sentence ends, and not
+        before min_s (Kamil 2026-12-06 "od razu w pierwszych sekundach robisz od razu przejscie na ekran to jest mega
+        rozpraszajace nikt tak nie robi na profesjonalnych filmach": the hook card ch0_baza filled the screen from 0.0 s)"""
+        words = self.film_words()
+        end = next((t for t, w in words if w.endswith((".", "?", "!"))), None)
+        if end is None: return False, "no first sentence end in the film's words: the opening cannot be measured"
+        nxt = next((t for t, _ in words if t > end), self.len)  # the hook is over when his next sentence starts
+        hold = max(min_s, nxt)
+        early = sorted((a, b) for a, b in full_spans(self.edl, self.specs) if a < hold - 0.05)
+        first = early[0][0] if early else None
+        return not early, (f"a screen at {first:.2f} s, before his first sentence ends ({hold:.2f} s): open on his face"
+                           if early else f"on his face until {hold:.2f} s (first sentence said)")
+
     def tail_live(self, max_s: float = 0.6):
         """no frozen frame at the end (Kamil 2026-12-06 "osstatnie 2 sekundy jest jakis freeze na ekranie"): the EDL "tail"
         is padded with the last frame (ffmpeg tpad), so a tail over max_s holds a still picture of him; let the recording

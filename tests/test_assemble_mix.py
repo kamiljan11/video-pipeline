@@ -164,8 +164,9 @@ class AssembleMixTest(unittest.TestCase):
         self.assertEqual(len(list((out / "segs").glob("*.mkv"))), 2)
 
     def test_without_face_target_y_segment_names_stay_as_before(self):  # old EDLs keep their cached segments
+        # "_sx" (2026-12-06, timeline.exact_sound) is the one deliberate break: exact pieces cut before it lost sound samples
         names = [p.name for p in (self.render().parent / "segs").glob("*.mkv")]
-        self.assertEqual(names, ["0000_0.000_2.000_1.0__x.mkv"])
+        self.assertEqual(names, ["0000_0.000_2.000_1.0__x_sx.mkv"])
 
     def test_cards_are_read_with_few_threads_and_a_short_queue(self):
         """every card input carries CARD_IN (the defaults buffered a frame per core per card: 66 GB on a 21-min long)"""

@@ -1085,6 +1085,14 @@
    "why": "Kamil 2026-12-06 'osstatnie 2 sekundy jest jakis freeze': the tail pads the last frame; the recording plays to the end instead"
   },
   {
+   "id": "long.open_on_face",
+   "fmt": "long",
+   "metric": "open_on_face",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'od razu w pierwszych sekundach robisz od razu przejscie na ekran to jest mega rozpraszajace nikt tak nie robi na profesjonalnych filmach': the hook is said to the camera, the first screen comes after it"
+  },
+  {
    "id": "long.card_look",
    "fmt": "long",
    "metric": "card_look",

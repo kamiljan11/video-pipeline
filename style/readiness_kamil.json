@@ -2545,5 +2545,20 @@
   "fixed": "2026-12-06 long hard gates: style/checklist.json long.card_look",
   "scope": "long",
   "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K128",
+  "quote": "Kamil: \"od razu w pierwszych sekundach robisz od razu przejscie na ekran to jest mega rozpraszajace nikt tak nie robi na profesjonalnych filmach\" (long DRY, 2026-12-06)",
+  "date": "2026-12-06",
+  "notes_log": 174,
+  "requirement": "a long opens on his face: no full screen (full card or the corner tile) before his first sentence ends and not before 4 s; the hook is said to the camera, film_check long.open_on_face, no_skip",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.open_on_face",
+   "kind": "other"
+  },
+  "fixed": "2026-12-07 long opening: style/checklist.json long.open_on_face",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
  }
 ]

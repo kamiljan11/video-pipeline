@@ -120,5 +120,32 @@ class ConcatKeepsFrameTimeTest(unittest.TestCase):
         self.assertGreater(abs(last_pts("".join(f"file '{f}'\n" for f in files)) - exact), 0.015)  # control: the old drift
 
 
+class ExactSoundTest(unittest.TestCase):
+    """a seg_exact piece of n frames carries exactly n * SR / FPS samples (long 2026-12-06: -t f"{d:.3f}" cut 16 samples
+    off each x.xxx333 s piece, 33 ms by the end of the film, voice before the lips)"""
+    def cut(self, n: int, t_out: str, trim: str) -> tuple[int, int]:
+        d = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, d)
+        src, out = f"{d}/rec.mkv", f"{d}/p.mkv"  # a recording with picture and sound, cut the way assemble.py cuts a piece
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=30:d=12", "-f", "lavfi", "-i",
+                        "sine=f=440:r=44100:d=12", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "pcm_s16le", src], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1.0000", "-i", src, "-t", t_out, "-vf", "setpts=PTS-STARTPTS", "-frames:v", str(n),
+                        "-af", f"asetpts=PTS-STARTPTS,aresample={T.SOUND_SR},apad,{trim}", "-c:v", "libx264", "-preset", "ultrafast",
+                        "-c:a", "pcm_s16le", "-ac", "1", out], check=True)
+        r = subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-select_streams", "v", "-show_entries", "stream=nb_read_packets",
+                            "-of", "csv=p=0", out], capture_output=True, text=True, check=True)
+        pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", out, "-map", "0:a", "-c", "copy", "-f", "s16le", "-"], capture_output=True, check=True)
+        return int(r.stdout.strip()), len(pcm.stdout) // 2
+
+    def test_every_piece_has_its_frames_worth_of_samples(self):
+        for n in (232, 230, 112, 1):  # 7.733333 s (lost 16 samples), 7.666667 s, 3.733333 s, one frame
+            frames, samples = self.cut(n, *T.exact_sound(n))
+            self.assertEqual((frames, samples), (n, n * 1600), n)
+
+    def test_control_the_ms_clock_lost_samples(self):  # the old cut: -t f"{d:.3f}", atrim=0:{d:.6f}
+        frames, samples = self.cut(232, f"{232 / 30:.3f}", f"atrim=0:{232 / 30:.6f}")
+        self.assertEqual(frames, 232)
+        self.assertEqual(232 * 1600 - samples, 16)
+
+
 if __name__ == "__main__":
     unittest.main()
