@@ -159,6 +159,14 @@ def film_time(segments: list[dict], t: float, lead: float = 0.0) -> float | None
     return None
 
 
+def piece_clamp(segments: list[dict], start: float, end: float) -> float:
+    """end, held inside the piece that plays start (a word's end time may run into a pause the cut took out)"""
+    for s in segments:
+        if s["in"] <= start <= s["out"]:
+            return min(end, s["out"])
+    return start
+
+
 def mean_db(media: str, t0: float, d: float) -> float | None:
     """mean level of media over [t0, t0+d]; None when ffmpeg gave no measurement (the caller keeps the word a problem)"""
     try:
@@ -185,15 +193,19 @@ def confirm_kept(bad: list[str], expected: list[str], times: list[tuple[float, f
         line = next((x for x in bad if x.startswith(f"missing: {context(expected, i, len(gone))} ")), None)
         if line is None:
             continue
-        # word starts only: the transcript's end times run late (2026-11-08 "Claude." ended 0.1 s after its piece, the
-        # cut-out pause after it was silence, -60 dB)
+        # pieces are found by word starts: the transcript's end times run late (2026-11-08 "Claude." ended 0.1 s after its
+        # piece, the cut-out pause after it was silence, -60 dB); the last end only widens the level window below, held
+        # inside the piece that plays its start (piece_clamp), so a cut-out pause is never measured
         f0, f1 = film_time(segments, times[i][0], WORD_LEAD), film_time(segments, times[i + len(gone) - 1][0], WORD_LEAD)
         if f0 is not None and f1 is not None and f1 < f0:  # word starts out of order in the transcript
             f0, f1 = f1, f0
         if f0 is None or f1 is None:
             still.append(line + " (cut out)")
             continue
-        db = mean_db(rough, f0, max(f1 - f0, 0.0) + 0.3)
+        # to the last word's end, inside its own piece: a start stamped early in a pause put the 0.3 s window on silence
+        # (2026-12-07 long "roku": stamped 23.08 s, said 23.5-23.9 s, film 10.79 s measured -50 dB, the film = the recording)
+        e1 = film_time(segments, piece_clamp(segments, times[i + len(gone) - 1][0], times[i + len(gone) - 1][1]))
+        db = mean_db(rough, f0, max(max(f1, e1 or f1) - f0, 0.0) + 0.3)
         if db is None:
             still.append(line + f" (level at {f0:.2f} s not measured, see the ffmpeg line above)")
         elif db > SPEECH_DB:
