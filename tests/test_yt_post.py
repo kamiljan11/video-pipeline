@@ -150,6 +150,7 @@ class YtPostTest(unittest.TestCase):
         self.assertTrue(any("film does not say: 7" in b for b in Y.check(self.d, said={"3"})[0]))
         self.assertTrue(Y.fill("https://youtu.be/abc123def45", self.d))
         self.assertIn("abc123def45", json.loads((self.d / Y.FILE).read_text())["text"])
+        self.assertFalse(any("123" in b for b in Y.check(self.d, said={"7"})[0]))  # the link's digits are not the post's numbers
         self.assertFalse(any("drifted" in b for b in Y.check(self.d)[0]))  # a filled link is the same post
 
     def test_no_file_is_a_problem(self):

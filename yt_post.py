@@ -139,7 +139,7 @@ def check(d: Path, said: set[str] | None = None) -> tuple[list[str], list[str]]:
         origin = SOURCE if (d / SOURCE).exists() else "linkedin.json"
         bad.append(f"the YouTube text drifted from {origin}: make it again (python3 yt_post.py make)")
     import post_check  # late: post_check is heavy (OCR helpers)
-    bad += post_check.number_problems(text, "", said)
+    bad += post_check.number_problems(FILM_LINK.sub("", text), "", said)  # the video id's digits are not numbers of the post
     if POINTER.search(text): bad.append('the text points to "the first comment": a YouTube post carries the link itself')
     if not FILM_LINK.search(text): bad.append("no link to the film (a YouTube URL or {{LONG_URL}})")
     elif PLACEHOLDER in text: warn.append("{{LONG_URL}} not filled yet: python3 yt_post.py fill <url> after the long is out")
