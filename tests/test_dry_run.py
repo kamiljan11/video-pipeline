@@ -128,3 +128,14 @@ class DryRunBedsTest(_DryRunBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DryRunDerivedDriftTest(unittest.TestCase):
+    """2026-12-08: make_beds wrote "music_source" into the edl, not in DERIVED -> the long's 2K render refused after 3.5 h"""
+
+    def test_every_key_make_beds_writes_into_the_edl_is_derived(self):
+        import re
+        src = (Path(dry_run.__file__).parent / "music" / "make_beds.py").read_text(encoding="utf-8")
+        written = set(re.findall(r'\bedl\["(\w+)"\]\s*=(?!=)', src))
+        self.assertTrue(written, "no edl[...] = in make_beds.py: the pattern no longer matches, fix this test")
+        self.assertEqual(set(), written - set(dry_run.DERIVED))
