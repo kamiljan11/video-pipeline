@@ -30,4 +30,10 @@ różne klatki/emocje i różne słowa; okładka każdego shorta. Bramki feedu: 
 słowa miniatury dopowiadają tytuł (< 50 % wspólnych z każdym tytułem), `big` czytelne przy 320 px (OCR), żadna litera < 12 px
 przy 320 (tag 48 px albo bez tagu), nic w prawym dolnym rogu (czas filmu), tekst okładki w y 220-1500.
 
+**Po wgraniu longa** (Kamil 2026-12-08: „na yt miały być testy a/b, sam to miałeś zrobić”), w tym samym kroku co upload, przez
+przeglądarkę (Data API tego nie umie): YT Studio -> film -> Testy A/B -> „Tytuł i miniatura”, 3 pary dobrane sensem (miniatura
+pasuje do kąta tytułu, nie po literze A/B/C) -> Ustaw test -> Zapisz. Na filmie niepublicznym test czeka („Nieodpowiedni”) i rusza
+po publikacji. Potem posty YT (zakładka Posty, ten sam dzień i godzina co LinkedIn, 08:30 Warszawa) i kolejka LinkedIn.
+Dowód w raporcie: zrzut raportu testu A/B + lista zaplanowanych postów z datami.
+
 **Gotowe gdy:** `film_check --out` out.youtube (`desc_check.py`), out.titles (`title_check.py`), out.thumbs i out.thumbs_read (`thumb_check.py`) OK.
