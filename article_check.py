@@ -171,7 +171,9 @@ def structure_problems(b: dict, tag: str, yt: str | None) -> list[str]:
     h2s = [i for i, x in enumerate(blocks) if x.get("t") == "h2"]
     head = lead + " " + " ".join(block_text(x) for x in blocks[: h2s[0] if h2s else len(blocks)])
     slot = has_slot(blocks)
-    if (yt or slot) and not film_linked(head, yt): out.append(f"{tag}: the film {yt or FILM_MARK} is not linked in the lead or before the first h2 (the reader meets it at once)")
+    # the filled player above the first h2 is the reader meeting the film; a link there too says it twice (Kamil 2026-12-08)
+    embed_up_front = bool(yt) and any(x.get("t") == "youtube" and x.get("id") and x["id"] == film_id(yt) for x in blocks[: h2s[0] if h2s else len(blocks)])
+    if (yt or slot) and not embed_up_front and not film_linked(head, yt): out.append(f"{tag}: the film {yt or FILM_MARK} is not linked in the lead or before the first h2 (the reader meets it at once)")
     n_lead = len(lead.split())
     if n_lead > MAX_LEAD: out.append(f"lead {tag}: {n_lead} words, at most {MAX_LEAD} (promise, number of parts, one measured line)")
     if not re.search(r"\d", lead): out.append(f"lead {tag}: no digit (the promise carries a number: parts, minutes or a measured result)")
@@ -202,6 +204,12 @@ def film_linked(text: str, yt: str | None) -> bool:
 def is_howto(b: object) -> bool:
     """a how-to = the lead promises N steps ("w 5 krokach"): stricter length and sections"""
     return isinstance(b, dict) and bool(STEPS.search(str(b.get("lead", ""))))
+
+
+def film_id(yt: str | None) -> str | None:
+    """the 11-character video id of a youtube.com/watch?v= or youtu.be link"""
+    m = re.search(r"(?:[?&]v=|youtu\.be/)([A-Za-z0-9_-]{11})", yt or "")
+    return m.group(1) if m else None
 
 
 def same_film(url: str, yt: str) -> bool:

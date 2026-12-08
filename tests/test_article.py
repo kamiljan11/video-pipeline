@@ -78,6 +78,17 @@ class ArticleCheckTest(unittest.TestCase):
         save(self.d, a)
         self.assertEqual(A.problems(self.d), [])
 
+    def test_the_filled_player_above_the_first_h2_meets_the_reader(self):  # 3.1, no second link next to the embed
+        a = article(self.d)
+        a["body"]["pl"]["lead"] = "W 5 krokach stawiam bramkę, a 95 procent złych zmian staje przed testem."
+        vid = YT.split("v=")[-1].split("&")[0] if "v=" in YT else YT.rsplit("/", 1)[-1]
+        a["body"]["pl"]["blocks"].insert(0, {"t": "youtube", "id": vid, "title": "t", "poster": "cover.png"})
+        save(self.d, a)
+        self.assertNotIn("(pl): the film", " | ".join(A.problems(self.d)))
+        a["body"]["pl"]["blocks"][0]["id"] = None  # an empty slot is no film yet: the link rule stands
+        save(self.d, a)
+        self.assertIn("(pl): the film", " | ".join(A.problems(self.d)))
+
     def test_lead_is_short_and_carries_a_digit(self):  # 3.2
         a = article(self.d)
         a["body"]["pl"]["lead"] = f"Krótki wstęp bez liczby, [film]({YT})"
