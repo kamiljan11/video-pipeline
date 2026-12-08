@@ -107,7 +107,8 @@ class DryRunBedsTest(_DryRunBase):
 
     def test_the_beds_written_into_the_edl_do_not_ask_for_a_new_dry_run(self):
         import json
-        (self.work / "edl_long.json").write_text(json.dumps({"segments": [1], "music": "/r/b/music.wav", "sfx": "/r/b/sfx.wav"}, indent=1))
+        (self.work / "edl_long.json").write_text(json.dumps({"segments": [1], "music": "/r/b/music.wav", "sfx": "/r/b/sfx.wav",
+                                                             "music_source": "ace"}, indent=1))
         self.assertEqual("", dry_run.passed(self.work, "long"))  # the dry run ends after make_beds
         (self.work / "edl_long.json").write_text('{"segments": [1]}', encoding="utf-8")  # the full render, before make_beds
         self.assertEqual("", dry_run.needed(self.work, "long"))

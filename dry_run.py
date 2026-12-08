@@ -24,8 +24,9 @@ INPUTS = ("edl_{film}.json", "gfx_specs.json")  # what the render is made of; gf
 
 # keys a later stage of the same run writes into edl_<film>.json (music/make_beds.py: the beds' paths, the file rewritten
 # with indent=1). 2026-11-14: the dry run hashed the edl at its end, after make_beds, the full render checks it before
-# make_beds, so every full render was refused ("edl_long.json changed after the dry run")
-DERIVED = ("music", "sfx")
+# make_beds, so every full render was refused ("edl_long.json changed after the dry run"). 2026-12-08: make_beds also writes
+# "music_source" (ace/synth, for the report); not listed here, it refused the long's 2K render after 3.5 h of cards
+DERIVED = ("music", "sfx", "music_source")
 
 
 def digest(p: Path) -> str:
