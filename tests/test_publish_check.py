@@ -55,6 +55,9 @@ class PublishCheck(unittest.TestCase):
         self.assertTrue(any("ab_test.pairs" in b for b in self.check()))
         (self.out / "publish.json").write_text("[]")
         self.assertIn("not an object", pc.problems(self.out, self.queue)[0])
+        for k, v in (("ab_test", "x"), ("youtube", []), ("yt_posts", ["p1"])):  # round 2 data: AttributeError before
+            bad = dict(self.pub, **{k: v}); (self.out / "publish.json").write_text(json.dumps(bad))
+            self.assertTrue(any(k in b for b in pc.problems(self.out, self.queue)), k)
         self.pub["ab_test"]["pairs"] = 3
         with self.queue.open("a") as f: f.write("{broken\n")
         bad = self.check()

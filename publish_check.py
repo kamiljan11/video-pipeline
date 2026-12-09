@@ -62,6 +62,10 @@ def problems(out: Path, queue: Path = QUEUE) -> list[str]:
     except ValueError as e:
         return [f"{p.name} is not JSON ({e})"]
     if not isinstance(pub, dict): return [f"{p.name} is not an object: see the shape in publish_check.py"]
+    want = {"youtube": dict, "ab_test": dict, "blog": dict, "yt_posts": list, "linkedin": list}
+    shape = [f"{k} is {type(pub[k]).__name__}, want {w.__name__}" for k, w in want.items() if pub.get(k) is not None and not isinstance(pub[k], w)]
+    shape += [f"yt_posts[{i}] is not an object" for i, y in enumerate(pub.get("yt_posts") or []) if isinstance(pub.get("yt_posts"), list) and not isinstance(y, dict)]
+    if shape: return [f"{p.name}: {s} (shape in publish_check.py)" for s in shape]
     bad = []
     if not (pub.get("youtube") or {}).get("video_id"): bad.append("youtube.video_id missing: the long is not uploaded")
     ab = pub.get("ab_test") or {}

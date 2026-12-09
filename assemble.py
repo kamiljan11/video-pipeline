@@ -66,7 +66,8 @@ seg_dir = os.path.join(out, "segs"); os.makedirs(seg_dir, exist_ok=True)
 _KEYS_FILE = Path(seg_dir, "src_keys.json")
 try:
     _known = json.loads(_KEYS_FILE.read_text()) if _KEYS_FILE.is_file() else {}
-except (OSError, ValueError) as _e:  # a run killed mid-write: start the memory again (pieces of a present recording keep their key)
+    if not isinstance(_known, dict): raise TypeError(f"not an object but {type(_known).__name__}")
+except (OSError, ValueError, TypeError) as _e:  # a run killed mid-write: start the memory again (pieces of a present recording keep their key)
     print(f"assemble: {_KEYS_FILE} unreadable ({_e}), starting it again", file=sys.stderr); _known = {}
 SRC_KEYS = {k: ingest_check.content_key(Path(v))[:8] if os.path.isfile(v) else _known.get(v, "na") for k, v in edl["sources"].items()}
 _tmp = _KEYS_FILE.with_suffix(f".{os.getpid()}.part")  # written whole, then swapped in (a kill never leaves half a file)
