@@ -207,7 +207,8 @@ class RunV4GateTest(unittest.TestCase):
         render, calls = self.run_v4(rc=1, FAIL_sync_check="1")
         # post_checks run at once: which checks ran is fixed, their order across jobs is not (pg-review round 2 code-1, a race);
         # inside the sound job the order is fixed
-        after = calls[calls.index("av_check.py") + 1:][:6]
+        mine = {"smooth_check.py", "sync_check.py"}  # lips/words jobs run beside them: keep only these checks' calls
+        after = [c for c in calls[calls.index("av_check.py") + 1:] if c in mine or c.startswith("sound_seen")][:6]
         self.assertCountEqual(after, ["smooth_check.py", "sound_seen.py", "sound_seen:key", "sound_seen.py", "sound_seen:same", "sync_check.py"])
         self.assertEqual([c for c in after if c.startswith("sound_seen")], ["sound_seen.py", "sound_seen:key", "sound_seen.py", "sound_seen:same"])
         self.assertIn("FAILED sync_check x", render)
