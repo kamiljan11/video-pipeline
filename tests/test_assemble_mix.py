@@ -186,13 +186,14 @@ class AssembleMixTest(unittest.TestCase):
             return sorted(p.name for p in (out / "segs").glob("*.mkv"))
         dry = run("--dry")
         self.assertEqual(run(), dry)                       # the full render joins the dry run's pieces, cuts nothing
-        prev = run("--proxy")
-        self.assertEqual(len(prev), 2)                    # a panel preview cuts its own quick piece ("_pv")
-        self.assertTrue(any(n.endswith("_pv.mkv") for n in prev))
-        # the recording repaired in place (ingest_check.py repair, same path): its own piece, not the old one
+        self.assertEqual(run("--proxy"), dry)             # a panel preview takes the full-quality piece there is
+        # the recording repaired in place (ingest_check.py repair, same path): its own pieces, not the old one
         ffmpeg("-f", "lavfi", "-i", f"testsrc2=s={W}x{H}:r=30:d={DUR}", "-f", "lavfi", "-i", f"sine=f=330:d={DUR}",
                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(rec))
-        self.assertEqual(len(run()), 3)
+        prev = run("--proxy")
+        self.assertEqual(len(prev), 2)                    # no full piece of this recording yet: a quick "_pv" one
+        self.assertTrue(any(n.endswith("_pv.mkv") for n in prev))
+        self.assertEqual(len(run()), 3)                   # the full render never joins the "_pv" piece: it cuts its own
 
     def test_cards_are_read_with_few_threads_and_a_short_queue(self):
         """every card input carries CARD_IN (the defaults buffered a frame per core per card: 66 GB on a 21-min long)"""

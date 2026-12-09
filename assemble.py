@@ -61,7 +61,12 @@ CARD_IN = ["-threads", "2", "-thread_queue_size", "4"]
 # (tests/test_window_jobs.py, 2026-12-09: 3 different pictures in 5 runs); the tasks of 2026-12-08 were the stage-2 windows
 CUT_JOBS = 6
 seg_dir = os.path.join(out, "segs"); os.makedirs(seg_dir, exist_ok=True)
-SRC_KEYS = {k: ingest_check.content_key(Path(v))[:8] for k, v in edl["sources"].items() if os.path.isfile(v)}
+# the recording's content key per source; remembered by path in segs/src_keys.json, so a recording gone to the cloud keeps
+# the names of its cached pieces (a panel preview still joins them; a real render stops on the missing recording later)
+_KEYS_FILE = Path(seg_dir, "src_keys.json")
+_known = json.loads(_KEYS_FILE.read_text()) if _KEYS_FILE.is_file() else {}
+SRC_KEYS = {k: ingest_check.content_key(Path(v))[:8] if os.path.isfile(v) else _known.get(v, "na") for k, v in edl["sources"].items()}
+_KEYS_FILE.write_text(json.dumps({**_known, **{v: SRC_KEYS[k] for k, v in edl["sources"].items() if SRC_KEYS[k] != "na"}}, indent=0))
 W, H = edl.get("w", 2560), edl.get("h", 1440); fx, fy = edl.get("face", [0.5, 0.45])
 vertical = edl.get("vertical", False)
 TY = edl.get("face_target_y", 0.40 if edl.get("vertical") else None)
@@ -173,19 +178,25 @@ def cut(i_s):
     if EXACT: dst = dst[:-4] + "_x_sx.mkv"
     # "_s<key>": the recording's content (ingest_check.content_key). 2026-12-09: the name held times, zoom and face only, so a
     # repaired or replaced recording under the same path kept its old pieces (stale segments survived a changed rec)
-    dst = dst[:-4] + f"_s{SRC_KEYS.get(s['src'], 'na')}{'_pv' if SEG_PROXY else ''}.mkv"
+    dst = dst[:-4] + f"_s{SRC_KEYS.get(s['src'], 'na')}.mkv"
     # the crop also depends on face_target_y: without it in the name a re-render after a plan change reused segments cut
     # for the old height (2026-10-25 shorts: fixed-zoom shots kept the 0.40 head line). Only when the key is set, so old
     # EDLs keep their segment names (video-pipeline-panel tests/test_pipeline_compat.py)
     if "face_target_y" in edl: dst = dst[:-4] + f"_ty{TY}.mkv"
-    if os.path.exists(dst): return dst
+    full = dst  # a panel preview takes a full-quality piece when there is one, else cuts its own quick "_pv" piece
+    if os.path.exists(full): return full
+    if SEG_PROXY:
+        dst = full[:-4] + "_pv.mkv"
+        if os.path.exists(dst): return dst
     d = s["out"] - s["in"]
     vf, extra = (stack_vf(s["stack"]) if vertical and s.get("stack") else vf_for(s.get("zoom", 1.0), s.get("face"), s.get("track"))), []
     n = max(1, round(d * timeline.FPS))
     if EXACT: d = n / timeline.FPS  # n whole frames from 0 and exactly n/30 s of sound, so the concat below has no gaps for the sound to drift by
     cpre, ctag = colour(s, ss, d, dst)
     if ctag:
-        dst = dst[:-4] + ctag + ".mkv"
+        full = full[:-4] + ctag + ".mkv"
+        if os.path.exists(full): return full
+        dst = full[:-4] + "_pv.mkv" if SEG_PROXY else full
         if os.path.exists(dst): return dst
         vf = cpre + vf
     if EXACT:
