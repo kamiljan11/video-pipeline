@@ -796,9 +796,9 @@ python3 linkedin.py run-due --publish                                         # 
 
 - Kolejka: `~/.local/state/vp-linkedin/queue.jsonl` (`VP_LINKEDIN_QUEUE`). `queue add` sprawdza kod offline (bez tokenu); `run-due`
   liczy kod ponownie i publikuje tylko przy zgodności. Jeden post na przebieg; pozycja spóźniona > 3 h nie wychodzi (zgłoszenie, exit 1).
-- Timer: `deploy/vp-linkedin-run-due.{service,timer}`, co 15 min, NIE jest włączony. Włączenie (decyzja Kamila), logi,
+- Timer: `deploy/vp-linkedin-run-due.{service,timer}`, co 15 min, instalowany kopią przez `bash deploy/install-units.sh` (z testem `--check`; link do `~/Dane` znikał po restarcie). Logi,
   odblokowanie `late`/`stuck`: [docs/RUNBOOK.md](docs/RUNBOOK.md); terminy: [docs/GLOSSARY.md](docs/GLOSSARY.md). Pozycja z
-  `MAX_ATTEMPTS` (3) nieudanymi próbami nie jest ponawiana. Ścieżka checkoutu w `.service` (`%h/Dane/vp-linkedin`) zmienia się, gdy repo się przeniesie.
+  `MAX_ATTEMPTS` (3) nieudanymi próbami nie jest ponawiana. Ścieżka checkoutu w `.service` (`%h/Dane/video-pipeline`) zmienia się, gdy repo się przeniesie.
 
 ## Gdzie są shorty w longu (`shorts.py`)
 `python3 shorts.py plan_long.json [--n 5] [--min 25] [--max 60] [--json kandydaci.json]` (w katalogu `work`): ranking ciągów

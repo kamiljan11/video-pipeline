@@ -6,7 +6,8 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 
 | sytuacja | co zrobić |
 |---|---|
-| Włączyć timer (decyzja Kamila) | `systemctl --user link ~/Dane/video-pipeline/deploy/vp-linkedin-run-due.service ~/Dane/video-pipeline/deploy/vp-linkedin-run-due.timer ~/Dane/video-pipeline/deploy/vp-linkedin-failed.service` potem `systemctl --user enable --now vp-linkedin-run-due.timer` |
+| Włączyć timer / po zmianie w `deploy/` | `bash deploy/install-units.sh` (kopie, nie linki: link do `~/Dane` znikał po każdym restarcie, 09.12); sam test: `bash deploy/install-units.sh --check` |
+| Po restarcie timer `not found` | `bash deploy/install-units.sh` (stare linki zamienia na kopie) |
 | Wyłączyć | `systemctl --user disable --now vp-linkedin-run-due.timer` |
 | Czy timer chodzi | `systemctl --user list-timers vp-linkedin-run-due.timer`; bez sesji tylko z lingering (`loginctl show-user $USER -p Linger`) |
 | Powiadomienie „LinkedIn: post nie wyszedł” | `OnFailure=` przebiegu z exit 1; przyczyna w logach, dalej wiersze niżej |
@@ -18,7 +19,7 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 | `approval code is X now, Y when queued` | plik zmienił się po akceptacji (np. ponowny render shorta): nowy dry run, nowe OK Kamila, `queue remove` + `queue add` z nowym kodem |
 | Token wygasa (stop 3 dni przed) | `python3 ~/infisical/infisical_bridge.py run --secrets LINKEDIN_CLIENT_ID,LINKEDIN_CLIENT_SECRET -- python3 linkedin_auth.py` (Kamil klika „Zezwól”) |
 | Pierwszy komentarz nie wyszedł (exit 1, `FAILED`/`UNKNOWN`) | `python3 linkedin.py comment <spec>` (przy `UNKNOWN` najpierw sprawdź pod postem, potem `--checked`) |
-| Repo przeniesione / po merge | popraw ścieżkę w `deploy/vp-linkedin-run-due.service` (`WorkingDirectory`, `ExecStart`), `systemctl --user daemon-reload` |
+| Repo przeniesione / po merge | popraw ścieżkę w `deploy/vp-linkedin-run-due.service` (`WorkingDirectory`, `ExecStart`, `ConditionPathExists`), potem `bash deploy/install-units.sh` |
 
 ## Nagranie na wejściu: `ingest_check.py` (2026-12-09)
 

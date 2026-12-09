@@ -1,7 +1,6 @@
 # LinkedIn queue (ADR-0027): publishes queued posts whose time has come and whose approval code still matches.
-# Not enabled by the repo. Install (Kamil's decision, after his OK on the queued posts):
-#   systemctl --user link ~/Dane/video-pipeline/deploy/vp-linkedin-run-due.service ~/Dane/video-pipeline/deploy/vp-linkedin-run-due.timer ~/Dane/video-pipeline/deploy/vp-linkedin-failed.service
-#   systemctl --user enable --now vp-linkedin-run-due.timer
+# Install: bash deploy/install-units.sh (copies, never links: ~/Dane is LUKS and mounted after the user manager loads its
+# units, so a link into it was "not found" after every boot and the queue stopped, 2026-12-09)
 # Runs without a login session only with lingering (loginctl show-user $USER -p Linger: yes on this laptop, 2026-11-15).
 # No network after a wake-up = FAILED in the journal, the next tick (15 min) tries again (attempts: linkedin.py MAX_ATTEMPTS).
 # Logs: journalctl --user -u vp-linkedin-run-due.service ; failed runs: systemctl --user --failed
@@ -10,6 +9,8 @@
 Description=LinkedIn queue: publish due posts (video-pipeline linkedin.py run-due)
 # a failed run (a post that did not go out) shows a desktop notification
 OnFailure=vp-linkedin-failed.service
+# ~/Dane not mounted yet (LUKS, unlocked after login): skip this tick quietly, the next one (15 min) runs
+ConditionPathExists=%h/Dane/video-pipeline/linkedin.py
 
 [Service]
 Type=oneshot
