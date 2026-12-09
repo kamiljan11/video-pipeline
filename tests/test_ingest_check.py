@@ -101,6 +101,8 @@ class Repair(unittest.TestCase):
                 self.assertTrue(rep["audio"])
                 self.assertTrue((w / "cache" / f"{rep['key']}.json").exists())
                 self.assertTrue(ic.verdict(rep)[0])  # refused
+                cp = w / "copy.mp4"; shutil.copy(rec, cp)  # cache hit by content names the copy (round 3 data-1)
+                self.assertEqual(ic.scan(cp)["path"], str(cp))
                 self.assertEqual(ic.repair(rec, fixed), 0)
                 after = ic.scan(fixed)
                 self.assertEqual(after["in_motion"], 0)

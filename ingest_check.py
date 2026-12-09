@@ -112,7 +112,7 @@ def scan(path: Path, use_cache: bool = True) -> dict:
     if use_cache and cp.exists():
         try:
             rep = json.loads(cp.read_text())
-            if rep.get("version") == SCAN_VERSION: return rep
+            if rep.get("version") == SCAN_VERSION: return {**rep, "path": str(path)}  # a copy: name this file, not the first one scanned
         except ValueError:
             pass
     info = streams(path)
