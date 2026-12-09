@@ -205,7 +205,11 @@ class RunV4GateTest(unittest.TestCase):
 
     def test_cards_off_the_words_keep_the_film_out_of_out(self):  # sync_check after av_check
         render, calls = self.run_v4(rc=1, FAIL_sync_check="1")
-        self.assertEqual(calls[calls.index("av_check.py") + 1:][:6], ["smooth_check.py", "sound_seen.py", "sound_seen:key", "sound_seen.py", "sound_seen:same", "sync_check.py"])
+        # post_checks run at once: which checks ran is fixed, their order across jobs is not (pg-review round 2 code-1, a race);
+        # inside the sound job the order is fixed
+        after = calls[calls.index("av_check.py") + 1:][:6]
+        self.assertCountEqual(after, ["smooth_check.py", "sound_seen.py", "sound_seen:key", "sound_seen.py", "sound_seen:same", "sync_check.py"])
+        self.assertEqual([c for c in after if c.startswith("sound_seen")], ["sound_seen.py", "sound_seen:key", "sound_seen.py", "sound_seen:same"])
         self.assertIn("FAILED sync_check x", render)
         self.assertFalse((self.out / "film.mp4").exists())
 
