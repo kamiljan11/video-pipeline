@@ -198,7 +198,7 @@ class RunV4GateTest(unittest.TestCase):
 
     def test_dropped_voice_keeps_the_film_out_of_out(self):  # av_check after assemble (film 2026-11-04: 0.65 s of voice lost)
         render, calls = self.run_v4(rc=1, FAIL_av_check="1")
-        self.assertEqual(calls[calls.index("assemble.py") + 1], "av_check.py")
+        self.assertIn("av_check.py", calls[calls.index("assemble.py"):])  # post_checks: parallel jobs, no fixed order
         self.assertIn("FAILED av_check x", render)
         self.assertNotIn("DONE x", render)
         self.assertFalse((self.out / "film.mp4").exists())
@@ -238,7 +238,7 @@ class RunV4GateTest(unittest.TestCase):
 
     def test_lips_off_the_voice_keep_the_film_out_of_out(self):  # lip_check after sync_check (2026-11-04: voice 46 ms late)
         render, calls = self.run_v4(rc=1, FAIL_lip_check="1")
-        self.assertEqual(calls[calls.index("sync_check.py") + 1], "lip_check.py")
+        self.assertIn("lip_check.py", calls[calls.index("assemble.py"):])  # own job beside sync_check (parallel)
         self.assertIn("FAILED lip_check x", render)
         self.assertFalse((self.out / "film.mp4").exists())
 
@@ -249,7 +249,7 @@ class RunV4GateTest(unittest.TestCase):
 
     def test_lost_words_keep_the_film_out_of_out(self):  # words_check cut + sound after lip_check
         render, calls = self.run_v4(rc=1, FAIL_words_check="1")
-        self.assertEqual(calls[calls.index("lip_check.py") + 1], "words_check.py")
+        self.assertIn("words_check.py", calls[calls.index("assemble.py"):])  # own job beside lip_check (parallel)
         self.assertIn("FAILED words_check cut x", render)
         self.assertFalse((self.out / "film.mp4").exists())
         render, calls = self.run_v4(rc=0, WORDS_CHECK="off")
