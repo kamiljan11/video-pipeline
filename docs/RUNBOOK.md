@@ -31,6 +31,12 @@ Każdy film (run_v4.sh i run_short.sh) zaczyna od `ingest_check.py gate`: zdublo
 | `FAIL ingest ...: no sound stream` | nagranie bez dźwięku: zły plik albo nagranie z osobnego mikrofonu, najpierw zmiksuj |
 | `WARN ingest ...: variable frame rate` / `not 1/fps s apart` | ostrzeżenie; smooth_check na wycięciu powie, czy przeszkadza |
 
+## Wczesne kontrole w assemble i nocne skrypty (2026-12-09)
+
+- `assemble.py` puszcza w tle, gdy obraz się rysuje: `smooth_check.py --doubled-only` na `rough.mkv` (log `rough_smooth.log`) i preflight dipów `words_check.py mix` (log `words_mix.log`: każde wypowiedziane słowo ≥ 10 dB nad muzyką+sfx). Porażka = stop kolejnych okien, film nie jest składany. Wyłączniki: `VP_ROUGH_SMOOTH=off`, `VP_WORDS_MIX=off`.
+- Kontrole po renderze (`run_v4.sh` `post_checks`) idą równolegle; każda porażka nazwana w `render.log`.
+- Skrypt nocny robi `mkdir -p <OUT>` przed `run_v4.sh`: run_v4 celowo odmawia brakującego OUT (2dd6301, literówka nie tworzy folderu). 2026-12-08 pełny 2K stanął na braku `out/`. Aktualne skrypty longa: `~/.cache/vp-night/long_2k_only.sh`, `long_dry_then_2k.sh` (poprawione 2026-12-09, kopie `.bak-2026-12-09`).
+
 ## Rodzaj materiału: solo albo rozmowa (`content_kind.py`, ADR-0032)
 
 | sytuacja | co zrobić |
