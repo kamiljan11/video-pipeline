@@ -64,9 +64,14 @@ seg_dir = os.path.join(out, "segs"); os.makedirs(seg_dir, exist_ok=True)
 # the recording's content key per source; remembered by path in segs/src_keys.json, so a recording gone to the cloud keeps
 # the names of its cached pieces (a panel preview still joins them; a real render stops on the missing recording later)
 _KEYS_FILE = Path(seg_dir, "src_keys.json")
-_known = json.loads(_KEYS_FILE.read_text()) if _KEYS_FILE.is_file() else {}
+try:
+    _known = json.loads(_KEYS_FILE.read_text()) if _KEYS_FILE.is_file() else {}
+except (OSError, ValueError) as _e:  # a run killed mid-write: start the memory again (pieces of a present recording keep their key)
+    print(f"assemble: {_KEYS_FILE} unreadable ({_e}), starting it again", file=sys.stderr); _known = {}
 SRC_KEYS = {k: ingest_check.content_key(Path(v))[:8] if os.path.isfile(v) else _known.get(v, "na") for k, v in edl["sources"].items()}
-_KEYS_FILE.write_text(json.dumps({**_known, **{v: SRC_KEYS[k] for k, v in edl["sources"].items() if SRC_KEYS[k] != "na"}}, indent=0))
+_tmp = _KEYS_FILE.with_suffix(f".{os.getpid()}.part")  # written whole, then swapped in (a kill never leaves half a file)
+_tmp.write_text(json.dumps({**_known, **{v: SRC_KEYS[k] for k, v in edl["sources"].items() if SRC_KEYS[k] != "na"}}, indent=0))
+os.replace(_tmp, _KEYS_FILE)
 W, H = edl.get("w", 2560), edl.get("h", 1440); fx, fy = edl.get("face", [0.5, 0.45])
 vertical = edl.get("vertical", False)
 TY = edl.get("face_target_y", 0.40 if edl.get("vertical") else None)
@@ -338,9 +343,13 @@ def head_track(name, wins, size, fill):
                 side = int(min(SH, SW, SH * 0.62 / fill * 0.62)) // 2 * 2
                 x = int(min(max(fx * SW - side / 2, 0), SW - side)); y = int(min(max(fy * SH - side * 0.42, 0), SH - side))
             ss, gtag = seek(s)
-            dst = os.path.join(seg_dir, f"{i:04d}_{s['in']:.3f}_{s['out']:.3f}_{x}-{y}-{side}_{size}{'_x' if EXACT else ''}{gtag}.mkv")
+            # "_s<key>": the recording's content, as the main pieces (pg-review 2026-12-09: a recording repaired in place kept
+            # its old squares); a panel preview takes a full piece when there is one, else cuts its own quick "_pv" one
+            dst = os.path.join(seg_dir, f"{i:04d}_{s['in']:.3f}_{s['out']:.3f}_{x}-{y}-{side}_{size}{'_x' if EXACT else ''}{gtag}"
+                                        f"_s{SRC_KEYS.get(s['src'], 'na')}.mkv")
             cpre, ctag = colour(s, ss, d, dst)  # the window has the colour of the full picture around it
             if ctag: dst = dst[:-4] + ctag + ".mkv"
+            if SEG_PROXY and not os.path.exists(dst): dst = dst[:-4] + "_pv.mkv"
             src = ["-ss", f"{ss:.4f}", "-i", edl["sources"][s["src"]]]
             vf = ("setpts=PTS-STARTPTS," if EXACT else "") + cpre + f"crop={side}:{side}:{x}:{y},scale={size}:{size}:flags=lanczos,setsar=1,fps=30"
         if not os.path.exists(dst):
