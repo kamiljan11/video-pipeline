@@ -28,5 +28,13 @@ in place gets a new piece. The dry run's picture stays 640 px (stage 2 scales).
 rough.mkv again each run, so a re-run makes every window again even when one chapter changed. Keying a window by the pieces
 it covers is the next step.
 
+Design for F (not built 2026-12-09, why): `chunks.key` would take, for rough.mkv, the names (now content-keyed) and exact
+lengths of the pieces the window covers instead of rough.mkv's size+mtime. Two things make that alone not enough: (1) the
+frame-for-frame tracks a window also reads (pip/head squares, breakout tiles) name their pieces with rough.mkv's mtime
+(`assemble.py` `stamp`, ~line 317), so they are cut again on every run and their files change; they need the same piece
+key first. (2) A chapter that changes length moves every later window's times and cards, so only windows before the change
+(or after a change of the same length) can be reused. Measured value therefore depends on where corrections land; build it
+with a test of "one card changed in chapter 3 -> only its window is made again".
+
 **Koszt cykliczny:** the first run after this change cuts every piece once more (new names); `disk_room.py prune` moves the
 old ones off the disk. The panel repo's `tests/test_pipeline_compat.py` names a piece: update it with the new suffix.
