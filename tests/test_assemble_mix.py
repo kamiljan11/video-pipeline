@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import edl_guard  # after the path insert: the scripts are not a package
+import ingest_check
 
 W, H, DUR = 320, 180, 2.0
 
@@ -164,9 +165,34 @@ class AssembleMixTest(unittest.TestCase):
         self.assertEqual(len(list((out / "segs").glob("*.mkv"))), 2)
 
     def test_without_face_target_y_segment_names_stay_as_before(self):  # old EDLs keep their cached segments
-        # "_sx" (2026-12-06, timeline.exact_sound) is the one deliberate break: exact pieces cut before it lost sound samples
+        # deliberate breaks: "_sx" (2026-12-06, timeline.exact_sound: exact pieces cut before it lost sound samples) and
+        # "_s<key>" (2026-12-09: the recording's content; a changed recording under the same path kept its old pieces)
         names = [p.name for p in (self.render().parent / "segs").glob("*.mkv")]
-        self.assertEqual(names, ["0000_0.000_2.000_1.0__x_sx.mkv"])
+        key = ingest_check.content_key(self.src)[:8]
+        self.assertEqual(names, [f"0000_0.000_2.000_1.0__x_sx_s{key}.mkv"])
+
+    def test_a_changed_recording_is_cut_again_and_dry_pieces_serve_the_full_render(self):
+        """B 2026-12-09: pieces keyed by the recording's content; a dry run cuts them at full quality for the full render"""
+        out = Path(tempfile.mkdtemp(dir=self.tmp))
+        rec = out / "rec.mp4"; rec.write_bytes(self.src.read_bytes())
+        edl = {"sources": {"A": str(rec)}, "segments": [{"src": "A", "in": 0.0, "out": DUR}], "w": W, "h": H,
+               "src_w": W, "src_h": H, "out_name": "final.mp4", "seg_exact": True}
+        (out / "edl.json").write_text(json.dumps(edl))
+
+        def run(*flags):
+            r = subprocess.run([sys.executable, str(ROOT / "assemble.py"), str(out / "edl.json"), str(out), *flags],
+                               capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            return sorted(p.name for p in (out / "segs").glob("*.mkv"))
+        dry = run("--dry")
+        self.assertEqual(run(), dry)                       # the full render joins the dry run's pieces, cuts nothing
+        prev = run("--proxy")
+        self.assertEqual(len(prev), 2)                    # a panel preview cuts its own quick piece ("_pv")
+        self.assertTrue(any(n.endswith("_pv.mkv") for n in prev))
+        # the recording repaired in place (ingest_check.py repair, same path): its own piece, not the old one
+        ffmpeg("-f", "lavfi", "-i", f"testsrc2=s={W}x{H}:r=30:d={DUR}", "-f", "lavfi", "-i", f"sine=f=330:d={DUR}",
+               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(rec))
+        self.assertEqual(len(run()), 3)
 
     def test_cards_are_read_with_few_threads_and_a_short_queue(self):
         """every card input carries CARD_IN (the defaults buffered a frame per core per card: 66 GB on a 21-min long)"""

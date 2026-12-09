@@ -21,6 +21,7 @@ import cpu_budget  # next to this script: threads per heavy job (2026-12-08: 136
 import edl_guard  # next to this script: what an EDL may carry into an ffmpeg command line
 import framing  # next to this script: the speaker tile's tall crop (breakout)
 import gfx_types  # next to this script: where a 9:16 split card puts the face box
+import ingest_check  # next to this script: the recording's content key (segment names)
 import themes  # next to this script (sys.path[0])
 import timeline  # next to this script: film length of each piece (seg_exact = whole frames)
 import video_enc  # next to this script: the stage-2 video encoder (VAAPI when the GPU is usable, libx264 fallback)
@@ -41,7 +42,11 @@ PROXY = DRY or "--proxy" in sys.argv[3:]
 # changed the picture 2.8x more than the frames around it; Kamil saw it as "klatkowanie co pare sekund". smooth_check.py
 # measures it (limit 1.8x): output crf 30 2.80x, 22 1.83x, 18 1.60x on the 30 fps part of the 2026-11-19 recording; the
 # full render (medium crf 18) 1.36x. Same speed (ultrafast), ~1 GB per 30 min at 640x360
-SEG_ENC = ["-preset", "ultrafast", "-crf", "20"] if PROXY else ["-preset", "veryfast", "-crf", "12"]
+# B (2026-12-09): a dry run cuts its pieces at full quality, the same files the full render then only joins and encodes
+# (the dry run's own picture stays small: stage 2 scales). Only the panel's --proxy preview cuts quick pieces, under
+# another name ("_pv"), so no full render ever joins a preview piece
+SEG_PROXY = "--proxy" in sys.argv[3:] and not DRY
+SEG_ENC = ["-preset", "ultrafast", "-crf", "20"] if SEG_PROXY else ["-preset", "veryfast", "-crf", "12"]
 # EDL "seg_exact" (plan key, via build_edl): frame-exact segments. Without it every segment's picture is rounded to frames
 # and starts 1 frame late while its sound is exact; the joins add up and the picture drifts up to ~1 s behind the voice
 # (measured on the 2026-10-22 long: 137 sound gaps = 2.3 s in rough.mkv)
@@ -56,6 +61,7 @@ CARD_IN = ["-threads", "2", "-thread_queue_size", "4"]
 # (tests/test_window_jobs.py, 2026-12-09: 3 different pictures in 5 runs); the tasks of 2026-12-08 were the stage-2 windows
 CUT_JOBS = 6
 seg_dir = os.path.join(out, "segs"); os.makedirs(seg_dir, exist_ok=True)
+SRC_KEYS = {k: ingest_check.content_key(Path(v))[:8] for k, v in edl["sources"].items() if os.path.isfile(v)}
 W, H = edl.get("w", 2560), edl.get("h", 1440); fx, fy = edl.get("face", [0.5, 0.45])
 vertical = edl.get("vertical", False)
 TY = edl.get("face_target_y", 0.40 if edl.get("vertical") else None)
@@ -165,6 +171,9 @@ def cut(i_s):
     if s.get("stack"): dst = dst[:-4] + "_st" + __import__('hashlib').md5(str([s["stack"], edl.get("stack_zoom")]).encode()).hexdigest()[:6] + ".mkv"
     # "_sx": sample-exact sound (2026-12-06): pieces cut before it lost up to 16 samples each (timeline.exact_sound)
     if EXACT: dst = dst[:-4] + "_x_sx.mkv"
+    # "_s<key>": the recording's content (ingest_check.content_key). 2026-12-09: the name held times, zoom and face only, so a
+    # repaired or replaced recording under the same path kept its old pieces (stale segments survived a changed rec)
+    dst = dst[:-4] + f"_s{SRC_KEYS.get(s['src'], 'na')}{'_pv' if SEG_PROXY else ''}.mkv"
     # the crop also depends on face_target_y: without it in the name a re-render after a plan change reused segments cut
     # for the old height (2026-10-25 shorts: fixed-zoom shots kept the 0.40 head line). Only when the key is set, so old
     # EDLs keep their segment names (video-pipeline-panel tests/test_pipeline_compat.py)
