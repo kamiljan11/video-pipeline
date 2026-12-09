@@ -37,6 +37,12 @@ class RoughCheck(unittest.TestCase):
         self.assertIn("doubled frames", (o / "rough_smooth.log").read_text())
         self.assertFalse((o / "final.mp4").exists())
 
+    def test_a_stopped_film_leaves_no_early_check_running(self):  # pg-review round 3 code-3: orphaned checks
+        r, o = self.run_assemble(5, EDL_TXT="1")
+        self.assertNotEqual(r.returncode, 0)
+        left = subprocess.run(["pgrep", "-f", str(o.parent)], capture_output=True, text=True, check=False).stdout.split()
+        self.assertEqual(left, [], "an early check outlived assemble")
+
     def test_clean_rough_cut_goes_on(self):
         r, o = self.run_assemble(10**9)  # no frame doubled
         self.assertEqual(r.returncode, 0, r.stderr[-800:])

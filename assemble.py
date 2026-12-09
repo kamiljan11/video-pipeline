@@ -5,6 +5,7 @@ edl.json: {"sources": {"A": "/path.mp4"}, "segments": [{"src":"A","in":1.2,"out"
            "face": [0.53, 0.42], "out_name": "final.mp4", "vertical": false}
 Stage 1: each segment -> intermediate (accurate cut, zoom/crop, 12ms audio fades)
 Stage 2: concat + overlays + audio master + grade -> final."""
+import atexit
 import hashlib
 import json
 import os
@@ -239,6 +240,14 @@ class RoughCheckFailed(Exception):
 # the end; 2026-12-07 a 9.5 dB dip at 110.6 s was heard only after a 40-min dry render)
 HERE = os.path.dirname(os.path.abspath(__file__))
 EARLY: list[tuple[str, subprocess.Popen, str]] = []
+
+
+@atexit.register
+def _stop_early() -> None:
+    """assemble stopped (a failed check, a window error): an early check still running has nothing to report to"""
+    for _name, proc, _log in EARLY:
+        if proc.poll() is None:
+            proc.terminate()
 
 
 def early(name: str, cmd: list[str]) -> None:
