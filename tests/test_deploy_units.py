@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "deploy" / "install-units.sh"
 FAKE_SC = """#!/bin/bash
 echo "$@" >> "$SC_LOG"
-case "$*" in *is-active*) [ -z "${TIMER_DOWN:-}" ];; *) true;; esac
+case "$*" in *is-active*) [ -z "${TIMER_DOWN:-}" ];; *is-enabled*) [ -z "${TIMER_OFF:-}" ];; *) true;; esac
 """
 
 
@@ -35,7 +35,24 @@ class InstallUnits(unittest.TestCase):
         self.assertTrue((self.units / "app-com.anthropic.Claude-.scope.d" / "95-oom-avoid.conf").is_file())
         log = (self.tmp / "sc.log").read_text()
         self.assertIn("daemon-reload", log)
-        self.assertIn("enable --now vp-linkedin-run-due.timer", log)
+        self.assertNotIn("enable --now", log)  # an install alone never turns the queue on (pg-review 2026-12-09 security-1)
+        self.assertEqual(self.run_sh("--enable-timer").returncode, 0)
+        self.assertIn("enable --now vp-linkedin-run-due.timer", (self.tmp / "sc.log").read_text())
+
+    def test_a_timer_kamil_turned_off_stays_off_and_is_not_a_failure(self):
+        r = self.run_sh(TIMER_OFF="1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("timer OFF", r.stdout)
+        self.assertNotIn("enable", (self.tmp / "sc.log").read_text().replace("is-enabled", ""))
+
+    def test_a_failed_copy_keeps_the_working_unit(self):
+        self.assertEqual(self.run_sh().returncode, 0)
+        svc = self.units / "vp-linkedin-run-due.service"; before = svc.read_text()
+        fake = self.tmp / "bin"; fake.mkdir(); (fake / "install").write_text("#!/bin/bash\nexit 1\n"); (fake / "install").chmod(0o755)
+        r = self.run_sh(PATH=f"{fake}:{os.environ['PATH']}")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("unchanged", r.stdout)
+        self.assertEqual(svc.read_text(), before)
 
     def test_install_replaces_an_old_link_without_writing_into_the_repo(self):
         self.units.mkdir(parents=True)
@@ -54,7 +71,7 @@ class InstallUnits(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("is a link", r.stdout)
         self.assertIn("differs from the repo", r.stdout)
-        self.assertIn("not active", r.stdout)
+        self.assertIn("enabled but not active", r.stdout)
 
     def test_the_service_waits_for_the_locked_disk(self):
         svc = (ROOT / "deploy" / "vp-linkedin-run-due.service").read_text()
