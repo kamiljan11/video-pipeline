@@ -9,6 +9,7 @@ import datetime
 import importlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -206,7 +207,11 @@ class FilmCheckTest(unittest.TestCase):
                     f"film_check.research_gate.LEDGER = __import__('pathlib').Path({str(self.research)!r}); "
                     "film_check.transcript_check.check = lambda work, plan: []; "  # the fixture has no recording to hear
                     f"sys.exit(film_check.main(sys.argv[1:]))")
-        r = subprocess.run([sys.executable, "-c", env_code, str(self.d), *args, "--json"], cwd=ROOT, capture_output=True, text=True, check=False)
+        # long.music_engine looks for ACE-Step's venv: a fixture one, not this computer's (CI has none: 2026-12-09 red on PR #22)
+        venv = self.d / "ace-fixture" / ".venv" / "bin"; venv.mkdir(parents=True, exist_ok=True); (venv / "python").touch()
+        env = {**os.environ, "ACE_HOME": str(self.d / "ace-fixture")}
+        r = subprocess.run([sys.executable, "-c", env_code, str(self.d), *args, "--json"], cwd=ROOT, capture_output=True, text=True,
+                           check=False, env=env)
         rep = json.loads(r.stdout) if r.stdout.strip().startswith("[") else []
         return r, {x["id"]: x for x in rep}
 
