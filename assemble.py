@@ -17,6 +17,7 @@ from pathlib import Path
 import av_latency  # next to this script: the voice chain's own delay, taken back
 import chunks  # next to this script: stage 2 in time windows (memory flat in the number of cards)
 import color_ref  # next to this script: the wall held still (exposure, white balance)
+import cpu_budget  # next to this script: threads per heavy job (2026-12-08: 13695 tasks, oomd)
 import edl_guard  # next to this script: what an EDL may carry into an ffmpeg command line
 import framing  # next to this script: the speaker tile's tall crop (breakout)
 import gfx_types  # next to this script: where a 9:16 split card puts the face box
@@ -51,6 +52,9 @@ ENC = video_enc.choose(PROXY)  # VP_ENCODER: auto (VAAPI when the GPU is usable,
 # (2026-11-04). Two threads and a 4-frame queue: the first 300 s of that long (31 cards) peak 10.2 GB in 2:38, against
 # over 30 GB with the defaults (killed) and 10.1 GB in 4:59 with one thread.
 CARD_IN = ["-threads", "2", "-thread_queue_size", "4"]
+# pieces cut at once. Their libx264 keeps its own thread count: a fixed -threads here made the film differ from run to run
+# (tests/test_window_jobs.py, 2026-12-09: 3 different pictures in 5 runs); the tasks of 2026-12-08 were the stage-2 windows
+CUT_JOBS = 6
 seg_dir = os.path.join(out, "segs"); os.makedirs(seg_dir, exist_ok=True)
 W, H = edl.get("w", 2560), edl.get("h", 1440); fx, fy = edl.get("face", [0.5, 0.45])
 vertical = edl.get("vertical", False)
@@ -191,7 +195,7 @@ def cut(i_s):
     os.replace(dst[:-4] + ".part.mkv", dst)
     return dst
 
-with ThreadPoolExecutor(6) as ex:
+with ThreadPoolExecutor(CUT_JOBS) as ex:
     files = list(ex.map(cut, enumerate(edl["segments"])))
 lst = os.path.join(out, "concat.txt")
 # exact piece lengths in the list: .mkv keeps whole ms and the demuxer would add the rounding up piece by piece
@@ -293,7 +297,7 @@ def head_track(name, wins, size, fill):
             os.replace(dst + ".part.mkv", dst)
         return dst
 
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(CUT_JOBS) as ex:
         files = list(ex.map(cut, range(len(edl["segments"]))))
         found = set(ex.map(colour_key, files))
     if len(found) > 1:  # one track, one set of tags (see above): a mix here loses frames in stage 2
@@ -572,7 +576,8 @@ def picture_in_windows(enc: video_enc.Encoder):
     pad = TAIL_PAD
     parts, todo = [], []
     for n, w in enumerate(wins):
-        a = chunks.window_args(inputs, card_slots, aligned, fc, w, last, pad, enc.codec, "", pre=enc.pre, tail=enc.tail)
+        a = chunks.window_args(inputs, card_slots, aligned, fc, w, last, pad, enc.codec, "", pre=enc.pre, tail=enc.tail,
+                               threads=WINDOW_THREADS)
         dst = os.path.join(cdir, f"{n:03d}_{chunks.key(a)}.mkv"); a[-1] = dst + ".part.mkv"
         parts.append(dst)
         if not os.path.exists(dst):
@@ -583,6 +588,9 @@ def picture_in_windows(enc: video_enc.Encoder):
         print(f"assemble: window {n + 1}/{len(wins)} frames {w[0]}-{w[1] if w[1] is not None else 'end'}", flush=True)
         subprocess.run(a, check=True)
         os.replace(a[-1], dst)
+    cap = chunks.cgroup_memory_max()
+    print(f"assemble: {WINDOW_JOBS} window(s) at once, {WINDOW_THREADS} threads each"
+          f" (unit MemoryMax {f'{cap / 2**30:.0f} GB' if cap else 'none'})", flush=True)
     with ThreadPoolExecutor(max(1, min(WINDOW_JOBS, len(todo)))) as ex:  # VP_WINDOW_JOBS windows at once
         futs = [ex.submit(make, j) for j in todo]
         try:
@@ -618,7 +626,11 @@ subprocess.run(aargs, check=True)
 # one run (~100 card inputs) reached 41.7 GB anon and was killed at its 40 GB cap (2026-11-14 21:04)
 CHUNK = float(os.environ.get("VP_CHUNK_S", chunks.CHUNK_S))  # the same window length for the one-run test and the windows
 # VP_WINDOW_JOBS: windows made at once (chunks.DEFAULT_JOBS; 1 = one by one as before); measure: docs/gpu-2026-11-28.md
-WINDOW_JOBS = chunks.jobs(os.environ.get("VP_WINDOW_JOBS"))
+WINDOW_JOBS = chunks.fit_memory(chunks.jobs(os.environ.get("VP_WINDOW_JOBS")), chunks.cgroup_memory_max())
+# threads of each window: the heavy budget shared by the default number of windows, the same whatever VP_WINDOW_JOBS says,
+# because libx264 with another thread count makes another (bit-different) picture: windows made 1 or 3 at a time must give
+# the same film (tests/test_window_jobs.py). Capped, not ffmpeg's one-per-core per window (2026-12-08: 13695 tasks, oomd)
+WINDOW_THREADS = cpu_budget.per_job(chunks.DEFAULT_JOBS)
 
 
 def picture(enc: video_enc.Encoder) -> None:
