@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PAGES_MAX, SHOT_TIMEOUTS, pageCount, shot } from '../pace_lib.mjs';
+import { PAGES_MAX, SHOT_TIMEOUTS, behindTimeoutMs, diskWithRoom, pageCount, shot } from '../pace_lib.mjs';
 
 test('pages follow the free cores, 1..PAGES_MAX', () => {
   assert.equal(pageCount(32, 4), PAGES_MAX);   // idle laptop: 7 -> capped at 6
@@ -86,4 +86,21 @@ test('one browser per two pages, stills in one', async () => {
   assert.equal(browsersFor(6), 3);
   assert.equal(browsersFor(10), 5);
   assert.equal(browsersFor(10, true), 1);
+});
+
+test('behind.py gets time for its frames, never under 30 min (2026-12-08: 2386 s > the old 1800 s)', () => {
+  assert.equal(behindTimeoutMs([{ dur: 5 }]), 1800 * 1000);                          // no behind card: the floor
+  assert.equal(behindTimeoutMs([{ dur: 3.6, behind: true }]), 1800 * 1000);            // 108 frames, small
+  const long = Array.from({ length: 18 }, () => ({ dur: 3.6, behind: true }));          // ~1944 frames like the long
+  assert.equal(behindTimeoutMs(long), Math.ceil(18 * 3.6 * 30 * 2.5) * 1000);
+  assert.ok(behindTimeoutMs(long) > 2386 * 1000);
+  assert.equal(behindTimeoutMs(long, { BEHIND_TIMEOUT_S: '7200' }), 7200 * 1000);
+});
+
+test('the disk gate names a disk where the cards fit', () => {
+  const GB = 1024 ** 3;
+  const c = [{ dir: '/dane', freeBytes: 21 * GB }, { dir: '/home/x/.cache/vp-gfx', freeBytes: 69 * GB }];
+  assert.equal(diskWithRoom(600, false, c).dir, '/home/x/.cache/vp-gfx');   // 600 s full = ~35 GB
+  assert.equal(diskWithRoom(60000, false, c), null);
+  assert.equal(diskWithRoom(60, false, c).dir, '/dane');
 });

@@ -15,7 +15,7 @@ import { camKeyframes, colFollow, frameStops, pieceTimes, resolveExtends, scene,
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
 import { esc, icon, prose } from './html_lib.mjs';
-import os from 'os'; import { browsersFor, cardSeconds, diskCheck, freshCard, movArgs, movKey, pageCount, shot } from './pace_lib.mjs';
+import os from 'os'; import { behindTimeoutMs, browsersFor, cardSeconds, diskCheck, diskWithRoom, freshCard, movArgs, movKey, pageCount, shot } from './pace_lib.mjs';
 import { chapHtml, checkCard, listHtml, lowerHtml, noteHtml, paperLook, usesCardsLib } from './cards_lib.mjs';
 const [specFile, outDir, mode, ...only] = process.argv.slice(2);
 const STILLS = mode === '--stills';
@@ -385,7 +385,15 @@ if (!STILLS) {
   const todo = specs.filter(sp => !fresh(sp, keyFor(sp))), st = fs.statfsSync(outDir);
   const d = diskCheck(cardSeconds(todo), DRAFT, st.bavail * st.bsize);
   console.log(`gfx disk: ${todo.length} cards to draw, ~${d.need} GB${DRAFT ? ' (draft)' : ''}, ${d.free} GB free`);
-  if (!d.ok) { console.error(`FAILED gfx disk: ${todo.length} cards need ~${d.need} GB, ${d.free} GB free leaves under the 15 GB kept free (free space or DRY=1 drafts)`); await browser.close(); process.exit(1); }
+  if (!d.ok) {
+    // another disk with room (GFX_DISKS, ':'-separated; default the home cache): named with the move, never moved silently
+    const cands = (process.env.GFX_DISKS ?? path.join(os.homedir(), '.cache', 'vp-gfx')).split(':').filter(Boolean).flatMap(dir => {
+      try { fs.mkdirSync(dir, { recursive: true }); const s = fs.statfsSync(dir); return [{ dir, freeBytes: s.bavail * s.bsize }]; } catch { return []; }
+    });
+    const alt = diskWithRoom(cardSeconds(todo), DRAFT, cands);
+    const hint = alt ? `${alt.dir} has ${Math.round(alt.freeBytes / 1024 ** 3)} GB: mv ${outDir} ${alt.dir}/ && ln -s ${alt.dir}/${path.basename(outDir)} ${outDir}` : 'free space or DRY=1 drafts';
+    console.error(`FAILED gfx disk: ${todo.length} cards need ~${d.need} GB, ${d.free} GB free leaves under the 15 GB kept free (${hint})`); await browser.close(); process.exit(1);
+  }
 }
 // pages from the free cores (gfx/pace_lib.mjs): another job's load means fewer pages, not 30 s timeouts on all of them
 const PAGES = pageCount(os.cpus().length, os.loadavg()[0], process.env.GFX_PAGES ?? '');
@@ -399,6 +407,7 @@ await Promise.all(pool.map(b => b.close()));
 if (!STILLS && specs.some(sp => sp.behind)) {
   const PY = path.join(VP, 'matte', '.venv', 'bin', 'python');
   if (!fs.existsSync(PY)) { console.error('FAILED gfx: "behind" cards need matte/.venv (README: text behind the speaker)'); process.exit(1); }
-  try { execFileSync(PY, [path.join(VP, 'behind.py'), specFile, outDir], { stdio: 'inherit', timeout: 1800000 }); }
-  catch (e) { console.error(`FAILED gfx: behind.py ${e.status ?? e.message}`); process.exit(1); }
+  const tmo = behindTimeoutMs(specs, process.env);  // 1800 s fixed was under the 2026-12-08 long's 2386 s
+  try { execFileSync(PY, [path.join(VP, 'behind.py'), specFile, outDir], { stdio: 'inherit', timeout: tmo }); }
+  catch (e) { console.error(`FAILED gfx: behind.py ${e.status ?? e.message} (limit ${tmo / 1000} s, BEHIND_TIMEOUT_S)`); process.exit(1); }
 }

@@ -55,6 +55,20 @@ export function diskCheck(seconds, draft, freeBytes, keepGb = DISK_KEEP_GB) {
   return { need: Math.round(need * 10) / 10, free: Math.round(free * 10) / 10, ok: seconds <= 0 || free - need >= keepGb };
 }
 
+// ms behind.py may take for the "behind" cards: 2.5 s per frame (2026-12-08 long: 1878 frames in 2386 s = 1.27 s/frame,
+// over the old fixed 1800 s), never under 30 min; BEHIND_TIMEOUT_S overrides
+export function behindTimeoutMs(specs, env = {}, fps = 30) {
+  if (env.BEHIND_TIMEOUT_S && Number(env.BEHIND_TIMEOUT_S) > 0) return Number(env.BEHIND_TIMEOUT_S) * 1000;
+  const frames = specs.filter(sp => sp.behind).reduce((a, sp) => a + (sp.dur || 0) * fps, 0);
+  return Math.max(1800, Math.ceil(frames * 2.5)) * 1000;
+}
+
+// the first of the candidate disks ({dir, freeBytes}) where the cards fit with DISK_KEEP_GB left, or null: named in the
+// refusal so the gfx folder can be moved there (2026-12-08 00:41: the gate stopped on ~/Dane while / had room)
+export function diskWithRoom(seconds, draft, candidates, keepGb = DISK_KEEP_GB) {
+  return candidates.find(c => diskCheck(seconds, draft, c.freeBytes, keepGb).ok) ?? null;
+}
+
 // seconds of card a list of specs will write: a behind card twice (its front copy stays)
 export const cardSeconds = specs => specs.reduce((a, sp) => a + (sp.dur || 0) * (sp.behind ? 2 : 1), 0);
 
