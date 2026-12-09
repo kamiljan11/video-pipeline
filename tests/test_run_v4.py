@@ -208,7 +208,8 @@ class RunV4GateTest(unittest.TestCase):
         # post_checks run at once: which checks ran is fixed, their order across jobs is not (pg-review round 2 code-1, a race);
         # inside the sound job the order is fixed
         mine = {"smooth_check.py", "sync_check.py"}  # lips/words jobs run beside them: keep only these checks' calls
-        after = [c for c in calls[calls.index("av_check.py") + 1:] if c in mine or c.startswith("sound_seen")][:6]
+        # anchor on assemble, not av_check: av_check is one of the parallel jobs too (CI 2026-12-09: sound_seen logged before it)
+        after = [c for c in calls[calls.index("assemble.py") + 1:] if c in mine or c.startswith("sound_seen")][:6]
         self.assertCountEqual(after, ["smooth_check.py", "sound_seen.py", "sound_seen:key", "sound_seen.py", "sound_seen:same", "sync_check.py"])
         self.assertEqual([c for c in after if c.startswith("sound_seen")], ["sound_seen.py", "sound_seen:key", "sound_seen.py", "sound_seen:same"])
         self.assertIn("FAILED sync_check x", render)
