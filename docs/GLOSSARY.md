@@ -199,9 +199,11 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **trzy stany longa** — tylko on (face), osobny ekran (screen), on + rzeczy obok (beside); udział każdego w pasmach dla filmu i każdej tercji (`long.layout_balance`).
 - **named screen** — repo, strona albo narzędzie, które nazywa; wpis `bible.json` `screens` {"say": regex, "what"} musi mieć kartę web albo zrzut w 5 s od słowa (`long.named_screens`).
 - **write-on** — tekst cytatu / posta pisze się sam na ekranie (`scene_check` unwritten); `write: false` tylko z `write_why`.
-| zdublowana klatka w ruchu | klatka nagrania równa (albo prawie) następnej, gdy obraz się rusza: telefon gubi klatkę i powtarza poprzednią; liczy `smooth_check.doubled`, przed montażem `ingest_check.py` (ADR-0048) |
-| rough cut (`rough.mkv`) | sklejone kawałki nagrania przed grafiką (stage 1); obraz końcowy rysuje stage 2 |
-| kawałek (piece, `segs/`) | jeden wycięty fragment nagrania w `render/<film>/segs`; nazwa niesie czasy, kadr i klucz treści nagrania `_s<klucz>` (ADR-0047); `_pv` = szybki kawałek podglądu panelu |
-| okno (window) | odcinek stage 2 renderowany osobno i sklejany (`chunks.py`); ile naraz = `fit_memory` wg `MemoryMax` jednostki (ADR-0046) |
-| klucz treści | `ingest_check.content_key`: rozmiar + 3 próbki po 8 MB; kopia pliku = ten sam klucz, naprawione nagranie = nowy |
-| preflight dipów | `words_check.py mix`: każde wypowiedziane słowo ≥ 10 dB nad muzyką+sfx, z grafu audio przed obrazem |
+
+## Render: wejście, kawałki, okna (2026-12-09)
+- **zdublowana klatka w ruchu** — klatka nagrania równa (albo prawie) następnej, gdy obraz się rusza: telefon gubi klatkę i powtarza poprzednią; liczy `smooth_check.doubled`, przed montażem `ingest_check.py` (ADR-0048)
+- **rough cut (`rough.mkv`)** — sklejone kawałki nagrania przed grafiką (stage 1); obraz końcowy rysuje stage 2
+- **kawałek (piece, `segs/`)** — jeden wycięty fragment nagrania w `render/<film>/segs`; nazwa niesie czasy, kadr i klucz treści nagrania `_s<klucz>` (ADR-0047); `_pv` = szybki kawałek podglądu panelu
+- **okno (window)** — odcinek stage 2 renderowany osobno i sklejany (`chunks.py`); ile naraz = `fit_memory` wg `MemoryMax` jednostki (ADR-0046)
+- **klucz treści** — `ingest_check.content_key`: rozmiar + 3 próbki po 8 MB; kopia pliku = ten sam klucz, naprawione nagranie = nowy
+- **preflight dipów** — `words_check.py mix`: każde wypowiedziane słowo ≥ 10 dB nad muzyką+sfx, z grafu audio przed obrazem
