@@ -352,7 +352,7 @@ def _encode(cid: str, front: Path, tmp: Path, key: str, n: int, size: tuple[int,
     w, h = size
     with subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(front), "-f", "rawvideo", "-pix_fmt", "rgba", "-"], stdout=subprocess.PIPE) as dec, \
          subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}", "-framerate", str(FPS),
-                           "-i", "-", "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le",
+                           "-i", "-", "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-qscale:v", "4",  # ADR-0045
                            "-metadata", f"comment={MARK}{key}", str(tmp)], stdin=subprocess.PIPE) as enc:
         assert dec.stdout is not None and enc.stdin is not None
         src, sink = dec.stdout, enc.stdin
