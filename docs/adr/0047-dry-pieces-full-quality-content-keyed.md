@@ -17,7 +17,7 @@ full render does as little as possible after a passed dry run; (4) the dry run s
 | No coarse piece in a film (30 %) | 5 | 5: only the panel's `--proxy` cuts quick pieces, named `_pv` | 5 |
 | Full render does little (25 %) | 1: cuts everything again | 4: joins the dry run's pieces, then stage 2 | 5 |
 | Dry stays quick (15 %) | 5 | 4: stage 1 ~2x (60 s of the 2K recording: 6.9 s -> 13.9 s, 193 -> 252 MB) | 1: a full render |
-| **Suma wazona** | 3.10 | 4.60 | 3.20 |
+| **Suma wazona** | 3.10 | 4.60 | 3.50 |
 
 **Decyzja:** B. `assemble.py`: `SEG_PROXY` (panel `--proxy` only) picks the quick piece encode, the dry run cuts with the
 full render's `SEG_ENC`; every piece name ends `_s<8 hex of the recording's content key>` (+ `_pv` for a preview piece).

@@ -18,7 +18,7 @@ goes first; (3) the same picture whatever the parallelism (a film is re-made fro
 | Render goes first (30 %) | 1 | 5: Claude scope `ManagedOOMPreference=avoid`, vp-* `OOMScoreAdjust=800` | 1 |
 | Same picture (20 %) | 5 | 5: window threads fixed per machine, not per job count | 5 |
 | Speed (15 %) | 4 | 4: 2 windows when the unit has room (>= 32 GB) | 2: ~2x slower stage 2 |
-| **Suma wazona** | 2.45 | 4.85 | 3.35 |
+| **Suma wazona** | 2.60 | 4.85 | 3.35 |
 
 **Decyzja:** B.
 - `chunks.fit_memory`: a unit capped at >= 16 GB (a long's render) runs `(MemoryMax - 4 GB) // 14 GB` windows at once, at
