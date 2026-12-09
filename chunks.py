@@ -46,13 +46,23 @@ LONG_UNIT_GB = 16  # a unit capped at this or more is a long's render: WINDOW_GB
 
 
 def cgroup_memory_max(cgroup_file: str = "/proc/self/cgroup", root: str = "/sys/fs/cgroup") -> int | None:
-    """MemoryMax of the unit this process runs in (cgroup v2 memory.max), in bytes; None without a cap or outside cgroup v2"""
+    """the tightest MemoryMax over this process's cgroup and every parent up to the root (cgroup v2 memory.max), in bytes;
+    None without a cap or outside cgroup v2. Parents too (pg-review 2026-12-09): a cap on the slice or unit above the leaf
+    the process sits in (a sub-scope, a delegated child) bounds it just the same"""
     try:
         rel = next(ln.split("::", 1)[1].strip() for ln in Path(cgroup_file).read_text().splitlines() if ln.startswith("0::"))
-        raw = (Path(root) / rel.lstrip("/") / "memory.max").read_text().strip()
     except (OSError, StopIteration, IndexError):
         return None
-    return None if raw == "max" else int(raw)
+    caps, d = [], Path(rel.strip("/"))
+    while True:
+        try:
+            raw = (Path(root) / d / "memory.max").read_text().strip()
+            if raw != "max": caps.append(int(raw))
+        except (OSError, ValueError):
+            pass  # the root has no memory.max; a level without the controller says nothing
+        if d == Path("."): break
+        d = d.parent
+    return min(caps) if caps else None
 
 
 def fit_memory(jobs_wanted: int, mem_max: int | None, window_gb: float = WINDOW_GB, reserve_gb: float = RESERVE_GB) -> int:

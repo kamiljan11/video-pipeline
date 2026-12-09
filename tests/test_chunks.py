@@ -92,6 +92,15 @@ class FitMemory(unittest.TestCase):
             self.assertIsNone(C.cgroup_memory_max(str(cg), str(root)))
             self.assertIsNone(C.cgroup_memory_max(str(root / "missing"), str(root)))
 
+    def test_a_cap_on_a_parent_counts(self):  # pg-review 2026-12-09 code-3: the leaf said "max" under a capped unit
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t); leaf = root / "user.slice" / "vp-long.service" / "work"; leaf.mkdir(parents=True)
+            (leaf / "memory.max").write_text("max\n")
+            (leaf.parent / "memory.max").write_text(f"{28 * 2**30}\n")
+            (root / "user.slice" / "memory.max").write_text(f"{40 * 2**30}\n")
+            cg = root / "cgroup"; cg.write_text("0::/user.slice/vp-long.service/work\n")
+            self.assertEqual(C.cgroup_memory_max(str(cg), str(root)), 28 * 2**30)  # the tightest on the way up
+
 
 class WindowArgs(unittest.TestCase):
     def setUp(self):
