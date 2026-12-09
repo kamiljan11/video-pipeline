@@ -43,6 +43,7 @@ from edl_guard import (  # next to this script, as in assemble.py
     shape_ok,
 )
 
+CARD_QSCALE = 4  # ProRes 4444 quality of the cards, same number as gfx/pace_lib.mjs CARD_QSCALE (ADR-0049; a test holds them equal)
 VP = Path(__file__).resolve().parent
 MODEL = VP / "matte" / "models" / "rvm_resnet50_fp32.onnx"
 MODEL_SHA = "25db300fcb6ee27f941a1b52c97856e8d1f13c7f35817f81a612f89af0e8a85c"  # GitHub PeterL1n/RobustVideoMatting v1.0.0
@@ -352,7 +353,7 @@ def _encode(cid: str, front: Path, tmp: Path, key: str, n: int, size: tuple[int,
     w, h = size
     with subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(front), "-f", "rawvideo", "-pix_fmt", "rgba", "-"], stdout=subprocess.PIPE) as dec, \
          subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}", "-framerate", str(FPS),
-                           "-i", "-", "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-qscale:v", "4",  # ADR-0049
+                           "-i", "-", "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-qscale:v", str(CARD_QSCALE),  # ADR-0049
                            "-metadata", f"comment={MARK}{key}", str(tmp)], stdin=subprocess.PIPE) as enc:
         assert dec.stdout is not None and enc.stdin is not None
         src, sink = dec.stdout, enc.stdin
