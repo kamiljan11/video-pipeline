@@ -48,6 +48,24 @@ class PublishCheck(unittest.TestCase):
                      "k1/linkedin.json neither in the queue nor published", "not seen live"):
             self.assertIn(want, bad)
 
+    def test_bad_values_and_a_broken_queue_are_named_failures(self):
+        """pg-review 2026-12-09: pairs "three" raised ValueError, a list publish.json AttributeError, a broken queue line was
+        skipped and showed up as a missing post"""
+        self.pub["ab_test"]["pairs"] = "three"
+        self.assertTrue(any("ab_test.pairs" in b for b in self.check()))
+        (self.out / "publish.json").write_text("[]")
+        self.assertIn("not an object", pc.problems(self.out, self.queue)[0])
+        self.pub["ab_test"]["pairs"] = 3
+        with self.queue.open("a") as f: f.write("{broken\n")
+        bad = self.check()
+        self.assertTrue(any("queue.jsonl:2 is not JSON" in b for b in bad), bad)
+
+    def test_a_relative_or_linked_spec_path_is_the_same_post(self):
+        link = self.d / "posty_link"; link.symlink_to(self.d / "posty")
+        self.pub["linkedin"][0] = str(link / "p1" / "linkedin.json")
+        self.pub["yt_posts"][0]["linkedin"] = str(link / "p1" / "linkedin.json")
+        self.assertEqual(self.check(), [])
+
     def test_a_post_without_its_linkedin_pair(self):
         self.pub["yt_posts"][0]["linkedin"] = ""
         self.assertTrue(any("is not in the linkedin list" in b for b in self.check()))

@@ -34,16 +34,23 @@ def instant(s: str) -> datetime.datetime | None:
     return t if t.tzinfo else None  # a time without a zone is not one instant
 
 
+def norm(spec: str) -> str:
+    """one name per spec file: linkedin.py queues resolved paths, publish.json may hold a relative or linked one"""
+    return str(Path(spec).expanduser().resolve())
+
+
 def queued(queue: Path = QUEUE) -> dict[str, str]:
-    """spec path -> "when" of every item in the LinkedIn queue"""
+    """spec path (resolved) -> "when" of every item in the LinkedIn queue; a broken line raises ValueError naming it, as
+    linkedin.read_queue stops on one (pg-review 2026-12-09: it was skipped and showed up as a missing post)"""
     if not queue.is_file(): return {}
     out = {}
-    for line in queue.read_text(encoding="utf-8").splitlines():
+    for n, line in enumerate(queue.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip(): continue
         try:
             it = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(it, dict) and it.get("spec"): out[str(it["spec"])] = str(it.get("when", ""))
+        except ValueError as e:
+            raise ValueError(f"{queue}:{n} is not JSON ({e})") from e
+        if isinstance(it, dict) and it.get("spec"): out[norm(str(it["spec"]))] = str(it.get("when", ""))
     return out
 
 
@@ -54,13 +61,18 @@ def problems(out: Path, queue: Path = QUEUE) -> list[str]:
         pub = json.loads(p.read_text(encoding="utf-8"))
     except ValueError as e:
         return [f"{p.name} is not JSON ({e})"]
+    if not isinstance(pub, dict): return [f"{p.name} is not an object: see the shape in publish_check.py"]
     bad = []
     if not (pub.get("youtube") or {}).get("video_id"): bad.append("youtube.video_id missing: the long is not uploaded")
     ab = pub.get("ab_test") or {}
-    if int(ab.get("pairs") or 0) < AB_PAIRS: bad.append(f"ab_test.pairs {ab.get('pairs', 0)} < {AB_PAIRS} (YT Studio: Test & Compare, title + thumbnail)")
+    pairs = ab.get("pairs", 0)
+    if not isinstance(pairs, int) or pairs < AB_PAIRS: bad.append(f"ab_test.pairs {ab.get('pairs', 0)} < {AB_PAIRS} (YT Studio: Test & Compare, title + thumbnail)")
     if not ab.get("proof") or not (out / ab["proof"]).is_file(): bad.append("ab_test.proof: no screenshot of the set A/B test")
-    q = queued(queue)
-    specs = [str(s) for s in pub.get("linkedin") or []]
+    try:
+        q = queued(queue)
+    except ValueError as e:
+        return [*bad, f"linkedin queue: {e} (linkedin.py stops on it too)"]
+    specs = [norm(str(s)) for s in pub.get("linkedin") or []]
     if not specs: bad.append("linkedin: no post listed (the queue is not filled)")
     for s in specs:
         if s not in q and not (Path(s).parent / "linkedin.published.json").is_file():
@@ -68,7 +80,7 @@ def problems(out: Path, queue: Path = QUEUE) -> list[str]:
     posts = pub.get("yt_posts") or []
     if not posts: bad.append("yt_posts: no YouTube post scheduled")
     for y in posts:
-        name, t, li = y.get("id", "?"), instant(str(y.get("at", ""))), str(y.get("linkedin") or "")
+        name, t, li = y.get("id", "?"), instant(str(y.get("at", ""))), norm(str(y["linkedin"])) if y.get("linkedin") else ""
         if t is None: bad.append(f"yt_posts {name}: 'at' {y.get('at')!r} is not a time with a zone"); continue
         if li not in specs: bad.append(f"yt_posts {name}: its LinkedIn post {li or '(none)'} is not in the linkedin list"); continue
         if li in q and instant(q[li]) != t: bad.append(f"yt_posts {name}: {y['at']} != its LinkedIn time {q[li]}")
