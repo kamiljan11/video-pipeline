@@ -104,6 +104,13 @@ class Repair(unittest.TestCase):
                 self.assertEqual(ic.repair(rec, fixed), 0)
                 after = ic.scan(fixed)
                 self.assertEqual(after["in_motion"], 0)
+                # a failed remux leaves nothing at the final path (pg-review round 2 code-4)
+                real, half = subprocess.run, w / "half.mp4"
+                def failing_mux(cmd, *a, **k):
+                    return subprocess.CompletedProcess(cmd, 1) if "+faststart" in cmd else real(cmd, *a, **k)
+                with mock.patch.object(ic.subprocess, "run", failing_mux):
+                    self.assertEqual(ic.repair(rec, half), 1)
+                self.assertFalse(half.exists())
                 self.assertEqual(after["frames"], rep["frames"])
                 self.assertTrue(after["audio"])
                 self.assertEqual(ic.verdict(after)[0], [])

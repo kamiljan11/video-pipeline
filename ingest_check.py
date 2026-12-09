@@ -23,6 +23,7 @@ The scan is cached in ~/.cache/vp-ingest/<content key>.json (key = size + sha256
 costs nothing on a recording seen before and a changed recording is never judged by an old scan.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -59,7 +60,8 @@ def _rule_version() -> str:
     """the scan cache's version: the rule's numbers and the code of the functions the counts come from, so tuning any of
     them reads every recording again (pg-review 2026-12-09: a hand-bumped number was easy to forget)"""
     import inspect
-    src = "".join(inspect.getsource(f) for f in (copies, smooth_check.changes, smooth_check.doubled))
+    src = "".join(inspect.getsource(f) for f in (copies, smooth_check.changes, smooth_check.doubled, smooth_check.grey,
+                                                  smooth_check.uneven))
     return hashlib.sha256(f"{NEAR_ABS}|{NEAR_RATIO}|{smooth_check.FLAT}|{src}".encode()).hexdigest()[:12]
 
 
@@ -166,17 +168,22 @@ def repair(src: Path, out: Path, frames: "list[int] | None" = None) -> int:
             frame = cur
             if k in fix and prev is not None and nxt is not None:
                 frame = flowmid.mid(prev, nxt, w, h); done += 1
-            enc.stdin.write(frame.tobytes())
+            try:
+                enc.stdin.write(frame.tobytes())
+            except BrokenPipeError:  # the encoder died: stop reading, its rc is named below
+                dec.kill(); break
             prev, cur, nxt, k = cur, nxt, read(), k + 1
-        enc.stdin.close()
+        with contextlib.suppress(BrokenPipeError):
+            enc.stdin.close()
         if enc.wait() or dec.wait():
             print(f"FAIL repair: encoder rc={enc.returncode} decoder rc={dec.returncode}", file=sys.stderr); return 1
         offset = info["v_start"] - (info["a_start"] or 0.0)  # the video's start against the sound, as recorded
         mux = ["ffmpeg", "-v", "error", "-y", "-itsoffset", f"{offset:.6f}", "-i", str(raw), "-i", str(src),
                "-map", "0:v", *(["-map", "1:a", "-c:a", "copy"] if info["audio"] else []), "-c:v", "copy",
-               "-movflags", "+faststart", str(out)]
+               "-movflags", "+faststart", "-f", "mp4", str(part := Path(tmp) / "out.mp4.part")]
         if subprocess.run(mux, check=False).returncode:
-            print("FAIL repair: remux", file=sys.stderr); return 1
+            print("FAIL repair: remux (nothing written at the final path)", file=sys.stderr); return 1
+        os.replace(part, out)  # same filesystem (tmp sits in out.parent): a half file never lands at the final path
     print(f"ingest_check repair: {k} frames, {done} replaced, video offset {offset:+.3f} s -> {out}")
     return 0
 
