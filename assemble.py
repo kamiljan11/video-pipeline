@@ -203,6 +203,28 @@ Path(lst).write_text(timeline.concat_list([os.path.abspath(p) for p in files], [
 rough = os.path.join(out, "rough.mkv")
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", rough], check=True)
 
+
+class RoughCheckFailed(Exception):
+    """smooth_check on rough.mkv failed: the recording or the cut doubles frames; no encoder fallback can fix that"""
+
+
+# smooth_check on the rough cut while stage 2 draws (2026-12-08: 5 full 2K renders learned of the phone's doubled frames
+# only at the end; the night's own early check on rough.mkv found 0 in 62404 frames in minutes). VP_ROUGH_SMOOTH=off: none
+ROUGH_LOG = os.path.join(out, "rough_smooth.log")
+EARLY = None
+if os.environ.get("VP_ROUGH_SMOOTH", "on") != "off":
+    with open(ROUGH_LOG, "w") as _log:
+        EARLY = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "smooth_check.py"),
+                                  rough, "--doubled-only"], stdout=_log, stderr=subprocess.STDOUT)
+
+
+def rough_check(wait: bool = False) -> None:
+    """raise RoughCheckFailed once the early check has failed; wait=True: wait for it first"""
+    if EARLY is None or (not wait and EARLY.poll() is None):
+        return
+    if EARLY.wait():
+        raise RoughCheckFailed(f"smooth_check on rough.mkv failed ({ROUGH_LOG}): " + Path(ROUGH_LOG).read_text().strip()[-400:])
+
 # 16:9 picture-in-picture (cards in gfx_types.PIP): the face cam window is cut from the recording itself, one square per
 # piece around that piece's head (gfx_types.pip_window), not from the zoomed picture. The old crop sat on the film-wide face
 # point of the zoomed frame, so a punch-in or a head off the middle went into the window as on the full screen (Kamil
@@ -596,6 +618,7 @@ def picture_in_windows(enc: video_enc.Encoder):
         try:
             for f in as_completed(futs):
                 f.result()  # the first failed window raises here (CalledProcessError), as in the one-by-one loop
+                rough_check()  # a failed early check stops the windows not started yet
         except BaseException:
             for f in futs:
                 f.cancel()  # windows not started yet are dropped; the ones running finish (kept by key for a rerun)
@@ -654,6 +677,7 @@ except (subprocess.CalledProcessError, SystemExit) as e:
     print(f"assemble: video encoder {video_enc.describe(ENC)} (fallback)", flush=True)
     Path(out, "assemble.args.json").write_text(json.dumps(picture_args(ENC), ensure_ascii=False, indent=0))
     picture(ENC)
+rough_check(wait=True)  # before the film is put together: a doubled rough cut is never a finished film
 subprocess.run(margs, check=True)
 os.remove(vpart); os.remove(apart)
 if "master" in edl and (DRY or not PROXY):  # the whole mix to its loudness and true peak (master_audio.py, plan "master", {} = defaults); previews stay quick

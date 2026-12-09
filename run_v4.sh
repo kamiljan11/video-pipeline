@@ -43,6 +43,31 @@ sound_pass() {
   [ "${DRY:-}" = 1 ] && [ -n "$SND" ] && python3 $VP/sound_seen.py pass . "$1" "$SND" >> "$R/render.log" 2>&1
   return 0
 }
+# post_checks: the checks of a finished film run AT ONCE, each its own process (2026-12-08: after assemble they ran one after
+# another on 1 of 32 cores, ffprobe of every frame alone 9+ min). The marks go to timeline.log in a fixed order before each
+# starts; words + music stay one job (music_check reads what words passed). Every check runs to its end, all failures logged
+post_checks() {
+  local n=$1 f=$2 rc=0 p; local -a pids=()
+  tl "check av $n"
+  { python3 $VP/av_check.py "$R/$n/$f" --ref "$R/$n/rough.mkv" >> "$R/render.log" 2>&1 || { echo "FAILED av_check $n" >> "$R/render.log"; exit 1; }; } &
+  pids+=($!)
+  tl "check smooth $n"
+  { $PY $VP/smooth_check.py "$R/$n/$f" >> "$R/render.log" 2>&1 || { echo "FAILED smooth_check $n" >> "$R/render.log"; exit 1; }; } &
+  pids+=($!)
+  sound_key "$n" "$R/$n/$f"
+  if [ "$SAME" != 1 ]; then
+    tl "check sync $n"
+    { python3 $VP/sync_check.py edl_$n.json "$R/$n/rough.mkv" >> "$R/render.log" 2>&1 || { echo "FAILED sync_check $n" >> "$R/render.log"; exit 1; }; } &
+    pids+=($!)
+  fi
+  tl "check lips $n"
+  { lips_ok "$n" "$R/$n/$f" || exit 1; } &
+  pids+=($!)
+  if [ "$SAME" != 1 ]; then { words_ok "$n" "$R/$n/$f" && music_ok "$n" "$form" || exit 1; } & pids+=($!); fi
+  for p in "${pids[@]}"; do wait "$p" || rc=1; done
+  [ $rc -eq 0 ] && [ "$SAME" != 1 ] && sound_pass "$n"
+  return $rc
+}
 cd "$WORK" || { echo "run_v4: no work folder $WORK" >&2; exit 2; }
 # timeline.log in the work folder: when each stage of each film started, so a film's hours are measured, not guessed
 # (Kamil 2026-11-10 "ile czasu mniej zejdzie"; watch_render.py reads it for a stalled run too)
@@ -187,12 +212,7 @@ for n in "$@"; do
   python3 $VP/disk_room.py need edl_$n.json "$R/$n" >> "$R/render.log" 2>&1 || { echo "FAILED disk_room $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   tl assemble "$n"
   if nice -n 15 python3 $VP/assemble.py edl_$n.json "$R/$n" "${dry[@]}" >> "$R/render.log" 2>&1 && tl checks "$n" && preview "$n" "$f" \
-    && { tl "check av $n"; python3 $VP/av_check.py "$R/$n/$f" --ref "$R/$n/rough.mkv" >> "$R/render.log" 2>&1 || { echo "FAILED av_check $n" >> "$R/render.log"; false; }; } \
-    && { tl "check smooth $n"; $PY $VP/smooth_check.py "$R/$n/$f" >> "$R/render.log" 2>&1 || { echo "FAILED smooth_check $n" >> "$R/render.log"; false; }; } \
-    && sound_key "$n" "$R/$n/$f" \
-    && { [ "$SAME" = 1 ] || { tl "check sync $n"; python3 $VP/sync_check.py edl_$n.json "$R/$n/rough.mkv" >> "$R/render.log" 2>&1 || { echo "FAILED sync_check $n" >> "$R/render.log"; false; }; }; } \
-    && tl "check lips $n" && lips_ok "$n" "$R/$n/$f" \
-    && { [ "$SAME" = 1 ] || { words_ok "$n" "$R/$n/$f" && music_ok "$n" "$form" && sound_pass "$n"; }; } \
+    && post_checks "$n" "$f" \
     && { [ "${DRY:-}" = 1 ] || { mv "$R/$n/$f" "$OUT/$f.part" && mv "$OUT/$f.part" "$OUT/$f"; }; }; then
     if [ "${DRY:-}" = 1 ]; then  # the small film is not a film: nothing goes to OUT, no stamp; the record opens the full render
       rm -f "$R/$n/$f"

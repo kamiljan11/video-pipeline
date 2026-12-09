@@ -11,8 +11,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STUB = """import os, sys
+STUB = """import os, sys, time
 name = os.path.basename(sys.argv[0])
+if os.environ.get("SLOW_" + name.split(".")[0]): time.sleep(float(os.environ["SLOW_" + name.split(".")[0]]))
 log = os.environ["RUNV4_LOG"]
 open(log, "a").write(name + "\\n")
 plan = name == "words_check.py" and sys.argv[1:2] == ["plan"]  # the preflight before assemble fails on its own switch
@@ -79,6 +80,17 @@ class RunV4GateTest(unittest.TestCase):
                            env={**os.environ, "RUNV4_LOG": str(log), **env}, capture_output=True, text=True)
         self.assertEqual(r.returncode, rc, r.stderr)
         return (self.vp / "render" / "render.log").read_text(), log.read_text().split() if log.exists() else []
+
+    def test_post_render_checks_run_at_once_and_all_failures_are_named(self):
+        """2026-12-08: the checks after assemble ran one by one on 1 of 32 cores; now in parallel, each to its end"""
+        t0 = time.monotonic()
+        self.run_v4(rc=0, SLOW_av_check="2", SLOW_smooth_check="2", SLOW_lip_check="2")
+        self.assertLess(time.monotonic() - t0, 5.5)  # 3 x 2 s one after another would be >= 6 s
+        self.run_v4(rc=1, FAIL_av_check="1", FAIL_smooth_check="1")
+        log = (self.vp / "render" / "render.log").read_text()
+        self.assertIn("FAILED av_check x", log)
+        self.assertIn("FAILED smooth_check x", log)  # not hidden behind the first failure
+        self.assertNotIn("DONE x", log.split("FAILED av_check x")[-1])
 
     def test_bad_recording_stops_the_film_before_any_edit(self):
         """ingest_check (2026-12-08: the phone doubled 8 % of the frames): a refused recording stops the film before

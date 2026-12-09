@@ -65,13 +65,16 @@ def uneven(ts: list[float], fps: float) -> list[float]:
 
 
 def probe(path: str) -> tuple[float, list[float], list[int]]:
-    """-> (fps, frame times, keyframe indices) of the first video stream"""
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate",
-                        "-show_entries", "frame=pts_time,key_frame", "-of", "json", path],
+    """-> (fps, frame times, keyframe indices) of the first video stream, from the packets in presentation order: no decode.
+    2026-12-08: the frame-level ffprobe decoded the whole 35-min long (9+ min on one core) for the same numbers; checked
+    equal on a short (1651 frames: times and keyframes identical, 0.8 s -> 0.06 s); the long's 62404 packets read in 1 s"""
+    rate = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "json", path],
+                          capture_output=True, text=True, check=True, timeout=120)
+    num, den = (int(x) for x in json.loads(rate.stdout)["streams"][0]["r_frame_rate"].split("/"))
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", path],
                        capture_output=True, text=True, check=True, timeout=1800)
-    j = json.loads(r.stdout); num, den = (int(x) for x in j["streams"][0]["r_frame_rate"].split("/"))
-    fr = j["frames"]
-    return num / den, [float(f["pts_time"]) for f in fr], [i for i, f in enumerate(fr) if f.get("key_frame") == 1]
+    pk = sorted((float(t), "K" in f) for t, _, f in (ln.partition(",") for ln in r.stdout.split()) if t and t != "N/A")
+    return num / den, [t for t, _ in pk], [i for i, (_, k) in enumerate(pk) if k]
 
 
 def grey(path: str) -> np.ndarray:
@@ -83,7 +86,18 @@ def grey(path: str) -> np.ndarray:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="smooth_check: does the finished film play smoothly, frame after frame?")
     ap.add_argument("film"); ap.add_argument("--pulse-max", type=float, default=1.8); ap.add_argument("--dup-max", type=float, default=1.0)
+    ap.add_argument("--doubled-only", action="store_true",
+                    help="only doubled frames (assemble.py on rough.mkv: its pieces are joined, not encoded as one film)")
     a = ap.parse_args(argv)
+    if a.doubled_only:
+        frames = grey(a.film); fps = probe(a.film)[0]
+        if len(frames) < 2: print(f"FAIL smooth: {a.film} has {len(frames)} decodable frame(s)"); return 1
+        d = changes(frames); mins = max(len(d) / fps / 60, 1e-6)
+        dup = doubled(d, frames.reshape(len(frames), -1).std(axis=1) < FLAT)
+        print(f"smooth_check {a.film}: doubled {len(dup)} in {len(d) + 1} frames ({len(dup) / mins:.2f}/min, bar {a.dup_max})")
+        if len(dup) / mins > a.dup_max:
+            print(f"FAIL smooth: {len(dup)} doubled frames ({len(dup) / mins:.1f}/min > {a.dup_max}), first at {[round(i / fps, 2) for i in dup[:5]]} s"); return 1
+        return 0
     fps, ts, keys = probe(a.film)
     frames = grey(a.film)
     if len(frames) < 2: print(f"FAIL smooth: {a.film} has {len(frames)} decodable frame(s)"); return 1
