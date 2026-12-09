@@ -20,6 +20,10 @@ flowchart LR
 | `build_edl.py` | the cut and the captions | `plan.json`, words file, `style/terms.json` |
 | `accepted.py` | Kamil's accepted look, one rule per NOTES_LOG row | `style/brand.json`, `style/forbidden_names.json` |
 | `film_check.py` | the measured film rules (pacing, hook, variety, music) | `style/checklist.json` (thresholds are data), `style/hook_lint.json` |
+| `ingest_check.py` | whether a recording may enter the edit (doubled frames in motion, sound) and its content key | the recording, `~/.cache/vp-ingest/` (ADR-0048) |
+| `flowmid.py` | how a dropped frame is redrawn (optical-flow midpoint of its neighbours) | two frames |
+| `chunks.py` | how many stage-2 windows run at once (the unit's MemoryMax up the cgroup tree) | `/proc/self/cgroup`, `memory.max` (ADR-0046) |
+| `publish_check.py` | when the publish step is proven done | `<out>/publish.json`, the LinkedIn queue |
 | `assemble.py` | turning the EDL into one mp4 (imports `framing`, `color_ref`, starts `breakout.py`) | `edl.json` |
 | `review_player.py hub` | the one preview page (port 8790, unit `vp-review-hub`) and the "Wyślij notatki: popraw" inbox (ADR-0041) | `~/.local/state/vp-review/hub.json`, `style/kamil_inbox.jsonl` (local, gitignored) |
 | render checks | the render itself: bed under the voice, -14 LUFS, head in frame, no retake, pacing vs 90 ref shorts | the mp4, `assemble.audio.args.json`, `style/` bands |
