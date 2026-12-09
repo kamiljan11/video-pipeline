@@ -225,6 +225,10 @@ Logi (`render/`): `render.log` (każdy krok, `DONE <film>` / `FAILED <krok> <fil
 
 **Bramki w `run_v4.sh` i co robić, gdy render stoi** (kolejność: scene_check -> gfx -> film po filmie: build_edl ... edl_guard ->
 film_check -> make_beds -> behind -> film_check --phase behind -> assemble). Proces montażu krok po kroku: `team/RUNBOOK.md`.
+Bramki renderu (2026-12-09): `ingest_check.py gate` przed montażem (zdublowane klatki telefonu, dźwięk; naprawa `ingest_check.py repair`),
+w assemble wczesne kontrole w tle (`smooth_check --doubled-only` na `rough.mkv`, `words_check.py mix` = preflight dipów), po renderze
+kontrole równolegle (`run_v4.sh` `post_checks`), po publikacji `publish_check.py`. Obsługa: [docs/RUNBOOK.md](docs/RUNBOOK.md);
+decyzje: ADR-0046 (pamięć/OOM), 0047 (kawałki po treści nagrania), 0048 (VAAPI), 0049 (lżejsze karty).
 
 | `render.log` | Gdzie przyczyna | Co zrobić |
 |---|---|---|
@@ -796,7 +800,7 @@ python3 linkedin.py run-due --publish                                         # 
 
 - Kolejka: `~/.local/state/vp-linkedin/queue.jsonl` (`VP_LINKEDIN_QUEUE`). `queue add` sprawdza kod offline (bez tokenu); `run-due`
   liczy kod ponownie i publikuje tylko przy zgodności. Jeden post na przebieg; pozycja spóźniona > 3 h nie wychodzi (zgłoszenie, exit 1).
-- Timer: `deploy/vp-linkedin-run-due.{service,timer}`, co 15 min, instalowany kopią przez `bash deploy/install-units.sh` (z testem `--check`; link do `~/Dane` znikał po restarcie). Logi,
+- Timer: `deploy/vp-linkedin-run-due.{service,timer}`, co 15 min, instalowany kopią przez `bash deploy/install-units.sh` (włączenie: `--enable-timer`, decyzja Kamila; test `--check`; link do `~/Dane` znikał po restarcie). Logi,
   odblokowanie `late`/`stuck`: [docs/RUNBOOK.md](docs/RUNBOOK.md); terminy: [docs/GLOSSARY.md](docs/GLOSSARY.md). Pozycja z
   `MAX_ATTEMPTS` (3) nieudanymi próbami nie jest ponawiana. Ścieżka checkoutu w `.service` (`%h/Dane/video-pipeline`) zmienia się, gdy repo się przeniesie.
 

@@ -6,7 +6,9 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 
 | sytuacja | co zrobić |
 |---|---|
-| Włączyć timer / po zmianie w `deploy/` | `bash deploy/install-units.sh` (kopie, nie linki: link do `~/Dane` znikał po każdym restarcie, 09.12); sam test: `bash deploy/install-units.sh --check` |
+| Włączyć timer (decyzja Kamila) | `bash deploy/install-units.sh --enable-timer` |
+| Po zmianie w `deploy/` | `bash deploy/install-units.sh` (kopie, nie linki: link do `~/Dane` znikał po każdym restarcie, 09.12); timer zostaje w swoim stanie (wyłączony = wyłączony); sam test: `bash deploy/install-units.sh --check` |
+| Cofnąć drop-iny OOM | `rm ~/.config/systemd/user/vp-.service.d/{10-heavy-slice,20-oom-victim}.conf ~/.config/systemd/user/app-com.anthropic.Claude-.scope.d/95-oom-avoid.conf && systemctl --user daemon-reload` (ADR-0046) |
 | Po restarcie timer `not found` | `bash deploy/install-units.sh` (stare linki zamienia na kopie) |
 | Wyłączyć | `systemctl --user disable --now vp-linkedin-run-due.timer` |
 | Czy timer chodzi | `systemctl --user list-timers vp-linkedin-run-due.timer`; bez sesji tylko z lingering (`loginctl show-user $USER -p Linger`) |
@@ -30,6 +32,23 @@ Każdy film (run_v4.sh i run_short.sh) zaczyna od `ingest_check.py gate`: zdublo
 | `FAIL ingest ...: N doubled frames in motion` | `systemd-run --user --wait -p MemoryMax=8G .venv/bin/python ingest_check.py repair <rec.mp4> <work>/rec_fixed.mp4` (37 min 2K ≈ jak 08.12), potem `src` w planie -> `rec_fixed.mp4` |
 | `FAIL ingest ...: no sound stream` | nagranie bez dźwięku: zły plik albo nagranie z osobnego mikrofonu, najpierw zmiksuj |
 | `WARN ingest ...: variable frame rate` / `not 1/fps s apart` | ostrzeżenie; smooth_check na wycięciu powie, czy przeszkadza |
+| nagranie z kilkoma zdublowanymi klatkami, a render ma ruszyć teraz | jeden przebieg z wyższym progiem: `VP_INGEST_GATE_MAX=40 bash run_v4.sh ...` (zapisz powód w notatce filmu); stały próg = `GATE_MAX` w `ingest_check.py` |
+| `FAILED ingest_check <film>: TIMEOUT after N s` | zawieszony ffprobe/dekoder; sprawdź plik (`ffprobe`), limit: `INGEST_TIMEOUT` (domyślnie 3600 s, skan 35 min 2K = 159 s) |
+
+`repair` = `flowmid.py`: klatka-kopia zastąpiona klatką pośrednią z optycznego przepływu (OpenCV DIS) między sąsiadami; dźwięk i przesunięcie startu bez zmian. Skan zapamiętany po kluczu treści (rozmiar + 3 próbki po 8 MB); zmiana reguły (`NEAR_*`, kod `copies`/`smooth_check`) sama unieważnia zapamiętane skany.
+
+## Publikacja jako bramka: `publish_check.py` (H, 2026-12-09)
+
+Po uploadzie longa rola pakowanie (`team/roles/pakowanie.md`) zapisuje `<out>/publish.json` krok po kroku (kształt w docstringu `publish_check.py`): YouTube `video_id`, test A/B (≥ 3 pary + zrzut), posty YT o tych samych godzinach co posty LinkedIn, każdy spec LinkedIn w kolejce albo opublikowany, blog widziany na żywo (HTTP 200 + czas). Sprawdza: `python3 publish_check.py <out>` albo `film_check.py <work> --out <out> --phase publish` (pozycja `out.published`).
+
+| sytuacja | co zrobić |
+|---|---|
+| `linkedin: ... neither in the queue nor published` | `linkedin.py add ...` dla tego specu (decyzja Kamila: kolejka = publikacja) |
+| `linkedin queue: ...:N is not JSON` | popraw linię N w `~/.local/state/vp-linkedin/queue.jsonl` (linkedin.py też na niej staje) |
+| `ab_test ...` | YT Studio → Test & Compare (tytuł + miniatura), zrzut do `publish/` |
+| `blog ... not seen live` | `curl -sI <url>`; wpisz `http` i `checked_at` dopiero po 200 |
+
+Wartości `http`/`pairs` wpisuje rola, która publikuje: bramka sprawdza pliki (zrzut, kolejka, `linkedin.published.json`), a nie stronę YT/bloga.
 
 ## Wczesne kontrole w assemble i nocne skrypty (2026-12-09)
 

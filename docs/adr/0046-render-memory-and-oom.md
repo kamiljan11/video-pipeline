@@ -2,6 +2,8 @@
 
 Data: 2026-12-09 | Status: przyjete (agent, zadanie A-H z 2026-12-08) | Drzwi: dwukierunkowe | Przeglad: 2027-01-09
 
+> Numery 0042-0045 zajmują niezmergowane gałęzie (blog, posty: `docs/adr/0042-carousel-ref-gate.md`, `0043-*`, `0044-*`); ta gałąź zaczyna od 0046, żeby się nie zderzyć.
+
 **Kontekst:** 2026-12-08 15:08 UTC systemd-oomd (user@1000.service: `ManagedOOMMemoryPressure=kill`, 50 %) killed the
 Claude desktop app scope (49.7 GB peak after 3d 21h) while the long's 2K render sat in a vp-* unit at `MemoryMax=28G` with
 13695 tasks in assemble (2 stage-2 windows of 8-14 GB each). The render was not chosen: oomd ranks candidates by pressure
