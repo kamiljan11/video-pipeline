@@ -81,6 +81,11 @@ class RunV4GateTest(unittest.TestCase):
         self.assertEqual(r.returncode, rc, r.stderr)
         return (self.vp / "render" / "render.log").read_text(), log.read_text().split() if log.exists() else []
 
+    def test_a_hung_ingest_check_is_stopped_and_named(self):
+        """pg-review 2026-12-09 ops-1: the ingest gate had no time limit, a hung probe held the night render"""
+        self.run_v4(rc=1, SLOW_ingest_check="30", INGEST_TIMEOUT="1")
+        self.assertIn("FAILED ingest_check x: TIMEOUT after 1 s", (self.vp / "render" / "render.log").read_text())
+
     def test_post_render_checks_run_at_once_and_all_failures_are_named(self):
         """2026-12-08: the checks after assemble ran one by one on 1 of 32 cores; now in parallel, each to its end"""
         t0 = time.monotonic()

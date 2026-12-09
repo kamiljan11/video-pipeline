@@ -137,7 +137,10 @@ for n in "$@"; do
   tl plan "$n"
   # ingest_check: the recording itself before any edit (doubled frames in motion < 20, sound present; scan cached by content).
   # 2026-12-08: the phone doubled ~8 % of the frames, found after 5 failed full 2K renders. No off switch: repair it once
-  tl "check ingest $n"; $PY $VP/ingest_check.py gate . "$n" >> "$R/render.log" 2>&1 || { echo "FAILED ingest_check $n (ingest_check.py repair)" >> "$R/render.log"; failed="$failed $n"; continue; }
+  # the scan of a 35-min 2K recording took 159 s (2026-12-09); a hung probe or decoder stops the gate, named, not the night
+  tl "check ingest $n"; timeout -k 30 "${INGEST_TIMEOUT:-3600}" $PY $VP/ingest_check.py gate . "$n" >> "$R/render.log" 2>&1; irc=$?
+  [ $irc -eq 0 ] || { [ $irc -eq 124 ] || [ $irc -eq 137 ] && echo "FAILED ingest_check $n: TIMEOUT after ${INGEST_TIMEOUT:-3600} s" >> "$R/render.log" \
+                       || echo "FAILED ingest_check $n (ingest_check.py repair)" >> "$R/render.log"; failed="$failed $n"; continue; }
   # research_gate: research meant for this form must be in the film (done = a film_check item measures it) before a render.
   # Kamil 2026-11-08 "dlaczego nic nie weszlo!?" (0 of 24 Long items in the 2026-11-04 long). RESEARCH_GATE=off = logged
   form=$(python3 -c "import json,sys; print('shorts' if json.load(open(sys.argv[1])).get('vertical') else 'long')" "plan_$n.json" 2>/dev/null || echo long)
