@@ -50,7 +50,7 @@ class RunV4GateTest(unittest.TestCase):
         for rel in ("build_edl.py", "face_track.py", "critic.py", "assemble.py", "music/make_beds.py", "to_otio.py",
                     "beatfx.py", "behind.py", "edl_guard.py", "film_check.py", "av_check.py", "sync_check.py", "lip_check.py", "words_check.py",
                     "research_gate.py", "retake_check.py", "music_check.py", "manifest.py", "capabilities.py", "design_ledger.py", "waivers.py", "dry_run.py", "accept.py", "sound_seen.py",
-                    "review_player.py", "content_kind.py", "color_ref.py", "smooth_check.py", "disk_room.py"):
+                    "review_player.py", "ingest_check.py", "content_kind.py", "color_ref.py", "smooth_check.py", "disk_room.py"):
             (vp / rel).parent.mkdir(parents=True, exist_ok=True)
             (vp / rel).write_text(STUB)
         (vp / "gfx").mkdir()
@@ -79,6 +79,15 @@ class RunV4GateTest(unittest.TestCase):
                            env={**os.environ, "RUNV4_LOG": str(log), **env}, capture_output=True, text=True)
         self.assertEqual(r.returncode, rc, r.stderr)
         return (self.vp / "render" / "render.log").read_text(), log.read_text().split() if log.exists() else []
+
+    def test_bad_recording_stops_the_film_before_any_edit(self):
+        """ingest_check (2026-12-08: the phone doubled 8 % of the frames): a refused recording stops the film before
+        research_gate and build_edl, and the run fails"""
+        _, calls = self.run_v4(rc=1, FAIL_ingest_check="1")
+        self.assertIn("ingest_check.py", calls)
+        self.assertNotIn("build_edl.py", calls)
+        self.assertNotIn("research_gate.py", calls)
+        self.assertIn("FAILED ingest_check x", (self.vp / "render" / "render.log").read_text())
 
     def test_scene_clash_stops_every_film_before_the_graphics(self):
         (self.work / "gfx_specs.json").write_text(json.dumps(SCENE))
@@ -365,7 +374,7 @@ class RunV4GateTest(unittest.TestCase):
     def test_the_stages_of_a_run_are_timed_in_the_work_folder(self):  # Kamil 2026-11-10: a film's hours measured, not guessed
         self.run_v4(DRY="1")
         marks = [ln.split(" ", 1) for ln in (self.work / "timeline.log").read_text().splitlines()]
-        self.assertEqual([m[1] for m in marks], ["run dry x", "gfx", "plan x", "beds x", "assemble x", "checks x",  # each check timed apart (2026-11-15: where the hours go)
+        self.assertEqual([m[1] for m in marks], ["run dry x", "gfx", "plan x", "check ingest x", "beds x", "assemble x", "checks x",  # each check timed apart (2026-11-15: where the hours go)
                                                   "check av x", "check smooth x", "check sync x", "check lips x", "check words_cut x", "check retake x",
                                                   "check words_sound x", "check music x", "end "])
         for when, _ in marks:

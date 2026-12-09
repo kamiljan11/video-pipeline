@@ -20,6 +20,16 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 | Pierwszy komentarz nie wyszedł (exit 1, `FAILED`/`UNKNOWN`) | `python3 linkedin.py comment <spec>` (przy `UNKNOWN` najpierw sprawdź pod postem, potem `--checked`) |
 | Repo przeniesione / po merge | popraw ścieżkę w `deploy/vp-linkedin-run-due.service` (`WorkingDirectory`, `ExecStart`), `systemctl --user daemon-reload` |
 
+## Nagranie na wejściu: `ingest_check.py` (2026-12-09)
+
+Każdy film (run_v4.sh i run_short.sh) zaczyna od `ingest_check.py gate`: zdublowane klatki w ruchu < 20, jest dźwięk; skan raz na treść pliku (`~/.cache/vp-ingest/`).
+
+| sytuacja | co zrobić |
+|---|---|
+| `FAIL ingest ...: N doubled frames in motion` | `systemd-run --user --wait -p MemoryMax=8G .venv/bin/python ingest_check.py repair <rec.mp4> <work>/rec_fixed.mp4` (37 min 2K ≈ jak 08.12), potem `src` w planie -> `rec_fixed.mp4` |
+| `FAIL ingest ...: no sound stream` | nagranie bez dźwięku: zły plik albo nagranie z osobnego mikrofonu, najpierw zmiksuj |
+| `WARN ingest ...: variable frame rate` / `not 1/fps s apart` | ostrzeżenie; smooth_check na wycięciu powie, czy przeszkadza |
+
 ## Rodzaj materiału: solo albo rozmowa (`content_kind.py`, ADR-0032)
 
 | sytuacja | co zrobić |

@@ -24,6 +24,8 @@ step() {  # a hung step is killed (TERM, KILL 30 s later for Chrome children) an
 # every run, dry too, waits until every note Kamil left on the preview page is learned (rule + gate, or one_off; NOTES_LOG 124, 126)
 step readiness python3 "$P/readiness.py" --check
 step gen python3 gen.py
+# the recording before any cut (ingest_check.py: doubled frames in motion < 20, sound; cached by content, 2026-12-08)
+step ingest "$P/.venv/bin/python" "$P/ingest_check.py" gate . short
 # card_clock (short "bramka" i1 2026-12-05): a gen.py that times its cards on the film needs the cut first: pass 1 (source
 # seconds) only builds that cut, the checks run on pass 2 (film seconds). Checking pass 1 failed scene_map on its own pauses
 # (D2/D3 dry 2026-12-05: "piece comes in at 1.23 s, no word said" on source time, green on the film)

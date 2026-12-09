@@ -110,6 +110,9 @@ failed=""  # films with a FAILED step: the .otio below must not come from a stal
 for n in "$@"; do
   L="$R/critic_$n.log"; : > "$L"
   tl plan "$n"
+  # ingest_check: the recording itself before any edit (doubled frames in motion < 20, sound present; scan cached by content).
+  # 2026-12-08: the phone doubled ~8 % of the frames, found after 5 failed full 2K renders. No off switch: repair it once
+  tl "check ingest $n"; $PY $VP/ingest_check.py gate . "$n" >> "$R/render.log" 2>&1 || { echo "FAILED ingest_check $n (ingest_check.py repair)" >> "$R/render.log"; failed="$failed $n"; continue; }
   # research_gate: research meant for this form must be in the film (done = a film_check item measures it) before a render.
   # Kamil 2026-11-08 "dlaczego nic nie weszlo!?" (0 of 24 Long items in the 2026-11-04 long). RESEARCH_GATE=off = logged
   form=$(python3 -c "import json,sys; print('shorts' if json.load(open(sys.argv[1])).get('vertical') else 'long')" "plan_$n.json" 2>/dev/null || echo long)

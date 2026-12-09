@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BEFORE = ["readiness.py", "gfx/scene_check.mjs", "build_edl.py", "accepted.py", "film_check.py"]  # the plan and the cut, before any render
+BEFORE = ["readiness.py", "ingest_check.py", "gfx/scene_check.mjs", "build_edl.py", "accepted.py", "film_check.py"]  # the plan and the cut, before any render
 AFTER = ["music_check.py", "loudness_check.py", "head_check.py", "retake_check.py", "style_diff.py"]                     # the render itself
 RENDER = "assemble.py"
 
