@@ -57,6 +57,23 @@ class Rules(unittest.TestCase):
             k1 = ic.content_key(a)
             a.write_bytes(b"y" + b"x" * 99)
             self.assertNotEqual(ic.content_key(a), k1)
+            big = Path(t) / "big.bin"; data = bytearray(40 << 20); big.write_bytes(bytes(data))
+            k2 = ic.content_key(big)
+            data[20 << 20] = 1; big.write_bytes(bytes(data))  # the middle of a 40 MB file (pg-review data-3: was not sampled)
+            self.assertNotEqual(ic.content_key(big), k2)
+            cp = Path(t) / "copy.bin"; cp.write_bytes(big.read_bytes())
+            self.assertEqual(ic.content_key(cp), ic.content_key(big))  # a copy keeps the key: no new scan, no new pieces
+
+    def test_the_cache_version_follows_the_rule(self):
+        """pg-review data-4: tuning a number of the rule reads every recording again, no hand-bumped version"""
+        v = ic._rule_version()
+        old = ic.NEAR_ABS
+        try:
+            ic.NEAR_ABS = old * 2
+            self.assertNotEqual(ic._rule_version(), v)
+        finally:
+            ic.NEAR_ABS = old
+        self.assertEqual(ic._rule_version(), v)
 
     def test_sources_edl_then_plan(self):
         with tempfile.TemporaryDirectory() as t:

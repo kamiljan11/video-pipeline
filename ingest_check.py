@@ -35,22 +35,32 @@ import numpy as np
 
 import smooth_check
 
-GATE_MAX = 20          # copies in motion a recording may keep (the 2026-12-08 2K bar was 1.0/min, ~35 in 35 min)
+# copies in motion a recording may keep (the 2026-12-08 2K bar was 1.0/min, ~35 in 35 min); VP_INGEST_GATE_MAX for one run
+GATE_MAX = int(os.environ.get("VP_INGEST_GATE_MAX", "20"))
 NEAR_ABS = 0.1         # a near copy changes less than this (smooth_check grey scale)
 NEAR_RATIO = 0.25      # ... and less than this share of both changes around it
 FPS_TOL = 0.01         # r_frame_rate vs avg_frame_rate, relative
 CACHE = Path(os.environ.get("VP_INGEST_CACHE", Path.home() / ".cache" / "vp-ingest"))
-SCAN_VERSION = 1       # bump when the rule changes: older cached scans are read again
 
 
 def content_key(path: Path, chunk: int = 8 << 20) -> str:
+    """the recording's size and three 8 MB samples (start, middle, end): a copy keeps the key, a repair (a new file, other
+    size and container) gets a new one. A sample, not the whole file: a change that keeps the size and misses all three
+    samples keeps the key (an in-place edit of single bytes; nothing in this pipeline does that)"""
     size = path.stat().st_size
     h = hashlib.sha256(str(size).encode())
     with path.open("rb") as f:
-        h.update(f.read(chunk))
-        if size > chunk:
-            f.seek(max(chunk, size - chunk)); h.update(f.read(chunk))
+        for at in sorted({0, max(0, size // 2 - chunk // 2), max(0, size - chunk)}):
+            f.seek(at); h.update(f.read(chunk))
     return h.hexdigest()[:32]
+
+
+def _rule_version() -> str:
+    """the scan cache's version: the rule's numbers and the code of the functions the counts come from, so tuning any of
+    them reads every recording again (pg-review 2026-12-09: a hand-bumped number was easy to forget)"""
+    import inspect
+    src = "".join(inspect.getsource(f) for f in (copies, smooth_check.changes, smooth_check.doubled))
+    return hashlib.sha256(f"{NEAR_ABS}|{NEAR_RATIO}|{smooth_check.FLAT}|{src}".encode()).hexdigest()[:12]
 
 
 def copies(d: np.ndarray) -> list[int]:
@@ -63,6 +73,9 @@ def copies(d: np.ndarray) -> list[int]:
             out.append(i)
     return out
 
+
+
+SCAN_VERSION = _rule_version()  # after copies(): its code is part of the version
 
 def rate(x: str) -> float:
     """"30000/1001" -> 29.97; "0/0" -> 0.0"""
