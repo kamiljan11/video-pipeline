@@ -25,6 +25,8 @@ from pathlib import Path
 
 RENDER_NODE = "/dev/dri/renderD128"
 VAAPI_QP = 16  # the lowest QP step that measured >= libx264 crf 18 (see above)
+# 2026-12-08 "VAAPI QP 16 gave 131 doubled frames": the phone's, not the encoder's (ADR-0044: on the repaired recording 0;
+# VAAPI only shows the phone's near copies as exact ones). ingest_check.py keeps such recordings out
 
 
 @dataclass(frozen=True)
