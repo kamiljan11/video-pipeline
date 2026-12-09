@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""publish_check: after the long's upload, the publish step is proven, not remembered (Kamil 2026-12-08).
+
+    python3 publish_check.py <out>      exit 1 with every gap; film_check item out.published (phase "publish") runs the same
+
+<out>/publish.json, written by the packaging role (team/roles/pakowanie.md) as each step is done:
+  {"youtube":  {"video_id": "Y9b6oxJnbE0", "privacy": "unlisted"},
+   "ab_test":  {"pairs": 3, "proof": "publish/ab_test.png"},           # YT Studio: Test & Compare, title + thumbnail
+   "yt_posts": [{"id": "p1", "at": "2026-12-10T08:30+01:00",              # YouTube Posts tab, scheduled, with the
+                 "linkedin": "/abs/path/posty/p1/linkedin.json"}, ...],  #   LinkedIn post it goes out with
+   "linkedin": ["/abs/path/posty/p1/linkedin.json", ...],                # specs in the LinkedIn queue (or published)
+   "blog":     {"url": "https://kamiljan.com/blog/...", "http": 200, "checked_at": "2026-12-09T20:10Z"}}
+Rules: >= 3 A/B pairs with a proof file; every YouTube post at the time of its queued LinkedIn post (same instant; one
+already published counts as gone out); every
+LinkedIn spec queued or published (linkedin.published.json next to it); the blog seen live (HTTP 200) with the time.
+Why: on 2026-12-08 the A/B test was "zapisany" in one report and "not set" in a later one; the k1 carousel never reached
+the LinkedIn queue and nobody saw it. A file with proof is checked; a memory is not.
+"""
+import datetime
+import json
+import os
+import sys
+from pathlib import Path
+
+AB_PAIRS = 3
+QUEUE = Path(os.environ.get("VP_LINKEDIN_QUEUE", "~/.local/state/vp-linkedin/queue.jsonl")).expanduser()
+
+
+def instant(s: str) -> datetime.datetime | None:
+    try:
+        t = datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else None  # a time without a zone is not one instant
+
+
+def queued(queue: Path = QUEUE) -> dict[str, str]:
+    """spec path -> "when" of every item in the LinkedIn queue"""
+    if not queue.is_file(): return {}
+    out = {}
+    for line in queue.read_text(encoding="utf-8").splitlines():
+        try:
+            it = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(it, dict) and it.get("spec"): out[str(it["spec"])] = str(it.get("when", ""))
+    return out
+
+
+def problems(out: Path, queue: Path = QUEUE) -> list[str]:
+    p = out / "publish.json"
+    if not p.is_file(): return [f"no {p}: write it while publishing (team/roles/pakowanie.md)"]
+    try:
+        pub = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError as e:
+        return [f"{p.name} is not JSON ({e})"]
+    bad = []
+    if not (pub.get("youtube") or {}).get("video_id"): bad.append("youtube.video_id missing: the long is not uploaded")
+    ab = pub.get("ab_test") or {}
+    if int(ab.get("pairs") or 0) < AB_PAIRS: bad.append(f"ab_test.pairs {ab.get('pairs', 0)} < {AB_PAIRS} (YT Studio: Test & Compare, title + thumbnail)")
+    if not ab.get("proof") or not (out / ab["proof"]).is_file(): bad.append("ab_test.proof: no screenshot of the set A/B test")
+    q = queued(queue)
+    specs = [str(s) for s in pub.get("linkedin") or []]
+    if not specs: bad.append("linkedin: no post listed (the queue is not filled)")
+    for s in specs:
+        if s not in q and not (Path(s).parent / "linkedin.published.json").is_file():
+            bad.append(f"linkedin: {s} neither in the queue nor published")
+    posts = pub.get("yt_posts") or []
+    if not posts: bad.append("yt_posts: no YouTube post scheduled")
+    for y in posts:
+        name, t, li = y.get("id", "?"), instant(str(y.get("at", ""))), str(y.get("linkedin") or "")
+        if t is None: bad.append(f"yt_posts {name}: 'at' {y.get('at')!r} is not a time with a zone"); continue
+        if li not in specs: bad.append(f"yt_posts {name}: its LinkedIn post {li or '(none)'} is not in the linkedin list"); continue
+        if li in q and instant(q[li]) != t: bad.append(f"yt_posts {name}: {y['at']} != its LinkedIn time {q[li]}")
+    blog = pub.get("blog") or {}
+    if not blog.get("url"): bad.append("blog.url missing")
+    elif blog.get("http") != 200 or not blog.get("checked_at"): bad.append(f"blog {blog['url']}: not seen live (want http 200 + checked_at)")
+    return bad
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 1: print(__doc__); return 2
+    bad = problems(Path(argv[0]))
+    for b in bad: print(f"FAIL publish: {b}")
+    print(f"publish_check {argv[0]}: {'FAIL' if bad else 'OK'}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

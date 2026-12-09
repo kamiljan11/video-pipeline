@@ -40,6 +40,7 @@ import kind as content_kind  # one person or two: which rule set (content_kind.p
 import manifest  # which pipeline commit made each film and material
 import meme_ledger  # which meme templates the last films showed
 import post_check  # the LinkedIn post graphic alone (OCR) and the text habits
+import publish_check  # the publish step after the upload, proven in <out>/publish.json
 import research_gate  # research for thumbnails must be in them
 import retakes  # the same words said twice: a retake the cut kept (also retake_check.py on the cut itself)
 import scene_map as scene_map_check  # the drawing held to the thoughts it draws
@@ -1699,6 +1700,11 @@ class Out:
         longs = {f.stem.removeprefix("long_") for f in d.glob("long_*.*") if f.suffix in (".jpg", ".png") and not f.stem.endswith("_2560")}
         miss = [c for c in self.made("clips.json") if not list(d.glob(f"{c}_cover.*"))]
         bad = ([f"{len(longs)} long thumbnail variants (want >= 2 for an A/B test)"] if len(longs) < 2 else []) + [f"no cover for {c}" for c in miss]
+        return not bad, "; ".join(bad)
+
+    def out_published(self):
+        """phase "publish" (after the long's upload): A/B test, YT posts at the LinkedIn times, queue filled, blog live"""
+        bad = publish_check.problems(self.out)
         return not bad, "; ".join(bad)
 
     def out_thumbs_read(self):

@@ -878,6 +878,14 @@
    "why": "Kamil 4.11: 'miałeś mi zawsze robić a/b thumbnaile': at least 2 for the long, a cover per short"
   },
   {
+   "id": "out.published",
+   "fmt": "out",
+   "phase": "publish",
+   "metric": "out_published",
+   "op": "true",
+   "why": "Kamil 2026-12-08: the publish step is a gate, not memory. After the long's upload <out>/publish.json proves: YT Studio title+thumbnail A/B test set (>= 3 pairs, screenshot), YT posts at their LinkedIn posts' times, the LinkedIn queue filled, the blog live (publish_check.py). Run: film_check.py <work> --out <out> --phase publish"
+  },
+  {
    "id": "out.thumbs_read",
    "fmt": "out",
    "metric": "out_thumbs_read",
