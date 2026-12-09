@@ -586,11 +586,15 @@ const swap = (vals, m) => {
 // "podkreślaj po prostu jakieś słowa"): each value writes itself on word by word when it is said and gets its marker once
 // written, in the one cell of the swap (the box as wide as the widest value, so no other piece is covered, the lime flash
 // of a change as before); the value before leaves as it starts
+// the value before (and the first title's sub) is gone in 0.08 s, under the lime flash, before the next one writes on: with
+// the 0.3 s fade both sat in the one cell at once, "Dwie" over a fading "Do filmu AI przejrzało" and the sub "dwie rzeczy"
+// fading under the new "Dwie rzeczy" (long 2026-12-06, 94.0-94.4 s: a faded duplicate title)
+export const SWAP_OUT = 'scfadeout .08s linear';
 const bigSwap = (e, vals, { esc, at, tn, m }) => `<span class="sw">${vals.map(([t, raw], i) => {
   const t0 = i ? num(t, at) : at + 0.2, nx = vals[i + 1]?.[0], w = { t: raw, cps: e.cps, write: e.write };  // "write": false keeps each value whole
   const body = writeOn(w, t0, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${f2(writeEnd(w, t0))}s both">${esc(raw)}</span>`);
   const flash = i ? `<i class="swf" style="animation:scflash .9s ${EASE_IN} ${f2(t0)}s both"></i>` : '';
-  return `${flash}<span class="swv"${nx !== undefined ? ` style="animation:${m.fadeOut} ${f2(nx)}s forwards"` : ''}>${body}</span>`;
+  return `${flash}<span class="swv"${nx !== undefined ? ` style="animation:${SWAP_OUT} ${f2(nx)}s forwards"` : ''}>${body}</span>`;
 }).join('')}</span>`;
 const setVals = (e, first, fmt) => [[null, first], ...(Array.isArray(e.set) ? e.set.map(([t, v]) => [t, fmt(v)]) : [])];
 // code colouring: keywords, strings, numbers, comments (a token at a time, each escaped)
@@ -824,7 +828,7 @@ const PIECES = {
     inner: `<div class="bgv${v || e.depth ? ' bgd' : ''}" style="font-size:${num(e.size, 220)}px;color:${e.tone ? ink(e, tn, pp) : pp ? '#16181d' : '#f1f2f4'}${e.verb ? `;animation:kv${e.verb} ${KV_D[e.verb]}s ${KV_EASE[e.verb]} ${f2(e.verb_at)}s both` : ''}">${Array.isArray(e.set) && e.set.length ? bigSwap(e, setVals(e, e.t, v => v), { esc, at, tn, m }) : esc(e.t)}</div>`
       // the sub belongs to the first title only: it leaves with it at the first "set" swap (long 2026-12-07, Kamil review
       // 95.9 / 392.5 / 489.8: "jeden tekst zmieniasz a drugi zostawiasz na stałe", "baza notatek" written twice)
-      + `${e.sub ? `<div class="bgs"${Array.isArray(e.set) && e.set.length ? ` style="animation:${m.fadeOut} ${f2(e.set[0][0])}s forwards"` : ''}>${esc(kt(e.sub))}</div>` : ''}`,
+      + `${e.sub ? `<div class="bgs"${Array.isArray(e.set) && e.set.length ? ` style="animation:${SWAP_OUT} ${f2(e.set[0][0])}s forwards"` : ''}>${esc(kt(e.sub))}</div>` : ''}`,
   }),
   // "crop" [x, y, w] (parts of the screenshot width): the card shows only that detail, zoomed to the card width, so its text reads
   // on a phone (references zoom one button until its text is 40-70 px, house-style 9); "crop_at": the push-in from the whole

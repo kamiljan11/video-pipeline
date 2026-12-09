@@ -380,6 +380,16 @@ test('a big sub leaves with the first title at the first "set" swap, never stays
   assert.doesNotMatch(sub(big({})), /animation/);  // no swap: the sub is the title's own line for the whole card
 });
 
+test('a big "set" change never shows two titles at once: the old value and the sub are gone under the flash', () => {
+  // long 2026-12-06 94.0-94.4 s: "Dwie" wrote over a fading "Do filmu AI przejrzało" and the sub "dwie rzeczy" faded under it
+  const html = scene({ id: 'b', type: 'scene', dur: 12, els: [{ k: 'big', id: 'h', x: 0, y: 0, t: 'Do filmu AI przejrzało', sub: 'dwie rzeczy',
+    set: [[1.78, 'Dwie rzeczy']] }] }, String, () => '<svg></svg>');
+  const out = [...html.matchAll(/scfadeout ([.\d]+)s [^"]*? 1\.78s forwards/g)].map(x => Number(x[1]));
+  assert.equal(out.length, 2);  // the first title and its sub
+  for (const d of out) assert.ok(d <= 0.1, `gone in ${d} s, not under the 0.9 s flash`);
+  assert.match(html, /class="wro" style="animation:scfade \.12s linear 1\.78s both">Dwie</);  // the new one writes on as before
+});
+
 test('a big "set" writes each value on when it is said, in one cell, with its marker after it', () => {
   const big = (e) => scene({ id: 'b', type: 'scene', dur: 20, els: [{ k: 'big', id: 'h', x: 0, y: 0, at: 1, t: 'Jak nie wierzyć', ...e }] }, String, () => '<svg></svg>');
   const html = big({ set: [[3, 'kiedy pisze gotowe?'], [6, 'Poproś o dowód']] });
