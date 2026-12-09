@@ -41,7 +41,7 @@ test('a draft card is half the frame and coarser; a behind card and a full card 
   const full = movArgs(false, false);
   assert.deepEqual(movArgs(true, true), full);
   assert.ok(!full.includes('-vf'));
-  assert.deepEqual(full.slice(-2), ['-qscale:v', '4']);  // ADR-0045: lighter full cards, same final film
+  assert.deepEqual(full.slice(-2), ['-qscale:v', '4']);  // ADR-0049: lighter full cards, same final film
   const d = movArgs(true, false);
   assert.deepEqual(d.slice(0, 2), ['-vf', 'scale=iw/2:ih/2:flags=bicubic']);
   assert.deepEqual(d.slice(-2), ['-qscale:v', '12']);

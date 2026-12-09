@@ -1,4 +1,4 @@
-# ADR-0043 — The dry run cuts the film's pieces at full quality, keyed by the recording's content
+# ADR-0047 — The dry run cuts the film's pieces at full quality, keyed by the recording's content
 
 Data: 2026-12-09 | Status: przyjete (agent, zadanie A-H z 2026-12-08, punkt B) | Drzwi: dwukierunkowe | Przeglad: 2027-01-09
 

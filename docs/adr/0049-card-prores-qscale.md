@@ -1,4 +1,4 @@
-# ADR-0045 — Full cards as ProRes 4444 at qscale 4
+# ADR-0049 — Full cards as ProRes 4444 at qscale 4
 
 Data: 2026-12-09 | Status: przyjete (agent, zadanie A-H z 2026-12-08, punkt D) | Drzwi: dwukierunkowe | Przeglad: 2027-01-09
 

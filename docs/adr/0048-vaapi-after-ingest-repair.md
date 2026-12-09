@@ -1,4 +1,4 @@
-# ADR-0044 — VAAPI QP 16 stays the default encoder; the doubled frames came from the recording
+# ADR-0048 — VAAPI QP 16 stays the default encoder; the doubled frames came from the recording
 
 Data: 2026-12-09 | Status: przyjete (agent, zadanie A-H z 2026-12-08, punkt E) | Drzwi: dwukierunkowe | Przeglad: 2027-01-09
 

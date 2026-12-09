@@ -43,7 +43,7 @@ export const DRAFT_TAG = '|draft720';  // in a draft card's .mov key: the full r
 
 // the ffmpeg codec args of a card's .mov; a draft is scaled to half the frame (a card that is cut out behind the speaker
 // keeps the frame size: behind.py checks it) and coarser quantised
-// D 2026-12-09 (ADR-0045): a full card at qscale 4, not ProRes's default: on a busy 2K card 625 -> 276 MB, decoded in
+// D 2026-12-09 (ADR-0049): a full card at qscale 4, not ProRes's default: on a busy 2K card 625 -> 276 MB, decoded in
 // 8.5 s instead of 14 s, the final film (x264 crf 18) 50.6 vs 50.9 dB PSNR against the lossless composite
 export const CARD_QSCALE = 4;
 export function movArgs(draft, behind) {

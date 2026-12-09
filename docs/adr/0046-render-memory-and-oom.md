@@ -1,4 +1,4 @@
-# ADR-0042 — A render that runs out of memory loses, not the desktop or the Claude app
+# ADR-0046 — A render that runs out of memory loses, not the desktop or the Claude app
 
 Data: 2026-12-09 | Status: przyjete (agent, zadanie A-H z 2026-12-08) | Drzwi: dwukierunkowe | Przeglad: 2027-01-09
 
