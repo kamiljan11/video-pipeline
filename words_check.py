@@ -373,7 +373,8 @@ def plan_times(edl_txt: Path) -> dict | None:
     """plan tokens, their source times and the EDL pieces next to edl_<n>.txt; None when a file is missing"""
     edl_json = edl_txt.with_suffix(".json")
     plan_p = edl_json.with_name(edl_json.name.replace("edl_", "plan_", 1))
-    if not (edl_txt.exists() and edl_json.exists() and plan_p.exists()):
+    # not edl_<n>: no plan of its own (the EDL itself would be read as the plan: KeyError 'words', found 2026-12-09)
+    if not (edl_json.name.startswith("edl_") and edl_txt.exists() and edl_json.exists() and plan_p.exists()):
         return None
     plan = json.loads(plan_p.read_text(encoding="utf-8"))
     words = json.loads((plan_p.parent / plan["words"]).read_text(encoding="utf-8"))["transcription"]
@@ -392,6 +393,37 @@ def preflight(edl_txt: Path) -> int:
     print(f"words plan: {len(loc['toks'])} tokens timed, {len(loc['segments'])} pieces OK"); return 0
 
 
+def masked(voice: np.ndarray, bed: np.ndarray, loc: dict) -> tuple[list[tuple[float, float]], int]:
+    """the said words whose voice is under MASK_DB over the bed, as (margin dB, film time), worst first; and how many said
+    words were measured"""
+    lows = []
+    for t0, t1 in loc["times"]:
+        a, b = film_time(loc["segments"], t0), film_time(loc["segments"], t1)
+        if a is None or b is None:
+            continue  # a word the cut left out
+        m = voice_over_bed(voice, bed, a, max(b, a + 0.3))
+        if m is not None:
+            lows.append((m, a))
+    return sorted(x for x in lows if x[0] < MASK_DB), len(lows)
+
+
+def mix(args_json: Path, edl_txt: Path) -> int:
+    """dip preflight (2026-12-07: a dry run went on for 40 min with the voice 9.5 dB over the bed at 110.6 s, heard only by
+    the words check after the render): every said word's voice >= MASK_DB over the bed, from assemble's own audio graph,
+    before the picture is made. The 2026-12-06 long that passed: 5187 words, the lowest 10.3 dB. Exit 1 names the words"""
+    loc = plan_times(edl_txt)
+    if loc is None:
+        print(f"words mix: no plan next to {edl_txt}, not measured"); return 0  # a panel preview: the full checks still run
+    st = stems(args_json)
+    if st is None:
+        print(f"words mix: FAIL could not render the stems of {args_json}"); return 1
+    bad, n = masked(*st, loc)
+    if bad:
+        print(f"words mix: FAIL {len(bad)} of {n} said words under {MASK_DB:.0f} dB over the bed (music dip too shallow), "
+              f"worst {[(round(m, 1), round(t, 2)) for m, t in bad[:8]]} (dB, s)"); return 1
+    print(f"words mix: {n} said words >= {MASK_DB:.0f} dB over the bed OK"); return 0
+
+
 def main(argv: list[str]) -> int:
     out = None
     edl = None
@@ -399,8 +431,10 @@ def main(argv: list[str]) -> int:
     if "--edl" in argv: i = argv.index("--edl"); edl = argv[i + 1]; argv = argv[:i] + argv[i + 2:]
     if len(argv) == 2 and argv[0] == "plan":  # run_v4 before assemble: the code the checks run after the render, on this
         return preflight(Path(argv[1]))       # film's plan, in a second (2026-11-10: a 3-field keep crashed it after 50 min)
+    if len(argv) == 3 and argv[0] == "mix":  # assemble.py before the picture: the dip preflight
+        return mix(Path(argv[1]), Path(argv[2]))
     if len(argv) != 3 or argv[0] not in ("cut", "sound"):
-        print("usage: words_check.py cut <edl.txt> <rough.mkv> | sound <rough.mkv> <final.mp4> [--edl edl_<n>.txt] [--json out.json]",
+        print("usage: words_check.py cut <edl.txt> <rough.mkv> | mix <assemble.audio.args.json> <edl.txt> | sound <rough.mkv> <final.mp4> [--edl edl_<n>.txt] [--json out.json]",
               file=sys.stderr); return 2
     mode, a, b = argv
     expected = norm(Path(a).read_text(encoding="utf-8")) if mode == "cut" else transcribe(a)

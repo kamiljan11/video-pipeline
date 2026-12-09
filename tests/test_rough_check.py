@@ -24,6 +24,8 @@ class RoughCheck(unittest.TestCase):
         edl = {"sources": {"A": str(d / "src.mp4")}, "segments": [{"src": "A", "in": 0.0, "out": 5.9}], "w": 160, "h": 96,
                "src_w": 160, "src_h": 96, "out_name": "final.mp4", "seg_exact": True}
         (d / "edl.json").write_text(json.dumps(edl)); o = d / "out"; o.mkdir()
+        if env.pop("EDL_TXT", None):
+            (d / "edl.txt").write_text("raz dwa trzy\n")
         r = subprocess.run([sys.executable, str(ROOT / "assemble.py"), str(d / "edl.json"), str(o)], capture_output=True, text=True,
                            check=False, timeout=300, env={**os.environ, "VP_ENCODER": "x264", **env})
         return r, o
@@ -39,6 +41,11 @@ class RoughCheck(unittest.TestCase):
         r, o = self.run_assemble(10**9)  # no frame doubled
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         self.assertIn("doubled 0", (o / "rough_smooth.log").read_text())
+
+    def test_the_dip_preflight_runs_next_to_a_film_with_its_edl_text(self):
+        r, o = self.run_assemble(10**9, EDL_TXT="1")
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertIn("words mix: no plan", (o / "words_mix.log").read_text())  # started; no plan_<n>.json here: not measured
 
     def test_switch_off(self):
         r, o = self.run_assemble(5, VP_ROUGH_SMOOTH="off")

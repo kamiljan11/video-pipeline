@@ -214,25 +214,35 @@ subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i
 
 
 class RoughCheckFailed(Exception):
-    """smooth_check on rough.mkv failed: the recording or the cut doubles frames; no encoder fallback can fix that"""
+    """an early check failed (doubled frames in rough.mkv, words under the bed): no encoder fallback can fix that"""
 
 
-# smooth_check on the rough cut while stage 2 draws (2026-12-08: 5 full 2K renders learned of the phone's doubled frames
-# only at the end; the night's own early check on rough.mkv found 0 in 62404 frames in minutes). VP_ROUGH_SMOOTH=off: none
-ROUGH_LOG = os.path.join(out, "rough_smooth.log")
-EARLY = None
+# early checks while stage 2 draws, each its own process with its own log next to the film; a failed one stops the windows
+# not started yet and no film is put together (2026-12-08: 5 full 2K renders learned of the phone's doubled frames only at
+# the end; 2026-12-07 a 9.5 dB dip at 110.6 s was heard only after a 40-min dry render)
+HERE = os.path.dirname(os.path.abspath(__file__))
+EARLY: list[tuple[str, subprocess.Popen, str]] = []
+
+
+def early(name: str, cmd: list[str]) -> None:
+    log = os.path.join(out, f"{name}.log")
+    with open(log, "w") as f:
+        EARLY.append((name, subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT), log))
+
+
+# smooth_check on the rough cut (the night's own early check on rough.mkv found 0 in 62404 frames in minutes).
+# VP_ROUGH_SMOOTH=off: none
 if os.environ.get("VP_ROUGH_SMOOTH", "on") != "off":
-    with open(ROUGH_LOG, "w") as _log:
-        EARLY = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "smooth_check.py"),
-                                  rough, "--doubled-only"], stdout=_log, stderr=subprocess.STDOUT)
+    early("rough_smooth", [sys.executable, os.path.join(HERE, "smooth_check.py"), rough, "--doubled-only"])
 
 
 def rough_check(wait: bool = False) -> None:
-    """raise RoughCheckFailed once the early check has failed; wait=True: wait for it first"""
-    if EARLY is None or (not wait and EARLY.poll() is None):
-        return
-    if EARLY.wait():
-        raise RoughCheckFailed(f"smooth_check on rough.mkv failed ({ROUGH_LOG}): " + Path(ROUGH_LOG).read_text().strip()[-400:])
+    """raise RoughCheckFailed once an early check has failed; wait=True: wait for all of them first"""
+    for name, proc, log in EARLY:
+        if not wait and proc.poll() is None:
+            continue
+        if proc.wait():
+            raise RoughCheckFailed(f"{name} failed ({log}): " + Path(log).read_text().strip()[-400:])
 
 # 16:9 picture-in-picture (cards in gfx_types.PIP): the face cam window is cut from the recording itself, one square per
 # piece around that piece's head (gfx_types.pip_window), not from the zoomed picture. The old crop sat on the film-wide face
@@ -589,6 +599,12 @@ margs = ["ffmpeg", "-v", "error", "-y", "-i", vpart, "-i", apart, "-map", "0:v",
 # the exact stage-2 commands next to the film: a render killed for memory or time can be rerun and measured by hand
 Path(out, "assemble.args.json").write_text(json.dumps(args, ensure_ascii=False, indent=0))  # the picture (heavy) run
 Path(out, "assemble.audio.args.json").write_text(json.dumps({"audio": aargs, "mux": margs}, ensure_ascii=False, indent=0))
+# the dip preflight (words_check.py mix): every said word over the bed, from this audio graph, before the picture. Only for a
+# film with its plan next to the EDL (run_v4: edl_<n>.json + edl_<n>.txt + plan_<n>.json); VP_WORDS_MIX=off: none
+EDL_TXT = Path(sys.argv[1]).with_suffix(".txt")
+if os.environ.get("VP_WORDS_MIX", "on") != "off" and EDL_TXT.is_file() and not SEG_PROXY:
+    early("words_mix", [sys.executable, os.path.join(HERE, "words_check.py"), "mix",
+                        os.path.join(out, "assemble.audio.args.json"), str(EDL_TXT)])
 
 
 def packets(f):
