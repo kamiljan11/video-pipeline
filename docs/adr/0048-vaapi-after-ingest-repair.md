@@ -21,8 +21,8 @@ recording. The 131 were the recording, seen more sharply.
 **Kryteria:** (1) smooth_check passes; (2) speed (VAAPI 12 % faster with 3 shorts at once, docs/gpu-2026-11-28.md);
 (3) no new setting to maintain.
 
-**Decyzja:** keep `video_enc.VAAPI_QP = 16` and VP_ENCODER=auto. The fix is upstream: `ingest_check.py gate` (ADR in the A
-commit) refuses a recording with >= 20 doubled frames in motion before any edit, and `assemble.py` checks the rough cut
+**Decyzja:** keep `video_enc.VAAPI_QP = 16` and VP_ENCODER=auto. The fix is upstream: `ingest_check.py gate` (commit 91865b4,
+docs/RUNBOOK.md) refuses a recording with >= 20 doubled frames in motion before any edit, and `assemble.py` checks the rough cut
 while stage 2 draws. libx264 stays the fallback (`VP_ENCODER=x264`, and assemble.py re-makes the picture on libx264 when
 the GPU encode fails). No other VAAPI setting was needed: on a clean recording QP 16 measured 0 doubled, pulse 1.40x < 1.8.
 
