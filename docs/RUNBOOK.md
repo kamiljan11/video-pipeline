@@ -12,12 +12,12 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 | Powiadomienie „LinkedIn: post nie wyszedł” | `OnFailure=` przebiegu z exit 1; przyczyna w logach, dalej wiersze niżej |
 | Logi | `journalctl --user -u vp-linkedin-run-due.service -n 100`; nieudane przebiegi: `systemctl --user --failed` |
 | Co jest w kolejce | `python3 linkedin.py queue list` (stan: `waiting`, `due`, `done`, `late`, `stuck <stan>`) |
-| `late` (laptop był wyłączony > 3 h) | post nie wyszedł; `queue remove <spec>`, potem `queue add <spec> --at "<nowy czas>" --approve <ten sam kod>` |
+| `late` (laptop był wyłączony > 3 h) | nic nie robisz: wychodzi przy najbliższym tiku, kolejne spóźnione co najmniej godzinę po ostatnim poście (`CATCHUP_GAP_H`, w journalu `late, waits`) |
 | `stuck unknown`/`stuck pending` | post mógł wyjść: sprawdź profil (Aktywność > Posty). Jest: wpisz `"state": "published"` i URL do `<dir>/linkedin.published.json`. Nie ma: skasuj ten plik; następny tik opublikuje |
 | `N failed publish attempts` | przyczyna w journalu (`FAILED ...`); napraw (token, plik, treść), potem `queue remove` + `queue add` (zeruje licznik prób) |
 | `approval code is X now, Y when queued` | plik zmienił się po akceptacji (np. ponowny render shorta): nowy dry run, nowe OK Kamila, `queue remove` + `queue add` z nowym kodem |
 | Token wygasa (stop 3 dni przed) | `python3 ~/infisical/infisical_bridge.py run --secrets LINKEDIN_CLIENT_ID,LINKEDIN_CLIENT_SECRET -- python3 linkedin_auth.py` (Kamil klika „Zezwól”) |
-| Pierwszy komentarz nie wyszedł (exit 1, `FAILED`/`UNKNOWN`) | `python3 linkedin.py comment <spec>` (przy `UNKNOWN` najpierw sprawdź pod postem, potem `--checked`) |
+| Pierwszy komentarz nie wyszedł (exit 1, `FAILED`/`UNKNOWN`) | `FAILED` (np. 404 tuż po poście): ponowienia po 10/30/60 s, potem `run-due` próbuje w kolejnych tikach (3 razy); dalej albo przy `UNKNOWN` (`COMMENT ...` w journalu): sprawdź pod postem, potem `python3 linkedin.py comment <spec> [--checked]` |
 | Repo przeniesione / po merge | popraw ścieżkę w `deploy/vp-linkedin-run-due.service` (`WorkingDirectory`, `ExecStart`), `systemctl --user daemon-reload` |
 
 ## Posty i karuzele LinkedIn: refy i bramka refów (`carousel_ref.py`, ADR-0042)

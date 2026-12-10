@@ -96,7 +96,7 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | SEEN | `~/.local/state/vp-linkedin/seen/`: ten sam tekst posta z innego katalogu = odmowa (bez duplikatów) |
 | kolejka | `~/.local/state/vp-linkedin/queue.jsonl`: pozycje (czas Europe/Warsaw, spec, kod akceptacji) dla `run-due` |
 | `waiting` / `due` / `done` | czas nie minął / minął, do publikacji / rekord `published` |
-| `late` | czas minął o > 3 h (`MAX_LATE_H`): nie publikujemy starych postów hurtem |
+| `late` | czas minął o > 3 h (`MAX_LATE_H`): i tak wychodzi (Kamil 2026-12-10), ale co najmniej `CATCHUP_GAP_H` = 1 h po ostatnim poście, nie hurtem |
 | `stuck <stan>` | rekord istnieje, ale nie `published`: publikacja przerwana, sprawdź profil (RUNBOOK) |
 | tik | jedno uruchomienie timera (co 15 min): najwyżej jeden post |
 

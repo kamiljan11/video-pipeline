@@ -23,9 +23,9 @@ wysyłki z zadań zaplanowanych i zadanie zużywa limit subskrypcji; timer to ze
 ręczne, 18+12 pozycji. (c) cron: systemd daje `journalctl`, `Persistent` i blokadę czasu wykonania bez dodatkowych narzędzi.
 
 **Ryzyka i zabezpieczenia:**
-- Laptop wyłączony albo uśpiony (znany problem: sloty przepadają albo odpalają hurtem): jeden post na przebieg i pozycja spóźniona
-  o więcej niż 3 h (`MAX_LATE_H`) nie wychodzi, tylko jest zgłaszana (exit 1, `systemctl --user --failed`). Lepiej pominąć niż wysłać
-  serię starych postów rano.
+- Laptop wyłączony albo uśpiony (znany problem: sloty przepadają albo odpalają hurtem): jeden post na przebieg; pozycja spóźniona
+  o więcej niż 3 h (`MAX_LATE_H`) wychodzi przy najbliższej okazji, ale co najmniej `CATCHUP_GAP_H` = 1 h po ostatnim poście z kolejki
+  (zmiana 2026-12-10, niżej). Pierwotnie: nie wychodziła, tylko była zgłaszana.
 - Zmiana pliku po akceptacji (np. ponowny render shorta): kod się zmienia, `run-due` nie publikuje i to zgłasza.
 - Token `w_member_social` nie czyta `GET /rest/images` (dokumentacja Images API): obraz idzie bez sprawdzania statusu; zbyt wczesny
   post = odmowa 4xx, rekord zwolniony, ponowienie bezpieczne. Dla wideo 403 na odczycie statusu = czekanie 180 s (`BLIND_S`) i próba
@@ -33,7 +33,7 @@ ręczne, 18+12 pozycji. (c) cron: systemd daje `journalctl`, `Persistent` i blok
   którego obróbka później padnie (wtedy zostaje zepsuty post do ręcznego usunięcia). Sonda 2026-11-04 potwierdziła tylko initializeUpload.
 - Przebieg przerwany (SIGTERM od systemd, `TimeoutStartSec=30min`): handler zamienia go w SystemExit, więc upload bez posta zwalnia rekord.
 - `queue remove` w trakcie przebiegu: kolejka jest czytana ponownie tuż przed publikacją; usunięcie w trakcie samego uploadu już nie zatrzyma posta.
-- Pozycja `late`/`stuck`/ze zmienionym kodem daje exit 1 w każdym tiku, dopóki Kamil nie zrobi `queue remove` (celowo widoczne w
+- Pozycja `stuck`/ze zmienionym kodem daje exit 1 w każdym tiku, dopóki Kamil nie zrobi `queue remove` (celowo widoczne w
   `systemctl --user --failed`); pozycje `done` zostają w pliku jako historia.
 - Token wygasa ok. połowy grudnia 2026: `run-due` zatrzymuje się 3 dni przed z komendą odnowienia (jak `publish`).
 
@@ -41,3 +41,11 @@ ręczne, 18+12 pozycji. (c) cron: systemd daje `journalctl`, `Persistent` i blok
 `systemctl --user disable --now vp-linkedin-run-due.timer`; opublikowane posty usuwa się ręcznie na LinkedIn.
 
 **Metryka:** jak ADR-0009 (`stats_7d` w `linkedin.published.json`), osobno per rodzaj (`kind`): dokument vs obraz vs wideo.
+
+**Zmiana 2026-12-10 (Kamil: „nie może się nic pominąć, jak komputer wyłączony to po prostu się zrobi przy najbliższej okazji”):**
+p2 nie wyszedł rano, bo laptop i `~/Dane` były niedostępne ponad 3 h. Pozycja `late` nie jest już pomijana: `run-due` publikuje ją
+przy najbliższym tiku, a kolejną spóźnioną dopiero `CATCHUP_GAP_H` (1 h) po ostatnim poście z kolejki, więc noc bez laptopa
+daje jeden post na godzinę, nie serię. Pierwszy komentarz odrzucony 404 tuż po poście (p2: post jeszcze niewidoczny dla API
+komentarzy) jest ponawiany po 10/30/60 s, a `FAILED` po publikacji ponawia `run-due` w kolejnych tikach (do `MAX_ATTEMPTS`);
+`UNKNOWN` tylko zgłaszany, bo drugi komentarz pod postem jest gorszy niż brak. Odrzucone: zostawienie pomijania (Kamil chce
+każdego posta); publikacja wszystkich spóźnionych naraz (seria postów konkuruje ze sobą w feedzie).

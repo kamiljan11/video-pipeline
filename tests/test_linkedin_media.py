@@ -340,11 +340,49 @@ class QueueTest(Base):
         self.assertEqual(fake.calls, []); self.assertIn("changed after Kamil's OK", self.err)
         self.assertFalse((spec_path.parent / "linkedin.published.json").exists())
 
-    def test_a_late_item_is_reported_not_published(self):
+    def test_a_late_item_still_goes_out(self):  # Kamil 2026-12-10: "nie moze sie nic pominac", laptop off = next chance
         spec_path = self.image_post(); self.add(spec_path, "2026-11-16 17:00")
+        fake = Fake(ME, IMG_INIT, UP, POST, COMMENT)
+        self.assertEqual(self.run_due(fake, at("2026-11-18 09:00")), 0)
+        self.assertEqual(json.loads((spec_path.parent / "linkedin.published.json").read_text())["state"], "published")
+
+    def test_late_items_come_out_one_an_hour_after_the_last_post(self):
+        a, b = self.image_post("a"), self.image_post("b", spec={**IMG_SPEC, "text": TEXT + " B"})
+        self.add(a, "2026-11-16 08:30"); self.add(b, "2026-11-16 17:30")
+        self.assertEqual(self.run_due(Fake(ME, IMG_INIT, UP, POST, COMMENT), at("2026-11-17 09:00")), 0)  # a, laptop back
+        posted = datetime.datetime.fromisoformat(json.loads((a.parent / "linkedin.published.json").read_text())["at"])
         fake = Fake()
-        self.assertEqual(self.run_due(fake, at("2026-11-16 20:01")), 1)
-        self.assertEqual(fake.calls, []); self.assertIn("late by more than 3 h", self.err)
+        self.assertEqual(self.run_due(fake, posted.astimezone(WARSAW) + datetime.timedelta(minutes=15)), 0)
+        self.assertEqual(fake.calls, []); self.assertIn("late, waits", self.out)
+        self.assertEqual(self.run_due(Fake(ME, IMG_INIT, UP, POST, COMMENT), posted.astimezone(WARSAW) + datetime.timedelta(minutes=61)), 0)
+        self.assertEqual(json.loads((b.parent / "linkedin.published.json").read_text())["state"], "published")
+
+    def test_a_first_comment_refused_404_right_after_the_post_is_tried_again(self):  # 2026-12-10 p2
+        spec_path = self.image_post(); self.add(spec_path, "2026-11-16 17:00")
+        fake = Fake(ME, IMG_INIT, UP, POST, http(404), http(404), COMMENT)
+        self.assertEqual(self.run_due(fake, at("2026-11-16 17:01")), 0)
+        self.assertEqual(json.loads((spec_path.parent / "linkedin.published.json").read_text())["comment"], 201)
+        self.assertEqual(self.sleep.call_args_list[:2], [mock.call(linkedin.COMMENT_WAITS_S[0]), mock.call(linkedin.COMMENT_WAITS_S[1])])
+
+    def test_a_refused_first_comment_is_sent_again_on_a_later_tick_but_never_twice(self):
+        spec_path = self.image_post(); self.add(spec_path, "2026-11-16 17:00")
+        fake = Fake(ME, IMG_INIT, UP, POST, *[http(404)] * (len(linkedin.COMMENT_WAITS_S) + 1))
+        self.assertEqual(self.run_due(fake, at("2026-11-16 17:01")), 1)  # the post is up, its comment is not
+        self.assertTrue(json.loads((spec_path.parent / "linkedin.published.json").read_text())["comment"].startswith("FAILED"))
+        self.assertEqual(self.run_due(Fake(ME, COMMENT), at("2026-11-16 17:16")), 0)
+        self.assertEqual(json.loads((spec_path.parent / "linkedin.published.json").read_text())["comment"], 201)
+        fake = Fake()
+        self.assertEqual(self.run_due(fake, at("2026-11-16 17:31")), 0)
+        self.assertEqual(fake.calls, [])  # sent: nothing more under the post
+
+    def test_a_comment_that_may_be_there_is_reported_not_sent_again(self):
+        spec_path = self.image_post(); self.add(spec_path, "2026-11-16 17:00")
+        self.assertEqual(self.run_due(Fake(ME, IMG_INIT, UP, POST, COMMENT), at("2026-11-16 17:01")), 0)
+        done = spec_path.parent / "linkedin.published.json"
+        rec = json.loads(done.read_text()); rec["comment"] = "UNKNOWN TimeoutError: x"; done.write_text(json.dumps(rec))
+        fake = Fake()
+        self.assertEqual(self.run_due(fake, at("2026-11-16 17:16")), 1)
+        self.assertEqual(fake.calls, []); self.assertIn("first comment not under the post", self.err)
 
     def test_a_stopped_publish_is_reported_each_run_and_never_retried(self):
         spec_path = self.image_post(); self.add(spec_path, "2026-11-16 17:00")

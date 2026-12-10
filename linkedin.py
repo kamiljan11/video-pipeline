@@ -52,7 +52,11 @@ SEEN = Path(os.environ.get("VP_LINKEDIN_SEEN", "~/.local/state/vp-linkedin/seen"
 # what run-due publishes and when: one JSON object per line {"when", "spec", "approve", "added"}
 QUEUE = Path(os.environ.get("VP_LINKEDIN_QUEUE", "~/.local/state/vp-linkedin/queue.jsonl")).expanduser()
 WARSAW = ZoneInfo("Europe/Warsaw")  # queue times are Kamil's wall clock, like the YouTube schedule
-MAX_LATE_H = 3.0  # an item more than this late (laptop off or asleep) is not published: a stale burst is worse than a miss
+MAX_LATE_H = 3.0  # an item more than this late (laptop off or asleep) shows as "late" and still goes out (Kamil 2026-12-10:
+#   "nie moze sie nic pominac ... zrobi sie przy najblizszej okazji"), spaced by CATCHUP_GAP_H, never a burst
+CATCHUP_GAP_H = 1.0  # a late item waits until this long after the last queue post, so a long night off comes out one an hour
+COMMENT_WAITS_S = (10.0, 30.0, 60.0)  # first comment refused with 404 right after the post (2026-12-10 p2: LinkedIn had not
+#   indexed the post yet): wait and try again; after the last one run-due retries it on later ticks
 MAX_ATTEMPTS = 3  # publish attempts per queued item; a refusal that keeps coming must not re-upload a video every 15 min
 IMAGE, ALT = "grafika.png", "grafika.txt"
 AUTH = f"python3 ~/infisical/infisical_bridge.py run --secrets LINKEDIN_CLIENT_ID,LINKEDIN_CLIENT_SECRET -- python3 {ROOT}/linkedin_auth.py"
@@ -317,15 +321,26 @@ def _sent(st: object) -> bool:
     return isinstance(st, int) and 200 <= st < 300
 
 
+def _post_comment(access: str, url: str, body: dict) -> int:
+    """POST the comment; a 404 (the new post is not visible to the comments API yet, nothing added) waits COMMENT_WAITS_S and
+    tries again, the last 404 and every other error go to the caller -> HTTP status"""
+    for wait in COMMENT_WAITS_S:
+        try: return api(access, "POST", url, body)[0]
+        except ApiError as ex:
+            if ex.code != 404: raise
+            print(f"first comment: 404 (post not visible yet), again in {wait:g} s")
+            time.sleep(wait)
+    return api(access, "POST", url, body)[0]
+
+
 def _comment(access: str, person: str, done: Path, rec: dict) -> dict:
     """the approved first comment (from the record) under the recorded post; its result goes into the record either way"""
     rec["comment"] = "UNKNOWN sending (the run stopped while the comment was on its way)"
     _save(done, rec)  # a kill or Ctrl-C mid-call leaves UNKNOWN, never a state that looks safe to resend
     text = rec["first_comment"]
+    url = f"{API}/v2/socialActions/{urllib.parse.quote(rec['post'], safe='')}/comments"
     try:
-        st, _, _ = api(access, "POST", f"{API}/v2/socialActions/{urllib.parse.quote(rec['post'], safe='')}/comments",
-                       {"actor": person, "message": {"text": text}})
-        rec["comment"] = st
+        rec["comment"] = _post_comment(access, url, {"actor": person, "message": {"text": text}})
     except ApiError as ex:  # 4xx: refused, nothing under the post; 5xx: it may be there
         rec["comment"] = f"{'FAILED' if 400 <= ex.code < 500 else 'UNKNOWN'} {ex}"
     except FAILURES as ex:  # a timeout may come after LinkedIn added the comment
@@ -704,7 +719,6 @@ def queue_list(now: datetime.datetime | None = None) -> list[tuple[dict, str]]:
 def _skip_reason(it: dict, st: str, max_late_h: float) -> str | None:
     """why a queued item is not published in this run (None = it may go); every reason fails the run (exit 1)"""
     if st.startswith("stuck"): return f"{st}: a publish stopped mid-way, the post may be live; check {PROFILE}"
-    if st == "late": return f"late by more than {max_late_h:g} h (the laptop was off?): not published; queue remove, then queue add with a new time"
     if (n := _attempts().get(it["spec"], 0)) >= MAX_ATTEMPTS:
         return f"{n} failed publish attempts, not retried; see the journal, fix, then queue remove + queue add"
     return None
@@ -734,21 +748,59 @@ def _publish_item(it: dict, really: bool, slot: dict) -> int:
     return 1 if isinstance(rec.get("comment"), str) else 0  # the post is up, the comment is not: linkedin.py comment <spec>
 
 
+def _record(it: dict) -> dict:
+    try: return json.loads((Path(it["spec"]).parent / "linkedin.published.json").read_text() or "{}")
+    except (OSError, ValueError): return {}
+
+
+def _last_post(items: list[dict]) -> datetime.datetime | None:
+    """when the latest queue post went up (its record's "at"); the catch-up of late items is spaced from it"""
+    ats = []
+    for it in items:
+        try: ats.append(datetime.datetime.fromisoformat(_record(it)["at"]))
+        except (KeyError, TypeError, ValueError): continue
+    return max(ats, default=None)
+
+
+def _retry_comment(it: dict) -> int:
+    """a done item whose first comment was refused (FAILED, nothing under the post) gets it again, MAX_ATTEMPTS times;
+    UNKNOWN (it may be there) is only reported: a second copy under the post is worse than none. -> exit code"""
+    c = _record(it).get("comment")
+    if c is None or _sent(c): return 0
+    key = f"{it['spec']}#comment"
+    if str(c).startswith("UNKNOWN") or (n := _attempts().get(key, 0)) >= MAX_ATTEMPTS:
+        print(f"COMMENT {it['spec']}: first comment not under the post ({str(c)[:120]}); check the post, then "
+              f"linkedin.py comment <spec> [--checked]", file=sys.stderr)
+        return 1
+    with _Locked("queue.lock"): _set_attempts(key, n + 1)
+    print(f"first comment again for {it['spec']} (try {n + 1} of {MAX_ATTEMPTS})")
+    try: return 0 if _sent(comment(Path(it["spec"]))["comment"]) else 1
+    except FAILURES as ex:
+        print(f"FAILED comment {it['spec']}: {type(ex).__name__}: {ex}", file=sys.stderr); return 1
+
+
 def run_due(really: bool, now: datetime.datetime | None = None, max_late_h: float = MAX_LATE_H, limit: int = 1) -> int:
     """publish the due items, at most `limit` per run (one post per timer tick, never a burst), each only while its stored
-    approval code still matches the files; a late item (laptop was off) is reported, never published. -> exit code"""
+    approval code still matches the files. A late item (laptop was off) goes too, never skipped (Kamil 2026-12-10), but
+    only CATCHUP_GAP_H after the last post. A post whose first comment was refused gets it again. -> exit code"""
     now, rc, sent = now or datetime.datetime.now(WARSAW), 0, 0
     with _Locked("run.lock", blocking=False) as held:
         if held is None:
             print("another linkedin.py run-due is running; this tick does nothing"); return 0
         with _Locked("queue.lock"): items = read_queue()
+        last = _last_post(items)
         for it in items:
             st = item_state(it, now, max_late_h)
-            if st in ("done", "waiting"): continue
+            if st == "done":
+                if really: rc = max(rc, _retry_comment(it))
+                continue
+            if st == "waiting": continue
             if (why := _skip_reason(it, st, max_late_h)):
                 print(f"SKIPPED {it['spec']}: {why}", file=sys.stderr); rc = 1; continue
             if sent >= limit:
                 print(f"next tick: {it['spec']} (one post per run)"); continue
+            if st == "late" and last and (now - last).total_seconds() < CATCHUP_GAP_H * 3600:
+                print(f"late, waits: {it['spec']} goes {CATCHUP_GAP_H:g} h after the last post ({last.astimezone(WARSAW):%H:%M})"); continue
             slot = {"used": False}
             try: rc = max(rc, _publish_item(it, really, slot))
             except FAILURES as ex:
