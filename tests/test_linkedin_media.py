@@ -375,6 +375,18 @@ class QueueTest(Base):
         self.assertEqual(self.run_due(fake, at("2026-11-16 17:31")), 0)
         self.assertEqual(fake.calls, [])  # sent: nothing more under the post
 
+    def test_a_refused_comment_is_retried_max_attempts_times_then_only_reported(self):
+        spec_path = self.image_post(); self.add(spec_path, "2026-11-16 17:00")
+        fake = Fake(ME, IMG_INIT, UP, POST, *[http(403)])
+        self.assertEqual(self.run_due(fake, at("2026-11-16 17:01")), 1)
+        for i in range(linkedin.MAX_ATTEMPTS):
+            self.assertEqual(self.run_due(Fake(ME, http(403)), at(f"2026-11-16 17:{16 + 15 * i}")), 1)
+        fake = Fake()
+        self.assertEqual(self.run_due(fake, at("2026-11-16 18:31")), 1)
+        self.assertEqual(fake.calls, []); self.assertIn("first comment not under the post", self.err)
+        with mock.patch("sys.stdout", io.StringIO()): linkedin.queue_remove(spec_path)
+        self.assertNotIn(f"{spec_path.resolve()}#comment", linkedin._attempts())
+
     def test_a_comment_that_may_be_there_is_reported_not_sent_again(self):
         spec_path = self.image_post(); self.add(spec_path, "2026-11-16 17:00")
         self.assertEqual(self.run_due(Fake(ME, IMG_INIT, UP, POST, COMMENT), at("2026-11-16 17:01")), 0)

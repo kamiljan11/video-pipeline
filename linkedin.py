@@ -675,6 +675,7 @@ def queue_remove(spec_path: Path) -> int:
             keep = [it for it in items if it["spec"] != str(spec_path)]
             if len(keep) == len(items): raise ValueError(f"{spec_path} is not in {QUEUE}")
             _set_attempts(str(spec_path), None)  # a new queue add starts with fresh attempts
+            _set_attempts(f"{spec_path}#comment", None)  # and fresh first-comment retries
             _write_queue(keep)
     print(f"removed {spec_path} from the queue")
     return len(items) - len(keep)
@@ -716,7 +717,7 @@ def queue_list(now: datetime.datetime | None = None) -> list[tuple[dict, str]]:
     return rows
 
 
-def _skip_reason(it: dict, st: str, max_late_h: float) -> str | None:
+def _skip_reason(it: dict, st: str) -> str | None:
     """why a queued item is not published in this run (None = it may go); every reason fails the run (exit 1)"""
     if st.startswith("stuck"): return f"{st}: a publish stopped mid-way, the post may be live; check {PROFILE}"
     if (n := _attempts().get(it["spec"], 0)) >= MAX_ATTEMPTS:
@@ -795,7 +796,7 @@ def run_due(really: bool, now: datetime.datetime | None = None, max_late_h: floa
                 if really: rc = max(rc, _retry_comment(it))
                 continue
             if st == "waiting": continue
-            if (why := _skip_reason(it, st, max_late_h)):
+            if (why := _skip_reason(it, st)):
                 print(f"SKIPPED {it['spec']}: {why}", file=sys.stderr); rc = 1; continue
             if sent >= limit:
                 print(f"next tick: {it['spec']} (one post per run)"); continue
