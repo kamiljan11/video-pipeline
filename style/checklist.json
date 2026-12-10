@@ -2,6 +2,14 @@
  "_doc": "What every film must have before it is rendered (film_check.py <work> <films...>) and what the out folder must hold after (film_check.py <work> --out <out>). Each item: id, fmt (long | short | out), metric (a function in film_check.py), op (>= | <= | == | true), value, level (optional \"warn\": a miss prints WARN and does not fail), whole_film (optional true: a count or place over the whole film; WARN in a fragment test folder made by fragment.py, FRAGMENT.json), why (Kamil's words or a measured reference). A plan may skip an item only with a reason: \"skip\": {\"<id>\": \"why not in this film\"}. Thresholds are data: change them here, not in code. Reference numbers: render/ref/research/teardowns.md (Jeff Su, Ali Abdaal, Kuba Klawiter, Fireship, 2026-11-04).",
  "items": [
   {
+   "id": "long.cuts_heard",
+   "fmt": "long",
+   "metric": "cuts_heard",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'zapisz se te zasade i jej sie pilnuj': a long cuts only his mistakes, the check has no off switch; a cut that fails is put back or proven on the recording",
+   "why": "Kamil 2026-12-06: 'miales miec zasade ze tylko tniesz faile i powtorzenia a nie tniesz ogolnie tresci bo tresc jest dobrze napisana - zapisz to w zasadach blokadach na stale'. The 2026-12-06 long lost its 4-min opening: a part transcript sat at the wrong offset, the cut 'retake' was checked against the transcript, not the audio (transcript_check.py)"
+  },
+  {
    "id": "long.story",
    "fmt": "long",
    "metric": "story_parts",
@@ -23,7 +31,10 @@
    "metric": "parts_with_explainer",
    "op": "==",
    "value": "all",
-   "why": "Kamil 4.11: 'najbardziej mi zależy na graficznym animowanym pokazywaniu moich pomysłów'; each part has a scene, float, slide or web card"
+   "why": "Kamil 4.11: 'najbardziej mi zależy na graficznym animowanym pokazywaniu moich pomysłów'; each part has a scene, float, slide or web card",
+   "podcast": {
+    "off": "a conversation of two people, no drawn explainers (Kamil 2026-11-22 (podcast Dworak): 'trzeba zmienic sposob w jaki rysujemy rzeczy ... to jest podcast dwoch osob'; chosen: minimal graphics (chapters, names, CTA, end, a few memes and punchlines), faces on screen)"
+   }
   },
   {
    "id": "long.explainer_count",
@@ -31,7 +42,10 @@
    "metric": "explainers_per_min",
    "op": ">=",
    "value": 0.5,
-   "why": "One animated explanation every 2 minutes at least (AI LABS reference: a new picture every few seconds)"
+   "why": "One animated explanation every 2 minutes at least (AI LABS reference: a new picture every few seconds)",
+   "podcast": {
+    "off": "a conversation of two people, no drawn explainers (Kamil 2026-11-22 (podcast Dworak): 'trzeba zmienic sposob w jaki rysujemy rzeczy ... to jest podcast dwoch osob'; chosen: minimal graphics (chapters, names, CTA, end, a few memes and punchlines), faces on screen)"
+   }
   },
   {
    "id": "long.graphics",
@@ -39,7 +53,11 @@
    "metric": "graphics_per_min",
    "op": ">=",
    "value": 4,
-   "why": "Film 1: 3.8/min, film 2: 1.5/min ('w ciul pominąłeś'); references 12-16/min"
+   "why": "Film 1: 3.8/min, film 2: 1.5/min ('w ciul pominąłeś'); references 12-16/min",
+   "podcast": {
+    "value": 0.5,
+    "why": "Kamil 2026-11-22 (podcast Dworak): 'trzeba zmienic sposob w jaki rysujemy rzeczy ... to jest podcast dwoch osob'; chosen: minimal graphics (chapters, names, CTA, end, a few memes and punchlines), faces on screen; 0.5/min = chapters, names, CTA, end, memes and punchlines over ~30 min, an editorial floor, not measured"
+   }
   },
   {
    "id": "long.max_gap",
@@ -84,7 +102,10 @@
    "metric": "punches_per_min",
    "op": ">=",
    "value": 2,
-   "why": "Kamil 4.11: 'pominąłeś np. zoomy'; references about 3 punch-ins a minute"
+   "why": "Kamil 4.11: 'pominąłeś np. zoomy'; references about 3 punch-ins a minute",
+   "podcast": {
+    "off": "a conversation of two people: no punch-in on words, the picture changes by the cut to who speaks (research/podcast/VISUAL-LONG.md VL4: 8/9 channels lock their singles, 0/9 punch on words; Kamil 2026-11-22 'zoomy przy gadaniu we dwie osoby ... purposefully')"
+   }
   },
   {
    "id": "long.behind",
@@ -143,7 +164,6 @@
    "metric": "face_full",
    "op": "<=",
    "value": 0.35,
-   "level": "warn",
    "why": "Share of the long with the bare face: no card, float, sticker, scene, lower third or b-roll from the EDL. Value from the course author study (Skool CCC, n=1: 18-26 % of a lesson); to be revised after the wider creator study (creator-study/PLAN.md 1.1, 0.4). Reconciles screen_share <= 0.5: the missing >= 15 pp goes into cards beside him (float, kw, sticker), not into full screens. Level warn: n=1, advice until the wider study confirms it (review 2026-11-07). Round 2 L11: Huberman (0 graphics) and the niche (83-100 % screen) are measured, not copied: style/RESEARCH.md \"Round 2 long\""
   },
   {
@@ -168,7 +188,11 @@
    "metric": "meme_cards",
    "op": ">=",
    "value": 3,
-   "why": "Kamil 4.11: 'miały być też memy, memów nie ma'; the meme card existed since 10-31 and no film used it (film 2 v2: 9 in the long)"
+   "why": "Kamil 4.11: 'miały być też memy, memów nie ma'; the meme card existed since 10-31 and no film used it (film 2 v2: 9 in the long)",
+   "plan_on": {
+    "key": "memes",
+    "off": "build_edl drops meme cards unless the plan sets \"memes\": true (Kamil 2026-11-23: no memes until the base and matching are real)"
+   }
   },
   {
    "id": "long.meme_review",
@@ -195,6 +219,22 @@
    "metric": "music_palette_new",
    "op": "true",
    "why": "Kamil 4.11: 'co filmik nowa muzyczka'; palette and key differ from the last film (render/music_ledger.json)"
+  },
+  {
+   "id": "long.meme_fresh",
+   "whole_film": true,
+   "fmt": "long",
+   "metric": "meme_fresh",
+   "op": "true",
+   "why": "Kamil 2026-11-22: 'te same memy ciagle': no meme template twice in a film or in the last 3 other films (render/meme_ledger.json, meme_ledger.py)"
+  },
+  {
+   "id": "short.meme_fresh",
+   "whole_film": true,
+   "fmt": "short",
+   "metric": "meme_fresh",
+   "op": "true",
+   "why": "Kamil 2026-11-22: 'te same memy ciagle': no meme template twice in a film or in the last 3 other films (render/meme_ledger.json, meme_ledger.py)"
   },
   {
    "id": "long.music_moods",
@@ -230,7 +270,6 @@
    "fmt": "long",
    "metric": "pace_flat",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L2 (KS, KO, RS; Hormozi max pause): no 5-min block > 15 % off the film's median wpm, no pause > 1.5 s with nothing on screen; Polish 114-164 wpm is a reference only, no absolute threshold"
   },
   {
@@ -239,7 +278,6 @@
    "fmt": "long",
    "metric": "roadmap_in_opening",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L3 (Hormozi, Graham Stephan): in the first 50 s the number of parts is said and a list card shows that many items"
   },
   {
@@ -248,7 +286,6 @@
    "metric": "first_part_at",
    "op": "<=",
    "value": 90,
-   "level": "warn",
    "why": "Round 2 L4 (14/16 creators: part 1 by ~60-90 s): the intro ends with a bridge sentence = start_word of part 1"
   },
   {
@@ -265,7 +302,6 @@
    "fmt": "long",
    "metric": "recap",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L7 (Huberman, Hormozi): a recap before the end: a story part of kind recap/combine or the opening map with every item lit (card \"recap\": true, <= 10 s) in the last fifth; skip with a reason when the film does not need one"
   },
   {
@@ -273,7 +309,6 @@
    "fmt": "long",
    "metric": "proof_early",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L15 (Nate Herk: the payoff first): the first web shot / scene / slide / b-roll from the film's own material within 15 s"
   },
   {
@@ -281,7 +316,6 @@
    "fmt": "long",
    "metric": "web_marked",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L16a: a web card held >= 6 s marks what to read (spec \"find\")"
   },
   {
@@ -290,7 +324,6 @@
    "fmt": "long",
    "metric": "end_bookend",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L18 (Nate Herk): the last 30 s show again a picture from the first 30 s (same card or spec \"bookend\": <id>)"
   },
   {
@@ -299,7 +332,6 @@
    "fmt": "long",
    "metric": "action_words_shown",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L23 (Hormozi): a part's \"action_word\" (the command / prompt to try) gets a kw or slide card within 2 s"
   },
   {
@@ -307,7 +339,6 @@
    "fmt": "long",
    "metric": "opening_pace",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L24 (info, no threshold): words in the first 30 s and hook vs body wpm, PL 65-104 words / 30 s (KS, KO); joins P0.6"
   },
   {
@@ -315,7 +346,6 @@
    "fmt": "long",
    "metric": "framing_changes",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L10 (Graham Stephan, Huberman: a second camera from one): plan zoom_every_s / part_framing, no still stretch > 45 s (build_edl edl.framing; face_track may soften the levels on a close speaker)"
   },
   {
@@ -323,7 +353,6 @@
    "fmt": "long",
    "metric": "read_along_used",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L16b (Nate Herk read-along): a scene showing code lights the spoken line (gfx_events overlay read_along)"
   },
   {
@@ -331,7 +360,6 @@
    "fmt": "long",
    "metric": "list_said",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L8 (stack instead of N cards): list items on their words (plan item_words), two lists within 90 s = one stacked list (upto / dim_done)"
   },
   {
@@ -339,7 +367,6 @@
    "fmt": "long",
    "metric": "chap_roadmap",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L9: a part card is the opening map again (chap_style roadmap / part_tag), the viewer sees where they are"
   },
   {
@@ -347,7 +374,6 @@
    "fmt": "long",
    "metric": "define_used",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L12: a term explained aloud (czyli / to znaczy) gets a define card (term + definition, >= 6 s)"
   },
   {
@@ -355,7 +381,6 @@
    "fmt": "long",
    "metric": "note_used",
    "op": "true",
-   "level": "warn",
    "why": "Round 2 L21: a pointer said aloud (w opisie, link, zastrzezenie) shows as a note card within 10 s"
   },
   {
@@ -377,7 +402,6 @@
    "fmt": "long",
    "metric": "scene_detail",
    "op": "true",
-   "level": "warn",
    "why": "Kamil 2026-11-15 note 46: 'więcej elementów, strzałek, jakby ktoś realnie to tłumaczył': a new piece every <= 3 s, boxes joined by an arrow"
   },
   {
@@ -385,48 +409,81 @@
    "fmt": "long",
    "metric": "scene_beat",
    "op": "true",
-   "level": "warn",
-   "why": "style/REF-shorts-arjay.md 2026-11-16 (Kamil: 'zajebiscie rysuje szczegolowo'): on 15 shorts the panel never stands still > ~2.3 s; a drawn scene changes something (piece, lit row, set value, word, mark) every <= 2.5 s"
+   "why": "style/REF-shorts-arjay.md 2026-11-16 (Kamil: 'zajebiscie rysuje szczegolowo'): on 15 shorts the panel never stands still > ~2.3 s; a drawn scene changes something (piece, lit row, set value, word, mark) every <= 2.5 s. Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate"
   },
   {
    "id": "long.scene_concrete",
    "fmt": "long",
    "metric": "scene_concrete",
    "op": "true",
-   "level": "warn",
-   "why": "style/REF-shorts-arjay.md 2026-11-16: the panel shows real rows, named people and real commands, not grey placeholder lines; <= 1/3 of rows are '~'"
+   "why": "style/REF-shorts-arjay.md 2026-11-16: the panel shows real rows, named people and real commands, not grey placeholder lines; <= 1/3 of rows are '~'. Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate"
   },
   {
    "id": "long.scene_visual",
    "fmt": "long",
    "metric": "scene_visual",
    "op": "true",
-   "level": "warn",
-   "why": "style/REF-shorts-arjay.md › Gramatyka obrazu 2026-11-16 (Kamil: 'on bardziej wizualizuje wiecej rzeczy a my tylko napisy'): a scene draws the thought (flow, tiles, bars, timeline, quiz, card, table, code); at most half of its own pieces only write"
+   "why": "style/REF-shorts-arjay.md › Gramatyka obrazu 2026-11-16 (Kamil: 'on bardziej wizualizuje wiecej rzeczy a my tylko napisy'): a scene draws the thought (flow, tiles, bars, timeline, quiz, card, table, code); at most half of its own pieces only write. Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate"
+  },
+  {
+   "id": "long.scene_variety",
+   "fmt": "long",
+   "metric": "scene_variety",
+   "op": "true",
+   "why": "Kamil 24.11 dry8: 'system jest tylko zbudowany na 2 typach ekranow trzeba to rozbudowac sensownie', 'znowu ten sam nudny styl rysowania' (11 of 15 scenes a flow of arrows). With >= 4 scenes: >= 3 main kinds, none on > 40 % of the scenes, <= 2 in a row the same. Kind by thought: README Gramatyka obrazu. Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate"
+  },
+  {
+   "id": "long.scene_unique",
+   "fmt": "long",
+   "metric": "scene_unique",
+   "op": "true",
+   "why": "Kamil 2026-12-01: 'rama jest podobna typy ekranow itp ale calosc jest unikatowo rysowana dla kazdego' (ADR-0035). >= N % of scenes without a layout twin (args min_share; default 62 %) (kind + place, 120 px grid; C4 p10, p50 87 %), no headline text drawn twice. Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip. Set to the shorts' 0.80 (R37 refs >= 0.80 unique compositions).",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate",
+   "args": {
+    "min_share": 0.8
+   }
+  },
+  {
+   "id": "long.chapters_as_questions",
+   "fmt": "long",
+   "metric": "chapters_as_questions",
+   "op": "true",
+   "why": "Kamil 24.11 dry8 23:17: 'te rozdzialy powinny bardziej byc napisane jako pytania na ktore odpowiadamy wiec trzeba przemapowac to na filmie jak i w systemie' and the last part ran the whole last quarter. Part tags end with '?', no part > 2 x the median part"
   },
   {
    "id": "short.scene_beat",
    "fmt": "short",
    "metric": "scene_beat",
    "op": "true",
-   "level": "warn",
-   "why": "style/REF-shorts-arjay.md 2026-11-16 (Kamil: 'zajebiscie rysuje szczegolowo'): on 15 shorts the panel never stands still > ~2.3 s; a drawn scene changes something (piece, lit row, set value, word, mark) every <= 2.5 s"
+   "why": "style/REF-shorts-arjay.md 2026-11-16 (Kamil: 'zajebiscie rysuje szczegolowo'): on 15 shorts the panel never stands still > ~2.3 s; a drawn scene changes something (piece, lit row, set value, word, mark) every <= 2.5 s. Phase A 2026-12-05: a failing gate of the shorts loop (run_short.sh runs film_check), not advice."
   },
   {
    "id": "short.scene_concrete",
    "fmt": "short",
    "metric": "scene_concrete",
    "op": "true",
-   "level": "warn",
-   "why": "style/REF-shorts-arjay.md 2026-11-16: the panel shows real rows, named people and real commands, not grey placeholder lines; <= 1/3 of rows are '~'"
+   "why": "style/REF-shorts-arjay.md 2026-11-16: the panel shows real rows, named people and real commands, not grey placeholder lines; <= 1/3 of rows are '~'. Phase A 2026-12-05: a failing gate of the shorts loop (run_short.sh runs film_check), not advice."
   },
   {
    "id": "short.scene_visual",
    "fmt": "short",
    "metric": "scene_visual",
    "op": "true",
-   "level": "warn",
-   "why": "style/REF-shorts-arjay.md › Gramatyka obrazu 2026-11-16 (Kamil: 'on bardziej wizualizuje wiecej rzeczy a my tylko napisy'): a scene draws the thought (flow, tiles, bars, timeline, quiz, card, table, code); at most half of its own pieces only write"
+   "why": "style/REF-shorts-arjay.md › Gramatyka obrazu 2026-11-16 (Kamil: 'on bardziej wizualizuje wiecej rzeczy a my tylko napisy'): a scene draws the thought (flow, tiles, bars, timeline, quiz, card, table, code); at most half of its own pieces only write. Phase A 2026-12-05: a failing gate of the shorts loop (run_short.sh runs film_check), not advice."
+  },
+  {
+   "id": "short.scene_unique",
+   "fmt": "short",
+   "metric": "scene_unique",
+   "op": "true",
+   "why": "Kamil 2026-12-01: 'rama jest podobna typy ekranow itp ale calosc jest unikatowo rysowana dla kazdego' (ADR-0035). >= 62 % of scenes without a layout twin (kind + place, 120 px grid; C4 p10, p50 87 %), no headline text drawn twice. Phase A 2026-12-05: a failing gate of the shorts loop (run_short.sh runs film_check), not advice. Phase A r4 2026-12-05 (pg-review product-1): set to the ref lesson, not below it (R37: refs >= 0.80 unique compositions).",
+   "args": {
+    "min_share": 0.8
+   }
   },
   {
    "id": "long.subscribe_mid",
@@ -526,7 +583,11 @@
    "metric": "meme_cards",
    "op": ">=",
    "value": 1,
-   "why": "Kamil 4.11: 'miały być też memy'; a short whose scenes leave no face gap of 3 s skips it with that reason"
+   "why": "Kamil 4.11: 'miały być też memy'; a short whose scenes leave no face gap of 3 s skips it with that reason",
+   "plan_on": {
+    "key": "memes",
+    "off": "build_edl drops meme cards unless the plan sets \"memes\": true (Kamil 2026-11-23: no memes until the base and matching are real)"
+   }
   },
   {
    "id": "short.meme_review",
@@ -543,8 +604,8 @@
    "fmt": "short",
    "metric": "max_visual_gap",
    "op": "<=",
-   "value": 8,
-   "why": "References change the picture every 2.5-5 s; film 2 shorts stood 21-30 s on the face"
+   "value": 5,
+   "why": "References change the picture every 2.5-5 s; film 2 shorts stood 21-30 s on the face. Phase A r4 2026-12-05 (pg-review product-1): set to the ref lesson, not below it (R12: refs p50 4.8 s, target <= 5 s)."
   },
   {
    "id": "short.punch",
@@ -560,6 +621,20 @@
    "metric": "music_palette_set",
    "op": "true",
    "why": "Own music, not the default bed"
+  },
+  {
+   "id": "short.one_bed",
+   "fmt": "short",
+   "metric": "one_bed",
+   "op": "true",
+   "why": "Kamil 2026-12-04 short feedback: one ambient bed per short, no mood switches inside it (phase A 2026-12-05)"
+  },
+  {
+   "id": "short.music_new",
+   "fmt": "short",
+   "metric": "music_palette_new",
+   "op": "true",
+   "why": "Kamil 2026-12-04: the music style varies with the short, not always the same bed: palette and key differ from the last film in render/music_ledger.json (phase A 2026-12-05)"
   },
   {
    "id": "short.speaker_back",
@@ -592,25 +667,100 @@
    "fmt": "short",
    "metric": "callback_end",
    "op": "true",
-   "level": "warn",
-   "why": "Round 2 S6 (Sinek 3/3): the last sentence comes back to the hook (a number or noun of the first sentence or the hook); shorts.py scores it +1.5 when choosing clips"
+   "why": "Round 2 S6 (Sinek 3/3): the last sentence comes back to the hook (a number or noun of the first sentence or the hook); shorts.py scores it +1.5 when choosing clips. Phase A 2026-12-05: a failing gate of the shorts loop (run_short.sh runs film_check), not advice."
+  },
+  {
+   "id": "short.standalone",
+   "fmt": "short",
+   "metric": "standalone_reviewed",
+   "op": "true",
+   "why": "Kamil 2026-11-28 'musimy mieć shorty, które same w sobie niosą jakąś wartość i są autonomiczne' (NOTES_LOG 55, readiness K61/N55, phase B): a stranger reads only the words of the cut (content_review.py, __standalone__) and names hook, one complete thought and payoff; the first sentence does not lean back (shorts.LEANS_BACK); a changed cut is read again"
   },
   {
    "id": "short.changes",
    "fmt": "short",
    "metric": "changes_per_min",
    "op": ">=",
-   "value": 8,
-   "level": "warn",
-   "why": "Round 2 S7: >= 8 picture changes a minute (punch-ins + framing jumps + card starts); a short >= 50 % scene is not counted (motion inside the scene)"
+   "value": 14,
+   "why": "Round 2 S7: >= 8 picture changes a minute (punch-ins + framing jumps + card starts); a short >= 50 % scene is not counted (motion inside the scene). Phase A 2026-12-05: a failing gate of the shorts loop (run_short.sh runs film_check), not advice. Phase A r4 2026-12-05 (pg-review product-1): set to the ref lesson, not below it (R13: refs >= 14 per minute)."
+  },
+  {
+   "id": "short.first_word",
+   "fmt": "short",
+   "metric": "first_word_s",
+   "op": "true",
+   "why": "Ref lesson R1 (30 ref shorts): the first word at 0.05 s, max 0.22 s; ours <= 0.3 s, no silent lead-in (phase A 2026-12-05)"
+  },
+  {
+   "id": "short.layout_rhythm",
+   "fmt": "short",
+   "metric": "layout_rhythm",
+   "op": "true",
+   "why": "The layout against the 90 ref shorts before the render: >= refs p10 format changes a minute, shot medians <= refs p90, the last second on the face (style_diff finds it only after a 15 min render; D2/D5 2026-12-05 one 47 s tile shot)"
+  },
+  {
+   "id": "short.attention_reset",
+   "fmt": "short",
+   "metric": "attention_reset",
+   "op": "true",
+   "why": "Ref lesson R5 (Zack Shutt, refs): after the hook an attention reset lands 4-5 s in: a punch-in, a new card or a new drawn piece (phase A 2026-12-05)"
+  },
+  {
+   "id": "short.screen_types",
+   "fmt": "short",
+   "metric": "screen_types",
+   "op": "true",
+   "why": "Ref lesson R38 (120-short catalogue): >= 5 distinct screen types a short, one type <= 43 % of the card time (phase A 2026-12-05)"
+  },
+  {
+   "id": "short.sfx_sparse",
+   "fmt": "short",
+   "metric": "sfx_sparse",
+   "op": "true",
+   "why": "Ref lesson R56 (133 refs: SFX per 10 s p50 0, 0 risers) + Kamil 2026-12-05 'muzyka rozprasza': the short's sound effects in the refs' sparse grammar (make_beds sfx_density sparse) (phase A 2026-12-05)"
+  },
+  {
+   "id": "short.scene_variety",
+   "fmt": "short",
+   "metric": "scene_variety",
+   "op": "true",
+   "why": "Kamil 24.11 dry8 'system jest tylko zbudowany na 2 typach ekranow' + 2026-12-01 unique screens per beat, held on the shorts too: >= 3 main kinds over >= 4 scenes, none on > 40 %, <= 2 in a row (phase A 2026-12-05)"
+  },
+  {
+   "id": "short.own_drawings",
+   "fmt": "short",
+   "metric": "own_drawings",
+   "op": "true",
+   "why": "Kamil 2026-12-05 'miales rysowac kazde na nowo', 'uzywasz tych samych elementow i sposobow i ikon' (NOTES_LOG 131): no prop drawing of this short was already used by another short's work dir beside it"
+  },
+  {
+   "id": "short.motif_share",
+   "fmt": "short",
+   "metric": "motif_share",
+   "op": "true",
+   "why": "Kamil 2026-12-05 'czy bedzie uparty na obrazki robotow?' + 'Yes, add the gate'; orch-recycled-robot (NOTES_LOG 137): the paper_art robot on at most half of the drawn scenes (>= 4), plan motif_exempt with a reason otherwise"
+  },
+  {
+   "id": "long.own_drawings",
+   "fmt": "long",
+   "metric": "own_drawings",
+   "op": "true",
+   "why": "Kamil 2026-12-06 (long drawn from zero like the shorts) + 2026-12-05 'miales rysowac kazde na nowo' (NOTES_LOG 131): no prop drawing of this long was already used by another film's work dir beside it (work_short*, work_long*)",
+   "no_skip": "draw the scene anew (README 'Gramatyka obrazu', scene_map thoughts); a whole-film skip would undo the gate"
+  },
+  {
+   "id": "long.motif_share",
+   "fmt": "long",
+   "metric": "motif_share",
+   "op": "true",
+   "why": "Kamil 2026-12-05 'czy bedzie uparty na obrazki robotow?' (NOTES_LOG 137), held on the long 2026-12-06: the paper_art robot on at most half of the drawn scenes (>= 4), plan motif_exempt with a reason otherwise"
   },
   {
    "id": "short.last_face",
    "fmt": "short",
    "metric": "last_line_on_face",
    "op": "true",
-   "level": "warn",
-   "why": "Round 2 S15: the last sentence on the face, no full-screen card or split over it (skip when end_hold)"
+   "why": "Round 2 S15: the last sentence on the face, no full-screen card or split over it (skip when end_hold). Phase A 2026-12-05: a failing gate of the shorts loop (run_short.sh runs film_check), not advice."
   },
   {
    "id": "short.scene_whole",
@@ -647,8 +797,7 @@
    "fmt": "short",
    "metric": "panel_moves",
    "op": "true",
-   "level": "warn",
-   "why": "Round 2 S14: a panel >= 4 s moves at least every 3 s (scroll, cursor, typing, camera)"
+   "why": "Round 2 S14: a panel >= 4 s moves at least every 3 s (scroll, cursor, typing, camera). Phase A 2026-12-05: a failing gate of the shorts loop (run_short.sh runs film_check), not advice."
   },
   {
    "id": "short.wpm",
@@ -727,6 +876,14 @@
    "metric": "out_thumbnails",
    "op": "true",
    "why": "Kamil 4.11: 'miałeś mi zawsze robić a/b thumbnaile': at least 2 for the long, a cover per short"
+  },
+  {
+   "id": "out.published",
+   "fmt": "out",
+   "phase": "publish",
+   "metric": "out_published",
+   "op": "true",
+   "why": "Kamil 2026-12-08: the publish step is a gate, not memory. After the long's upload <out>/publish.json proves: YT Studio title+thumbnail A/B test set (>= 3 pairs, screenshot), YT posts at their LinkedIn posts' times, the LinkedIn queue filled, the blog live (publish_check.py). Run: film_check.py <work> --out <out> --phase publish"
   },
   {
    "id": "out.thumbs_read",
@@ -849,6 +1006,22 @@
    "why": "Kamil 2026-11-09 'jak dwa razy cos mowie bo sie pomylilem to wtedy wytnij i zostaw lepsza wersje': the same 4 words twice within 20 s of the film = a retake the cut kept"
   },
   {
+   "id": "long.swallowed",
+   "fmt": "long",
+   "metric": "swallowed_words",
+   "op": "true",
+   "no_skip": "a word said slowly on purpose = its index in plan slow_ok, never the whole film",
+   "why": "Kamil 2026-12-05 short 1 '3 razy mowie i pisze to tym samym': whisper merged 3 takes into words lasting 1.3-2.2 s, so retakes and retake_check saw one take; a kept word >= 1.2 s and >= 0.25 s a letter hides takes (NOTES_LOG 120)"
+  },
+  {
+   "id": "short.swallowed",
+   "fmt": "short",
+   "metric": "swallowed_words",
+   "op": "true",
+   "no_skip": "a word said slowly on purpose = its index in plan slow_ok, never the whole film",
+   "why": "Kamil 2026-12-05 short 1 '3 razy mowie i pisze to tym samym': whisper merged 3 takes into words lasting 1.3-2.2 s, so retakes and retake_check saw one take; a kept word >= 1.2 s and >= 0.25 s a letter hides takes (NOTES_LOG 120)"
+  },
+  {
    "id": "short.retakes",
    "fmt": "short",
    "metric": "retakes_left",
@@ -871,6 +1044,109 @@
    "op": "<=",
    "value": 55,
    "why": "team/roles/producent-shortow.md 'dlugosc 30-55 s' had no gate; the 2026-11-04 v5 scout proposed 7 shorts of 20-27 s (scout card said 20-60 s)"
+  },
+  {
+   "id": "short.scene_map",
+   "fmt": "short",
+   "metric": "scene_map",
+   "op": "true",
+   "why": "FAIL in the shorts loop since phase C 2026-12-05 (warn let a short with no map skip the source, fact and way-back rules K28 K29 K39). Kamil 2026-12-04 'musimy znalesc sposob zeby on realnie sluchal i rysowal do tego co mowil a nie mial sztywne 2-3 sposoby rysowania': thoughts written before the specs, scene_map.py holds every piece to its words (sync 0.6 s before / 1.2 s after, kind fits shape, >= 4 kinds, no shape+kind twice in a row). Warn (observe) until 3 test films"
+  },
+  {
+   "id": "long.scene_map",
+   "fmt": "long",
+   "metric": "scene_map",
+   "op": "true",
+   "why": "Kamil 2026-12-04 'musimy znalesc sposob zeby on realnie sluchal i rysowal do tego co mowil a nie mial sztywne 2-3 sposoby rysowania': thoughts written before the specs, scene_map.py holds every piece to its words (sync 0.6 s before / 1.2 s after, kind fits shape, >= 4 kinds, no shape+kind twice in a row). Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
+   "no_skip": "write the thoughts (words -> shape -> idea -> pieces) in the plan's scene_map; a whole-film skip would undo the gate"
+  },
+  {
+   "id": "long.behind_spread",
+   "fmt": "long",
+   "metric": "behind_spread",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'bramka przestala pilnowac tych napisow za glowa tylko jeden sie pojawia': one behind card per 3 min, no 5 min without one"
+  },
+  {
+   "id": "long.zoom_pulse",
+   "fmt": "long",
+   "metric": "zoom_pulse",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'tez bylo pulsowanie ekranu': no dip-and-punch of the camera inside a shot (build_edl pushes in instead)"
+  },
+  {
+   "id": "short.zoom_pulse",
+   "fmt": "short",
+   "metric": "zoom_pulse",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'tez bylo pulsowanie ekranu': no dip-and-punch of the camera inside a shot (build_edl pushes in instead)"
+  },
+  {
+   "id": "long.tail_live",
+   "fmt": "long",
+   "metric": "tail_live",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'osstatnie 2 sekundy jest jakis freeze': the tail pads the last frame; the recording plays to the end instead"
+  },
+  {
+   "id": "long.open_on_face",
+   "fmt": "long",
+   "metric": "open_on_face",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'od razu w pierwszych sekundach robisz od razu przejscie na ekran to jest mega rozpraszajace nikt tak nie robi na profesjonalnych filmach': the hook is said to the camera, the first screen comes after it"
+  },
+  {
+   "id": "long.card_look",
+   "fmt": "long",
+   "metric": "card_look",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil: \"tutaj naleciałosc w starym stylu\" (a dark keyword box \"Realne problemy\" in the long's DRY, 2026-12-06): text cards wear the paper look of the drawn scenes, not the old dark panels"
+  },
+  {
+   "id": "long.music_engine",
+   "fmt": "long",
+   "metric": "music_engine_ace",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'czy realnie sie generuje unikatowa muzyka z silnikiem ktory mamy na longach?': the long's bed from ACE-Step like the shorts, not the synth fallback"
+  },
+  {
+   "id": "long.sfx_variety",
+   "fmt": "long",
+   "metric": "sfx_variety",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'fx sa jedne i te same ... powinno to wdl ich natury reagowac': >= 4 sounds, none over 50 % of the scenes' sounds"
+  },
+  {
+   "id": "long.named_screens",
+   "fmt": "long",
+   "metric": "named_screens",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'mowimy higher mind i nie pokazujesz nagrania ktore pokazuje to z githuba': every repo / site / tool he names (bible.json screens) has its real screen within 5 s"
+  },
+  {
+   "id": "long.screen_types",
+   "fmt": "long",
+   "metric": "screen_types",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'sa logiki shortow ktore by sie sprawdzily na longu a nic ich nie pilnuje' (short.screen_types, ref lesson R38): >= 5 screen types, one <= 43 % of card time"
+  },
+  {
+   "id": "long.layout_balance",
+   "fmt": "long",
+   "metric": "layout_balance",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
+   "why": "Kamil 2026-12-06 'bramka musi pilnowac % ... 1. tylko my nic nie ma 2. pokazujemy ekran 3. my plus rzeczy do okola nas': face 15-30 %, screen 25-50 %, beside 30-55 % of the film, each third within wider bands"
   }
  ]
 }

@@ -4,14 +4,20 @@
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
+import importlib
+import io
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_article  # an article folder that passes article_check
@@ -28,6 +34,50 @@ def words(n: int, step: float = 1.0) -> dict:
     return {"transcription": [{"offsets": {"from": round(i * step * 1000), "to": round((i * step + 0.5) * 1000)}, "text": f" w{i}"}
                               for i in range(n)]}
 
+
+
+# a drawn scene that meets the long's drawing gates (Kamil 2026-12-06: the long held to the shorts' scene_beat, scene_visual,
+# scene_unique 0.8, scene_variety, scene_map, prop acts): five pieces 2 s apart, three Phosphor props that act, a big word
+# and a number or a chip; the last prop moves its own place per scene, so no two scenes share a layout
+ICONS = ["rocket", "scales", "gavel", "lightbulb", "key", "anchor", "bell", "book", "bug", "camera", "clock", "compass",
+         "cube", "flag", "gear", "globe", "hammer", "heart"]
+SHAPE = {"p1": "thing", "b": "title", "p2": "proof", "n": "quantity", "p3": "sequence"}
+
+
+# the plan items a complete long sets beside its cards (2026-12-06: these gates fail instead of warning); the content gates a
+# fixture of cards has no words for are skipped with their reason, as a plan does
+COMPLETE_LONG = {
+    "music_engine": {"name": "ace", "caption": "warm lofi hip hop, felt piano, soft drums, vinyl", "bpm": 84, "key": "D minor", "seed": 7},
+    "skip": {k: "fixture film: its words are 'w<i>' placeholders, no roadmap / recap / bookend / action word / chapter style to say"
+             for k in ("long.roadmap", "long.recap", "long.end_bookend", "long.action_word", "long.chap_roadmap", "long.framing")},
+}
+
+
+def drawn_scene(k: int) -> dict:
+    """a long's drawn 16:9 card that passes scene_check: the headline, the main drawing and a second one in with the card
+    (orch-long-empty-boards 2026-12-06: no blank start, the band and the pane under the headline filled), the rest on words;
+    scenes 6-11 mirror 0-5 (main drawing right), so no two share a layout"""
+    ic = [ICONS[(3 * k + i) % len(ICONS)] for i in range(3)]
+    m = k >= 6
+    nx, ny = (560, 300) if m else (1500, 300)
+    third = ({"k": "stat", "id": "n", "x": nx, "y": ny, "w": 420, "n": f"{k + 3}", "label": f"wyników {k}", "at": 6.3} if k % 2 == 0 else
+             {"k": "chip", "id": "n", "x": nx, "y": ny, "text": f"etap numer {k}", "at": 6.3})
+    return {"id": f"s{k}", "type": "scene", "dur": 12, "els": [
+        {"k": "prop", "id": "p1", "x": 1010 if m else 140, "y": 260, "w": 780 if m else 900, "src": f"ph:{ic[0]}", "at": 0.0,
+         "acts": [{"do": "strike", "at": 1.0}, {"do": "strike", "at": 10.2}]},
+        {"k": "big", "id": "b", "x": 140, "y": 60, "t": f"Hasło {k}", "at": 0.0, "set": [[3.0, f"Hasło {k}: tak"]]},
+        {"k": "prop", "id": "p2", "x": 140 if m else 1100, "y": 260, "w": 360, "src": f"ph:{ic[1]}", "at": 0.0, "acts": [{"do": "roll", "at": 5.0}]},
+        third,
+        {"k": "prop", "id": "p3", "x": (140 if m else 1100) + 60 * (k % 6), "y": 760 if m else 700, "w": 240, "src": f"ph:{ic[2]}", "at": 8.3,
+         "acts": [{"do": "strike", "at": 9.0}]}]}
+
+
+def scene_thoughts(sp: dict, word: int) -> list[dict]:
+    """the scene_map thoughts of a drawn_scene placed on transcript word `word` (one word a second): each piece on the word
+    said at its "at" (whole seconds), its own shape"""
+    shape = {**SHAPE, "n": "quantity" if sp["els"][3]["k"] == "stat" else "list"}
+    return [{"w": [word + int(e["at"])] * 2, "shape": shape[e["id"]], "idea": f"{sp['id']} {e['id']}", "card": sp["id"],
+             "pieces": [e["id"]], "picture": "what the sentence shows", "device": "object"} for e in sp["els"]]
 
 
 LONG_MD = """## Tytuły
@@ -104,11 +154,14 @@ class FilmCheckTest(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp(prefix="fcheck-"))
         self.addCleanup(shutil.rmtree, self.d, True)
+        import film_check  # the fixture has no recording: long.cuts_heard is stubbed here and has its own tests below
+        stub = mock.patch.object(film_check.transcript_check, "check", return_value=[]); stub.start(); self.addCleanup(stub.stop)
         # the research ledger of this computer has open items: the fixture films get an empty one (own test below)
         self.research = self.d / "research.jsonl"; self.research.write_text("")
-        (self.d / "w.json").write_text(json.dumps(words(600)))
+        w = words(600); w["transcription"][5]["text"] = " w5."  # the hook's first sentence ends at 5 s (long.open_on_face)
+        (self.d / "w.json").write_text(json.dumps(w))
         (self.d / "story.json").write_text(json.dumps({"parts": [
-            {"id": "p1", "title": "Wstęp", "start_word": 0}, {"id": "p2", "title": "Szlaban", "start_word": 200},
+            {"id": "p1", "title": "Wstęp", "start_word": 10}, {"id": "p2", "title": "Szlaban", "start_word": 200},
             {"id": "p3", "title": "Blizna", "start_word": 400}]}))
         self.ledger = self.d / "ledger.json"
 
@@ -119,7 +172,9 @@ class FilmCheckTest(unittest.TestCase):
         # long.capabilities cannot be skipped (no_skip): the fixture skips each required feature by name, as a plan must
         import capabilities
         plan["skip"] = {**{f"cap.{c['id']}": "fixture film: feature coverage has its own tests (test_capabilities.py)"
-                           for c in capabilities.load() if c["use"]["long"] == "required"}, **plan.get("skip", {})}
+                           for c in capabilities.load() if c["use"]["long"] == "required"},
+                        **COMPLETE_LONG["skip"], **plan.get("skip", {})}
+        plan.setdefault("music_engine", COMPLETE_LONG["music_engine"])
         kinds = {sp["id"]: sp.get("type") for sp in specs}  # note 19: every meme on screen reviewed, its sentence said (words w<i> at i s)
         cat = json.loads((Path(__file__).resolve().parents[1] / "style" / "memes.json").read_text(encoding="utf-8"))  # note 44: a picture meme maps each box to its role
         boxes = {sp["id"]: len(cat.get(str(sp.get("meme")), {}).get("roles") or []) for sp in specs if sp.get("type") == "meme"}
@@ -127,7 +182,14 @@ class FilmCheckTest(unittest.TestCase):
                                                   "year": datetime.datetime.now(datetime.UTC).year - 2, "source": "https://knowyourmeme.com/fixture",
                                                   **({"roles": ["fixture: the text plays this role"] * boxes[o["id"]]} if o["id"] in boxes else {})}
                                         for o in overlays if kinds.get(o["id"]) in ("meme", "sticker")})
+        drawn = [(o, sp) for o in overlays for sp in specs if sp["id"] == o["id"] and sp.get("type") == "scene" and len(sp.get("els") or []) == 5]
+        if drawn and "scene_map" not in plan:  # the thoughts written before the specs (long.scene_map, a failing gate since 2026-12-06)
+            (self.d / "map.json").write_text(json.dumps({"thoughts": [th for o, sp in drawn for th in scene_thoughts(sp, int(o["at"]))]}))
+            plan["scene_map"] = "map.json"
+            plan.setdefault("gfx", [{"id": o["id"], "word": int(o["at"])} for o, _ in drawn])
         (self.d / "plan_long.json").write_text(json.dumps({"words": "w.json", "edl_out": "edl_long.json", "gfx_specs": "specs.json", **plan}))
+        if not (self.d / "bible.json").exists():  # long.named_screens: the fixture names no repo, site or tool
+            (self.d / "bible.json").write_text(json.dumps({"screens": []}))
         self.accept_stills([o["id"] for o in overlays])
         self.review_meaning(specs)
 
@@ -143,27 +205,34 @@ class FilmCheckTest(unittest.TestCase):
     def run_check(self, *args):
         env_code = (f"import sys, film_check; film_check.LEDGER = __import__('pathlib').Path({str(self.ledger)!r}); "
                     f"film_check.research_gate.LEDGER = __import__('pathlib').Path({str(self.research)!r}); "
+                    "film_check.transcript_check.check = lambda work, plan: []; "  # the fixture has no recording to hear
                     f"sys.exit(film_check.main(sys.argv[1:]))")
-        r = subprocess.run([sys.executable, "-c", env_code, str(self.d), *args, "--json"], cwd=ROOT, capture_output=True, text=True, check=False)
+        # long.music_engine looks for ACE-Step's venv: a fixture one, not this computer's (CI has none: 2026-12-09 red on PR #22)
+        venv = self.d / "ace-fixture" / ".venv" / "bin"; venv.mkdir(parents=True, exist_ok=True); (venv / "python").touch()
+        env = {**os.environ, "ACE_HOME": str(self.d / "ace-fixture")}
+        r = subprocess.run([sys.executable, "-c", env_code, str(self.d), *args, "--json"], cwd=ROOT, capture_output=True, text=True,
+                           check=False, env=env)
         rep = json.loads(r.stdout) if r.stdout.strip().startswith("[") else []
         return r, {x["id"]: x for x in rep}
 
     def full_long(self):
         """a long that meets every item: chapters at each part start, an explainer in each part, dense cards and punches"""
         ovs, specs = [], []
-        for k, at in enumerate((0.5, 200.5, 400.5)):
-            ovs.append({"id": f"c{k}", "at": at, "dur": 3}); specs.append({"id": f"c{k}", "type": "chap"})
-        for k in range(6):  # an animated explanation every 100 s
-            ovs.append({"id": f"s{k}", "at": 10 + 100 * k, "dur": 12}); specs.append({"id": f"s{k}", "type": "scene", "dur": 12, "els": [{"k": "chip", "id": "c", "x": 0, "y": 500, "text": "exit 2", "at": 2}]})  # drawable: long.scenes runs scene_check
-        for k, at in enumerate(range(20, 600, 6)):  # cards beside him cover most of the film: face_full <= 0.35
-            ovs.append({"id": f"k{k}", "at": at, "dur": 4}); specs.append({"id": f"k{k}", "type": "kw", "title": f"{k + 2} kroki"})
-        for k, at in enumerate((2, 305)):  # spread over the film (long.effect_spread)
+        # the first 10 s are his hook to the camera, no screen (long.open_on_face, Kamil 2026-12-06); part 1 starts after it
+        for k, at in enumerate((10.5, 200.5, 400.5)):
+            ovs.append({"id": f"c{k}", "at": at, "dur": 3.5}); specs.append({"id": f"c{k}", "type": "chap", "look": "paper"})
+        for k in range(12):  # an animated explanation every 50 s: the separate screen ~27 % of the film (long.layout_balance)
+            ovs.append({"id": f"s{k}", "at": 14.0 + 50 * k, "dur": 12}); specs.append(drawn_scene(k))  # 0, 4, 8 right after a chapter: one screen  # drawable: long.scenes runs scene_check
+        for k, at in enumerate(t for t in range(34, 600, 10) if (t - 14) % 50 > 13):  # beside him ~40 %, kw and floats (long.screen_types)
+            kind = {"type": "kw", "title": f"{k + 2} kroki", "look": "paper"} if k % 2 else {"type": "float", "text": f"krok {k + 2}"}
+            ovs.append({"id": f"k{k}", "at": at, "dur": 7.5}); specs.append({"id": f"k{k}", **kind})
+        for k, at in enumerate((2, 165, 305, 455)):  # spread over the film (long.effect_spread, long.behind_spread)
             ovs.append({"id": f"b{k}", "at": at, "dur": 2.5}); specs.append({"id": f"b{k}", "type": "float", "behind": {"edl": "edl_long.json"}})
         for k, at in enumerate((150, 350, 550)):
             ovs.append({"id": f"m{k}", "at": at, "dur": 3}); specs.append({"id": f"m{k}", "type": "sticker", "meme": "drake"})  # beside him, not a screen
-        ovs.append({"id": "low", "at": 6, "dur": 4}); specs.append({"id": "low", "type": "lower", "text": "Kamil Jan", "sub": BRAND})
-        ovs.append({"id": "sub", "at": 300, "dur": 5}); specs.append({"id": "sub", "type": "cta", "text": "Subskrybuj", "sub": "po więcej"})  # note 53
-        ovs.append({"id": "end", "at": 590, "dur": 8}); specs.append({"id": "end", "type": "end"})
+        ovs.append({"id": "low", "at": 6, "dur": 4}); specs.append({"id": "low", "type": "lower", "text": "Kamil Jan", "sub": BRAND, "look": "paper"})
+        ovs.append({"id": "sub", "at": 300, "dur": 5}); specs.append({"id": "sub", "type": "cta", "text": "Subskrybuj", "sub": "po więcej", "look": "paper"})  # note 53
+        ovs.append({"id": "end", "at": 590, "dur": 8}); specs.append({"id": "end", "type": "end", "look": "paper"})
         segs = [{"src": "A", "in": i * 3.0, "out": i * 3.0 + 3.0, "zoom": {"a": 1.0, "b": 1.2, "t0": 0.5, "t1": 0.8}} for i in range(200)]
         return ovs, specs, segs
 
@@ -182,9 +251,85 @@ class FilmCheckTest(unittest.TestCase):
     def test_complete_long_passes(self):
         ovs, specs, segs = self.full_long()
         self.project(ovs, specs, segs, sfx_style="v2", music_palette={"name": "lofi", "key": 2},
-                     music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]])
+                     music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]], **COMPLETE_LONG)
         r, rep = self.run_check("long")
         self.assertEqual(r.returncode, 0, json.dumps({k: v for k, v in rep.items() if v["status"] != "OK"}, ensure_ascii=False))
+
+    def test_each_hard_long_gate_fails_its_own_mutation(self):  # pg-review code-1 2026-12-06: a gate shown failing, not only passing
+        sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "music"))
+        import film_check
+        ace_bed = importlib.import_module("ace_bed")  # music/ is on the path only at run time
+        items = {x["id"]: x for x in json.loads((ROOT / "style/checklist.json").read_text())["items"]}
+        venv = self.d / "ace" / ".venv" / "bin"; venv.mkdir(parents=True); (venv / "python").write_text("")
+        ace = mock.patch.object(ace_bed, "ACE_HOME", self.d / "ace"); ace.start(); self.addCleanup(ace.stop)  # not this laptop's venv
+        ovs, specs, segs = self.full_long()
+        web = {"id": "w0", "type": "web", "url": "https://github.com/x/y"}
+        ok_ovs, ok_specs = [*ovs, {"id": "w0", "at": 99.0, "dur": 3}], [*specs, web]
+        (self.d / "bible.json").write_text(json.dumps({"screens": [{"say": r"\bw100\b", "what": "the repo"}]}))
+
+        def gate(name, o=ok_ovs, sp=ok_specs, sg=segs, edl=None, **plan):
+            self.project(o, sp, sg, **plan)
+            if edl:
+                e = json.loads((self.d / "edl_long.json").read_text()); e.update(edl); (self.d / "edl_long.json").write_text(json.dumps(e))
+            item = items[f"long.{name}"]
+            self.assertNotEqual(item.get("level"), "warn", name)  # hard: no warn level on any of them
+            return film_check.judge(film_check.Film(self.d, "long"), item)
+
+        for name in ("behind_spread", "tail_live", "music_engine", "zoom_pulse", "layout_balance", "sfx_variety", "named_screens", "card_look",
+                     "open_on_face"):
+            st, why = gate(name)
+            self.assertEqual(st, "OK", f"{name}: {why}")
+        bad = {
+            "behind_spread": {"o": [o for o in ok_ovs if not o["id"].startswith("b")]},
+            "tail_live": {"edl": {"tail": 2.0}},
+            "music_engine": {"music_engine": {"name": "synth"}},
+            "zoom_pulse": {"sg": [{**segs[0], "zoom": {"a": 1.0, "b": 1.2, "t0": 0, "t1": 1,
+                                                        "keys": [[0, 1.0], [0.5, 1.2], [0.9, 1.0], [1.2, 1.2]]}}, *segs[1:]]},
+            "layout_balance": {"o": [o for o in ok_ovs if not o["id"].startswith(("k", "m"))]},
+            "sfx_variety": {"sp": [{**x, "els": [{k: v for k, v in e.items() if k not in ("acts", "set")} for e in x["els"]]}
+                                    if x.get("type") == "scene" else x for x in ok_specs]},
+            "named_screens": {"o": ovs, "sp": specs},
+            "card_look": {"sp": [{k: v for k, v in x.items() if k != "look"} if x["id"] == "end" else x for x in ok_specs]},  # Kamil 2026-12-06 old style
+            "open_on_face": {"o": [{"id": "w0", "at": 0.5, "dur": 3}, *ok_ovs]},  # Kamil 2026-12-06: a screen in the first seconds
+        }
+        for name, mut in bad.items():
+            st, why = gate(name, **mut)
+            self.assertEqual(st, "FAIL", f"{name}: {why}")
+        # pg-review r3 data-1: the skip of the other item "long.behind" does not waive this no_skip gate
+        st, why = gate("behind_spread", o=[o for o in ok_ovs if not o["id"].startswith("b")], skip={"long.behind": "no wall behind him in this recording"})
+        self.assertEqual(st, "FAIL", why)
+        st, why = gate("music_engine", music_engine={**COMPLETE_LONG["music_engine"], "bpm": 300})
+        self.assertEqual(st, "FAIL", why)
+        ace.stop(); none = mock.patch.object(ace_bed, "ACE_HOME", self.d / "no-ace"); none.start(); self.addCleanup(none.stop)
+        st, why = gate("music_engine")
+        self.assertEqual(st, "FAIL", why); self.assertIn("venv", why)
+
+    def test_a_bad_screens_regex_is_named_not_a_traceback(self):  # pg-review r2 2026-12-06
+        sys.path.insert(0, str(ROOT))
+        import film_check
+        ovs, specs, segs = self.full_long()
+        (self.d / "bible.json").write_text(json.dumps({"screens": [{"say": "higher (mind", "what": "the repo"}]}))
+        self.project(ovs, specs, segs)
+        err = io.StringIO()
+        with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(err):
+            film_check.Film(self.d, "long").named_screens()
+        self.assertEqual(e.exception.code, 2)  # a broken input, not "items missing"
+        self.assertIn("is not a regex", err.getvalue())
+
+    def test_cuts_heard_runs_on_the_long_and_has_no_off_switch(self):  # Kamil 2026-12-06 "zapisz se te zasade i jej sie pilnuj"
+        import film_check
+        ovs, specs, segs = self.full_long()
+        self.project(ovs, specs, segs)
+        plan = json.loads((self.d / "plan_long.json").read_text())
+        item = next(i for i in json.loads(film_check.CHECKLIST.read_text())["items"] if i["id"] == "long.cuts_heard")
+        self.assertTrue(item.get("no_skip"))
+        self.assertEqual(film_check.judge(film_check.Film(self.d, "long"), item)[0], "OK")
+        with mock.patch.object(film_check.transcript_check, "check", return_value=["w0-40 is cut with no mistake named"]):
+            st, detail = film_check.judge(film_check.Film(self.d, "long"), item)
+            self.assertEqual(st, "FAIL"); self.assertIn("no mistake named", detail)
+        (self.d / "plan_long.json").write_text(json.dumps({**plan, "skip": {**plan.get("skip", {}), "long.cuts_heard": "no time to hear the cuts today"}}))
+        st, detail = film_check.judge(film_check.Film(self.d, "long"), item)
+        self.assertEqual(st, "FAIL"); self.assertIn("is not allowed", detail)
 
     def test_the_capability_map_runs_on_the_film_and_has_no_off_switch(self):  # pg-review 2026-11-09 code-1, code-2
         import film_check
@@ -353,6 +498,8 @@ class FilmCheckTest(unittest.TestCase):
         self.assertEqual(rep["long.behind_readable"]["status"], "FAIL")
         self.assertIn("b1 31%", rep["long.behind_readable"]["detail"])
         (self.d / "gfx" / "b1.cover.json").write_text(json.dumps({"covered": 0.12}))
+        for k in (2, 3):  # the other cards of the spread (long.behind_spread) are measured too
+            (self.d / "gfx" / f"b{k}.cover.json").write_text(json.dumps({"covered": 0.05}))
         r, rep = self.run_check("long", "--phase", "behind")
         self.assertEqual(rep["long.behind_readable"]["status"], "OK")
         self.assertEqual(list(rep), ["long.behind_readable"])  # only the items of that phase
@@ -395,7 +542,7 @@ class FilmCheckTest(unittest.TestCase):
         self.project(ovs, sp, segs)
         f = film_check.Film(self.d, "long")
         share, detail = f.full_screen_share()
-        self.assertAlmostEqual(share, (6 * 12 + 3 * 3 + 8) / 600, places=2)  # scenes, chapters, end card; stickers are beside him
+        self.assertAlmostEqual(share, (12 * 12 + 3 * 3.5 + 8) / 600, places=2)  # scenes, chapters, end card; stickers are beside him
         self.assertIn("separate screens", detail)
         f.ovs.append({"id": "kx", "at": 1, "dur": 1.0}); f.specs["kx"] = {"type": "kw", "text": "jedno dwa trzy cztery pięć sześć"}
         f.ovs.append({"id": "s9", "at": 30, "dur": 3.0}); f.specs["s9"] = {"type": "scene", "els": []}
@@ -423,7 +570,7 @@ class FilmCheckTest(unittest.TestCase):
         ovs, specs, segs = self.full_long()
         ovs = [o for o in ovs if not o["id"].startswith("m")]
         self.project(ovs, specs, segs, sfx_style="v2", music_palette={"name": "lofi", "key": 2},
-                     music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]])
+                     music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]], memes=True)
         r, rep = self.run_check("long")
         self.assertEqual(r.returncode, 1)
         self.assertEqual(rep["long.memes"]["status"], "FAIL")
@@ -437,9 +584,26 @@ class FilmCheckTest(unittest.TestCase):
                                                              "vertical": True, **plan}))
             return self.run_check("s1")[1]["short.meme"]
         meme = ([{"id": "m", "at": 5, "dur": 3}], [{"id": "m", "type": "meme", "canvas": "v", "meme": "drake"}])
-        self.assertEqual(short(*meme)["status"], "OK")
-        self.assertEqual(short([], [])["status"], "FAIL")
-        self.assertEqual(short([], [], skip={"short.meme": "no face gap of 3.5 s"})["status"], "SKIP")
+        self.assertEqual(short(*meme, memes=True)["status"], "OK")
+        self.assertEqual(short([], [], memes=True)["status"], "FAIL")
+        self.assertEqual(short([], [], memes=True, skip={"short.meme": "no face gap of 3.5 s"})["status"], "SKIP")
+
+    def test_memes_are_asked_only_when_the_plan_turns_them_on(self):  # Kamil 2026-11-23 "nie uzywaj memow"; build_edl drops them
+        sys.path.insert(0, str(ROOT))
+        import film_check
+
+        work = self.d  # a whole film's work folder, not a fragment (long.memes is whole_film)
+
+        class Obj:
+            def __init__(self, plan): self.plan, self.work = plan, work
+            def meme_cards(self): return 0
+        items = {x["id"]: x for x in json.loads((ROOT / "style/checklist.json").read_text())["items"]}
+        for iid in ("long.memes", "short.meme"):
+            with self.subTest(item=iid):
+                for plan in ({}, {"memes": False}, {"memes": "yes"}):
+                    st, why = film_check.judge(Obj(plan), items[iid])
+                    self.assertEqual(st, "SKIP"); self.assertIn('plan "memes" off', why)
+                self.assertEqual(film_check.judge(Obj({"memes": True}), items[iid])[0], "FAIL")
 
     def test_a_short_hook_is_checked_against_the_six_killers(self):  # hook_check.py, short.hook_lint
         def lint(**plan):
@@ -478,7 +642,9 @@ class FilmCheckTest(unittest.TestCase):
                      music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]], skip={"long.behind": "plain wall, nothing to hide text behind"})
         r, rep = self.run_check("long")
         self.assertEqual(rep["long.behind"]["status"], "SKIP")
-        self.assertEqual(r.returncode, 0, json.dumps({k: v for k, v in rep.items() if v["status"] == "FAIL"}, ensure_ascii=False))
+        # long.behind_spread has no off switch (Kamil 2026-12-06, pg-review r3 data-1): the long without texts behind him fails there alone
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual([k for k, v in rep.items() if v["status"] == "FAIL"], ["long.behind_spread"])
 
     def test_same_music_as_the_last_film_is_refused(self):
         ovs, specs, segs = self.full_long()
@@ -677,6 +843,71 @@ class FilmCheckTest(unittest.TestCase):
         self.assertEqual(f.full_screen_min_gap()[0], 2.0)  # 22.02 -> 24.0: under long.speaker_back (3 s)
         f.edl = {"overlays": [{"id": "k", "at": 1.0, "dur": 2.0}]}
         self.assertEqual((f.screen_block_median()[0], f.full_screen_min_gap()[0]), (999.0, 999.0))  # none: nothing to fail
+
+    def test_a_podcast_has_its_own_graphics_rules(self):  # Kamil 2026-11-22: two people talking, no drawings
+        sys.path.insert(0, str(ROOT))
+        import film_check
+
+        class Obj:
+            def __init__(self, plan): self.plan = plan
+            def explainers_per_min(self): return 0.0
+            def graphics_per_min(self): return 0.8
+        items = {x["id"]: x for x in json.loads((ROOT / "style/checklist.json").read_text())["items"]}
+        solo, pod = Obj({}), Obj({"podcast": True})
+        self.assertEqual(film_check.judge(solo, items["long.explainer_count"])[0], "FAIL")
+        st, why = film_check.judge(pod, items["long.explainer_count"])
+        self.assertEqual(st, "SKIP"); self.assertTrue(why.startswith("podcast:"))
+        self.assertEqual(film_check.judge(solo, items["long.graphics"])[0], "FAIL")  # 0.8 < 4
+        self.assertEqual(film_check.judge(pod, items["long.graphics"])[0], "OK")  # 0.8 >= 0.5
+        self.assertEqual(film_check.judge(Obj({"podcast": False}), items["long.graphics"])[0], "FAIL")
+
+    def test_the_long_is_held_to_the_shorts_drawing_gates(self):  # Kamil 2026-12-06: "wymuś ... longi ... rysowane od zera"
+        sys.path.insert(0, str(ROOT))
+        import film_check
+        items = {x["id"]: x for x in json.loads((ROOT / "style/checklist.json").read_text())["items"]}
+        for m in ("scene_beat", "scene_concrete", "scene_visual", "scene_variety", "scene_unique", "scene_map", "own_drawings"):
+            with self.subTest(metric=m):
+                it = items[f"long.{m}"]
+                self.assertNotEqual(it.get("level"), "warn")  # a miss fails the long, as it fails a short
+                self.assertTrue(it.get("no_skip"))
+
+                obj = types.SimpleNamespace(plan={"skip": {f"long.{m}": "a whole-film reason of enough words"}})
+                st, why = film_check.judge(obj, it)
+                self.assertEqual(st, "FAIL"); self.assertIn("is not allowed", why)
+        self.assertEqual(items["long.scene_unique"]["args"], items["short.scene_unique"]["args"])  # 0.8, the shorts' bar
+        self.assertIn("long.motif_share", items)
+
+    def test_a_long_drawn_the_old_way_fails_the_drawing_gates(self):  # code-review adf4a36: behaviour, not only config
+        sys.path.insert(0, str(ROOT))
+        import film_check
+        items = {x["id"]: x for x in json.loads((ROOT / "style/checklist.json").read_text())["items"]}
+        ovs, specs, segs = self.full_long()
+        self.project(ovs, specs, segs)
+        f = film_check.Film(self.d, "long")
+        for m in ("scene_beat", "scene_visual", "scene_variety", "scene_unique", "scene_map", "own_drawings", "motif_share"):
+            self.assertEqual(film_check.judge(f, items[f"long.{m}"])[0], "OK", m)  # the fixture meets them
+        old = [{"id": f"s{k}", "type": "scene", "dur": 12, "els": [{"k": "big", "id": "b", "x": 620, "y": 160, "t": "Hasło", "at": 0.5}]}
+               for k in range(6)]  # one word standing still, the same layout six times, no thoughts written
+        self.project(ovs, [*(sp for sp in specs if not sp["id"].startswith("s")), *old], segs)
+        f = film_check.Film(self.d, "long")
+        for m in ("scene_beat", "scene_visual", "scene_variety", "scene_unique", "scene_map"):
+            st, why = film_check.judge(f, items[f"long.{m}"])
+            self.assertEqual(st, "FAIL", f"{m}: {why}")
+
+    def test_a_measured_talk_turns_on_the_podcast_rules(self):  # no "podcast" key: content_kind.json in the work folder decides
+        sys.path.insert(0, str(ROOT))
+        import film_check
+        import kind
+        d = Path(tempfile.mkdtemp()); (d / "rec.mp4").write_bytes(b"x")
+        plan = {"src": "rec.mp4"}
+
+        class Obj:
+            def __init__(self): self.plan, self.work = plan, d
+            def graphics_per_min(self): return 0.8
+        item = {x["id"]: x for x in json.loads((ROOT / "style/checklist.json").read_text())["items"]}["long.graphics"]
+        self.assertEqual(film_check.judge(Obj(), item)[0], "FAIL")  # not measured: solo
+        (d / "content_kind.json").write_text(json.dumps({"sources": {"rec.mp4": {"kind": "talk", "key": kind.key(d, plan)}}}))
+        self.assertEqual(film_check.judge(Obj(), item)[0], "OK")
 
     def test_a_type_error_inside_a_metric_is_not_blamed_on_args(self):
         sys.path.insert(0, str(ROOT))

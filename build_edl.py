@@ -12,12 +12,16 @@ import re
 import sys
 from pathlib import Path
 
+import color_ref
 import cut_fix
 import cuts
 import edges
 import edl_guard
 import framing
 import gfx_events
+import kind
+import meme_ledger
+import terms
 import themes
 import timeline
 import title_check  # its STOP words: the caption key word (S9) is never one of them
@@ -25,10 +29,21 @@ from gfx_types import CORNER, DEFINE, NOTE, SIDE_BOX, SPLIT, SPLIT_FULL, beside,
 
 # keys of the face box under a 9:16 card (assemble.py): caption line y in px, face point in the box height, picture scale
 # (< 1 = smaller picture on its blurred copy; 0 divides by zero in assemble.py, film 2 review 2026-11-04)
-BOX_KEYS = (("caption_y", 0, 1920), ("face_anchor", 0.0, 1.0), ("face_zoom", 0.4, 1.0))
+SAFE_H = {"corner": 1010, "full": 1170, "split_full": 760, None: 930}  # = gfx/scene_lib.mjs sceneSafe (tests/test_accepted.py)
+SCENE_GAP = 40  # px between a drawing's bottom and the caption line
+CAP_HALF, HEAD_UP, CHIN = 50, 300, 250  # px: half a caption line (Montserrat 92, outline 7); the head above / below the face point
+BOX_KEYS = (("caption_y", 0, 1920), ("face_anchor", 0.0, 1.0), ("face_zoom", 0.4, 1.0), ("breakout", 0, 400))  # breakout: assemble.py + breakout.py
 
 P = json.loads(Path(sys.argv[1]).read_text())
-W = [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000, x["text"]) for x in json.loads(Path(P["words"]).read_text())["transcription"]]
+if P.get("caption_level") is not None and not (type(P["caption_level"]) is int and 100 <= P["caption_level"] <= 1820):
+    sys.exit(f"caption_level: whole px 100..1820, got {P['caption_level']!r}")
+# one person or two (content_kind.py measured the recording, Kamil 2026-11-22): a plan without "podcast" follows the
+# measurement, so a two-person talk gets the podcast rules (podcast.py framing, word punches) without a hand key
+if (said := kind.from_plan(P)) is not None: print(f"kind: {'talk' if said else 'solo'} (plan key \"podcast\")")
+elif kind.is_talk(P, Path.cwd()): P["podcast"] = True; print("kind: talk (content_kind.json): podcast rules")
+else: print("kind: solo (content_kind.json or not measured): one-person rules")
+# terms.fix: words whisper mishears (style/terms.json), fixed before any caption is built from them
+W = [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000, terms.fix(x["text"])) for x in json.loads(Path(P["words"]).read_text())["transcription"]]
 v = [float(x) for x in re.findall(r"silence_(?:start|end): ([0-9.]+)", Path(P["sil"]).read_text())]
 SIL = [(v[i], v[i + 1]) for i in range(0, len(v) - 1, 2)]
 PRE, POST, MINGAP, KEEP_L, KEEP_R = 0.10, 0.16, 0.45, 0.15, 0.12
@@ -195,6 +210,18 @@ def card_variant(sp):
     return None
 
 
+# memes are off unless the plan says "memes": true (Kamil 2026-11-23 on the Dworak podcast: "nie uzywaj memow bo nie
+# umiesz ... w innych filmach"): the picking repeated templates and missed the joke; a meme card in the plan is left out, said
+if not isinstance(P.get("memes", False), bool): sys.exit(f"memes: true or false, got {P['memes']!r}")
+# a long burns no captions (Kamil 2026-11-23 on 8803: "napisy ciagle na longu nikt tak nie robi"): checked before any output is written
+if P.get("ass_out") and not P.get("vertical"):
+    sys.exit("ass_out: burned captions are for a short (\"vertical\": true); a long uploads its captions as srt_out")
+if not P.get("memes", False):
+    _off = [g.get("id") for g in P.get("gfx", []) if specs.get(g.get("id"), {}).get("type") in meme_ledger.MEME_TYPES
+            and specs.get(g.get("id"), {}).get("toon") is None]
+    if _off:
+        print(f"memes: off (plan \"memes\" is not true): {len(_off)} meme card(s) left out: {', '.join(map(str, _off))} (set \"memes\": true to keep them)", file=sys.stderr)
+        P["gfx"] = [g for g in P["gfx"] if g.get("id") not in _off]
 for g in P.get("gfx", []):
     if g.get("id") not in specs: sys.exit(f"gfx {g.get('id')!r}: no such card in {P['gfx_specs']}")
     if "find" in g:
@@ -208,8 +235,8 @@ for g in P.get("gfx", []):
     # captions on the seam (gfx_types.SPLIT_FULL); every check below treats it as a "split" card with a bigger box
     full_split = sp.get("layout") == "split_full"
     if full_split:
-        if not (vert and sp.get("type") in ("web", "meme", "float")):
-            sys.exit(f"{g['id']}: layout \"split_full\" is for a 9:16 (canvas \"v\") \"web\", \"meme\" or \"float\" card, got type {sp.get('type')!r}, canvas {sp.get('canvas')!r}")
+        if not (vert and sp.get("type") in ("web", "meme", "float", "scene")):
+            sys.exit(f"{g['id']}: layout \"split_full\" is for a 9:16 (canvas \"v\") \"web\", \"meme\", \"float\" or \"scene\" card, got type {sp.get('type')!r}, canvas {sp.get('canvas')!r}")
         sp = {**sp, "layout": "split"}
     if vert and sp.get("type") in ("web", "meme") and not P.get("vertical"):  # a 9:16 card in a 16:9 film: no face box, no PiP = no face
         sys.exit(f"{g['id']}: a \"{sp['type']}\" card with canvas \"v\" belongs to a vertical film (plan \"vertical\": true)")
@@ -219,18 +246,21 @@ for g in P.get("gfx", []):
     # a 9:16 "float" may ask for "layout": "split" too (a full-screen illustration: its own background, the face in the box under it)
     # ... or "corner": the card fills the screen and the face sits in a circle in the corner (gfx_types.CORNER, assemble.py)
     # a 9:16 "scene" (gfx/scene_lib.mjs, the long's animated explainer drawn for a short) must say which: split or corner
-    if vert and sp.get("type") == "scene" and sp.get("layout") not in ("split", "corner"):
-        sys.exit(f"{g['id']}: a 9:16 \"scene\" needs layout \"split\" (face box under it) or \"corner\" (face circle), got {sp.get('layout')!r}")
+    # ... or "full": the scene alone, no face (screen only: 27-37 % of a reference Short's time, C1; house-style 9)
+    if vert and sp.get("type") == "scene" and sp.get("layout") not in ("split", "corner", "full"):
+        sys.exit(f"{g['id']}: a 9:16 \"scene\" needs layout \"split\" (face box under it), \"corner\" (face circle) or \"full\" (screen only), got {sp.get('layout')!r}")
     if "layout" in sp and not (not vert and sp.get("type") == "scene" and sp["layout"] == "side") and (not vert or sp.get("type") not in ("web", "meme", "float", "scene") or sp["layout"] not in ("split", "full", "corner")
-                           or (sp.get("type") in ("float", "scene") and sp["layout"] not in ("split", "corner"))
+                           or (sp.get("type") == "float" and sp["layout"] not in ("split", "corner"))
+                           or (sp.get("type") == "scene" and sp["layout"] not in ("split", "corner", "full"))
                            or (sp.get("type") == "web" and sp["layout"] == "corner")):
-        sys.exit(f"{g['id']}: layout = \"side\" on a 16:9 \"scene\", \"split\" or \"full\" on a \"web\" card, \"split\", \"full\" or \"corner\" on a \"meme\", \"split\" or \"corner\" on a \"float\" or \"scene\" (canvas \"v\"), got {sp['layout']!r}")
+        sys.exit(f"{g['id']}: layout = \"side\" on a 16:9 \"scene\", \"split\" or \"full\" on a \"web\" card, \"split\", \"full\" or \"corner\" on a \"meme\", \"split\" or \"corner\" on a \"float\", \"split\", \"corner\" or \"full\" on a \"scene\" (canvas \"v\"), got {sp['layout']!r}")
     o = {"file": f"{P['gfx_dir']}/{g['id']}.mov", "at": round(at, 3), "dur": sp["dur"], "id": g["id"], "pip": has_pip(sp)}
     if vert and ((sp.get("type") in ("web", "meme") and sp.get("layout", "split") == "split") or (sp.get("type") in ("float", "scene") and sp.get("layout") == "split")): o["split"] = True
     if full_split:
         o["layout"] = "split_full"
         if "face_box" not in sp: o["face_box"] = list(SPLIT_FULL["face_box"])  # a card's own box still wins
         if "caption_y" not in sp: o["caption_y"] = SPLIT_FULL["caption_y"]
+        if "face_anchor" not in sp: o["face_anchor"] = SPLIT_FULL["face_anchor"]
     if o.get("split") and "face_box" in sp:  # own face box under a short card: [x, y, w, h] inside 1080x1920 (assemble.py)
         fb = sp["face_box"]
         if not (isinstance(fb, list) and len(fb) == 4 and all(isinstance(v, int) for v in fb) and fb[0] >= 0 and fb[1] >= 0
@@ -243,6 +273,20 @@ for g in P.get("gfx", []):
             if not (isinstance(sp[k], (int, float)) and not isinstance(sp[k], bool) and lo <= sp[k] <= hi):
                 sys.exit(f"{g['id']}: {k} = a number from {lo:g} to {hi:g}, got {sp[k]!r}")
             o[k] = sp[k]
+        if o.get("breakout") and (float(o.get("face_zoom", 1.0)) < 1.0 or o["breakout"] > (o.get("face_box") or SPLIT["face_box"])[1]):
+            sys.exit(f"{g['id']}: breakout needs face_zoom 1.0 and room above the box (breakout <= face_box y), got {o['breakout']} over {o.get('face_box') or SPLIT['face_box']}")
+        # captions never on the face or the hair (Kamil 2026-12-05 short "zrobione" i3: caption_y 1640 sat on the beard in the
+        # tile, "znowu regres z napisami"). The head is estimated from the tile geometry: the face point sits at face_anchor of
+        # the tall box (face_box y - breakout .. box bottom, framing.tall_crop); the head spans HEAD_UP above it to CHIN below
+        # (calibrated on i3: the line at 1640 covered the beard). The caption line (CAP_HALF each way) stays out of it.
+        fb_ = o.get("face_box") or SPLIT["face_box"]
+        cy_ = P.get("caption_level", o.get("caption_y", SPLIT["caption_y"]))
+        top_ = fb_[1] - (o.get("breakout") or 0)
+        fp_ = top_ + float(o.get("face_anchor", SPLIT_FULL["face_anchor"])) * (fb_[1] + fb_[3] - top_)
+        seam_ = not o.get("breakout") and cy_ <= fb_[1]  # on or above the box's top edge with no breakout: the seam (v13)
+        if not seam_ and fp_ - HEAD_UP < cy_ + CAP_HALF and cy_ - CAP_HALF < fp_ + CHIN:
+            sys.exit(f"{g['id']}: captions at y {cy_} sit on the speaker's head (about {fp_ - HEAD_UP:.0f}..{fp_ + CHIN:.0f} in face box "
+                     f"{fb_}, breakout {o.get('breakout', 0)}): plan caption_level or the card's caption_y above or below it")
     if vert and sp.get("face_corner") and not o.get("split"): o["corner"] = True  # full card (web "full" or float): face in the corner circle
     if sp.get("no_fade_out"): o["no_fade_out"] = True  # cut, not faded: the face box/circle stays to the last frame too
     if vert and sp.get("type") in ("float", "scene", "meme") and sp.get("layout") == "corner": o["corner"] = True
@@ -305,6 +349,7 @@ for sg in out:
     acc += d
 # ---- animated zooms: slow drift on long shots, quick punch on emphasis words ----
 EMPH = P.get("emph", []); BEAT_FX = None
+PUNCH_GAP_S = 0.9  # a punch holds at least ~0.55 s at its level before it goes back for a card
 if "beats" in P:  # intent grammar (style/grammar.json): every punch comes from a detected moment, see beatfx.py
     from beatfx import plan_beat_fx
     EMPH, BEAT_FX = plan_beat_fx(P, W, out, ovs, specs, src2out)
@@ -322,6 +367,16 @@ for k, sg in enumerate(out):
     a, b = (base, base + DRIFT) if flip % 2 == 0 else (base + DRIFT, base)
     sg["zoom"] = {"a": round(a, 3), "b": round(b, 3), "t0": 0.0, "t1": round(d, 3)}; flip += 1
 PUNCHED = set()
+# podcast (ADR-0031): podcast.py cuts the few long segments into pieces at speaker turns and puts the punches on the
+# pieces itself (a segment holds one zoom, and a punch held to the end of a 10 min segment would hit every later card):
+# here only their film times (word_punches) and the spans of the cards no zoom may run under (punch_off)
+PODCAST_PUNCH = P.get("podcast", False) is not False
+WORD_PUNCHES: list[dict] = []
+# a 16:9 talk keeps no punch-in on words (research/podcast/VISUAL-LONG.md VL4: 8/9 channels lock their singles, none of 9
+# punches on a word; Kamil 2026-11-22 "zoomy przy gadaniu we dwie osoby ... purposefully"): the picture changes by the cut
+# to who speaks. 9:16 shorts keep them (VISUAL-SHORTS.md VS5: hard jumps on the same shot)
+if PODCAST_PUNCH and not P.get("vertical") and EMPH:
+    print(f"emph: {len(EMPH)} word punch(es) left out: a 16:9 talk cuts to the speaker instead (VISUAL-LONG VL4)"); EMPH = []
 for em in sorted(EMPH, key=lambda e: e.get("word", e.get("near", 0))) if BEAT_FX is not None else EMPH:
     if "word" in em: c = [em["word"]]
     else: c = [i for i in range(max(0, em["near"] - 30), min(len(W), em["near"] + 30)) if em["find"].lower() in W[i][2].lower()]
@@ -331,16 +386,32 @@ for em in sorted(EMPH, key=lambda e: e.get("word", e.get("near", 0))) if BEAT_FX
     for k, sg in enumerate(out):
         if sg["in"] <= t_src <= sg["out"]:
             t_out = acc_e + t_src - sg["in"]; seg_end = acc_e + timeline.piece_len(sg, EXACT)
-            hit = [o["id"] for o in ovs if side_box(o["id"]) and o["at"] < seg_end and o["at"] + o["dur"] > t_out - 0.2]
-            if hit: print("emph skipped (box on screen)", em.get("find", em.get("word")), hit); break
+            if PODCAST_PUNCH:
+                WORD_PUNCHES.append({"t": round(max(acc_e, t_out - 0.12), 3), "amt": em.get("amt", 0.2), "speed": em.get("speed", 0.3)})
+                print("emph", em.get("find", em.get("word")), "film", round(t_out, 2), "(podcast)"); break
+            hits = [o for o in ovs if side_box(o["id"]) and o["at"] < seg_end and o["at"] + o["dur"] > t_out - 0.2]
             base = sg["zoom"]["a"] if isinstance(sg["zoom"], dict) else sg["zoom"]
             t0 = max(0.0, t_src - sg["in"] - 0.12, em.get("min_t0", 0.0))  # min_t0: hook never on the first frame (beatfx)
-            if BEAT_FX is not None and k in PUNCHED:  # editing grammar: next moment in the same long shot = snap back to the shot's level, punch again
-                z = sg["zoom"]; keys = z.get("keys") or [[0.0, z["a"]], [z["t0"], z["a"]], [z["t1"], z["b"]]]
-                t0 = max(t0, keys[-1][0] + 0.2)
-                keys += [[round(t0 - 0.034, 3), keys[-1][1]], [round(t0, 3), z["a"]], [round(t0 + em.get("speed", 0.3), 3), round(min(z["a"] + em.get("amt", 0.2), 1.38), 3)]]
-                z["keys"] = keys; z["b"] = max(v for _, v in keys)
-                print("emph", em.get("find", em.get("word")), "seg", k, em.get("beat", "manual"), "(+keys)"); break
+            # a face beat and its card in one shot (one keep, a pause under plan pads mingap): the punch goes in on the word and
+            # back to the shot's level before the card comes (D1 2026-12-05: every face beat shared its shot with a card, 0
+            # punches); a card already on screen, a shot with its own zoom move or under PUNCH_GAP_S to the card: skipped
+            box_at = min((o["at"] for o in hits), default=None)
+            if box_at is not None and not isinstance(sg["zoom"], dict) and box_at - acc_e >= t0 + em.get("speed", 0.3) + PUNCH_GAP_S:
+                # the face under a split card is never zoomed (framing.flat_under_cards): the punch starts and ends at 1.0
+                base = 1.0 if P.get("vertical") and not P.get("zoom_on_split") else base
+                top, back = round(min(base + em.get("amt", 0.2), 1.38), 3), round(box_at - acc_e - 0.05, 3)
+                sg["zoom"] = {"a": base, "b": top, "t0": round(t0, 3), "t1": round(t0 + em.get("speed", 0.3), 3),
+                              "keys": [[0.0, base], [round(t0, 3), base], [round(t0 + em.get("speed", 0.3), 3), top], [round(back - 0.35, 3), top], [back, base]]}
+                PUNCHED.add(k)
+                print("emph", em.get("find", em.get("word")), "seg", k, "(back before", hits[0]["id"] + ")"); break
+            if hits: print("emph skipped (box on screen)", em.get("find", em.get("word")), [o["id"] for o in hits]); break
+            if BEAT_FX is not None and k in PUNCHED:
+                # the next moment in the same long shot pushes in a step from where the camera is; it never snaps back to the
+                # shot's level and punches again: that dip-and-punch read as the screen pulsing (Kamil 2026-12-06 "tez bylo
+                # pulsowanie ekranu"; film_check zoom_pulse). At the cap the moment gets no move of its own
+                if not framing.push_on(sg["zoom"], t0, em.get("speed", 0.3)):
+                    print("emph", em.get("find", em.get("word")), "seg", k, "(at the zoom cap: no move)"); break
+                print("emph", em.get("find", em.get("word")), "seg", k, em.get("beat", "manual"), "(+push)"); break
             sg["zoom"] = {"a": base, "b": round(min(base + em.get("amt", 0.2), 1.38), 3), "t0": round(t0, 3), "t1": round(t0 + em.get("speed", 0.3), 3)}
             PUNCHED.add(k)
             print("emph", em.get("find", em.get("word")), "seg", k, *([em["beat"]] if "beat" in em else [])); break
@@ -369,9 +440,24 @@ if HOOK_POS == "mid":
     HOOK_PUNCH = framing.hook_punch(out, boxed, float(_hd), EXACT)
     print("hook punch", HOOK_PUNCH)
 # manual per-segment zoom from the editing panel: {"<source in, 2 decimals>": zoom}; face_track still clamps to zmax
-for sg in out:
-    ov = P.get("seg_zoom", {}).get(f"{sg['in']:.2f}")
-    if ov is not None: sg["zoom"] = ov
+framing.apply_seg_zoom(out, P.get("seg_zoom", {}))  # a punch on the shot keeps its push from the new base
+# a 9:16 card that comes in a moment after a cut starts ON the cut: the word sits 0.07 s into its keep and the first frames
+# showed the bare face before the card (Kamil 2026-12-05 i4b: "0.25 s jest moja gęba, źle się zaczyna")
+SNAP_S = 0.15  # s: a card start / end this close to a cut moves onto it (a shorter face shot only flashes)
+# not in a podcast short: its card spans follow the word punches (tests/test_podcast.py), both people stay on screen anyway
+if P.get("vertical") and P.get("podcast", False) is False:
+    _snapped = framing.snap_to_cuts(out, ovs, SNAP_S)
+    if _snapped: print(f"card start / end moved onto its cut (< {SNAP_S} s from it; a moved start brings its pieces that much earlier):", " ".join(_snapped))
+# face zoom only while the face is full screen (Kamil 2026-12-05 "zoomy na podzielonym ekranie ... nikt tak nie robi"; refs C5 G6:
+# the push-in is a face-only camera): a segment that a split / split_full / corner card covers keeps zoom 1.0
+_flat = [] if P.get("zoom_on_split") else framing.flat_under_cards(out, ovs)
+if _flat: print("face zoom 1.0 under a split card (zoom only on the full-screen face):", " ".join(_flat))
+# the zoom grammar of the face shots last, over every pass above (framing.tidy_moves; Kamil 2026-12-07 long review: punch
+# then a cut out, cut out then punch in again, zoom back and in again). The long only for now: the shorts' punch and spread
+# gates were tuned on the passes above (next: the shorts, with their own check)
+if not P.get("vertical"):
+    _tidy = framing.tidy_moves(out, ovs, EXACT)
+    if _tidy: print(f"zoom grammar ({len(_tidy)} shots):", " ".join(_tidy))
 BROLL = None
 if "broll" in P:  # stock b-roll (broll.py): full-frame cutaways from their anchor words, never under a graphic
     from broll import place
@@ -394,7 +480,12 @@ if isinstance(_tail, bool) or not isinstance(_tail, (int, float)) or not 0 <= _t
     sys.exit(f"tail: seconds of end screen 0..60, got {_tail!r}")
 edl = {"name": P.get("name", "montaz"), "sources": {"A": P["src"]}, "segments": out, "overlays": ovs, "face": P.get("face", [0.5, 0.45]),
        "tail": P.get("tail", 0), "w": 2560, "h": 1440, "out_name": P.get("out_name", "final.mp4"), "gfx_specs": P.get("gfx_specs"), "progress": P.get("progress", False), "music_seed": P.get("music_seed", 7),
-       **{k: P[k] for k in ("music_db", "music_duck", "sfx_db", "sfx_duck", "audio", "grade", "steady_x", "seg_exact", "sfx_style", "music_moods", "music_palette", "head_track", "gfx_lead", "master", "voice_clean", "corner_halo", "podcast") if k in P}}  # audio / grade: voice / picture filter chains for assemble.py (edl_guard lists); music_duck, sfx_duck: assemble.py; steady_x: face_track; seg_exact: assemble.py; sfx_style, music_moods, music_palette: music/make_beds.py; gfx_lead: film_check long/short.gfx_lead; master: assemble.py -> master_audio.py
+       **{k: P[k] for k in ("music_db", "music_duck", "music_dips", "sfx_db", "sfx_duck", "audio", "grade", "steady_x", "seg_exact", "sfx_style", "sfx_density", "music_moods", "music_palette", "music_engine", "head_track", "gfx_lead", "master", "voice_clean", "mic_raw", "corner_halo", "podcast") if k in P}}  # audio / grade: voice / picture filter chains for assemble.py (edl_guard lists); music_duck, music_dips, sfx_duck: assemble.py; steady_x: face_track; seg_exact: assemble.py; sfx_style, sfx_density, music_moods, music_palette, music_engine: music/make_beds.py; gfx_lead: film_check long/short.gfx_lead; master: assemble.py -> master_audio.py; mic_raw: edl_guard (a cleaning voice chain)
+if "music_dips" in edl:  # a plan's windows may overlap or touch (one per quiet word); assemble needs them apart
+    edl["music_dips"] = edl_guard.merge_dips(edl["music_dips"])
+if PODCAST_PUNCH:
+    edl["word_punches"] = sorted(WORD_PUNCHES, key=lambda x: x["t"])
+    edl["punch_off"] = [[round(o["at"], 3), round(o["at"] + o["dur"], 3)] for o in ovs if side_box(o["id"])]
 THEME = themes.load()  # work/theme.json (themes.py): accent for captions here, progress bar + PiP frame in assemble.py
 if THEME is not None:
     edl["theme"] = THEME
@@ -429,8 +520,14 @@ if P.get("hook_show"):  # beats.py --gfx --write leaves its report in the plan: 
 # false = off, the same contract face_track.py reads (an old plan keeps its key and renders as one speaker)
 if "podcast" in P and not isinstance(P["podcast"], (bool, dict)):
     sys.exit(f'podcast: true, false or an object of style/podcast.json keys, got {P["podcast"]!r}')
+# color_ref.py measured the wall of this recording: assemble.py holds its colour still (a plan's "color_ref": false = off)
+if color_ref.current(Path.cwd(), P) is not None: edl["color_ref"] = str(Path("color_ref.json").resolve())
+elif P.get("color_ref") is not False: print("color_ref: no gains measured with today's settings (color_ref.py) -> picture as recorded", file=sys.stderr)
 if P.get("podcast", False) is not False:
     edl["words"] = P["words"]
+    # the corner window follows the speaking head of each piece: the film-wide face point sits between two people
+    # (dry4 2026-11-22, 16:04: Arek cut at the window's left edge). A plan may still say "head_track": false
+    if "head_track" not in P: edl["head_track"] = True
     pc = P["podcast"]
     if isinstance(pc, dict) and "stack_zoom" in pc: edl["stack_zoom"] = pc["stack_zoom"]  # assemble.py stack_vf reads the EDL
 if "punch_headroom" in P:
@@ -496,6 +593,8 @@ if P.get("srt_out"):
             e = max(l[-1][1] + 0.05, l[0][0] + 0.85)
             if n < len(out_l): e = min(e, out_l[n][0][0] - 0.02)
             f.write(f"{n}\n{ts(l[0][0])} --> {ts(e)}\n{wrap(l)}\n\n")
+# a long (16:9) burns no captions: they run under the whole film and cover the people (Kamil 2026-11-23 on a bake-off:
+# "napisy ciagle na longu nikt tak nie robi"); the long gets the .srt for YouTube (srt_out), the burned ASS is a short's
 if P.get("ass_out"):
     hdr = """[Script Info]
 ScriptType: v4.00+
@@ -522,6 +621,37 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if type(cv) is not int or not 300 <= cv <= 900: sys.exit(f"caption_v: whole px 300..900, got {cv!r}")
         hdr = re.sub(r"^(Style: Cap,(?:[^,]*,){20})\d+,", rf"\g<1>{cv},", hdr, flags=re.MULTILINE)
     # captions pause under a card in their own zone (a "pill" hook card, STYL-SHORTOW R3): never two texts on one spot
+    # one caption level (plan caption_level) is a band no drawing may reach: a 9:16 scene draws from y 130 down 130 + its safe
+    # height (gfx/scene_lib.mjs sceneSafe, "safe_h" or the layout's default); the line (CAP_HALF each way) stays under it
+    for o in ovs:  # "safe_h" (gfx/scene_lib.mjs sceneSafe): a number 300..1700, else the scene would quietly fall back
+        sh = specs.get(o["id"], {}).get("safe_h")
+        if sh is not None and not (type(sh) in (int, float) and 300 <= sh <= 1700):
+            sys.exit(f"{o['id']}: safe_h = drawing height 300..1700 px, got {sh!r}")
+    if P.get("caption_level") is not None:
+        for o in ovs:
+            sp = specs.get(o["id"], {})
+            if sp.get("type") in ("web", "meme") and sp.get("canvas") == "v" and sp.get("layout") == "full":
+                # a full-screen page / meme is a picture like a scene: the captions never sit on its text (frame check
+                # orch-caption-over-source 2026-12-05: 'W KWIETNIU TEGO' over the study's title, 'RZĄDOWY INSTYTUT' over its
+                # button). A web card with "safe_h" draws its window + source line from y 130 within it (gfx/render.mjs WIN_V)
+                # and a page kept above the captions leaves the half under them empty, dark paper behind the captions (frame
+                # check D6 2026-12-05 19-24 s, same in D1 "strona" and D2 "zrodlo"; Kamil K95: the face or a filled card, no
+                # empty half-screens): a 9:16 page or meme in a short with one caption level is "split_full", the cut-out face
+                # (face_box + breakout, NOTES_LOG 89) under it
+                sys.exit(f"{o['id']}: a full-screen {sp['type']} stops above the captions at {P['caption_level']} and the half under them "
+                         "stays empty (Kamil: the face or a filled card, no empty half-screens): use layout \"split_full\" with the face tile")
+            if sp.get("type") != "scene" or sp.get("canvas") != "v":
+                continue
+            cb = sp.get("caption_band")
+            if cb is not None:  # row 94: the drawing fills above AND under the captions, around a band scene_check keeps empty
+                lo, hi = P["caption_level"] - CAP_HALF - SCENE_GAP, P["caption_level"] + CAP_HALF + SCENE_GAP
+                if not (isinstance(cb, list) and len(cb) == 2 and all(type(v) in (int, float) for v in cb) and cb[0] <= lo and cb[1] >= hi):
+                    sys.exit(f"{o['id']}: caption_band {cb!r} must cover the caption line with its gap: [<= {lo}, >= {hi}]")
+                continue
+            sh = sp["safe_h"] if "safe_h" in sp else SAFE_H.get(sp.get("layout"), SAFE_H[None])
+            if 130 + sh > P["caption_level"] - CAP_HALF - SCENE_GAP:
+                sys.exit(f"{o['id']}: the drawing reaches y {130 + sh:.0f}, the captions sit at {P['caption_level']}: safe_h <= "
+                         f"{P['caption_level'] - CAP_HALF - SCENE_GAP - 130} keeps a {SCENE_GAP} px gap over the caption band")
     for o in ovs:  # the pill css exists only for a 9:16 maxim: anything else would silence captions under nothing
         sp = specs.get(o["id"], {})
         if "pill" in sp and (type(sp["pill"]) is not bool or sp["pill"] and (sp.get("type"), sp.get("canvas")) != ("maxim", "v")):
@@ -534,6 +664,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     CAP_ACC = themes.ass_color(THEME["acc"]) if THEME else "&HC4E22D"  # spoken word in the accent colour
     # caption_case "as_said": words as transcribed (sentence case) instead of CAPS; caption_ahead "dim": a word of the line not
     # said yet stands grey and turns white when said (REF-shorts-proof-cards.md, "Napisy"); both default to the old look
+    # caption_level: ONE height (\\pos y) for every caption line of the short, whatever the layout (Kamil 2026-12-05: "napisy
+    # powinny być w jednej linii na jednym poziomie, inaczej chaos"; ref IVRhHcmFAcE keeps one level). Unset = per layout, as before.
+    LEVEL = P.get("caption_level")  # checked where the plan is read
     CASE = P.get("caption_case", "upper")
     if CASE not in ("upper", "as_said"): sys.exit(f"caption_case: \"upper\" or \"as_said\", got {CASE!r}")
     AHEAD = P.get("caption_ahead", "same")
@@ -581,8 +714,23 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         return t
     while i < len(kept):
         grp = [kept[i]]; i += 1
-        while i < len(kept) and len(grp) < 3 and len(" ".join(x[2] for x in grp + [kept[i]])) <= 18 and not re.search(r"[.?!,]$", grp[-1][2]):
+        while i < len(kept) and len(grp) < 3 and len(" ".join(x[2] for x in grp + [kept[i]])) <= 18 and not re.search(r"[.?!,:]$", grp[-1][2]):
             grp.append(kept[i]); i += 1
+        # a line never ends on the word that opens a quote: '"MAM' alone at the end read as a cut take (D2 frame check 2026-12-05,
+        # note 4c8190ed19); it starts the next line instead
+        if len(grp) > 1 and re.match(r'^["„«]', grp[-1][2]) and not re.search(r'["”»][.?!,:]*$', grp[-1][2]):
+            grp.pop(); i -= 1
+        # a quote split over two lines left a dangling closing mark ('"MAM ŚWIETNY' + 'POMYSŁ"', frame check orch-quote-split-d2
+        # 2026-12-05): a short quote is kept whole on its line when it fits the 18 characters, else its marks are dropped from
+        # the captions (the words stay; the card shows the quote)
+        opened = next((k for k, x in enumerate(grp) if re.match(r'^\s*["„«]', x[2])), None)
+        if opened is not None and not any(re.search(r'["”»][.?!,:]*$', x[2].strip()) for x in grp[opened:]):
+            close = next((j for j in range(i, min(i + 4, len(kept))) if re.search(r'["”»][.?!,:]*$', kept[j][2].strip())), None)
+            if close is not None and len(" ".join(x[2].strip() for x in grp + kept[i:close + 1])) <= 18 and len(grp) + close + 1 - i <= 4:
+                grp += kept[i:close + 1]; i = close + 1
+            elif close is not None:
+                grp[opened][2] = re.sub(r'^(\s*)["„«]', r'\1', grp[opened][2])
+                kept[close][2] = re.sub(r'["”»]', '', kept[close][2])
         key = key_word(grp) if EMPH_CAP == "key" else None
         keyed[0] += 1; keyed[1] += key is not None
         for j, w in enumerate(grp):  # karaoke-style: current word in accent colour
@@ -592,10 +740,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             e = min([end, w[1] + 0.6] + [q0 for q0, _ in quiet if q0 > w[0]] + [q for sw in split_win for q in sw if q > w[0] + 0.05])
             s = max([w[0]] + [q1 for q0, q1 in quiet if q0 - 0.05 <= w[0] < q1])  # 0.05: card "at" is rounded to ms, the word is not
             if s > w[0] and e - s < PILL_MIN_LEFT: continue  # said under the pill: a line still on when it leaves shows from then, no blank gap
-            cy = next((y for q0, q1, y in cap_pos if q0 - 0.05 <= s < q1), None)
+            cy = LEVEL if LEVEL is not None else next((y for q0, q1, y in cap_pos if q0 - 0.05 <= s < q1), None)
             if cy is not None: txt = f"{{\\an5\\pos(540,{cy})}}" + txt
             ev.append(f"Dialogue: 0,{ts(s, '.')[1:-1]},{ts(e, '.')[1:-1]},Cap,,0,0,0,,{txt}")
-    if P.get("hook_text"):
+    # plan "hook_title": "card" = the title is drawn in the first card (a head with "hook": true, accepted.py r_drawn_title);
+    # the black caption box is not written (Kamil 2026-12-05: "już nie potrzebny jest tytuł na czarno, stara logika do usunięcia")
+    if P.get("hook_title", "box") not in ("box", "card"): sys.exit(f"hook_title: \"box\" or \"card\", got {P.get('hook_title')!r}")
+    if P.get("hook_text") and P.get("hook_title") != "card":
         # BorderStyle 3 = opaque box drawn in OutlineColour (libass, like VSFilter); BackColour would only colour a shadow
         box, back = (themes.ass_color(THEME["ink"], 0), "&H00000000") if THEME else ("&H00000000", "&HD8120F0D")  # no theme: as before
         hdr = hdr.replace("[Events]", f"Style: Hook,Montserrat,84,&H00FFFFFF,&H00FFFFFF,{box},{back},-1,0,0,0,100,100,0,0,3,0,0,8,90,130,330,1\n\n[Events]")
@@ -607,3 +758,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 if OPTIONS: edl["options_used"] = OPTIONS
 
 Path(P["edl_out"]).write_text(json.dumps(edl, indent=1, ensure_ascii=False))
+# the meme templates this film shows: the next films pick others (meme_ledger.py, film_check meme_fresh)
+if (_memes := meme_ledger.used(P.get("gfx") or [], specs)):
+    try: _bad = meme_ledger.problems(_memes, meme_ledger.recent(Path(P["edl_out"]).resolve().parent))
+    except (ValueError, TypeError) as _e: _bad = [str(_e)]
+    if _bad: print("WARN memes: " + "; ".join(_bad) + " (pick another template from style/memes.json or no meme; film_check meme_fresh)", file=sys.stderr)
+    meme_ledger.record(Path(P["edl_out"]), str(P.get("name") or Path(P["edl_out"]).stem), _memes)

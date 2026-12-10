@@ -20,6 +20,20 @@ def piece_frames(seg: dict) -> int:
     return max(1, round((seg["out"] - seg["in"]) * FPS))
 
 
+SOUND_SR = 48000  # assemble.py cuts every piece's sound at this rate
+if SOUND_SR % FPS:  # a frame holds whole samples, or exact_sound drifts again (pg-review 2026-12-07 data + ops)
+    raise ValueError(f"timeline: SOUND_SR {SOUND_SR} is not a whole number of samples per frame at FPS {FPS}")
+
+
+def exact_sound(n: int) -> tuple[str, str]:
+    """ffmpeg output -t and the sound trim of a seg_exact piece of n frames: exactly n * SR / FPS samples. The piece cut
+    used -t f"{d:.3f}" and atrim=0:{d:.6f}: -t ends the output on the whole ms below n / FPS, so a piece of x.xxx333 s
+    lost 16 samples and the long of 2026-12-06 (99 such pieces of 265) heard the voice 33 ms before the lips by its end
+    (lip_check median -26 ms, rough.mkv 1584 samples short of its frames). The trim counts samples; -t only keeps one
+    frame of room so the trim and -frames:v, not the clock, end the piece"""
+    return f"{(n + 1) / FPS:.6f}", f"atrim=end_sample={n * SOUND_SR // FPS}"
+
+
 def starts(segments: list[dict], exact: bool) -> list[float]:
     """film time where each piece starts"""
     acc, out = 0.0, []
@@ -63,6 +77,19 @@ def concat_list(files: list[str], seconds: list[float | None]) -> str:
         out.append(f"file '{f}'\n" + (f"duration {d:.6f}\n" if d is not None else ""))
     return "".join(out)
 
+
+
+def snap_to(t: float, frames) -> float:
+    """snap_in on the recording's real frame times (sorted), for a recording whose frames are not v0 + k / FPS.
+
+    A phone records VFR (podcast Dworak 2026-11-22: 60 fps with dropped frames to 300 s, then 30 fps on another phase):
+    the k / FPS grid put the seek 7-12 ms after a real frame, the first frame of the piece came ~25 ms late and the
+    picture ran ahead of the voice (lip_check: -50 ms picture on 541 / 1096 / 1857 s, 608 s with the seek 3.6 ms before
+    a frame was +3 ms). Seeking to the nearest real frame's own time works for CFR and VFR alike."""
+    import bisect
+    i = bisect.bisect_left(frames, t)
+    near = min((f for f in frames[max(i - 1, 0):i + 1]), key=lambda f: abs(f - t))
+    return max(near - 0.0005, 0.0)
 
 
 def snap_in(t: float, v0: float) -> float:

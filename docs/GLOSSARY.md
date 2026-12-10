@@ -11,6 +11,8 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | przystanek kamery (`cam`) | `{t, on}`: co kamera kadruje w chwili `t` |
 | rozdział / `chap` | część filmu z `story.json`; karta `chap` otwiera ją na ekranie (do 3 s od pierwszego słowa części) |
 | bramka | sprawdzenie, które zatrzymuje render z nazwą: `edl_guard`, `scene_check`, `film_check` |
+| gotowość (readiness) | `readiness.py`: każda uwaga Kamila i lekcja z refów to pozycja; **done** = bramka w kodzie, uzbrojona i uruchamiana przez `run_short.sh`; **deferred** = bramka przyjdzie z formą fazy B/C; **skipped** = odrzucona z powodem (ADR-0040, `docs/PRODUCTION-READINESS.md`) |
+| fazy A-D | dyrektywa Kamila 2026-12-05 (`docs/DIRECTION.md`): A gotowość bramek, B porównanie z refami, C paleta form, D pełna produkcja shortów |
 | lista kontrolna (checklist) | `style/checklist.json`: co każdy long, short i folder `out/` musi mieć; `skip` w planie = pominięcie z powodem |
 | paleta (muzyki) | `music_palette {name, key}`: inny utwór na każdy film; rejestr w `render/music_ledger.json` |
 | behind | karta za postacią: tekst między tłem a mówiącym (`behind.py`, ADR-0005) |
@@ -43,6 +45,7 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | wariant hooka | jeden z >= 3 hooków kandydata w `clips.json` `hooks`; wybrany = `hook` |
 | still (stopklatka karty) | jedna klatka karty graficznej, gdy wszystko już weszło (`still` w specu albo ostatnie wejście + 0,6 s), na prawdziwej klatce filmu, ze zdaniem mówionym pod nią (`stills.py`) |
 | akceptacja stilla | klucz renderu karty w `gfx/stills/accepted.json` (`stills.py accept`); od pierwszego arkusza bez niej `render.mjs` nie robi `.mov` (ADR-0018) |
+| zaakceptowany wygląd (`accepted.py`) | INNE niż akceptacja stilla: reguły pętli shortów z poprawek Kamila (każda z numerem wiersza style/NOTES_LOG.md), sprawdzane na plan/edl/napisach przed renderem przez `run_short.sh`; zmiana reguły tylko z nowym wierszem i słowami Kamila |
 | tokeny ruchu | czasy ruchu kart w klatkach przy 30 fps, 4 krzywe (land, pop, shift, leave), 5 staggerów; `gfx/motion_tokens.mjs` (ADR-0017) |
 | `"motion": "tokens"` | klucz karty sceny: czasy z tokenów; bez klucza = `legacy`, czasy sprzed tokenów (gotowe filmy bez zmian) |
 | stagger | odstęp wejścia kolejnych elementów grupy (wiersze, linie terminala, wiadomości), w klatkach; max 12 |
@@ -104,6 +107,9 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **backchannel** — krótkie „mhm”, „no”, śmiech słuchacza; nie odbiera głosu i nie przełącza ujęcia (`backchannel_s`).
 - **ruch ust** — miara mówcy w `podcast_faces.py`: zmiana obrazu w dolnej części twarzy między klatkami, każda osoba względem swojej mediany.
 - **motyw `dworak`** — kolory kanału ArkadiuszDworak.pl (`style/themes/dworak.json`, wariant ciemny strony); wybór przez `work/theme.json`. Nasze filmy zostają na motywie domyślnym / `cetus`.
+- **`word_punches`** — EDL trybu podcast, tylko 9:16 (16:9 rozmowa ich nie ma, VISUAL-LONG VL4): `[{t, amt, speed}]` = czasy filmu najazdów na słowa z `emph`; `podcast.py` kładzie je na kawałkach (`build_edl` nie zmienia zoomu segmentów).
+- **rodzaj materiału (`content_kind.json`)** — `solo` (jedna osoba do kamery, reguły jak dotąd) albo `talk` (dwie osoby w jednym kadrze, reguły podcastu). Mierzy `content_kind.py` (klatki z całego nagrania, YuNet, progi `style/content_kind.json`; niejasno = solo + WARN); czyta `kind.is_talk()`: klucz `"podcast"` w planie wygrywa, bez niego pomiar, bez pomiaru solo. ADR-0032.
+- **`punch_off`** — EDL trybu podcast: `[[od, do], ...]` okna kart nad twarzą (`SIDE_BOX`, nie `beside`), pod którymi nie ma najazdu; raport `podcast.py`: `punches`, `punch_under_card` (pod kartą), `punch_skipped` (na stacku albo za blisko cięcia), `stack_under_card`.
 
 ## Objaśnienie jak u arjay (style/REF-shorts-arjay.md, ADR-0028)
 - **look paper** — jasna strona sceny (`"look": "paper"`): ciepła biel, białe karty, czarny tusz, jeden limonkowy zakreślacz (ton `lime`).
@@ -114,3 +120,90 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **scene_beat / scene_concrete** — bramki (warn): scena zmienia coś co <= 2,5 s; najwyżej 1/3 wierszy to szare `~`.
 - **gramatyka obrazu** — reguła „rodzaj myśli -> rysunek”: proces = `flow`, ilość = `grid`, porównanie = `bars`, czas = `timeline`, wybór = `quiz`, rzecz/stan = `form` (style/REF-shorts-arjay.md).
 - **scene_visual** — bramka (warn): najwyżej połowa własnych elementów sceny tylko pisze (`chip`, `text`, `say`, `big`, `stat`, `steps`).
+
+## Kolor i memy (ADR-0034)
+- **ściana wzorcowa** — pudełko kadru bez ludzi (`style/color_ref.json` `box`), którego kolor `color_ref.py` trzyma stały mimo auto-ekspozycji telefonu; `off` = w pudełku coś się rusza, obraz bez korekty.
+- **rejestr memów** — `render/meme_ledger.json`: szablony memów każdego filmu; `meme_fresh` nie pozwala na powtórkę w filmie ani z 3 ostatnich filmów.
+
+## Płynność (`smooth_check.py`)
+- **puls klatki kluczowej** — skok obrazu na klatce kluczowej x264 (domyślnie co 250 klatek = 8,33 s) względem klatek obok; przy słabym kodowaniu widać go jako „klatkowanie co parę sekund”. Limit 1,8x.
+- **podwojona klatka** — klatka równa poprzedniej, gdy obraz wokół się rusza (zgubiony ruch).
+
+## Klon stylu (ADR-0035, `docs/designs/house-style.md`)
+- **rama (frame)** — stała część stylu marki: siatka, kafel twarzy, akcent, kształt karty, fonty, ruch, napisy (`docs/designs/house-style.md`, ADR-0035); powtarza się w każdym shorcie.
+- **skin** — rama w kolorach jednej marki (`style/themes/kamiljan.json`, `dworak.json`).
+- **typ ekranu** — rama jednego rodzaju ekranu (karta cytatu, licznik, wachlarz kart…, 19 typów z C4); treść w środku nowa za każdym razem.
+- **beat** — 1-2 s mowy, na które przypada jedna zmiana obrazu (nowy obiekt albo nowy stan sceny).
+- **myśl (thought, `scene_map`)** — słowa jednej idei, dowolnej długości; w `scene_map.json` ma kształt (`shape`: title, quantity, sequence, relation, list, compare, time, choice, thing, proof, contrast), pomysł (`idea`) i elementy sceny, które ją rysują; myśl bez karty = sam mówca. Myśl to nie beat: myśl może mieć kilka beatów.
+- **unveil** — element sceny ląduje rozmyty i wyostrza się w 0,1 s na swoim słowie (ukryty 0,6–2,5 s; K52/R45). Nie działa na tag/ring/cursor/line (`NO_UNVEIL`). `reveal` to osobne pole quizu (która odpowiedź jest dobra).
+- **kinetic word** — duże słowo (`big`) na kanwie 9:16 z głębią (`depth`) i ruchem znaczenia (`verb`: grow, shrink, rise, sink, fall, shake; `verb_at`), K50.
+- **ruch na jeden element (focus, `focusProblems`)** — short ma choć jedną scenę, w której kamera staje na jednym elemencie (stop `on` albo zoom ≥ 1,1x), zrzut robi push-in (`crop_at`) albo `big` rośnie; `cam: grow` (cały rysunek) się nie liczy (N68).
+- **luźne elementy (`LOOSE_KINDS`)** — chip, tag, text, stat, check, big…: pod pasem napisów same takie = „stare kawałki rozsunięte”, scena odpada (K24).
+- **lista nazw (`style/names.json`)** — produkty z pisowniami Whispera; nazwa powiedziana w myśli wymaga pliku logo z planu (`logos`) na elemencie albo `logo_why` (K11). Obok: `FACT_CUES` (fakt -> zrzut źródła z zoomem/zaznaczeniem, K29) i `BACK_CUES` (powrót -> flow `back`, K39) w `scene_map.py`.
+- **biblia filmu** — świat, rekwizyty i metafory jednego filmu, z których powstają ekrany jego beatów.
+- **pasmo (band) p10/p50/p90** — rozrzut miary w shortach referencyjnych; nasz short zalicza, gdy mieści się w paśmie (`style_measure.py`).
+- **karta cytatu (`quote`)** — scena z cytatem jak powiedziany; fragment w `*gwiazdkach*` dostaje zakreślenie na `sweep_at` (README › Scena).
+- **bliźniak układu** — dwie sceny filmu z tymi samymi elementami w tych samych miejscach (rodzaj + komórka siatki 120 px); bramka `scene_unique` chce >= 62 % scen bez bliźniaka.
+- **rekwizyt (`prop`)** — element sceny rysujący przedmiot z sensu zdania (młotek sędziowski, kostka, lupa) zamiast karty UI; `src`: `ph:`/`tb:` ikona z biblioteki albo `file:` obrazek (3D z Blendera, wycięty obrazek AI); `gfx/prop_lib.mjs`, ADR-0036/0037.
+- **`over` (rekwizyt na obiekcie)** — rekwizyt położony celowo na elemencie, który obrazuje (lupa na odpowiedzi AI); bez etykiety nie jest nakładką w `scene_check`.
+- **bake-off rysunków** — ten sam short w kilku sposobach rysowania (A karty, B ikony, C AI, D maskotka, E Blender 3D), porównany obok siebie; `docs/designs/2026-12-04-drawing-bakeoff.md`, wybór Kamila -> `style/NOTES_LOG.md`.
+
+## Mówca w kafelku (shorty, 2026-12-05)
+| Termin | Znaczenie |
+|---|---|
+| kafelek mówcy (tile) | zaokrąglony prostokąt z mówcą na dole kadru 9:16 (`face_box` karty, wzór IVRhHcmFAcE: x 90, w 900, top 1330) |
+| breakout | klucz karty (px): głowa mówcy wychodzi nad górną krawędź kafelka; jedno wysokie cięcie daje kafelek i głowę, maska osoby z `breakout.py` (RVM); głowa dotykająca góry wycinka zatrzymuje render |
+| zoom tylko na pełnej twarzy | `framing.flat_under_cards`: segment pod kartą split / split_full / corner ma zoom 1.0 (punch-in tylko gdy twarz jest na cały ekran) |
+| `sfx_density: sparse` | gramatyka dźwięku refów: na scenę jeden pop + tylko fizyczne uderzenia, bez whooshy (`music/scene_sfx.py` `events(..., sparse=True)`) |
+| AIR (powietrze) | `gfx/scene_check.mjs` AIR = 24 px: dwa sąsiednie elementy sceny (obok siebie albo jeden nad drugim) mają co najmniej tyle przerwy; styk albo kilka px nakładki = kolizja (NOTES_LOG 96) |
+| `caption_band` | klucz sceny 9:16 [y0, y1] w px kadru: pas napisów, który zostaje pusty; scena pełnoekranowa rysuje nad NIM i POD nim (stała kamera, `safe_h` do y 1640); build_edl sprawdza, że pas obejmuje linię napisów (NOTES_LOG 94) |
+| `snap_to_cuts` | `framing.snap_to_cuts` w build_edl: początek / koniec karty 9:16 bliżej niż 0.15 s od cięcia ląduje na cięciu (bez mignięcia twarzy; nie w shortach podcastu) |
+| `r_no_flash` | reguła `accepted.py`: twarz sama między kartami albo przed pierwszą trwa >= 0.5 s albo wcale (NOTES_LOG 95) |
+| `card_hold` | `framing.card_hold` w assemble: gdy snap_to_cuts wydłużył okno karty, a jej .mov ma długość ze specu, ostatnia klatka karty jest trzymana (tpad) do końca okna; bez tego kafelek twarzy wisiał sam 2-3 klatki (NOTES_LOG 102) |
+| `clean_edges(cuts)` | `behind.clean_edges`: średnia maski osoby z kilku klatek, która nie sięga przez cięcie (`cuts` = klatki nowych ujęć); breakout.py zeruje też stan RVM na cięciu i na starcie okna (duch poprzedniego ujęcia, NOTES_LOG 102) |
+| `music_engine` / `music_source` | klucz planu: podkład z ACE-Step 1.5 (`music/ace_bed.py`, ADR-0039); `music_source` w edl i ledgerze = co faktycznie gra ("ace" albo "synth" po awarii) |
+| `fan` | kawałek sceny: 2-6 numerowanych kart w wachlarzu (numer szeryfowy, kafel ikony, etykieta), rozdawane po kolei; pola `cards` [{text, icon, at}], `w`, `tilt`, `step` (NOTES_LOG 105) |
+
+- **fan flip / flip_at** (scene piece `fan`): cards dealt face down (coloured back, big serif number), each turns on its own
+  `flip_at` (default: one after another after the deal). Taken from morenicksaraev1 AHnu2aWEiX0 (NOTES_LOG 109).
+- **replayProblems** (gfx/scene_check.mjs): a chat that goes on after a cut (its first bubble = the bubble the previous screen
+  ended on) and one prompt split into two code blocks of the same title are clashes: one screen, one block (NOTES_LOG 106-107).
+- **card_clock** (`card_clock.py`): a short's gen.py times pieces and cards in FILM seconds from the cut it just made
+  (edl.json, same keeps); build_edl shortens pauses inside a keep, so source times drift and cards overlap. run_short.sh runs
+  gen -> edl twice for such a gen.py (short "bramka" 2026-12-05).
+- **bg "flow"** (scene background): grid + two blurred cyan aurora patches + three thin sliding waves, the kamiljan.com hero
+  recipe on paper; required in every drawn scene of a short (accepted.py, NOTES_LOG 111).
+- **terms.fix / style/terms.json**: words whisper mishears, fixed by build_edl before any caption (OBSYDIANA, NOTES_LOG 108).
+- **review hub** (`review_player.py hub`, port 8790): one preview page with every short sent to dry, each with its own
+  notes box and a "Wyślij notatki: popraw" button (ADR-0041, NOTES_LOG 123).
+- **inbox** (`style/kamil_inbox.jsonl`): notes Kamil sent from the hub; readiness state `inbox` until an item learns each
+  one (gate, or `one_off` + `fixed`); a full render waits for it (NOTES_LOG 124).
+- **one_off**: a readiness_kamil item that closes inbox notes fixing one film only (needs `fixed`); listed for Kamil.
+- **K / L / N / R ids**: K = Kamil remark item, L = NOTES_LOG row item (added 2026-12-05), N = NOTES_LOG row in the
+  readiness report, R = creator (reference) lesson.
+- **over_face** (end card spec, 9:16): the end card lies over the last face frame with a scrim from the bottom, as the
+  ref shorts end; without it the dark board covers the frame (NOTES_LOG 149, K102).
+- **card echo**: a 9:16 card line (`say` / `text`, >= 2 words) whose words are >= 60 % of the caption shown with it; the
+  card draws the idea, the caption carries the spoken words (accepted `r_card_echoes_caption`, NOTES_LOG 151, K104).
+- **opening piece** (`OPEN_S`, gfx/scene_lib.mjs): a piece of a 9:16 card that comes in by 0.05 s; it is drawn in its end
+  state on the card's first frame, so a card switch never shows bare paper (NOTES_LOG 150 + 152, K103 + K105).
+- **half fill** (`halfFillProblems`, `HALF_FILL_MIN`, gfx/scene_check.mjs): on a 9:16 full-screen card with a `caption_band`, the share of each half (over / under the captions) that its pieces' box covers; under 40 % for more than 1.5 s fails the card (K107, orch-halfempty-fullcards).
+- **web card opening** (gfx/render.mjs `web()`): a 9:16 web card is drawn on frame 0, no fade of the page background and no pop of the window; `WEB_CODE` puts web() and template.html in the web card's cache key (K106).
+
+## Twarde bramki longa (ADR-0040 zmiana 2026-12-06)
+- **behind_spread** — napisy za głową rozłożone w całym longu: 1 na 180 s filmu, żadna przerwa > 300 s (`film_check long.behind_spread`).
+- **zoom pulse** — kamera cofa zoom i zaraz znów wjeżdża (spadek, potem wzrost w ciągu 1,5 s); zakazane (`long.zoom_pulse`); kolejne pchnięcia na słowa dodaje `framing.push_on`, zawsze w górę, do `ZOOM_CAP`.
+- **tail live** — koniec filmu gra nagranie do końca zamiast zamrożonej ostatniej klatki (`tail` w EDL <= 0,6 s).
+- **paper look** — karta tekstowa longa (kw, count, lower, cta, end, chap) na jasnej kartce jak rysowane sceny, `"look": "paper"`; ciemne panele starego szablonu nie przechodzą (`long.card_look`). Karta końcowa leży na jego ostatnich słowach (`"over_face": true`), nie po filmie.
+- **bed w częściach** — podkład ACE dłuższy niż 600 s składany z części po 540 s z crossfade 6 s (`ace_bed.parts`); awaria ACE zatrzymuje film, syntezator tylko z `ACE_FALLBACK=synth` (ADR-0039 zmiana).
+- **trzy stany longa** — tylko on (face), osobny ekran (screen), on + rzeczy obok (beside); udział każdego w pasmach dla filmu i każdej tercji (`long.layout_balance`).
+- **named screen** — repo, strona albo narzędzie, które nazywa; wpis `bible.json` `screens` {"say": regex, "what"} musi mieć kartę web albo zrzut w 5 s od słowa (`long.named_screens`).
+- **write-on** — tekst cytatu / posta pisze się sam na ekranie (`scene_check` unwritten); `write: false` tylko z `write_why`.
+
+## Render: wejście, kawałki, okna (2026-12-09)
+- **zdublowana klatka w ruchu** — klatka nagrania równa (albo prawie) następnej, gdy obraz się rusza: telefon gubi klatkę i powtarza poprzednią; liczy `smooth_check.doubled`, przed montażem `ingest_check.py` (ADR-0048)
+- **rough cut (`rough.mkv`)** — sklejone kawałki nagrania przed grafiką (stage 1); obraz końcowy rysuje stage 2
+- **kawałek (piece, `segs/`)** — jeden wycięty fragment nagrania w `render/<film>/segs`; nazwa niesie czasy, kadr i klucz treści nagrania `_s<klucz>` (ADR-0047); `_pv` = szybki kawałek podglądu panelu
+- **okno (window)** — odcinek stage 2 renderowany osobno i sklejany (`chunks.py`); ile naraz = `fit_memory` wg `MemoryMax` jednostki (ADR-0046)
+- **klucz treści** — `ingest_check.content_key`: rozmiar + 3 próbki po 8 MB; kopia pliku = ten sam klucz, naprawione nagranie = nowy
+- **preflight dipów** — `words_check.py mix`: każde wypowiedziane słowo ≥ 10 dB nad muzyką+sfx, z grafu audio przed obrazem

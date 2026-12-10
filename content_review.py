@@ -20,12 +20,14 @@ from pathlib import Path
 
 import timeline
 from film_check import (
+    STANDALONE_KEY,
     TEXT_CARDS,
     Film,
     card_text_hash,
     card_texts,
     load,
     says_nothing,
+    spoken_hash,
     thumb_texts,
 )
 
@@ -79,13 +81,31 @@ def scene_lines(sp: dict) -> str:
     return "- pieces (each must show what is said at its second):\n" + "".join(rows)
 
 
+STANDALONE_QUESTIONS = """Read ONLY the words below, as someone who never saw the long film or this channel (Kamil 2026-11-28, NOTES_LOG 55).
+Fill the "__standalone__" entry: "hook" (what makes you stay, in your words), "thought" (the one complete idea), "payoff"
+(what you take away at the end), "verdict": "ok" or "cut" + "why", "reader": who read it (a fresh-context agent given only
+this sheet, never the session that cut the short). A short that points at something not said here
+("jak mówiłem", "ten system", "to") or ends before its idea lands is "cut"."""
+
+
+def standalone_section(f: Film) -> tuple[str, str]:
+    """a short's whole spoken text for the stranger's read (film_check short.standalone) and its spoken_hash"""
+    text = " ".join(w for _, w in f.film_words())
+    return f"## {STANDALONE_KEY}: the whole short\n\n{STANDALONE_QUESTIONS}\n\n> {text}\n", spoken_hash(text)
+
+
 def sheet(work: Path, name: str) -> tuple[str, dict]:
     f = Film(work, name)
     plan = f.plan
     words_file = work / plan["words"]
     raw = json.loads(words_file.read_text(encoding="utf-8"))["transcription"]
     exact = bool(f.edl.get("seg_exact"))
-    W = [(timeline.src2out(x["offsets"]["from"] / 1000, f.edl["segments"], exact), 0.0, x["text"].strip()) for x in raw]
+    # only words the cut keeps: a cut word maps to the next piece's start (timeline.src2out) and landed in "said" of the card
+    # there, so the stranger read the recording's side remarks as the short (D3/D5 2026-12-05: "Zenbook ... Linux" under a
+    # card whose short never says it)
+    segs = f.edl["segments"]
+    kept = [x for x in raw if any(s["in"] <= x["offsets"]["from"] / 1000 < s["out"] for s in segs)]
+    W = [(timeline.src2out(x["offsets"]["from"] / 1000, segs, exact), 0.0, x["text"].strip()) for x in kept]
     W = [w for w in W if w[2]]
     rows, hashes = [], {}
     for o in sorted(f.ovs, key=lambda o: o["at"]):
@@ -99,6 +119,9 @@ def sheet(work: Path, name: str) -> tuple[str, dict]:
                     f"- on screen: {' | '.join(t for t in texts if t.strip())[:400] or '(no words)'}\n"
                     f"- said: {spoken(W, o['at'], o['at'] + o['dur'])[:400]}\n" + meme_lines(sp) + scene_lines(sp))
     md = f"# Content review: {name}\n\n{QUESTIONS}\n\n" + "\n".join(rows)
+    if f.fmt == "short":
+        sec, hashes[STANDALONE_KEY] = standalone_section(f)
+        md += "\n" + sec
     return md, hashes
 
 
@@ -112,7 +135,8 @@ def main(argv: list[str]) -> int:
     todo = 0
     for i, h in hashes.items():
         if not isinstance(rev.get(i), dict) or rev[i].get("hash") != h:
-            rev[i] = {"verdict": "todo", "why": "", "hash": h}; todo += 1
+            rev[i] = {"verdict": "todo", "why": "", "hash": h, **({"hook": "", "thought": "", "payoff": "", "reader": ""} if i == STANDALONE_KEY else {})}
+            todo += 1
     for i in [k for k in rev if k not in hashes]: del rev[i]  # cards gone from the plan
     jf.write_text(json.dumps(rev, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{name}: {len(hashes)} cards, {todo} to read -> {jf.name} (sheet {work / f'content_review_{name}.md'})")

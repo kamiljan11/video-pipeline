@@ -1,7 +1,7 @@
 // node --test gfx/test/*.test.mjs   ("scene" card: explainer canvas with a camera, the face in the PiP circle)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PIP_ZONE, camKeyframes, checkScene, frameStops, scene, sceneFit, sceneSafe, soloKeys } from '../scene_lib.mjs';
+import { PIP_ZONE, camKeyframes, checkScene, frameStops, ink, pieceTimes, scene, sceneFit, sceneSafe, soloKeys } from '../scene_lib.mjs';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const icon = n => `<svg data-i="${n}"></svg>`;
@@ -105,7 +105,10 @@ test('a 9:16 scene (a short) frames the drawing above the face box and must name
   assert.ok(split.y + split.h <= 1150 - 60, 'the split frame reaches the captions over the face box (gfx_types.SPLIT)');
   assert.ok(corner.y + corner.h <= 1215 - 60, 'the corner frame reaches the captions (gfx_types.CORNER)');
   assert.ok(split.x + split.w <= 1080 && split.y >= 120, 'outside the 1080 px frame or under the Shorts shelf crop');
-  for (const [more, want] of [[{ canvas: 'v' }, '"layout"'], [{ canvas: 'v', layout: 'full' }, '"layout"'],
+  const full = sceneSafe({ canvas: 'v', layout: 'full' }), sf = sceneSafe({ canvas: 'v', layout: 'split_full' });
+  assert.ok(full.y + full.h <= 1380 - 60, 'the full frame reaches the captions (MarginV 540)');
+  assert.ok(sf.y + sf.h <= 960 - 60, 'the split_full frame reaches the captions on the seam (gfx_types.SPLIT_FULL)');
+  for (const [more, want] of [[{ canvas: 'v' }, '"layout"'], [{ canvas: 'v', layout: 'side' }, '"layout"'],
                               [{ canvas: 'v', layout: 'split', cam: 'none' }, '"cam": "none"']])
     assert.ok(checkScene(ok(els, more)).some(b => b.includes(want)), JSON.stringify(more));
 });
@@ -143,6 +146,11 @@ test('a 16:9 side scene sits on a board right of the speaker, see-through elsewh
   assert.match(h, /class="scene side col"/);
   assert.match(h, /class="board" style="left:1640px/);
   assert.doesNotMatch(h, /class="blobs"/);
+  // paper ink needs a paper board: dark on the see-through dark board was unreadable (long 2026-12-06 stills)
+  const hp = scene({ ...sp, look: 'paper' }, esc, icon);
+  assert.match(hp, /class="scene side col paper"/);
+  assert.match(hp, /\.scene\.side\.paper \.board\{background:rgba\(244,243,238,\.76\)/);
+  assert.match(hp, /\.scene\.side\.paper\{background-color:transparent\}/);  // the opaque paper sheet would hide the see-through board
   for (const [more, want] of [[{ layout: 'split' }, '"layout" = "side"'], [{ layout: 'side', cam: 'none' }, '"cam": "none" has no place']])
     assert.ok(checkScene(ok([{ k: 'chip', x: 0, y: 0, text: 'x' }], more)).some(b => b.includes(want)), want);
 });
@@ -221,4 +229,179 @@ test('term: "out_start" after "out_at" is named (the output would start after th
   const t = out_start => checkScene(ok([{ k: 'term', id: 't', x: 0, y: 0, cmd: 'ls', out: ['a'], out_start, out_at: 3 }]));
   assert.ok(t(4).some(b => b.includes('"out_start"')), t(4).join('\n'));
   assert.ok(!t(1.5).some(b => b.includes('"out_start"')));
+});
+
+test('sceneFit skips a span wrapped over two lines (a swept part of a post): its box is not the piece (2026-12-01)', () => {
+  const wrapped = { offsetWidth: 900, offsetHeight: 50, offsetLeft: 300, offsetTop: 100, offsetParent: null, getClientRects: () => [{}, {}] };
+  const line = { offsetWidth: 600, offsetHeight: 50, offsetLeft: 0, offsetTop: 100, offsetParent: null, getClientRects: () => [{}] };
+  const post = { dataset: { id: 'p' }, offsetLeft: 100, offsetTop: 200, offsetWidth: 680, offsetHeight: 300, classList: { contains: () => true }, style: {}, querySelectorAll: () => [wrapped, line] };
+  wrapped.offsetParent = post; line.offsetParent = post;
+  const world = { dataset: { cam: JSON.stringify([{ t: 0, on: ['p'], zmax: 1.8, pad: 0 }]), dur: '4' }, querySelectorAll: () => [post], style: {} };
+  globalThis.document = { querySelector: () => world, createElement: () => ({ textContent: '' }), head: { appendChild: () => {} } };
+  try {
+    const [st] = sceneFit({ x: 0, y: 0, w: 960, h: 930 }, camKeyframes.toString(), null, null, null, frameStops.toString());
+    assert.ok(Math.abs(st.z - 960 / 680) < 1e-9, `z ${st.z}`);  // framed on the card (680), not card + the wrapped span (1200)
+  } finally { delete globalThis.document; }
+});
+
+test('"no_fade_in": the scene root is opaque on frame 0 (the first card of a short), side clip kept', () => {
+  const els = [{ k: 'chip', id: 'c', x: 0, y: 0, text: 'x' }];
+  assert.deepEqual(checkScene(ok(els, { no_fade_in: true })), []);
+  assert.match(scene(ok(els, { no_fade_in: true }), esc, icon), /<div class="scene[^"]*" style="animation:none">/);
+  assert.doesNotMatch(scene(ok(els), esc, icon), /<div class="scene[^"]*" style=/);
+  assert.match(scene(ok(els, { no_fade_in: true, layout: 'side' }), esc, icon), /<div class="scene side[^"]*" style="clip-path:inset\([^"]+\);animation:none">/);
+});
+
+test('a quote marker never starts before its text has come in (Kamil 2026-12-04)', () => {
+  const q = sw => scene(ok([{ k: 'quote', id: 'q', x: 0, y: 0, t: 'Tak orzekł *Sąd*', at: 2, sweep_at: sw }]), esc, icon);
+  assert.match(q(2.16), /scsweep [^"]*? 2\.98s both/);  // written on from 2.4 s: 14 letters / 24 per s
+  assert.match(q(3.1), /scsweep [^"]*? 3\.10s both/);
+});
+
+test('a code mark never starts before its phrase is typed (Kamil 2026-12-04)', () => {
+  const c = mt => scene(ok([{ k: 'code', id: 'c', x: 0, y: 0, lang: 'txt', at: 0, type_at: 1, cps: 10, lines: ['abc dosłowny'], mark: [[mt, 0, 'dosłowny']] }]), esc, icon);
+  assert.match(c(0.5), /class="cdm"[^>]*scgrow \.35s [^"]*? 2\.20s both/);  // 1 + 4/10 + 8/10
+  assert.match(c(3), /class="cdm"[^>]*scgrow \.35s [^"]*? 3\.00s both/);
+});
+
+test('text [x] = serif words on a growing band of the tone (clone test 2026-12-05); *x* stays the accent colour', () => {
+  const h = scene(ok([{ k: 'text', id: 't', x: 0, y: 0, t: '*5* design skills [for gorgeous sites]', tone: 'orange', at: 1 }]), esc, icon);
+  assert.match(h, /<b>5<\/b> design skills <span class="tband"><i class="tbg" style="background:#ff8a3d;animation:scgrow .4s [^"]* 1\.20s both"><\/i><em>for gorgeous sites<\/em><\/span>/);
+  assert.doesNotMatch(scene(ok([{ k: 'text', id: 't', x: 0, y: 0, t: 'plain' }]), esc, icon), /tband"/);
+});
+
+test('fan: one dealt card per entry, long words break with a hyphen, its CSS only in a scene with a fan', () => {
+  const sp = ok([{ k: 'fan', id: 'f', x: 60, y: 300, w: 940, at: 0.5, cards: [{ text: 'Impeccable', icon: 'zap' }, { text: 'Better UI' }, { text: 'Taste' }] }]);
+  assert.deepEqual(checkScene(sp), []);
+  const h = scene(sp, esc, icon);
+  assert.equal((h.match(/class="fc"/g) || []).length, 3);
+  assert.match(h, /animation:fandeal .55s \S+ 0\.50s both/);
+  assert.match(h, /animation:fandeal .55s \S+ 0\.68s both/);  // the next card one step later
+  assert.match(h, /@keyframes fandeal/);
+  assert.doesNotMatch(h, /Better&shy;/);  // a word that fits is not broken (kt glues "UI" on with a no-break space)
+  assert.doesNotMatch(scene(ok([{ k: 'chip', id: 'c', x: 0, y: 0, text: 'x' }]), esc, icon), /fandeal/);
+  for (const cards of [[], [{ text: 'a' }], Array(7).fill({ text: 'a' }), [{ text: 'a' }, null]])
+    assert.ok(checkScene(ok([{ k: 'fan', id: 'f', x: 0, y: 0, cards }])).some(b => b.includes('"cards" = 2-6')), JSON.stringify(cards));
+});
+
+test('fan flip: dealt face down with the big number, each card turns on its flip_at (morenicksaraev1)', () => {
+  const sp = ok([{ k: 'fan', id: 'f', x: 60, y: 300, w: 940, at: 0, flip: true, cards: [{ text: 'A', flip_at: 2 }, { text: 'B' }] }]);
+  assert.deepEqual(checkScene(sp), []);
+  const h = scene(sp, esc, icon);
+  assert.equal((h.match(/class="fb"/g) || []).length, 2);
+  assert.match(h, /fanflip .5s \S+ 2\.00s both/);
+  assert.match(h, /fanbackoff .01s linear 2\.25s forwards/);
+  assert.match(h, /fanflip .5s \S+ 1\.16s both/);  // default: after the deal (2 x 0.18 + 0.5) + 0.3 per card
+  assert.doesNotMatch(scene(ok([{ k: 'fan', id: 'f', x: 60, y: 300, w: 940, cards: [{ text: 'A' }, { text: 'B' }] }]), esc, icon), /class="fb"/);
+  assert.match(checkScene(ok([{ k: 'fan', id: 'f', x: 60, y: 300, w: 940, flip: 1, cards: [{ text: 'A' }, { text: 'B' }] }])).join(), /"flip" = true/);
+});
+
+test('bg "flow": grid + aurora + three sliding waves behind the world; a scene without it stays without its CSS (NOTES_LOG 111)', () => {
+  const els = [{ k: 'chip', id: 'c', x: 0, y: 0, text: 'bramka' }];
+  const sp = ok(els, { look: 'paper', bg: 'flow' });
+  assert.deepEqual(checkScene(sp), []);
+  const h = scene(sp, esc, icon);
+  assert.match(h, /class="scene paper bggrid"/);
+  assert.match(h, /<div class="flowbg"><i class="au au1"><\/i><i class="au au2"><\/i>/);
+  assert.equal((h.match(/class="fw fw\d"/g) ?? []).length, 3);
+  assert.ok(h.indexOf('class="flowbg"') < h.indexOf('class="world"'), 'behind the world: the camera never moves it');
+  assert.match(h, /@keyframes flwd/);
+  const plain = scene(ok(els, { look: 'paper', bg: 'grid' }), esc, icon);
+  assert.doesNotMatch(plain, /flowbg|flwd|flau1/);
+  assert.ok(checkScene(ok(els, { bg: 'waves' })).some(b => b.includes('"bg" one of')));
+});
+
+test('code / term: a typed line keeps its full width from the start, so the card is framed at its final size (NOTES_LOG 113)', () => {
+  const h = scene(ok([{ k: 'code', id: 'k', x: 0, y: 0, w: 480, lang: 'py', title: 'AI pisze program', lines: ['def wyslij(form):', "    return 'ok'"] }], { look: 'paper' }), esc, icon);
+  assert.match(h, /<div class="cdl" style="min-width:17ch">/);
+  assert.match(h, /<div class="cdl" style="min-width:15ch">/);
+  const t = scene(ok([{ k: 'term', id: 't', x: 0, y: 0, cmd: 'npm test' }]), esc, icon);
+  assert.match(t, /<div class="cl" style="min-width:10ch">/);
+});
+
+test('flow "back": the way back is drawn under the row from a later step to an earlier one, with its words (NOTES_LOG 116)', () => {
+  const fl = { k: 'flow', id: 'f', x: 0, y: 0, dir: 'row', steps: [{ text: 'AI', at: 0 }, { text: 'bramka', at: 0.2 }, { text: 'gotowe', at: 0.4 }] };
+  const sp = ok([{ ...fl, back: [{ at: 1.5, from: 1, to: 0, text: 'do poprawek' }] }], { look: 'paper' });
+  assert.deepEqual(checkScene(sp), []);
+  const h = scene(sp, esc, icon);
+  assert.match(h, /<div class="fbk" style="width:1160px">/);
+  assert.match(h, /path d="M580 14 L580 64 Q580 104 540 104 L190 104 Q150 104 150 64 L150 20"/);  // under step 1 back to step 0
+  assert.match(h, /animation:scdraw 0\.70s [^"]+ 1\.50s forwards/);
+  assert.match(h, /class="fbt" style="left:365px[^"]*">do.poprawek</);
+  const bad = b => checkScene(ok([{ ...fl, ...b }], { look: 'paper' })).join('\n');
+  assert.match(bad({ back: [{ at: 1, from: 0, to: 1 }] }), /"back" = /);  // forward is not back
+  assert.match(bad({ back: [{ at: 1, from: 2, to: 0 }], dir: 'col' }), /under a row/);
+  assert.doesNotMatch(scene(ok([fl], { look: 'paper' }), esc, icon), /class="fbk"/);
+});
+
+test('term: "hl_at" lights only its "hl" lines, not the whole terminal (D3 2026-12-05: the dark box turned maroon)', () => {
+  const h = scene(ok([{ k: 'term', id: 't', x: 0, y: 0, cmd: 'ls', out: ['a', 'b'], hl: [1], hl_at: 2, tone: 'bad' }]), esc, icon);
+  assert.doesNotMatch(h, /class="ghl"/);
+  assert.equal((h.match(/class="rhl"/g) || []).length, 1);  // the one hl line
+  const chip = scene(ok([{ k: 'chip', id: 'c', x: 0, y: 0, text: 'x', hl_at: 1 }]), esc, icon);
+  assert.match(chip, /class="ghl"/);  // other pieces keep the whole-box highlight
+});
+
+test('a 9:16 card opens on its first frame: pieces in by OPEN_S are drawn in their end state, later ones come in (finale 05 frame sheet)', () => {
+  const prop = at => ({ k: 'prop', id: `p${at}`, x: 0, y: 300, w: 200, svg: '<svg viewBox="0 0 10 10"></svg>', at,
+    acts: [{ do: 'enter', from: 'left', at, d: 0.45 }, { do: 'shake', at: 1.0 }] });
+  const els = [{ k: 'head', id: 'h', x: 0, y: 0, w: 900, title: 'Tytuł karty', at: 0 }, prop(0), prop(0.5)];
+  const v = scene(ok(els, { canvas: 'v', layout: 'split_full' }), esc, icon), h = scene(ok(els), esc, icon);
+  const delays = html => [...html.matchAll(/class="pi" style="animation:[^"]*? (-?[\d.]+)s both/g)].map(m => +m[1]);
+  assert.ok(delays(v).filter(d => d < -9).length >= 2, `the head and the first prop: entrance already played (${delays(v)})`);
+  assert.ok(delays(v).includes(0.5), 'a piece at 0.5 s still comes in at its time');
+  assert.ok(!delays(h).some(d => d < 0), '16:9: every piece comes in at its time');
+  const hidden = html => (html.match(/@keyframes pa[^{]*\{0\.000%\{[^}]*opacity:0[;}]/g) ?? []).length;  // a prop that starts unseen
+  assert.equal(hidden(h), 2, 'both props slide in on 16:9');
+  assert.equal(hidden(v), 1, 'the opening prop stands from frame 0 (its "enter" act dropped), the later one slides in');
+  const late = { ...prop(0), id: 'q', acts: [{ do: 'shake', at: 1.0 }, { do: 'enter', from: 'left', at: 0, d: 0.45 }] };  // enter not first
+  assert.throws(() => scene(ok([late], { canvas: 'v', layout: 'split_full' }), esc, icon), /"enter" only as the first act/, 'so acts[0] is the only place an opening enter can be');
+});
+
+test('pieceTimes: a still waits for flow steps, prop acts and timed lists, not only "at" (long 2026-12-06 stills)', () => {
+  assert.deepEqual(pieceTimes({ k: 'flow', at: 1.2, steps: [{ at: 1.2 }, { at: 7.36 }], lit: [[8.58, 2]], packet: [[14.04, 1]] }), [1.2, 1.2, 7.36, 8.58, 14.04]);
+  assert.deepEqual(pieceTimes({ k: 'prop', at: 0, acts: [{ do: 'enter', at: 0 }, { do: 'prep3', at: 13.05 }] }), [0, 0, 13.05]);
+  assert.deepEqual(pieceTimes({ k: 'big', at: 0.81, set: [[9.83, 'x']], words: [['a', 2.5]] }), [0.81, 2.5, 9.83]);
+  assert.deepEqual(pieceTimes({ k: 'chip' }), []);
+});
+
+test('a light tone written on paper is mixed toward the ink; dark tones and fills stay (long 2026-12-06 faint headlines)', () => {
+  assert.equal(ink({ tone: 'warn' }, '#f5b84a', true), 'color-mix(in srgb, #f5b84a 60%, #16181d)');
+  assert.equal(ink({}, 'var(--acc)', true), 'color-mix(in srgb, var(--acc) 60%, #16181d)');  // no tone = acc
+  assert.equal(ink({ tone: 'bad' }, '#ff5f57', true), '#ff5f57');  // the shorts' ok/bad headlines unchanged
+  assert.equal(ink({ tone: 'ok' }, '#3ecf8e', true), '#3ecf8e');
+  assert.equal(ink({ tone: 'warn' }, '#f5b84a', false), '#f5b84a');  // dark look: the tone as it was
+});
+
+test('a big sub leaves with the first title at the first "set" swap, never stays under a later value', () => {
+  const big = (e) => scene({ id: 'b', type: 'scene', dur: 9, els: [{ k: 'big', id: 'h', x: 0, y: 0, t: 'Mój Obsidian', sub: 'baza notatek', ...e }] }, String, () => '<svg></svg>');
+  const sub = (html) => html.match(/<div class="bgs"[^>]*>/)[0];
+  assert.match(sub(big({ set: [[3.3, 'Baza notatek']] })), /animation:scfadeout[^"]* 3\.30s forwards/);
+  assert.doesNotMatch(sub(big({})), /animation/);  // no swap: the sub is the title's own line for the whole card
+});
+
+test('a big "set" change never shows two titles at once: the old value and the sub are gone under the flash', () => {
+  // long 2026-12-06 94.0-94.4 s: "Dwie" wrote over a fading "Do filmu AI przejrzało" and the sub "dwie rzeczy" faded under it
+  const html = scene({ id: 'b', type: 'scene', dur: 12, els: [{ k: 'big', id: 'h', x: 0, y: 0, t: 'Do filmu AI przejrzało', sub: 'dwie rzeczy',
+    set: [[1.78, 'Dwie rzeczy']] }] }, String, () => '<svg></svg>');
+  const out = [...html.matchAll(/scfadeout ([.\d]+)s [^"]*? 1\.78s forwards/g)].map(x => Number(x[1]));
+  assert.equal(out.length, 2);  // the first title and its sub
+  for (const d of out) assert.ok(d <= 0.1, `gone in ${d} s, not under the 0.9 s flash`);
+  assert.match(html, /class="wro" style="animation:scfade \.12s linear 1\.78s both">Dwie</);  // the new one writes on as before
+});
+
+test('a big "set" writes each value on when it is said, in one cell, with its marker after it', () => {
+  const big = (e) => scene({ id: 'b', type: 'scene', dur: 20, els: [{ k: 'big', id: 'h', x: 0, y: 0, at: 1, t: 'Jak nie wierzyć', ...e }] }, String, () => '<svg></svg>');
+  const html = big({ set: [[3, 'kiedy pisze gotowe?'], [6, 'Poproś o dowód']] });
+  const vals = html.match(/<span class="swv"[^>]*>/g);
+  assert.equal(vals.length, 3);  // one cell: the values take turns, the box keeps its footprint
+  assert.match(vals[0], /scfadeout[^"]* 3\.00s forwards/);  // the first leaves as the second starts
+  assert.equal(vals[2], '<span class="swv">');  // the last stays
+  assert.match(html, /<span class="wro" style="animation:scfade \.12s linear 6\.00s both">Poproś<\/span>/);  // written when said
+  assert.match(html, /<span class="wro" style="animation:scfade \.12s linear 1\.20s both">Jak<\/span>/);  // the first with the piece
+  assert.match(html, /class="qch" style="--qc:[^;]+;animation:scsweep \.4s .*\) 6\.58s both"/);  // marker once "Poproś o dowód" is written (14 letters / 24 cps)
+  assert.equal(html.match(/class="swf"/g).length, 2);  // the lime flash of each change, as in every swap
+  const whole = big({ set: [[3, 'kiedy pisze gotowe?']], write: false, write_why: 'a label read at once' });
+  assert.ok(!whole.includes('class="wro"'));  // "write": false keeps each value whole (pg-review code-1)
+  assert.match(whole, />kiedy pisze gotowe\?<\/span>/);
 });

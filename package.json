@@ -10,6 +10,8 @@
   "license": "MIT",
   "type": "commonjs",
   "dependencies": {
+    "@phosphor-icons/core": "2.1.1",
+    "@tabler/icons": "3.55.0",
     "gsap": "3.15.0",
     "lucide-static": "^0.460.0",
     "playwright-core": "^1.58.2"

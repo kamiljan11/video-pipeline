@@ -43,6 +43,31 @@ sound_pass() {
   [ "${DRY:-}" = 1 ] && [ -n "$SND" ] && python3 $VP/sound_seen.py pass . "$1" "$SND" >> "$R/render.log" 2>&1
   return 0
 }
+# post_checks: the checks of a finished film run AT ONCE, each its own process (2026-12-08: after assemble they ran one after
+# another on 1 of 32 cores, ffprobe of every frame alone 9+ min). The marks go to timeline.log in a fixed order before each
+# starts; words + music stay one job (music_check reads what words passed). Every check runs to its end, all failures logged
+post_checks() {
+  local n=$1 f=$2 rc=0 p; local -a pids=()
+  tl "check av $n"
+  { python3 $VP/av_check.py "$R/$n/$f" --ref "$R/$n/rough.mkv" >> "$R/render.log" 2>&1 || { echo "FAILED av_check $n" >> "$R/render.log"; exit 1; }; } &
+  pids+=($!)
+  tl "check smooth $n"
+  { $PY $VP/smooth_check.py "$R/$n/$f" >> "$R/render.log" 2>&1 || { echo "FAILED smooth_check $n" >> "$R/render.log"; exit 1; }; } &
+  pids+=($!)
+  sound_key "$n" "$R/$n/$f"
+  if [ "$SAME" != 1 ]; then
+    tl "check sync $n"
+    { python3 $VP/sync_check.py edl_$n.json "$R/$n/rough.mkv" >> "$R/render.log" 2>&1 || { echo "FAILED sync_check $n" >> "$R/render.log"; exit 1; }; } &
+    pids+=($!)
+  fi
+  tl "check lips $n"
+  { lips_ok "$n" "$R/$n/$f" || exit 1; } &
+  pids+=($!)
+  if [ "$SAME" != 1 ]; then { words_ok "$n" "$R/$n/$f" && music_ok "$n" "$form" || exit 1; } & pids+=($!); fi
+  for p in "${pids[@]}"; do wait "$p" || rc=1; done
+  [ $rc -eq 0 ] && [ "$SAME" != 1 ] && sound_pass "$n"
+  return $rc
+}
 cd "$WORK" || { echo "run_v4: no work folder $WORK" >&2; exit 2; }
 # timeline.log in the work folder: when each stage of each film started, so a film's hours are measured, not guessed
 # (Kamil 2026-11-10 "ile czasu mniej zejdzie"; watch_render.py reads it for a stalled run too)
@@ -101,7 +126,8 @@ if [ -f gfx_specs.json ] && grep -q '"type": *"scene"' gfx_specs.json; then
   fi
 fi
 tl gfx
-if [ -f gfx_specs.json ] && ! node $VP/gfx/render.mjs gfx_specs.json gfx >> gfx.log 2>&1; then
+# a dry run draws draft cards (half size, coarser: the dry film is 640x360); the full render draws them again
+if [ -f gfx_specs.json ] && ! GFX_DRAFT=$([ "${DRY:-}" = 1 ] && echo 1 || echo 0) node $VP/gfx/render.mjs gfx_specs.json gfx >> gfx.log 2>&1; then
   # graphics are shared by every film of the project: none renders with missing or stale cards
   echo "FAILED gfx (gfx.log)" >> "$R/render.log"; echo ALL_DONE >> "$R/render.log"; echo "FAILED_FILMS $*" >> "$R/render.log"; exit 1
 fi
@@ -109,6 +135,12 @@ failed=""  # films with a FAILED step: the .otio below must not come from a stal
 for n in "$@"; do
   L="$R/critic_$n.log"; : > "$L"
   tl plan "$n"
+  # ingest_check: the recording itself before any edit (doubled frames in motion < 20, sound present; scan cached by content).
+  # 2026-12-08: the phone doubled ~8 % of the frames, found after 5 failed full 2K renders. No off switch: repair it once
+  # the scan of a 35-min 2K recording took 159 s (2026-12-09); a hung probe or decoder stops the gate, named, not the night
+  tl "check ingest $n"; timeout -k 30 "${INGEST_TIMEOUT:-3600}" $PY $VP/ingest_check.py gate . "$n" >> "$R/render.log" 2>&1; irc=$?
+  [ $irc -eq 0 ] || { [ $irc -eq 124 ] || [ $irc -eq 137 ] && echo "FAILED ingest_check $n: TIMEOUT after ${INGEST_TIMEOUT:-3600} s" >> "$R/render.log" \
+                       || echo "FAILED ingest_check $n (ingest_check.py repair)" >> "$R/render.log"; failed="$failed $n"; continue; }
   # research_gate: research meant for this form must be in the film (done = a film_check item measures it) before a render.
   # Kamil 2026-11-08 "dlaczego nic nie weszlo!?" (0 of 24 Long items in the 2026-11-04 long). RESEARCH_GATE=off = logged
   form=$(python3 -c "import json,sys; print('shorts' if json.load(open(sys.argv[1])).get('vertical') else 'long')" "plan_$n.json" 2>/dev/null || echo long)
@@ -121,6 +153,9 @@ for n in "$@"; do
   python3 $VP/capabilities.py check >> "$R/render.log" 2>&1 || { echo "FAILED capabilities map $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   python3 $VP/design_ledger.py check >> "$R/render.log" 2>&1 || { echo "FAILED design_ledger $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   # a failed build_edl (e.g. a typo in style/grammar.json) or face_track must not render a stale/unclamped edl_$n.json: no DONE for this film
+  # solo or two people (kind.is_talk): measured once per recording, cached in content_kind.json; needs cv2, so the venv python
+  $PY $VP/content_kind.py . plan_$n.json >> "$R/render.log" 2>&1 || { echo "FAILED content_kind $n" >> "$R/render.log"; failed="$failed $n"; continue; }
+  $PY $VP/color_ref.py . plan_$n.json >> "$R/render.log" 2>&1 || { echo "FAILED color_ref $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   python3 $VP/build_edl.py plan_$n.json >> "$R/render.log" 2>&1 || { echo "FAILED build_edl $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   $PY $VP/face_track.py edl_$n.json >> "$L" 2>&1 || { echo "FAILED face_track $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   for it in 1 2 3; do
@@ -175,21 +210,22 @@ for n in "$@"; do
   # lip_check: the finished film's voice vs its lips, against the recording (Kamil 2026-11-09 "dalej long ma opoznienie":
   # voice 46 ms after the lips, max 65 ms, no other gate compared picture with sound)
   dry=(); [ "${DRY:-}" = 1 ] && dry=(--dry)
+  # disk_room: free space for the cut before assemble; after a good run the segments of older runs leave the disk
+  # (2026-11-23: dry7 of the long died on "No space left on device", render/long/segs = 40 GB of seven dry runs)
+  python3 $VP/disk_room.py need edl_$n.json "$R/$n" >> "$R/render.log" 2>&1 || { echo "FAILED disk_room $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   tl assemble "$n"
   if nice -n 15 python3 $VP/assemble.py edl_$n.json "$R/$n" "${dry[@]}" >> "$R/render.log" 2>&1 && tl checks "$n" && preview "$n" "$f" \
-    && { tl "check av $n"; python3 $VP/av_check.py "$R/$n/$f" --ref "$R/$n/rough.mkv" >> "$R/render.log" 2>&1 || { echo "FAILED av_check $n" >> "$R/render.log"; false; }; } \
-    && sound_key "$n" "$R/$n/$f" \
-    && { [ "$SAME" = 1 ] || { tl "check sync $n"; python3 $VP/sync_check.py edl_$n.json "$R/$n/rough.mkv" >> "$R/render.log" 2>&1 || { echo "FAILED sync_check $n" >> "$R/render.log"; false; }; }; } \
-    && tl "check lips $n" && lips_ok "$n" "$R/$n/$f" \
-    && { [ "$SAME" = 1 ] || { words_ok "$n" "$R/$n/$f" && music_ok "$n" "$form" && sound_pass "$n"; }; } \
+    && post_checks "$n" "$f" \
     && { [ "${DRY:-}" = 1 ] || { mv "$R/$n/$f" "$OUT/$f.part" && mv "$OUT/$f.part" "$OUT/$f"; }; }; then
     if [ "${DRY:-}" = 1 ]; then  # the small film is not a film: nothing goes to OUT, no stamp; the record opens the full render
       rm -f "$R/$n/$f"
       if python3 $VP/dry_run.py pass . "$n" "$START_HEAD" >> "$R/render.log" 2>&1; then echo "DRY_OK $n" >> "$R/render.log"
+        python3 $VP/disk_room.py prune "$R/$n" >> "$R/render.log" 2>&1 || echo "WARN disk_room prune $n" >> "$R/render.log"
       else echo "FAILED dry_run pass $n" >> "$R/render.log"; failed="$failed $n"; fi
       continue
     fi
     echo "DONE $n" >> "$R/render.log"
+    python3 $VP/disk_room.py prune "$R/$n" >> "$R/render.log" 2>&1 || echo "WARN disk_room prune $n" >> "$R/render.log"
     # manifest: the film names the pipeline commit that made it (film_check --out: out.manifest; Kamil 2026-11-08
     # "inne materialy tez nowe logiki robiles czy wszystko po starych poszlo??")
     python3 $VP/manifest.py stamp "$OUT" "$f" >> "$R/render.log" 2>&1 || { echo "FAILED manifest $n" >> "$R/render.log"; failed="$failed $n"; }

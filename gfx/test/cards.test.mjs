@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'child_process';
 import fs from 'fs'; import os from 'os'; import path from 'path';
-import { chapHtml, checkCard, lineCount, listHtml, lowerHtml, noteHtml, usesCardsLib } from '../cards_lib.mjs';
+import { chapHtml, checkCard, LOOK_TYPES, lineCount, listHtml, lowerHtml, noteHtml, paperLook, usesCardsLib } from '../cards_lib.mjs';
 import { icon, prose } from '../html_lib.mjs';
 
 const GFX = path.resolve(import.meta.dirname, '..');
@@ -73,19 +73,23 @@ test('L9 part_tag: a small corner tag with the part number and title, not a full
   assert.match(html, /\.ptag\{position:absolute;left:70px;top:60px/, 'top left: the face circle (PiP) is bottom right');
   assert.ok(!html.includes('class="chap'));
   for (const [patch, msg] of [[{ chap_style: 'map' }, /"chap_style" = "roadmap" or "part_tag"/], [{ current: 0 }, /"current" = the part that starts here, 1..2/],
-    [{ parts: ['jedna'] }, /"parts" = 2..10 part titles/], [{ parts: Array.from({ length: 11 }, (_, i) => `p${i}`) }, /"parts" = 2..10/], [{ parts: ['x'.repeat(41), 'b'] }, /at most 40 characters/]])
+    [{ parts: ['jedna'] }, /"parts" = 2..12 part titles/], [{ parts: Array.from({ length: 13 }, (_, i) => `p${i}`) }, /"parts" = 2..12/], [{ parts: ['x'.repeat(41), 'b'] }, /at most 40 characters/]])
     assert.throws(() => checkCard({ id: 't', type: 'chap', chap_style: 'part_tag', parts: ['a', 'b'], current: 1, dur: 3, ...patch }), msg);
 });
 
-test('L12 define: the term in the accent over its definition, on the lower third, >= 6 s', () => {
+test('L12 define: the term in the accent over a rule and its definition, on the lower third, >= 6 s', () => {
   const sp = { id: 'd', type: 'lower', define: true, text: 'RAG', sub: 'model najpierw szuka w twoich dokumentach, potem odpowiada', dur: 7 };
   const html = lowerHtml(sp);
-  assert.match(html, /<div class="lower define">.*<div class="n">RAG<\/div><div class="r">model najpierw/);
-  assert.match(html, /\.lower\.define \.n\{color:var\(--acc\)\}/, 'theme token, no new colour');
+  assert.match(html, /<div class="lower define">.*<div class="n">RAG<\/div><div class="rule"><\/div><div class="r">model najpierw/);
+  assert.match(html, /\.lower\.define \.n\{color:var\(--acc\);/, 'theme token, no new colour');
   assert.throws(() => checkCard({ ...sp, dur: 5 }), /stays >= 6 s/);
   assert.throws(() => checkCard({ ...sp, sub: Array(21).fill('słowo').join(' ') }), /1..20 words, got 21/);
   assert.throws(() => checkCard({ ...sp, text: 'a b c d e' }), /the term, 1..4 words/);
   assert.throws(() => checkCard({ ...sp, define: 'yes' }), /"define" = true/);
+  // a dictionary entry, not the name strip of a speaker (Kamil 2026-12-07 1213.5): no accent bar, a rule, an optional kicker
+  assert.doesNotMatch(html, /class="acc"/);
+  assert.match(lowerHtml({ ...sp, kicker: 'pojęcie' }), /<div class="box"><div class="k">pojęcie<\/div><div class="n">RAG<\/div><div class="rule"><\/div>/);
+  assert.throws(() => checkCard({ ...sp, kicker: 'a b c' }), /"kicker" = 1-2 words/);
 });
 
 test('L21 note: <= 14 words / 3 lines, bottom left (away from the face circle), >= 4 s', () => {
@@ -125,4 +129,36 @@ test('an icon name that is a path stops (no .svg from elsewhere on the disk inli
   assert.throws(() => checkCard({ id: 'l', type: 'list', text: 'h', items: ['a'], upto: 1, dur: 3, icons: ['../x'] }), /"icons"/);
   assert.doesNotThrow(() => checkCard({ id: 'l', type: 'list', text: 'h', items: ['a', 'b'], dur: 3, icons: [null, 'check'] }));
   assert.match(icon('check'), /<svg/);
+});
+
+test('L9 part_tag takes up to 12 question parts, a roadmap still 10 (Kamil 24.11 dry8: chapters as questions)', () => {
+  const parts = Array.from({ length: 11 }, (_, i) => `Pytanie ${i + 1}?`);
+  checkCard({ id: 't', type: 'chap', chap_style: 'part_tag', parts, current: 11, dur: 3 });
+  assert.throws(() => checkCard({ id: 't', type: 'chap', chap_style: 'roadmap', parts, current: 1, dur: 3 }), /2\.\.10 part titles/);
+  assert.throws(() => checkCard({ id: 't', type: 'chap', chap_style: 'part_tag', parts: [...parts, 'a?', 'b?'], current: 1, dur: 3 }), /2\.\.12 part titles/);
+});
+
+// Kamil 2026-12-06 on the long's DRY ("tutaj naleciałosc w starym stylu": a dark keyword box): "look": "paper" draws a text card
+// on the light paper of the drawn scenes; film_check long.card_look fails a long without it
+test('look paper wraps a text card in the paper look, a card without it draws as before', () => {
+  const inner = '<div class="kw right"><div class="t">Realne</div></div>';
+  assert.equal(paperLook({ type: 'kw' }, inner), inner);
+  const out = paperLook({ type: 'kw', look: 'paper' }, inner);
+  assert.ok(out.endsWith(`<div class="paper">${inner}</div>`), out);
+  assert.match(out, /^<style>\.paper \.kw/);
+  assert.match(out, /\.paper \.kw \.t\{font-family:Georgia/);  // the serif title of the scene boards
+  assert.doesNotMatch(out, /panel-rgb/);  // not the dark panel
+  for (const type of LOOK_TYPES) { assert.equal(usesCardsLib({ type, look: 'paper' }), true, type); assert.doesNotThrow(() => checkCard({ id: 'x', type, look: 'paper', dur: 3 })); }
+  assert.equal(usesCardsLib({ type: 'lower' }), false);  // a legacy lower keeps its key
+  const tag = paperLook({ type: 'chap', look: 'paper' }, chapHtml({ type: 'chap', chap_style: 'part_tag', parts: ['a', 'b'], current: 1, dur: 3 }));
+  assert.match(tag, /\.paper \.ptag\{background:rgba\(250,250,248/);  // the part tag on paper too (roadmap and tags were dark panels)
+  assert.match(tag, /\.paper \.chap\{background:radial-gradient\(ellipse at center,rgba\(250,250,248/);
+});
+
+test('a bad look on a text card stops by name; a scene keeps its own look (scene_lib LOOKS) and its key', () => {
+  assert.throws(() => checkCard({ id: 'k', type: 'kw', look: 'dark' }), /"k": "look" = "paper", got "dark"/);
+  assert.doesNotThrow(() => checkCard({ id: 's', type: 'scene', look: 'paper' }));  // a scene's look is scene_lib's (LOOKS)
+  assert.equal(usesCardsLib({ type: 'scene', look: 'paper' }), false);  // and its key stays: 124 accepted scene stills
+  assert.equal(paperLook({ type: 'scene', look: 'paper' }, '<i></i>'), '<i></i>');
+  assert.doesNotThrow(() => checkCard({ id: 'l', type: 'lower', look: 'paper' }));  // a plain lower with a look is not a define card
 });

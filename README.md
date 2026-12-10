@@ -1,6 +1,7 @@
 # video-pipeline
 
 > Shorty 9:16: najpierw `style/ZASADY-KAMILA-SHORTY.md` (uwagi Kamila, błędy już raz zgłoszone).
+> Kolejność (Kamil 2026-12-05, [ADR-0038](docs/adr/0038-shorts-first.md)): najpierw shorty z nagrania, potem long złożony z zaakceptowanych scen shortów; short = bramka jakości (mniejszy kontekst).
 
 **One talking-head recording in, an edited long video (16:9) and a set of vertical shorts (9:16) out.**
 A local, scriptable editing pipeline: transcript, edit plan, EDL, face-aware framing, motion cards, music beds and an
@@ -49,7 +50,8 @@ flowchart LR
 | Count check | `count_check.py` (`film_check` long/short.counts) | the count he says (digits or Polish words, any case) from 3 s before to 4 s into a card equals its list items / largest group of scene elements, and every small number the card shows is said |
 | Render audit | `render_audit.py` | the finished film against its EDL: flashes < 0.5 s, picture changes the EDL does not explain (card fades allowed), a word doubled by a cut, cards < 1.5 s, a non-full card hiding the face (YuNet); rc 1 with each item and time -> `<film>.audit.json` |
 | Viewer review | `viewer_pack.py`, `review/viewer.md` | frame sheets + what is said + what is on screen, for an agent acting as a first-time viewer |
-| Bare face | `film_check.py` (`face_full`, checklist `long.face_full <= 0.35`, level warn) | share of the long with no EDL overlay (card, float, sticker, scene, lower, chap, end) and no b-roll on the face; the 0.35 comes from the course author study (n=1), to be revised after the wider creator study |
+| Bare face | `film_check.py` (`face_full`, checklist `long.face_full <= 0.35`, fails; the three states together: `long.layout_balance`, face 15-30 %) | share of the long with no EDL overlay (card, float, sticker, scene, lower, chap, end) and no b-roll on the face; the 0.35 comes from the course author study (n=1), to be revised after the wider creator study |
+| Long hard gates | `film_check.py` long items, `no_skip` (ADR-0040 change 2026-12-06, docs/GLOSSARY.md) | `behind_spread` (1 text behind him per 180 s, no gap > 300 s), `zoom_pulse`, `tail_live` (tail <= 0.6 s), `music_engine` (ACE at the film length), `sfx_variety`, `named_screens` (bible.json `screens`), `layout_balance`, `scene_detail`, `card_look` (text and chapter cards `"look": "paper"`): each fails the long, none can be skipped |
 | Research gate | `research_gate.py`, rejestr `creator-study/round2/ledger.jsonl` (ADR-0019) | no render while a research item of the form is `todo`, or `done` without a `check:<id>` that measures it; after `film_check --json`, `--report fc.json` needs every done item's check OK (a row for every film of its format; WARN, FAIL or no row = not met, SKIP = INFO with the plan's reason); `run_v4.sh` step `research_used` |
 | Out gate | `out_gate.py <work> <out>` (ADR-0019) | the last step before Kamil watches an out folder: `film_check --out` without FAIL and every done `out.*` research item met; writes `<work>/fc_out.json`; an empty or broken report = exit 2 |
 | Frame pick | `frame_pick.py`, `models/face_landmarker.task` (ADR-0020) | thumbnail and cover frames: every 0.1 s of a window scored on the face (YuNet: sharp, eye-box contrast, closed or smiling mouth, still; MediaPipe Face Landmarker: gaze, half-shut lids, pursed or rolled-in lips, open jaw, head yaw/pitch/roll). A glance aside, eyes down, a turned or tilted head and an odd mouth are no candidates; the rest ranked against the window's 90th percentile; `--sheet` = the top 6 to look at before a frame is used. Needs mediapipe: `python3 -m venv --system-site-packages ~/.local/share/vp-face-venv && ~/.local/share/vp-face-venv/bin/pip install mediapipe==1.2.2`, model from `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task` into `models/`; run frame_pick and every script that imports it (the film's `work/build_pack_v3.py`, which picks the thumbnail and cover frames) with that python; `frame_pick` checks the model's sha256 (`LANDMARK_SHA`) |
@@ -59,6 +61,8 @@ flowchart LR
 | A long keeps what was said | `cuts.py` in `build_edl.py`, `retime_cards.py` | a long cuts only named mistakes (plan `cuts` {"w<a>-<b>": "retake/false start/slip/mic/Kamil date: why"}), pauses up to 0.7 s stay whole (Kamil 2026-11-15: 26 min cut to 18, "za ostro pociachane"); `retime_cards.py old_edl new_edl gfx_specs.json` moves every scene and float piece onto the new cut |
 | Sound checks once per sound | `sound_seen.py`, `run_v4.sh` | sync, words, retake and music checks are skipped when the decoded sound, the cut, the words and the commit are the ones a dry run already passed (`sound_seen_<film>.json`); av_check and lip_check always run. Measured 2026-11-15: 78 of the long's 123 min were checks |
 | Stills before render | `stills.py`, `gfx/render.mjs --stills` | every card of a film as a still on the real frame under it, with the sentence said, one sheet in < 60 s (film 2 long: 93 cards in 57.7 s); Kamil looks at the 2 key cards (`--only`), then the sheet, then `stills.py accept <plan> <id>…`; a card of a film with a sheet (`gfx/stills/scope.json`) does not render without an accepted still; `film_check` long/short.stills asks for the sheet ([ADR-0018](docs/adr/0018-stills-before-render.md)) |
+| Drawing from what is said | `scene_map.py` (plan `scene_map`) | the editor writes the film's thoughts first (words -> shape -> idea -> scene pieces), the specs are held to it: each piece kind fits its thought's shape, every piece belongs to one thought, a piece lands up to 0.6 s before a word of its thought or 1.2 s after, >= 4 main piece kinds, never the same shape + kind twice in a row; prints thoughts, ideas, sync %, kinds (Kamil 2026-12-04 "realnie sluchal i rysowal"; observe, not yet in film_check) |
+| Shorts loop run + regression gate | `run_short.sh <work dir>`, `readiness.py`, `accepted.py`, `film_check.py`, `gfx/scene_check.mjs` seenProblems | map: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); every Kamil remark and creator lesson as a gate: [docs/PRODUCTION-READINESS.md](docs/PRODUCTION-READINESS.md) (ADR-0040, `readiness.py --check` is step 1, `--phase D` before full production); the shorts loop (docs/DIRECTION.md) runs readiness -> gen -> scene_check -> build_edl -> accepted -> beds -> gfx -> assemble, no step skipped; a gen.py that imports `card_clock` (piece and card times in FILM seconds: build_edl shortens pauses inside a keep, so source-timed pieces drift and cards overlap) runs a second time on the fresh edl.json (gen2 -> scene_check2 -> scene_map2 -> edl2); `accepted.py` holds Kamil's accepted look as rules, each naming its style/NOTES_LOG.md row (CAPS captions, one caption level inside 864..1190 px and one line, 3 formats, zoom only on the full face, flat props not too big, end card); a rule changes only with a new NOTES_LOG row (build_edl accepts any caption_level 100..1820 for every film; the shorts band 864..1190 lives only in accepted.py); scene_check also names any piece up < 0.8 s and a prop act whose result holds < 0.6 s before the piece goes (NOTES_LOG 88) |
 | Scene check | `gfx/scene_check.mjs` | every explainer scene laid out in Chrome on its real camera before any frame is rendered (constants at the top of the file, why in `style/NOTES_LOG.md`): pieces covering each other or a stamp on words; rings around whole lines and lines ending <= 40 px from a piece (NOTES_LOG 18); text >= 40 px on the 1440 frame (9:16: 30 px) after the camera scale for its first 1.5 s (`MIN_TEXT_PX`, `READ_S`, NOTES_LOG 15); every piece of words up >= 0.6 s + 0.25 s a word, at least 1.2 s (`READ_MIN_S`, same rule as `screen_grammar.piece_need`, NOTES_LOG 4); no line cut by the frame or a board edge while the camera rests; no piece hidden for the whole card or faded out within 1.5 s of coming in (NOTES_LOG 18). Fix = move or enlarge the piece in the spec, fewer pieces, or a short's scene in one column; thresholds change in the file with a NOTES_LOG row |
 | Thumbnails | `gfx/thumbs.mjs` | YouTube A/B/C thumbnails for the long and a cover per short from `thumbs.json`; stops when a word does not fit. Opt-in per variant: `tone: "lift"`, `accent: "thumb"` (theme token `--acc-thumb`), `layout: "object"` with `object` (1-2, >= 40% H or 45% W) or `panel` (3-5 steps/bars), one `arrow`; `python3 thumb_check.py --place thumbs.json` writes `fx`/`fy` so the face sits at x 0.72 / 0.28 |
 | LinkedIn post graphic | `gfx/post_gfx.mjs`, `post_check.py` | a 1080x1350 graphic that carries the post's idea alone (list, bars, split, table or quote from `grafika.json`); OCR finds its words, WCAG contrast, and the text has >= 20 words (WARN outside 60-130), <= 3 hashtags (WARN above 0), <= 1 link (KamilJan.com with `utm_`), ends on a question for the comments ("P.S. …?" counts), a `cta_variant` (WARN without), `publish_day` per post in posts.json (one a day), no phrase from `style/voice.md` "## Zakazane", every number of the text and graphic said in the film (FAIL), a counted hook equal to the list items; WARN on line 1 with a greeting/filler, > 140 characters or a `?` ([ADR-0015](docs/adr/0015-blog-article-and-post-voice.md)) |
@@ -90,6 +94,7 @@ checks the EDL again before ffmpeg runs. A bad value stops the build with the ke
 | `grade` | ffmpeg filter chain for the picture | replaces the default colour grade; only filters on the `VIDEO` list (`hqdn3d` included, against sensor grain in 9:16 crops) |
 | `pads` | `{"pre", "post", "keep_l", "keep_r", "mingap"}`, seconds 0..2, each optional | more air at cuts. `pre`/`post`: sound kept before the first and after the last word of a keep (default 0.10 / 0.16); `keep_l`/`keep_r`: pause left after / before speech when a long pause inside a keep is shortened (0.15 / 0.12); `mingap`: only pauses longer than this are shortened (0.45); `keep_l + keep_r` must stay below `mingap`, or two pieces would overlap and play the same sound twice. Absent = the defaults, old plans cut as before |
 | `music_palette` | `{"name": "lofi"\|"drive"\|"cinematic"\|"tech"\|"bright", "key": -6..6}` | another piece of music per film (`gen_music.py --palette --key`); `make_beds.py` writes it to `render/music_ledger.json` and `film_check.py` refuses the palette and key of the last other project. Absent = the old bed |
+| `music_engine` | `{"name": "ace", "caption": "<genre + instruments>", "bpm": 50-180, "key": "D minor", "seed": int}` | the bed from ACE-Step 1.5 (`music/ace_bed.py`, its own venv `ACE_HOME/.venv`, default `~/Dane/bakeoff/acestep`; CPU ~3 min per 60 s, cached in `~/.cache/ace-beds`), cut to length, faded, -14.8 LUFS like the synth. A bed over 600 s is built from 540 s parts; any ACE failure stops the film (`bed_or_stop`), the synth bed only with `ACE_FALLBACK=synth` (ADR-0039 change 2026-12-06). A published track needs a Content ID check (training data not disclosed) |
 | `master` | `{"lufs": -14, "tp": -1.5}` (-24..-9, -3..-0.5) | after the render `assemble.py` runs `master_audio.py` on the whole mix: measured gain to the target (one correction pass), 4x oversampled limiter, 16 kHz low-pass before AAC; report `<film>.master.json`, off target = FAILED and the unmastered file kept. Absent = as before (film 2 long: -14.6 LUFS, true peak +1.9) |
 | `gfx_lead` | seconds, -0.5..-0.1 (e.g. `-0.12`) | every overlay enters this much before its word (`build_edl.py`); a per-graphic `lead` wins; `film_check` gates `long/short.gfx_lead`. Absent = 0, as old EDLs |
 | `skip` | `{"<checklist item id>": "why"}` | `film_check.py` lets the item pass and prints the reason in its report; an item without a reason stops the render |
@@ -220,12 +225,19 @@ Logi (`render/`): `render.log` (każdy krok, `DONE <film>` / `FAILED <krok> <fil
 
 **Bramki w `run_v4.sh` i co robić, gdy render stoi** (kolejność: scene_check -> gfx -> film po filmie: build_edl ... edl_guard ->
 film_check -> make_beds -> behind -> film_check --phase behind -> assemble). Proces montażu krok po kroku: `team/RUNBOOK.md`.
+Bramki renderu (2026-12-09): `ingest_check.py gate` przed montażem (zdublowane klatki telefonu, dźwięk; naprawa `ingest_check.py repair`),
+w assemble wczesne kontrole w tle (`smooth_check --doubled-only` na `rough.mkv`, `words_check.py mix` = preflight dipów), po renderze
+kontrole równolegle (`run_v4.sh` `post_checks`), po publikacji `publish_check.py`. Obsługa: [docs/RUNBOOK.md](docs/RUNBOOK.md);
+decyzje: ADR-0046 (pamięć/OOM), 0047 (kawałki po treści nagrania), 0048 (VAAPI), 0049 (lżejsze karty).
 
 | `render.log` | Gdzie przyczyna | Co zrobić |
 |---|---|---|
 | `FAILED scene_check` | `gfx.log`: linie `CLASH <scena>: <a> covers <b>` (exit 124 = Chrome zawisł, limit 600 s) | przesunąć element w specu sceny (`node gfx/scene_check.mjs gfx_specs.json <id>` sprawdza jedną). Fałszywy alarm: `SCENE_CHECK=off bash run_v4.sh …` (w logu zostaje `WARN scene_check off`) |
 | `FAILED gfx <id>: no accepted still` | `gfx.log`; karta filmu z arkuszem (`gfx/stills/scope.json`), karta nowa albo zmieniona po akceptacji | `python3 $VP/stills.py plan_<film>.json --only <id>`, Kamil ogląda `gfx/stills/<id>_still.jpg`, potem `python3 $VP/stills.py accept plan_<film>.json <id>`. Pilne: `STILLS=off bash run_v4.sh …` (w logu `WARN stills gate off`) |
 | `FAILED scene_check rc=124` | limit `SCENE_CHECK_TIMEOUT` (domyślnie 600 s) minął, Chrome zawisł | puścić jeszcze raz; zawisa stale = `node gfx/scene_check.mjs gfx_specs.json` ręcznie i patrzeć, na której scenie staje |
+| `FAILED smooth_check <film>` | `render.log`: `FAIL smooth: keyframe pulse …` / `… doubled frames …` / `… not 1/30 s apart` (`smooth_check.py`, U12 2026-11-22) | puls = kodowanie za słabe (`assemble.py` `SEG_ENC`/`OUT_ENC`, limit 1,8x); podwojone klatki w karcie = animacja karty stoi klatkami (sprawdź kartę w `gfx/`); nierówne czasy = film nie jest CFR (`fps=30` w `assemble.py`). Ręcznie: `.venv/bin/python smooth_check.py <film.mp4>` |
+| `FAILED color_ref <film>` | `render.log`: `color_ref: …` (ffmpeg nie czyta nagrania, zły `box`, `src` z protokołem) albo `WARN color_ref: box … is not still` (ruch w pudełku -> obraz bez korekty) | `box` w `style/color_ref.json` albo w planie `"color_ref": {"box": [x0,y0,x1,y1]}` na gołej ścianie; `"color_ref": false` wyłącza. Ręcznie: `.venv/bin/python color_ref.py <work> plan_<n>.json` (ADR-0034) |
+| `meme_fresh` (film_check) | szablon memu dwa razy w filmie albo w 3 ostatnich filmach (`render/meme_ledger.json`) | inny szablon z `style/memes.json` albo karta bez memu; zepsuty rejestr -> przenieś do `~/Dane/_to_delete` |
 | `film_check: music ledger … ` (exit 2) | `render/music_ledger.json` (lokalny, poza gitem, pisze go `make_beds.py`) zepsuty | poprawić JSON ręcznie albo usunąć plik (traci się tylko pamięć palet poprzednich filmów; inna maszyna zaczyna z pustym) |
 | `FAILED out` (exit 2, przed jakimkolwiek krokiem) | folder wyników nie istnieje albo nie ma prawa zapisu; względny OUT liczy się od folderu `work` (skrypt robi `cd` do niego) | podać ścieżkę bezwzględną albo `../out` względem `work` |
 | `FAILED research_gate <forma> <film>` (przed filmem) | `render.log`: pozycje rejestru badań formy `todo` albo `done` bez `check:<id>` (ADR-0019) | wprowadzić pozycję do filmu i punktu `film_check`, albo `deferred` z `Kamil:`/`data:`, `rejected` z powodem w `ledger.jsonl`. Pilne: `RESEARCH_GATE=off bash run_v4.sh …` (w logu `RESEARCH_GATE=off: research_gate skipped`) |
@@ -252,7 +264,8 @@ Skrypty znajdują katalog repo same (od 2026-11-17 bez ścieżki autora w kodzie
 `bash install/check.sh` pokazuje, czego brakuje.
 1. System: `ffmpeg` 8 lub nowszy (apt w Ubuntu 24.04 ma 6.1; `bash install/ffmpeg.sh` = build 8.x do `~/.local/bin`, sha256 sprawdzane), `python3` (systemowy: build_edl, critic, assemble, beats, beatfx, broll, stock), Node 24, Google Chrome w
    `/usr/bin/google-chrome` (plansze renderuje `playwright-core` na tym Chrome), `poppler-utils` (karty `web` z PDF). `.venv`: face_track, head_check, make_beds, to_otio.
-2. `npm ci` (playwright-core, lucide-static, gsap z `package-lock.json`; gsap tylko dla kart `count`).
+2. `npm ci` (playwright-core, lucide-static, gsap z `package-lock.json`; gsap tylko dla kart `count`; @phosphor-icons/core i @tabler/icons
+   = rekwizyty `prop` w scenach, ADR-0036). Opcjonalnie `blender` (apt) dla rekwizytów 3D: `blender -b -P gfx/blender_prop.py -- <ikona.svg> <out.png> <#kolor>`.
 3. `python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt` (wersje przypięte, stan 2026-10-21).
 4. whisper.cpp (w katalogu repo): `git clone https://github.com/ggml-org/whisper.cpp && git -C whisper.cpp checkout 231638a &&
    cmake -B whisper.cpp/build -S whisper.cpp && cmake --build whisper.cpp/build -j` (231638a = wersja używana od 2026-10; potrzebne
@@ -407,8 +420,9 @@ elementami). U nas to samo, ale z twarzą: karta wypełnia ekran, a `assemble.py
     działają jak dotąd (ta chwila jest wtedy i startem wyjścia, i zniknięciem); podaj `out_start`, żeby je rozdzielić.
     **`out` to prawdziwy wynik polecenia**, przepisany z terminala; skrót oznacz „…”. Nigdy wymyślony.
   - `chip` pigułka z ikoną (`icon` z lucide, `text`), `node` duża ikona z podpisem (`icon`, `text`, `sub`, `size`), `you` osoba („Ty”),
-    `chat` dymki (`msgs: [{who: "me"|"ai", t}]`, `t` = tekst albo `"~70"`), `stamp` pieczątka (`text`, `rot`), `text` napis
-    (`t`, `*gwiazdki*` = kolor akcentu, `size`), `bar` pasek (`label`, `v` 0..1, `d`), `stat` liczba z podpisem (`value`, `label`),
+    `chat` dymki (`msgs: [{who: "me"|"ai", t, at}]`, `t` = tekst albo `"~70"`; czat, który trwa dalej, to jeden ekran: kolejny dymek dochodzi przez `at`, scene_check replayProblems),
+    `fan` wachlarz 2-6 kart (`cards: [{text, icon, flip_at}]`, `tilt`, `flip: true` = karty rozdane rewersem z numerem i odwracane na `flip_at`, jak Saraev), `stamp` pieczątka (`text`, `rot`), `text` napis
+    (`t`, `*gwiazdki*` = kolor akcentu, `size`, `[nawias]` = słowa szeryfową kursywą na pasie koloru `tone`, jak nagłówki Saraev, test klonu 2026-12-05), `bar` pasek (`label`, `v` 0..1, `d`), `stat` liczba z podpisem (`value`, `label`),
     `line` linia rysowana od `from` do `to` (`curve`, `d` = czas rysowania, `arrow: false` bez kropki na końcu, `head: "arrow"`
     = grot zamiast kropki, `packet_at` + `packet_d` = kropka „pakiet” jadąca po linii).
   - `stat` z `count: {from, to, d, at, pre, suf}`: liczba nabija się od `from` do `to` w `d` s (np. 0 → 92 z `suf: "%"`).
@@ -436,6 +450,10 @@ elementami). U nas to samo, ale z twarzą: karta wypełnia ekran, a `assemble.py
     i `out_at`), już w stanie końcowym (wpisane, zaznaczone, policzone, bez ponownego wejścia; także to, co tamta scena
     pokazałaby dopiero po swoim końcu, np. późne wiadomości czatu), i dokłada swoje. Kamera własna
     (może kadrować odziedziczone `id`); `canvas`, `layout`, `pip` też podaj sama (nie dziedziczą się).
+  - `"caption_band": [y0, y1]` na scenie 9:16 `layout: "full"` (NOTES_LOG 94, 100): pas napisów w px kadru, który zostaje pusty;
+    scena rysuje nad nim I pod nim. Wymaga jednej stałej kamery `"cam": [{"t": 0, "x": 0, "y": 0, "z": 1}]` (świat = kadr) i
+    `safe_h` do dolnej krawędzi (np. 1510 = y 1640, nad UI platform). Bramki: scene_check (nic w pasie, AIR 24 px), build_edl
+    (pas obejmuje linię `caption_level` z odstępem 40 px), accepted.py r_full_earned (elementy po obu stronach pasa).
   - `"canvas_zoom": [{"t", "on", "k", "d"}]` na scenie (L17): w `t` kamera zbliża się `k` razy (domyślnie 1,25) na pudełko `on`
     w `d` s (domyślnie 0,4), środek zostaje w miejscu; następny przystanek `cam` rusza z tego kadru. Nie w środku ruchu kamery
     i nie przy `"cam": "none"`. Dwa zoomy bez przystanku `cam` między nimi mnożą się (1,25 × 1,25); w 9:16 element, który po
@@ -474,7 +492,25 @@ elementami). U nas to samo, ale z twarzą: karta wypełnia ekran, a `assemble.py
     przygasa. Wybór, decyzja.
   - `form`: `title`, `icon`, `fields` (`{label, value, set: [[s, "nowa"]]}`), `button: {text, press_at, tone}`, `note: {text, at,
     tone, icon}`. Rzecz tak, jak widzi ją użytkownik (karta produktu, PR).
+  - `quote`: `t` (cytat jak powiedziany, zakreślany fragment w `*gwiazdkach*`), `by` (kto / źródło), `sweep_at` (zakreślenie, domyślnie 0,4 s po wejściu; `hl_at` zapaliłby całą kartę), `size` (64), `w` (860); karta cytatu z house-style (ADR-0035).
+  - `head`: `title` (o czym ekran, jak powiedziane), `kicker` (etykieta wersalikami w akcencie, np. „Problem · 1 / 4”), `stat` + `stat_sub` (liczba z prawej, „47%” „z 312”), `sub`, `w` (940), `size` (66); linia akcentu rysuje się pod tytułem (nagłówek ekranu wg Arjaya, house-style 8).
+  - `panel`: biała karta z cieniem (`w`, `h`, `title` = pasek jak w przeglądarce, `img` = zrzut file:/https:/data:image, `edge: true` = ramka w akcencie, `crop: [x, y, w]` = tylko ten szczegół zrzutu w częściach jego szerokości, powiększony do szerokości karty, `crop_at` = najazd z całej strony na szczegół); elementy podane po niej leżą na niej.
+  - `post`: wpis / przypięty komentarz / przycisk obserwowania (`name`, `handle`, `kicker` np. „Pinned comment”, `t` z *podświetloną częścią* i `sweep_at`, `likes` jako tekst, `follow_at` = Follow zmienia się w Following). Scena `"bg": "grid"` = delikatna kratka 26 px na papierze (house-style 1b). `"bg": "flow"` = kratka + dwie rozmyte cyjanowe plamy (dryf 16/20 s) + trzy cienkie fale przesuwające się w bok (26/38/52 s), przepis z hero kamiljan.com; leży za światem (kamera go nie rusza); w shorcie obowiązkowe (NOTES_LOG 111, accepted.py r_moving_bg).
   - Przekreślenie dowolnego elementu: `strike_at` (było); wiersz każdego z nich jest kotwicą `"<id>.<n>"` dla `tag`.
+  - **Dobór typu ekranu do treści zdania (Kamil 24.11: „strzałkami pokazujesz kolejność przepływu, a to wcale nie o to
+    chodziło”, „system jest tylko zbudowany na 2 typach ekranów”):** najpierw pytanie „jaki kształt ma ta myśl?”, potem typ:
+    kolejność kroków / przyczyna -> `flow` (strzałki TYLKO tu); role, ludzie, relacje wokół jednej rzeczy -> `node` + `line`
+    z `arrow: false` (koło, nie kolejka); etapy lub cechy do wyliczenia -> lista (`steps`, `chip`, `check`); przed/po,
+    porównanie -> `bars`; ile, udział -> `grid` albo `big`; ile coś trwa, co kiedy -> `timeline`; wybór -> `quiz`; rzecz, jak ją
+    widzi użytkownik -> `form`; dane w rzędach -> `table`. Nie spłycaj do 4 kafli ze strzałkami.
+  - **Karta niesie treść, której nie ma w mowie:** scena, która tylko powtarza 3–4 słowa ze zdania (prosty przepływ, który mówca
+    właśnie wypowiada), jest zbędna — wtedy zostaje twarz. Kamil 24.11 usunął tak 4 z 15 scen jednego filmu.
+  - Bramka `scene_variety` (warn): przy >= 4 scenach >= 3 główne typy, żaden na > 40 % scen, najwyżej 2 takie same z rzędu.
+  - Bramka `scene_unique` (warn, short i long): >= 62 % scen bez bliźniaka układu (rodzaj + miejsce na siatce 120 px) i żaden napis nagłówka dwa razy (ADR-0035, pasmo C4).
+  - **Rozdziały to pytania, na które odpowiadamy** (Kamil 24.11): etykieta `part_tag` = skrócone `question` ze
+    `story.json` (<= 40 znaków, kończy się „?”); żadna część nie dłuższa niż 2 x mediana części. Bramka `chapters_as_questions` (warn).
+  - **Maksyma pisana na słowach (`at`) zostaje >= 1,5 s po ostatniej literze** (Kamil 24.11: „napis nie dokończył się
+    pisać, a już zniknął”): `film_check.typed_need` wchodzi do `reading_need`, więc bramka `long.reading` łapie za krótką kartę.
   - Bramka `scene_visual` (warn): najwyżej połowa własnych elementów sceny tylko pisze (`chip`, `text`, `say`, `big`, `stat`, `steps`;
     `line`, `tag`, `ring`, `stamp`, `check`, `cursor` się nie liczą).
 - **Tło sceny `bg`:** brak = siatka kropek, `"dots"` to samo jawnie, `"blobs"` = trzy rozmyte plamy w kolorach motywu.
@@ -554,6 +590,19 @@ klatkach filmu POD kartą (nagranie cięte i kadrowane jak w `assemble.py`, któ
 - Instalacja: „Postawienie od zera” pkt 9. Ok. 0,1 s na klatkę 2560x1440 na CPU (wątki z `cpu_budget.py`, nice 10).
 - Testy: `matte/.venv/bin/python -m unittest matte/test_behind.py` (też w zestawie panelu: `panel/tests/test_behind.py`).
 
+## Pomiar stylu shorta (`style_measure.py`, ADR-0035)
+`python3 style_measure.py short.mp4 [-o out.json] [--debug-dir DIR]` -> JSON: udział czasu twarz / pół na pół / grafika, cięcia na
+minutę, odstęp między zmianami na ekranie, najdłuższy bezruch, hak (pierwsze 2 s), strefy UI Shorts, przybliżona liczba elementów.
+Porównaj z pasmami w `docs/designs/house-style.md`. Potrzebuje `models/face_detection_yunet_2023mar.onnx` (`install/fetch_models.sh`),
+ffmpeg, cv2. Tylko shorty 1-180 s (cały klip idzie do RAM). Test: `tests/test_style_measure.py`.
+
+**Nasz short vs refy (`style_diff.py`, 2026-12-05):** `python3 style_diff.py bands <ref.mp4>...` mierzy refy przez
+`style_measure` i zapisuje p10/p50/p90 per metryka do `style/ref_bands.json` (`all` + każdy twórca = folder refu);
+`python3 style_diff.py short.mp4 [--creator NAZWA]` = tabela nasze vs pasmo, OUT poza p10..p90, plus twórcy, do których
+nam najbliżej. Tylko raport (exit 0; 2 = brak pasm). Test: `tests/test_style_diff.py`.
+**Wielkość słów (`text_scale.py`, test klonu 2026-12-05, `docs/designs/2026-12-05-clone-test.md`):** tesseract na klatce co 1 s,
+najwyższe słowo p50/p90 i udział klatek ze słowem >= 60 px (refy ~50 %, nasz i6b 5 %). Tylko raport. Test: `tests/test_text_scale.py`.
+
 ## Motyw (kolory kart, napisów i ramki PiP)
 Kolory są danymi, nie kodem: `work/theme.json` `{"theme": "cetus"}` wybiera `style/themes/cetus.json`. Bez `theme.json` wszystko
 zostaje jak było (kolory z `gfx/template.html`, bit w bit).
@@ -569,6 +618,9 @@ zostaje jak było (kolory z `gfx/template.html`, bit w bit).
 - Font zostaje Montserrat także w motywie Cetus (Poppins z marki = osobna decyzja: instalacja fontu, weryfikacja źródła).
   Pojęcia pipeline'u i panelu (motyw, krawędź ujęcia, złota myśl…): `panel/docs/GLOSSARY.md`.
 
+- Motyw `kamiljan` (kanał kamiljan.com): kolory z CSS strony, akcent teal #22D3EE na ciemnym #06101A, papier #FAFAF8. Fonty strony
+  (Syne, Inter, Newsreader) nie są zainstalowane: karty zostają w Montserrat. Wybór: `work/theme.json` `{"theme": "kamiljan"}`.
+
 - Motyw `dworak` (kanał ArkadiuszDworak.pl): kolory z CSS strony, wariant ciemny (tło #102A43, akcent #EF8F76). Fonty strony
   (Figtree, Outfit) nie są zainstalowane: karty zostają w Montserrat. Wybór: `work/theme.json` `{"theme": "dworak"}`.
 
@@ -580,11 +632,29 @@ osoby siedzące obok siebie w jednym szerokim ujęciu. Bez klucza nic się nie z
 - Long 16:9: `wide` na otwarcie i jako przerywnik co najwyżej co `single_max_s`, potem wycinek mówiącego (`single_zoom`);
   „mhm” krótsze niż `backchannel_s` i odpowiedź krótsza niż `hold_s` nie przełączają. Pod kartą boczną nigdy plan szeroki.
   Wycinek od `drift_min_s` s ma powolny najazd / odjazd na zmianę (`drift_per_s` na sekundę, najwyżej `single_drift`,
-  nigdy szerzej niż `single_zoom`); plan szeroki i 9:16 stoją.
+  nigdy szerzej niż `single_zoom`).
+- Long 16:9 rozmowy: bez punch-inów na słowach (badanie `research/podcast/VISUAL-LONG.md` VL4: 8/9 kanałów trzyma ujęcia, 0/9 najeżdża na słowo;
+  Kamil 2026-11-22 „zoomy ... purposefully”): obraz zmienia cięcie na mówiącego; powolny najazd tylko na ujęciu od `drift_min_s` (8 s). `long.punch` = SKIP z powodem.
+- Punch-iny na słowach w shortach 9:16 (`emph`, `beats`): `build_edl` w trybie podcast nie kładzie ich na swoich kilku długich segmentach
+  (segment trzyma jeden zoom, a punch trzymany do końca 10-minutowego segmentu wszedłby pod każdą kolejną kartę), tylko
+  zapisuje w EDL `word_punches` (czas w filmie, `amt`, `speed`) i `punch_off` (spany kart bocznych, pod którymi zoom nie
+  może jechać). `podcast.py` kładzie je na swoich kawałkach: na słowie skok do poziomu ujęcia i najazd o `amt`
+  (x poziom ujęcia, najwyżej x1,38), trzymany do następnego słowa (powrót na poziom i znowu najazd, klucze `keys`); karta
+  nad słowem albo w `PUNCH_HOLD` s po nim = bez punch-inu, karta dalej w kawałku = powrót na poziom w klatce jej wejścia.
+  Na `stack` nie ma punch-inów. Raport: `punches`, `punch_under_card`, `punch_skipped` (na stacku albo za blisko cięcia, by skończyć ruch); `film_check` liczy każdy najazd z kluczy.
 - Short 9:16: kadr na mówiącego; przy szybkiej wymianie (`stack_switches` zmian w `stack_window_s`) `stack` = osoba L na
-  górze, R na dole (`stack_zoom`). Napisy domyślnie `caption_v` 900, na styku paneli.
+  górze, R na dole (`stack_zoom`), ale nigdy pod kartą 9:16 (boks / kółko pod kartą mieści jedną twarz: tam ujęcie
+  mówiącego, raport `stack_under_card`). Ujęcie jednej osoby w 9:16 trzyma dryf z `build_edl`,
+  przesunięty na początek kawałka (`shift_zoom`), i punch-iny z `word_punches` jak w longu. Napisy domyślnie `caption_v` 900, na styku paneli.
 - Mówcy: `podcast_spk.json` w folderze EDL (liczy się raz). Poprawka ręczna: `podcast_fix.json` `[[t0, t1, "L"], ...]`
   (sekundy nagrania). Po przebiegu: `podcast: N pieces, shots {...}, words without a clear speaker x/y`.
+- Rodzaj materiału system rozpoznaje sam (Kamil 2026-11-22, ADR-0032): `run_v4.sh` przed `build_edl` puszcza `content_kind.py <work> <plan>`
+  (twarze w 24 klatkach z całego nagrania, YuNet, progi w `style/content_kind.json`) i zapisuje `content_kind.json` (`talk` = dwie osoby
+  -> reguły podcastu, `solo` = jedna). `build_edl` i `film_check` czytają to przez `kind.is_talk()`; klucz `"podcast"` w planie wygrywa.
+  Wynik niejasny = reguły solo + `WARN content_kind: not clear` w logu; wtedy `"podcast": true/false` w planie (RUNBOOK).
+- Oprawa podcastu jest minimalna (Kamil 2026-11-22, NOTES_LOG #63): rozdziały, podpisy z imionami, CTA, karta końcowa, kilka memów
+  i puent; bez scen-rysunków, twarze na ekranie. W `style/checklist.json` punkt może mieć klucz `"podcast"`: `{"off": "dlaczego"}`
+  = nie obowiązuje przy planie z `"podcast"` (SKIP z powodem), `{"value": x, "why": ...}` = własny próg (`long.graphics` 0,5/min).
 - Liczby ujęć to dane (`style/podcast.json`), badania: `research/podcast/`. Testy: `tests/test_podcast*.py`.
 
 ## Ekran końcowy shorta (`end` + `canvas: "v"`)
@@ -730,9 +800,9 @@ python3 linkedin.py run-due --publish                                         # 
 
 - Kolejka: `~/.local/state/vp-linkedin/queue.jsonl` (`VP_LINKEDIN_QUEUE`). `queue add` sprawdza kod offline (bez tokenu); `run-due`
   liczy kod ponownie i publikuje tylko przy zgodności. Jeden post na przebieg; pozycja spóźniona > 3 h nie wychodzi (zgłoszenie, exit 1).
-- Timer: `deploy/vp-linkedin-run-due.{service,timer}`, co 15 min, NIE jest włączony. Włączenie (decyzja Kamila), logi,
+- Timer: `deploy/vp-linkedin-run-due.{service,timer}`, co 15 min, instalowany kopią przez `bash deploy/install-units.sh` (włączenie: `--enable-timer`, decyzja Kamila; test `--check`; link do `~/Dane` znikał po restarcie). Logi,
   odblokowanie `late`/`stuck`: [docs/RUNBOOK.md](docs/RUNBOOK.md); terminy: [docs/GLOSSARY.md](docs/GLOSSARY.md). Pozycja z
-  `MAX_ATTEMPTS` (3) nieudanymi próbami nie jest ponawiana. Ścieżka checkoutu w `.service` (`%h/Dane/vp-linkedin`) zmienia się, gdy repo się przeniesie.
+  `MAX_ATTEMPTS` (3) nieudanymi próbami nie jest ponawiana. Ścieżka checkoutu w `.service` (`%h/Dane/video-pipeline`) zmienia się, gdy repo się przeniesie.
 
 ## Gdzie są shorty w longu (`shorts.py`)
 `python3 shorts.py plan_long.json [--n 5] [--min 25] [--max 60] [--json kandydaci.json]` (w katalogu `work`): ranking ciągów

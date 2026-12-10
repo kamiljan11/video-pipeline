@@ -10,6 +10,7 @@
 import { EASE, F, STAGGER, sec } from './motion_tokens.mjs';
 import { keepTogether as kt } from './html_lib.mjs';  // a short Polish word stays with its neighbour when a line wraps (side column)
 import { annotation, autoShape, seedOf } from './rough_lib.mjs';  // rough box / underline (visual upgrade item 3)
+import { actsTrack, checkActs, checkCan, partTrack, propName } from './prop_acts.mjs';  // prop acts: enter, move, strike, roll... on the spoken word (Kamil 2026-12-05)
 
 export const W = 2560, H = 1440;
 // the PiP circle (assemble.py: pip_size 600, margin 72, 20 px up) + its 40 px frame, with some air
@@ -20,7 +21,11 @@ export const PIP_ZONE = { x: W - 600 - 72 - 60, y: H - 600 - 72 - 20 - 60 };
 // 16:9 layout "side" (Kamil 2026-11-05: "zagospodarować dookoła mnie przestrzeń… rzeczy latające dookoła mnie"): the drawing
 // on a see-through board in the free field right of the speaker (head x 0.29-0.61 in film 2), he stays full frame, no PiP
 export const SIDE = { x: 1640, y: 150, w: 820, h: 1000 };
-export const sceneSafe = sp => (sp.canvas === 'v' ? { x: 60, y: 130, w: 960, h: sp.layout === 'corner' ? 1010 : 930 }
+// layout "full" (screen only, 27-37 % of a reference Short, C1): no face, the band runs down to the captions (MarginV 540 -> y 1380)
+// layout "split_full" (the references' speaker at the bottom: face over the bottom half, captions on the seam at y 960): 130..890
+// sp.safe_h: a short with one caption level (plan caption_level) lets a full-screen scene fill down to just above the caption
+// band (build_edl checks 130 + safe_h stays above it); without it the heights below, as before
+export const sceneSafe = sp => (sp.canvas === 'v' ? { x: 60, y: 130, w: 960, h: (typeof sp.safe_h === 'number' && sp.safe_h >= 300 && sp.safe_h <= 1700 ? sp.safe_h : null) ?? { corner: 1010, full: 1170, split_full: 760 }[sp.layout] ?? 930 }
   : sp.layout === 'side' ? { x: SIDE.x + 40, y: SIDE.y + 40, w: SIDE.w - 80, h: SIDE.h - 80 }
   : sp.pip === false ? { x: 120, y: 100, w: W - 240, h: H - 200 } : { x: 110, y: 100, w: PIP_ZONE.x - 140, h: H - 200 });
 export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '#f5b84a', blue: '#6ea8fe', orange: '#ff8a3d', mute: '#8b9096',
@@ -28,16 +33,49 @@ export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '
 // pieces tied to another piece's place (a line between two, a cursor path, a ring around a box): a scene with one stays laid
 // out as drawn, so it cannot be stacked into the column beside the speaker (screen_grammar keeps it full screen)
 export const TIED = ['line', 'cursor', 'ring', 'stamp', 'check', 'tag'];  // pieces placed on another piece (screen_grammar.py TIED, tests/test_screen_grammar.py checks both match)
+// text [band] (clone test 2026-12-05): its CSS goes in only when a text piece uses one
+const BAND_CSS = `<style>.scene .text .tband{position:relative;display:inline-block;padding:0 .18em;color:#fff}.scene .text .tband em{position:relative;font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700}
+.scene .text .tbg{position:absolute;inset:4% 0 0 0;transform-origin:left}</style>`;
+// fan (clone test 2026-12-05, morenicksaraev1 AHnu2aWEiX0 "5 design skills"): numbered cards in an overlapping fan, each with a
+// serif italic number, an icon tile and a label, dealt in one by one (drop, overshoot, settle on its own tilt); Kamil 2026-12-05
+// on our flat 5-step row next to his: "jaka różnica potężna jakościowa ... ma animacje przy tych kartach"
+const FAN_MIN = 34;
+const FAN_CSS = `<style>.scene .fan{position:relative}.scene .fan .fc{position:absolute;top:0;box-sizing:border-box;border-radius:22px;background:#fff;
+border:4px solid;box-shadow:0 18px 40px rgba(20,24,30,.16);padding:22px 20px;transform-origin:50% 120%}
+.scene .fan .fn{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;line-height:1}
+.scene .fan .fi{display:flex;align-items:center;justify-content:center;border-radius:18px;margin:14px 0}.scene .fan .fi svg{width:55%;height:55%}
+.scene .fan .fl{font-weight:800;line-height:1.05;color:#16181d;hyphens:manual}
+.scene .fan .fc.fcf{border:0;background:none;box-shadow:none;padding:0}.scene .fan .fx{position:absolute;inset:0;box-sizing:border-box;border-radius:22px;
+background:#fff;border:4px solid;box-shadow:0 18px 40px rgba(20,24,30,.16);padding:22px 20px}
+.scene .fan .fb{position:absolute;inset:-4px;border-radius:22px;display:flex;align-items:center;justify-content:center;color:#fff;
+font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;box-shadow:inset 0 0 0 6px rgba(255,255,255,.22)}
+@keyframes fanflip{0%{transform:scaleX(1)}50%{transform:scaleX(0)}100%{transform:scaleX(1)}}@keyframes fanbackoff{to{visibility:hidden}}
+@keyframes fandeal{0%{opacity:0;transform:translateY(-140px) rotate(calc(var(--r) - 14deg)) scale(.9)}60%{opacity:1;transform:translateY(10px) rotate(calc(var(--r) + 3deg)) scale(1.02)}100%{opacity:1;transform:translateY(0) rotate(var(--r)) scale(1)}}</style>`;
 export const KINDS = ['win', 'file', 'term', 'chip', 'node', 'chat', 'you', 'line', 'stamp', 'text', 'bar', 'stat', 'check', 'cursor', 'ring', 'say', 'toggle', 'steps',
-  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form'];
+  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop', 'fan'];
 // explainer pieces (style/REF-shorts-arjay.md, 2026-11-16): a table with real rows whose cells change, code typed line by line
 // with a marker on the phrase being said, a big number, a callout tag with a leader line; their CSS goes into a scene only
 // when one is used, so scenes without them are drawn byte for byte as before
-export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form'];
+const pct = v => `${+(v * 100).toFixed(3)}%`;
+export const cropStyle = e => {
+  if (!Array.isArray(e.crop)) return '';
+  const [x, y, w] = e.crop;
+  const anim = typeof e.crop_at === 'number' ? `;animation:pnzoom .8s cubic-bezier(.65,0,.35,1) ${e.crop_at}s both` : '';
+  return ` style="max-width:none;width:${pct(1 / w)};margin-left:-${pct(x / w)};margin-top:-${pct(y / w)}${anim}"`;
+};
+// the verbs a big word can do on its word (phase C kinetic word): seconds and curve; "shake" and "fall" end where they say
+export const KV_D = { grow: 0.4, shrink: 0.4, shake: 0.45, fall: 0.55, rise: 0.45, sink: 0.5 };
+const KV_EASE = { grow: 'cubic-bezier(.16,1,.3,1)', shrink: 'cubic-bezier(.16,1,.3,1)', shake: 'linear', fall: 'cubic-bezier(.5,0,.9,.4)', rise: 'cubic-bezier(.16,1,.3,1)', sink: 'cubic-bezier(.16,1,.3,1)' };
+export const REVEAL_HIDDEN = [0.6, 2.5];  // seconds a revealed piece stays blurred (ref lesson R45)
+// kinds drawn as raw html (no box to wrap): an "unveil" on them would never draw, so checkScene refuses it (pg-review phase C code-1)
+export const NO_UNVEIL = ['tag', 'cursor', 'ring', 'line'];
+export const EXPLAIN = ['table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop'];
 // pieces whose shown value can change while the scene is on ("set": [[s, "new value"], ...]): the old value leaves, the
 // new one lands with a lime flash behind it (arjay: "version 5" -> "6" on the word, the same box, not a new card)
 export const SETTABLE = ['chip', 'text', 'big', 'stat'];
-export const LOOKS = ['paper'];
+export const LOOKS = ['paper', 'glow'];
+export const BARS_W = 1500;  // a bars piece without "w": label 340 + track + value 220
+export const BARS_NARROW = 1000;  // below it the label sits above its track (house-style 9: a short's band)
 // "cam": "grow": the camera frames only what is on screen at each moment, so the first piece fills the free area and the
 // framing widens as pieces come in (the drawing is always whole: NOTES_LOG 50), instead of the whole final drawing small
 // from second 0 (2026-11-16: our s_gotowe window filled ~15 % of the frame for 10 s); zoom capped at GROW_ZMAX
@@ -50,11 +88,40 @@ const ANIMS = { pop: 'scpop .5s cubic-bezier(.2,1.4,.4,1)', up: 'scup .55s cubic
 // motion budget (render/ref/research/motion.md › 9): word blur-in 0.3 s power3.out, phrase out 0.18 s, cursor move 0.7 s,
 // press 0.09 s, ripple 0.5 s, check ring 0.28 s + tick 0.22 s + burst 0.4 s, highlighter 0.4 s, strike 0.25 s
 const EASE_IN = 'cubic-bezier(.215,.61,.355,1)', EASE_MOVE = 'cubic-bezier(.45,0,.55,1)', EASE_POP = 'cubic-bezier(.34,1.56,.64,1)';
-export const BGS = ['dots', 'blobs'];
+export const BGS = ['dots', 'blobs', 'grid', 'flow'];  // grid: faint 26 px squares on paper (house-style 1b rule 4, nickautomates 25.5 px)
+// flow (Kamil 2026-12-05 "subtelne tło, żeby się coś ruszało, falowało, jak na kamiljan.com, nie rozpraszające, więcej
+// dopaminki", NOTES_LOG 111): the kamiljan.com hero recipe on paper: the grid, two blurred aurora patches drifting (16 / 20 s)
+// and three thin waves sliding sideways (26 / 38 / 52 s per period); behind the world, so the camera never moves it
+const WAVES = [['M0 120 C 180 60 360 180 540 120 C 720 60 900 180 1080 120 C 1260 60 1380 150 1440 120', 2.4],
+  ['M0 140 C 200 200 400 80 600 140 C 800 200 1000 80 1200 140 C 1320 174 1400 120 1440 140', 2.8],
+  ['M0 100 C 240 40 480 160 720 100 C 960 40 1200 160 1440 100', 2]];
+const wave = ([d, sw], i) => `<div class="fw fw${i + 1}">${[0, 1].map(() => `<svg viewBox="0 0 1440 240" preserveAspectRatio="none"><path d="${d}" fill="none" stroke-width="${sw}" vector-effect="non-scaling-stroke"/></svg>`).join('')}</div>`;
+export const FLOW_BG = `<div class="flowbg"><i class="au au1"></i><i class="au au2"></i>${WAVES.map(wave).join('')}</div>`;
+const FLOW_CSS = `<style>.scene .flowbg{position:absolute;inset:0;overflow:hidden;pointer-events:none}.scene.side.paper .flowbg{opacity:.5}
+.scene .flowbg .au{position:absolute;width:80%;aspect-ratio:1;border-radius:50%;filter:blur(90px)}
+.scene .flowbg .au1{left:-20%;top:-12%;background:radial-gradient(circle,rgba(34,211,238,.30),transparent 62%);animation:flau1 16s ease-in-out infinite}
+.scene .flowbg .au2{right:-18%;bottom:-12%;background:radial-gradient(circle,rgba(8,145,178,.24),transparent 62%);animation:flau2 20s ease-in-out infinite}
+.scene .flowbg .fw{position:absolute;left:0;width:200%;height:13%;display:flex;animation:flwd 26s linear infinite}
+.scene .flowbg .fw svg{width:50%;height:100%;flex:none}
+.scene .flowbg .fw1{top:20%;stroke:#22a6bd;opacity:.34}.scene .flowbg .fw2{top:47%;stroke:#0891b2;opacity:.24;animation-duration:38s;animation-direction:reverse}
+.scene .flowbg .fw3{top:74%;stroke:#5cc8db;opacity:.2;animation-duration:52s}
+@keyframes flau1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(12%,10%) scale(1.25)}}
+@keyframes flau2{0%,100%{transform:translate(0,0) scale(1.1)}50%{transform:translate(-10%,-8%) scale(.9)}}
+@keyframes flwd{from{transform:translateX(0)}to{transform:translateX(-50%)}}</style>`;
 const MOVE = 0.9;      // default seconds a camera move takes, ending at its stop's "t"
 // L17 (research ledger) "canvas_zoom": a punch-in inside the drawing, the camera closes 1.0 -> 1.25 onto a piece's box in 0.4 s,
 // so a long scene gets the emphasis beat a talking shot gets from a punch-in; build_edl.py lists its times (overlay "zooms")
 export const CANVAS_ZOOM = { k: 1.25, d: 0.4 };
+// every second a piece changes on screen: its "at", the "at" of its steps / items / acts / messages / fields, and the
+// times in its timed lists (words ["word", s]; set / lit / packet / read_along [s, ...]). The still of a scene is taken
+// after the last of them (render.mjs stillTime): with "at" alone a flow whose steps come in later, or a prop whose acts
+// draw its parts later, was shot empty (long 2026-12-06 stills: ch4_program, ch6_leniwie)
+export const pieceTimes = e => [
+  e.at,
+  ...['steps', 'items', 'acts', 'msgs', 'fields'].flatMap(k => (Array.isArray(e[k]) ? e[k] : []).map(x => x?.at)),
+  ...(Array.isArray(e.words) ? e.words : []).map(w => w?.[1]),
+  ...['set', 'lit', 'packet', 'read_along'].flatMap(k => (Array.isArray(e[k]) ? e[k] : []).map(x => (Array.isArray(x) ? x[0] : undefined))),
+].filter(Number.isFinite);
 // S11 (research ledger): a list item ("item": n on a piece) stays at least this long, else it is gone before it is read
 export const ITEM_HOLD = 3;
 const TYPE_CPS = 28;   // terminal typing speed, characters per second
@@ -66,7 +133,7 @@ const MOTION = {
     chatStep: 0.5, outLine: 'scfade .15s', msg: 'scup .4s cubic-bezier(.2,.9,.2,1)', draw: EASE_MOVE, lineDraw: 'cubic-bezier(.4,0,.2,1)',
     strike: EASE_MOVE, gone: 'scgone .35s ease-in', out: 'scblurout .18s ease-in', fadeOut: 'scfadeout .3s ease-in' },
   tokens: { anims: { pop: `scpop ${sec(F.base)}s ${EASE.pop}`, up: `scup ${sec(F.base)}s ${EASE.land}`, fade: `scfade ${sec(F.fast)}s ${EASE.land}`,
-    left: `scleft ${sec(F.base)}s ${EASE.land}`, right: `scright ${sec(F.base)}s ${EASE.land}`, drop: `scdrop ${sec(F.base)}s ${EASE.pop}`,
+    left: `scleft ${sec(F.base)}s ${EASE.land}`, right: `scright ${sec(F.base)}s ${EASE.land}`, drop: `scdrop ${sec(F.base)}s ${EASE.land}`,  // R48: a card falls in and settles, no bounce (pop peaked 1.10)
     blur: `scblur ${sec(F.base)}s ${EASE.land}` },
     mark: `scpop ${sec(F.base)}s ${EASE.pop}`, hl: `scgrow ${sec(F.base)}s ${EASE.land}`, rowStep: sec(STAGGER.step), lineStep: sec(STAGGER.word),
     chatStep: sec(STAGGER.object), outLine: `scfade ${sec(F.micro)}s ${EASE.land}`, msg: `scup ${sec(F.base)}s ${EASE.land}`, draw: EASE.land,
@@ -77,7 +144,31 @@ export const MOTIONS = Object.keys(MOTION);
 
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const tone = t => TONES[t] ?? TONES.acc;
+// words in a light tone on paper (long 2026-12-06 stills: a cyan or amber headline on #f4f3ee is ~1.7:1, "Nic poważnego"
+// and "AI nie pamięta całej rozmowy" unreadable; the shorts' headlines were ok/bad only): the text of those tones is mixed
+// toward the paper ink. Fills (bars, bands, rings) keep the tone; only letters change
+const PAPER_DARK = new Set(['acc', 'warn', 'lime', 'blue', 'orange']);
+export const ink = (e, tn, pp) => (pp && PAPER_DARK.has(e.tone ?? 'acc') ? `color-mix(in srgb, ${tn} 60%, #16181d)` : tn);
 const f2 = x => (+x).toFixed(2);
+
+// a written text writes itself on word by word at "cps" letters a second (Kamil 2026-12-06 "teksty ... one sie moga pisac a nie
+// tylko pojawiac"): quotes and posts by default; "write": false keeps it whole (with "write_why", scene_check unwritten)
+export const WRITE_CPS = 24;
+const writes = e => e.write !== false && typeof e.t === 'string';
+export const writeEnd = (e, start) => (writes(e) ? start + e.t.replace(/\*/g, '').length / num(e.cps, WRITE_CPS) : start);
+export function writeOn(e, start, html) {
+  if (!writes(e)) return html;
+  const cps = num(e.cps, WRITE_CPS); let n = 0;
+  return html.replace(/(<[^>]+>)|([^<\s]+)/g, (all, tag, word) => {
+    if (tag) return tag;
+    const t = start + n / cps; n += word.replace(/&[a-z#0-9]+;/gi, '_').length + 1;
+    return `<span class="wro" style="animation:scfade .12s linear ${f2(t)}s both">${word}</span>`;
+  });
+}
+// a piece of a 9:16 card that comes in by OPEN_S opens the card: its entrance is shifted PLAYED_S back (longer than any
+// entrance), so the first frame shows its end state; scene_check (START_MAX_S) asks every 9:16 card for one such piece
+export const OPEN_S = 0.05;
+const PLAYED_S = 10;
 // when a piece comes in: its "at", a kinetic line just before its first word, else the card start
 const pieceAt = e => num(e.at, e.k === 'say' && Array.isArray(e.words) && e.words.length ? Math.max(0, Math.min(...e.words.map(w => w[1])) - 0.05) : 0);
 // lines a "read_along" may point at: a terminal's output lines, a window's or file's rows
@@ -155,6 +246,16 @@ export function soloKeys(pieces, stops, dur, safe, tol = 24, keepCut = false) {
 // the explainer pieces (table, code, big, tag; round 2: flow, grid, bars, timeline, quiz, form), split out of checkScene
 // one check per kind; c = {n, dur, bad, sec0, at0, str, fr01, evs} (evs: a list of [seconds, index] inside 0..max-1)
 const EXPLAIN_CHECKS = {
+  // a metaphor object (gfx/prop_lib.mjs resolves "src" into "svg"/"img"); "idle" keeps it alive after it lands
+  prop(e, { n, bad, dur }) {
+    if (e.src === undefined && e.svg === undefined && e.img === undefined) bad.push(`${n}: "src" = ph:<name>, tb:<name> or file:<path>`);
+    if (e.img !== undefined && !(typeof e.img === 'string' && /^(file:|data:image\/)/.test(e.img))) bad.push(`${n}: "img" = a file: or data:image URL`);
+    if (!(Number.isFinite(e.w) && e.w >= 80)) bad.push(`${n}: "w" = the prop width in px (>= 80)`);
+    if (e.idle !== undefined && !['float', 'tilt', 'pulse', 'none'].includes(e.idle)) bad.push(`${n}: "idle" = float, tilt, pulse or none`);
+    if (e.label !== undefined && typeof e.label !== 'string') bad.push(`${n}: "label" = text under the prop`);
+    if (e.over !== undefined && typeof e.over !== 'string') bad.push(`${n}: "over" = the id of the piece the prop is laid on`);
+    bad.push(...checkCan(e.can, e.svg, n), ...checkActs(e.acts, n, dur, e.can ?? propName(e.src)));
+  },
   table(e, { n, bad, sec0 }) {
     const nc = Array.isArray(e.cols) ? e.cols.length : 0;
     if (!nc || !e.cols.every(c => typeof c === 'string')) bad.push(`${n}: "cols" = the column names`);
@@ -177,8 +278,47 @@ const EXPLAIN_CHECKS = {
       if (!(Array.isArray(m) && sec0(m[0]) && Number.isInteger(m[1]) && typeof m[2] === 'string' && (e.lines?.[m[1]] ?? '').includes(m[2])))
         bad.push(`${n}: "mark" = [[seconds, line, "text on that line"], ...]; ${JSON.stringify(m?.[2])} is not on line ${m?.[1]}`);
   },
-  big(e, { n, bad }) {
+  big(e, { n, bad, dur }) {
     if (!(typeof e.t === 'string' && e.t)) bad.push(`${n}: "t" = the number or word, as text`);
+    if (e.verb !== undefined && !KV_D[e.verb]) bad.push(`${n}: "verb" = ${Object.keys(KV_D).join(', ')}`);
+    if (e.verb !== undefined && !(Number.isFinite(e.verb_at) && e.verb_at >= (Number(e.at) || 0) && (!Number.isFinite(dur) || e.verb_at + KV_D[e.verb] <= dur)))
+      bad.push(`${n}: "verb_at" = seconds in the card, after the word lands and done before the card ends`);
+  },
+  // card shell (house-style 1b rule 2, C6 G2 6/8): white card, soft shadow, radius ~26, optional accent edge and a real screenshot
+  panel(e, { n, bad }) {
+    if (!(e.w > 0 && e.h > 0)) bad.push(`${n}: "w" and "h" = the card size in px`);
+    if (e.img !== undefined && !(typeof e.img === 'string' && /^(file:|data:image\/|https:)/.test(e.img))) bad.push(`${n}: "img" = a file:, https: or data:image URL of the screenshot`);
+    if (e.title !== undefined && typeof e.title !== 'string') bad.push(`${n}: "title" is text`);
+    const c = e.crop;
+    if (c !== undefined && !(Array.isArray(c) && c.length === 3 && c.every(v => typeof v === 'number') && c[0] >= 0 && c[1] >= 0
+      && c[2] > 0 && c[0] + c[2] <= 1)) bad.push(`${n}: "crop" = [x, y, w] of the detail as parts of the screenshot width (0-1, x + w <= 1)`);
+    if (c !== undefined && !e.img) bad.push(`${n}: "crop" needs "img"`);
+    if (e.crop_at !== undefined && c === undefined) bad.push(`${n}: "crop_at" needs "crop"`);
+  },
+  // screen header (arjay: "GROUP 3 OF 5" kicker in the accent, serif title, accent rule, a stat on the right "17% of 54")
+  head(e, { n, bad }) {
+    if (!(typeof e.title === 'string' && e.title.trim())) bad.push(`${n}: "title" = what this screen is about, as said`);
+    for (const k of ['kicker', 'sub', 'stat', 'stat_sub']) if (e[k] !== undefined && typeof e[k] !== 'string') bad.push(`${n}: "${k}" is text`);
+    if (e.hook !== undefined && e.hook !== true) bad.push(`${n}: "hook": true (the short's title, drawn) or leave it out`);
+    if (e.hook && typeof e.title === 'string' && (e.title.match(/\*/g) ?? []).length !== 2) bad.push(`${n}: a "hook" title marks one *part* (the words on the block)`);
+  },
+  // quote card (house-style 4, C4 quote_card 7.7 % of screen time; arjay: a quote gets a highlighter sweep on the word)
+  quote(e, { n, bad }) {
+    if (!(typeof e.t === 'string' && e.t.trim())) bad.push(`${n}: "t" = the quote as said, the highlighted part between *stars*`);
+    else if ((e.t.match(/\*/g) ?? []).length % 2) bad.push(`${n}: "t" opens a *highlight* it does not close`);
+    if (e.sweep_at !== undefined && !/\*[^*]+\*/.test(e.t ?? '')) bad.push(`${n}: "sweep_at" needs a *highlighted part* in "t"`);
+    if (e.hl_at !== undefined) bad.push(`${n}: "hl_at" lights the whole card; the marker on the *part* is "sweep_at"`);
+    if (e.by !== undefined && !(typeof e.by === 'string' && e.by)) bad.push(`${n}: "by" = who said it or the source`);
+  },
+  // a social post / pinned comment / follow box (C4 types L and O: 13 of 44 reference Shorts)
+  post(e, { n, bad }) {
+    if (!(typeof e.name === 'string' && e.name.trim())) bad.push(`${n}: "name" = who posted it`);
+    if (e.t !== undefined && !(typeof e.t === 'string' && e.t.trim())) bad.push(`${n}: "t" = the post text as said, the lit part between *stars*`);
+    else if (((e.t ?? '').match(/\*/g) ?? []).length % 2) bad.push(`${n}: "t" opens a *highlight* it does not close`);
+    if (e.t === undefined && e.follow_at === undefined) bad.push(`${n}: a post needs "t" (the text) or "follow_at" (a follow box)`);
+    if (e.sweep_at !== undefined && !/\*[^*]+\*/.test(e.t ?? '')) bad.push(`${n}: "sweep_at" needs a *highlighted part* in "t"`);
+    if (e.likes !== undefined && !(typeof e.likes === 'string' && e.likes)) bad.push(`${n}: "likes" is text as shown ("3.5k")`);
+    for (const k of ['handle', 'kicker']) if (e[k] !== undefined && typeof e[k] !== 'string') bad.push(`${n}: "${k}" is text`);
   },
   tag(e, { n, bad }) {
     if (!(typeof e.text === 'string' && e.text)) bad.push(`${n}: "text" = what the tag says`);
@@ -194,6 +334,12 @@ const EXPLAIN_CHECKS = {
     evs('lit', ns, 'step'); evs('packet', Math.max(ns - 1, 0), 'step it leaves');
     evs('fail', ns, 'step its arrow goes into');
     if ((e.fail ?? []).some(x => Array.isArray(x) && x[1] === 0)) bad.push(`${n}: "fail" names the step the broken arrow goes into (1..${ns - 1}); step 0 has no arrow in`);
+    // "back": the way back (NOTES_LOG 116, Kamil 2026-12-05 "wraca do poprawek = strzałka, która się rysuje")
+    for (const b of [].concat(e.back ?? [])) {
+      if (!(b && sec0(b.at) && Number.isInteger(b.from) && Number.isInteger(b.to) && b.from > b.to && b.to >= 0 && b.from < ns && (b.text === undefined || str(b.text))))
+        bad.push(`${n}: "back" = [{"at", "from", "to", "text"}]: an arrow drawn under the row from step "from" back to an earlier step "to" (0..${ns - 1})`);
+    }
+    if (e.back !== undefined && e.dir === 'col') bad.push(`${n}: "back" is drawn under a row ("dir": "row")`);
   },
   grid(e, { n, bad, sec0, at0 }) {
     if (!(Number.isInteger(e.n) && e.n >= 1 && e.n <= 400)) bad.push(`${n}: "n" = how many tiles, 1..400 (one tile = one thing)`);
@@ -246,7 +392,7 @@ function checkExplainPiece(e, n, dur, bad) {
     if (!Array.isArray(e[key]) || !e[key].every(x => Array.isArray(x) && sec0(x[0]) && Number.isInteger(x[1]) && x[1] >= 0 && x[1] < max))
       bad.push(`${n}: "${key}" = [[seconds, ${what} 0..${max - 1}], ...]`);
   };
-  EXPLAIN_CHECKS[e.k](e, { n, bad, sec0, at0, str, fr01, evs });
+  EXPLAIN_CHECKS[e.k](e, { n, bad, sec0, at0, str, fr01, evs, dur });
 }
 
 // checks the spec by name before anything is drawn; returns the list of problems (empty = fine)
@@ -263,12 +409,22 @@ export function checkScene(sp) {
     if (FREE.includes(e.k)) {
       if (!pt(e.from) || !pt(e.to)) bad.push(`${n}: "from" and "to" = [x, y] or a piece id ("e1", a row "md.0"; gfx/anchor_lib.mjs resolveAnchors places it)`);
     } else if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) bad.push(`${n}: "x" and "y" are required${['ring', 'stamp', 'check'].includes(e.k) ? ' (or "on": a piece id, placed by gfx/anchor_lib.mjs resolveAnchors)' : ''}`);
-    for (const key of ['click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'x_at', 'type_at'])
+    for (const key of ['click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'x_at', 'type_at', 'sweep_at', 'crop_at', 'follow_at'])
       if (e[key] !== undefined && !(typeof e[key] === 'number' && e[key] >= 0 && e[key] < dur)) bad.push(`${n}: "${key}" = seconds 0..dur, got ${JSON.stringify(e[key])}`);
     if (e.pulse_at !== undefined && ![].concat(e.pulse_at).every(t => typeof t === 'number' && t >= 0 && t < dur)) bad.push(`${n}: "pulse_at" = seconds 0..dur (one or a list)`);
+    // withhold-and-reveal (phase C: Kamil "blur i odkrycie" K52, ref lesson R45: hidden 0.6-2.5 s, sharp in 2-3 frames): the
+    // piece lands blurred and turns sharp on its word; hidden shorter reads as a glitch, longer as a broken card
+    if (e.unveil !== undefined && NO_UNVEIL.includes(e.k)) bad.push(`${n}: "unveil" does not draw on a ${e.k} (no box to blur): put it on the piece it marks`);
+    else if (e.unveil !== undefined && !(typeof e.unveil === 'number' && e.unveil < dur && e.unveil - num(e.at, 0) >= REVEAL_HIDDEN[0] && e.unveil - num(e.at, 0) <= REVEAL_HIDDEN[1]))
+      bad.push(`${n}: "unveil" = seconds in the card, ${REVEAL_HIDDEN[0]}-${REVEAL_HIDDEN[1]} s after "at" (hidden, then sharp on the word), got ${JSON.stringify(e.unveil)}`);
     if (e.k === 'check' && e.x_at !== undefined && !(e.x_at >= num(e.at, 0) + 0.6)) bad.push(`${n}: "x_at" = after the tick has drawn ("at" + 0.6 s or later)`);
     if (e.out_start !== undefined && e.out_at !== undefined && !(e.out_start < e.out_at)) bad.push(`${n}: "out_start" (the output starts) = before "out_at" (the terminal leaves)`);
     if (e.k === 'toggle' && e.back_at !== undefined && !(e.back_at > num(e.on_at, num(e.at, 0) + 0.8))) bad.push(`${n}: "back_at" = after the switch flips on ("on_at")`);
+    if (e.size !== undefined && !(Number.isFinite(e.size) && e.size >= 24))  // 2026-11-28: a node "size": 1.3 (a scale) drew a 1 px icon, no check caught it
+      bad.push(`${n}: "size" = pixels (>= 24; node 200, text 64, big 220 by default), got ${JSON.stringify(e.size)}: a scale is not a size`);
+    if (e.k === 'fan' && e.flip !== undefined && typeof e.flip !== 'boolean') bad.push(`${n}: "flip" = true (dealt face down, turned on each card's "flip_at")`);
+    if (e.k === 'fan' && !(Array.isArray(e.cards) && e.cards.length >= 2 && e.cards.length <= 6 && e.cards.every(c => c && typeof c.text === 'string' && c.text)))
+      bad.push(`${n}: "cards" = 2-6 cards, each {"text", "icon"?, "at"?}`);
     if (e.k === 'ring' && !(e.w > 0 && e.h > 0)) bad.push(`${n}: "w" and "h" = the box to circle`);
     if (e.k === 'ring' && e.shape !== undefined && !['circle', 'box', 'underline'].includes(e.shape)) bad.push(`${n}: "shape" = "circle", "box" or "underline", got ${JSON.stringify(e.shape)}`);
     if (e.k === 'say') {
@@ -358,7 +514,7 @@ export function checkScene(sp) {
   if (sp.bg !== undefined && !BGS.includes(sp.bg)) bad.push(`"bg" one of ${BGS.join(', ')}`);
   if (sp.motion !== undefined && sp.motion !== 'tokens') bad.push('"motion" = "tokens" (gfx/motion_tokens.mjs) or nothing (the timings before tokens)');
   if (sp.canvas === 'v' && sp.cam === 'none') bad.push('canvas "v": the camera frames the drawing above the face box, "cam": "none" has no place there');
-  if (sp.canvas === 'v' && !['split', 'corner'].includes(sp.layout)) bad.push('canvas "v": "layout" = "split" or "corner"');
+  if (sp.canvas === 'v' && !['split', 'split_full', 'corner', 'full'].includes(sp.layout)) bad.push('canvas "v": "layout" = "split", "split_full" (face over the bottom half), "corner" or "full" (screen only, no face)');
   if (sp.canvas !== 'v' && sp.layout !== undefined && sp.layout !== 'side') bad.push('16:9: "layout" = "side" (beside the speaker) or none (full screen)');
   if (sp.layout === 'side' && sp.cam === 'none') bad.push('layout "side": the camera fits the drawing into the field beside the speaker, "cam": "none" has no place there');
   if (sp.cam === 'none' && sp.pip !== false && sp.canvas !== 'v') {
@@ -395,6 +551,7 @@ const readBand = spans => (spans ?? []).map(([t, u]) => `<span class="rhl rd" st
 
 // a short stable id from a piece's spec (keyframes per piece need a unique name; same spec = same name, renders repeat)
 const uid = e => 'u' + Math.abs([...JSON.stringify(e)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(36);
+const OWN_HL = new Set(['term']);  // pieces whose drawer uses "hl_at" for its "hl" lines (no whole-box highlight)
 const DEF_ANIM = { stamp: 'drop', line: 'fade', check: 'fade', cursor: 'fade', ring: 'fade', say: 'fade', steps: 'blur' };
 
 // one drawer per piece kind (KINDS): (e, c) -> { inner, style } for a piece in the common box (entrance, pulse, dim, gone added
@@ -425,6 +582,20 @@ const swap = (vals, m) => {
     return `${flash}<span class="swv"${parts.length ? ` style="animation:${parts.join(',')}"` : ''}>${h}</span>`;
   }).join('')}</span>`;
 };
+// "set" on a big text (Kamil 2026-12-07 long review 501.9 / 532.1 / 805.2: "żeby rzeczy się realnie pisały na bieżąco",
+// "podkreślaj po prostu jakieś słowa"): each value writes itself on word by word when it is said and gets its marker once
+// written, in the one cell of the swap (the box as wide as the widest value, so no other piece is covered, the lime flash
+// of a change as before); the value before leaves as it starts
+// the value before (and the first title's sub) is gone in 0.08 s, under the lime flash, before the next one writes on: with
+// the 0.3 s fade both sat in the one cell at once, "Dwie" over a fading "Do filmu AI przejrzało" and the sub "dwie rzeczy"
+// fading under the new "Dwie rzeczy" (long 2026-12-06, 94.0-94.4 s: a faded duplicate title)
+export const SWAP_OUT = 'scfadeout .08s linear';
+const bigSwap = (e, vals, { esc, at, tn, m }) => `<span class="sw">${vals.map(([t, raw], i) => {
+  const t0 = i ? num(t, at) : at + 0.2, nx = vals[i + 1]?.[0], w = { t: raw, cps: e.cps, write: e.write };  // "write": false keeps each value whole
+  const body = writeOn(w, t0, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${f2(writeEnd(w, t0))}s both">${esc(raw)}</span>`);
+  const flash = i ? `<i class="swf" style="animation:scflash .9s ${EASE_IN} ${f2(t0)}s both"></i>` : '';
+  return `${flash}<span class="swv"${nx !== undefined ? ` style="animation:${SWAP_OUT} ${f2(nx)}s forwards"` : ''}>${body}</span>`;
+}).join('')}</span>`;
 const setVals = (e, first, fmt) => [[null, first], ...(Array.isArray(e.set) ? e.set.map(([t, v]) => [t, fmt(v)]) : [])];
 // code colouring: keywords, strings, numbers, comments (a token at a time, each escaped)
 const KW = {
@@ -456,7 +627,7 @@ const PIECES = {
     const lines = (e.out ?? []).map((l, i) => `<div class="ol${(e.hl ?? []).includes(i) ? ' hot' : ''}" style="animation:${m.outLine} ${f2(outAt + i * m.lineStep)}s both">`
       + `${readBand(rd[i])}${(e.hl ?? []).includes(i) ? `<span class="rhl" style="background:${tn};animation:${m.hl} ${f2(num(e.hl_at, outAt + (e.out.length) * m.lineStep + 0.4))}s both"></span>` : ''}<span>${esc(l)}</span></div>`).join('');
     return { inner: `<div class="tb"><i></i><i></i><i></i><span class="ti">${esc(e.title ?? 'terminal')}</span></div>`
-      + `<div class="bd"><div class="cl"><span class="ps">${esc(e.prompt ?? '$')}</span> <span class="cmd" style="--n:${e.cmd.length};animation:sctype ${f2(Math.max(typed, 0.1))}s steps(${Math.max(e.cmd.length, 1)}) ${f2(cmdAt)}s both">${esc(e.cmd)}</span></div>${lines}</div>` };
+      + `<div class="bd"><div class="cl" style="min-width:${(e.prompt ?? '$').length + 1 + e.cmd.length}ch"><span class="ps">${esc(e.prompt ?? '$')}</span> <span class="cmd" style="--n:${e.cmd.length};animation:sctype ${f2(Math.max(typed, 0.1))}s steps(${Math.max(e.cmd.length, 1)}) ${f2(cmdAt)}s both">${esc(e.cmd)}</span></div>${lines}</div>` };
   },
   chip: (e, { esc, icon, tn, m }) => ({ inner: `<span class="ci" style="background:${tn}">${icon(e.icon ?? 'zap')}</span><span>${e.set ? swap(setVals(e, esc(kt(e.text)), v => esc(kt(v))), m) : esc(kt(e.text))}</span>` }),
   node: (e, { esc, icon, tn }) => {
@@ -471,9 +642,12 @@ const PIECES = {
     }).join(''),
   }),
   stamp: (e, { esc, tn }) => ({ style: `color:${tn};border-color:${tn};--r:${num(e.rot, -6)}deg;`, inner: esc(e.text ?? '') }),
-  text: (e, { esc, tn, m, pp }) => {
-    const fmt = v => esc(kt(v)).replace(/\*([^*]+)\*/g, '<b>$1</b>');
-    return { style: `font-size:${num(e.size, 64)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};${e.w ? '' : 'white-space:nowrap;'}`,
+  // *x* accent colour; [x] band (clone test 2026-12-05, morenicksaraev1 / morensaraev / nicksaraev.daily1): serif italic words
+  // in white on a block of the tone that grows in behind them 0.2 s after the line lands
+  text: (e, { esc, at, tn, m, pp }) => {
+    const band = `<span class="tband"><i class="tbg" style="background:${e.tone ? tn : 'var(--acc)'};animation:scgrow .4s ${m.draw} ${f2(at + 0.2)}s both"></i><em>$1</em></span>`;
+    const fmt = v => esc(kt(v)).replace(/\*([^*]+)\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]/g, band);
+    return { style: `font-size:${num(e.size, 64)}px;color:${e.tone ? ink(e, tn, pp) : pp ? '#16181d' : '#f1f2f4'};${e.w ? '' : 'white-space:nowrap;'}`,
       inner: e.set ? swap(setVals(e, fmt(e.t), fmt), m) : fmt(e.t) };
   },
   bar: (e, { esc, at, tn }) => {
@@ -522,7 +696,7 @@ const PIECES = {
       const d = num(e.d, 0.6), gone = e.gone !== undefined ? `;animation:${m.fadeOut} ${f2(e.gone)}s forwards` : '', p = shape === 'box' ? num(e.pad, 14) : 0;
       const bb = shape === 'box' ? `${e.x - p} ${e.y - p} ${e.w + 2 * p} ${e.h + 2 * p}` : `${e.x} ${e.y + e.h} ${e.w} ${num(e.pad, 10) + 8}`;
       // two pen passes, each revealed along its own length (pathLength 1), the second starting before the first ends
-      const strokes = paths.map((pd, i) => { const t0 = f2(at + i * d * 0.55); return `<path d="${pd}" pathLength="1" stroke="${tn}" style="stroke-width:${i ? 4 : 6};stroke-dasharray:1 2;stroke-dashoffset:1;opacity:0;`
+      const strokes = paths.map((pd, i) => { const t0 = f2(at + i * d * 0.55); return `<path d="${pd}" pathLength="1" stroke="${tn}" style="stroke-width:${shape === 'underline' ? (i ? 8 : 12) : (i ? 4 : 6)};stroke-dasharray:1 2;stroke-dashoffset:1;opacity:0;`
         + `animation:scdraw ${f2(d * (i ? 0.8 : 1))}s ${m.draw} ${t0}s forwards,scon .01s linear ${t0}s forwards"/>`; }).join('');
       return { html: `<svg class="ln"${idAttr(e, esc)} data-bb="${bb}" viewBox="0 0 ${W} ${H}" style="overflow:visible${gone}">${strokes}</svg>` };
     }
@@ -589,17 +763,124 @@ const PIECES = {
     const marks = {};
     for (const [mt, li, ph] of e.mark ?? []) (marks[li] ??= []).push([mt, ph]);
     const lines = e.lines.map((l, i) => {
-      const band = (marks[i] ?? []).map(([mt, ph]) => `<i class="cdm" style="left:${l.indexOf(ph)}ch;width:${ph.length}ch;animation:scgrow .35s ${EASE_IN} ${f2(mt)}s both"></i>`).join('');
+      // a mark never runs ahead of its typed phrase (Kamil 2026-12-04: the band came before the text): it starts once the phrase is typed
+      const typedAt = ph => (typed ? starts[i] + Math.max(l.indexOf(ph), 0) / cps + ph.length / cps : starts[i]);
+      const band = (marks[i] ?? []).map(([mt, ph]) => `<i class="cdm" style="left:${l.indexOf(ph)}ch;width:${ph.length}ch;animation:scgrow .35s ${EASE_IN} ${f2(Math.max(mt, typedAt(ph)))}s both"></i>`).join('');
       const anim = typed ? `sctype ${f2(Math.max(l.length / cps, 0.05))}s steps(${Math.max(l.length, 1)}) ${f2(starts[i])}s both` : `${m.outLine} ${f2(starts[i])}s both`;
-      return `<div class="cdl">${band}<span class="cdt" style="--n:${l.length};animation:${anim}">${codeHtml(l, lang, esc) || ' '}</span></div>`;
+      // the line keeps its typed width from the start (--n ch): the card is framed at its final size, it does not grow while
+      // typed and run off the frame (short "bramka" 2026-12-05, NOTES_LOG 113)
+      return `<div class="cdl" style="min-width:${l.length}ch">${band}<span class="cdt" style="--n:${l.length};animation:${anim}">${codeHtml(l, lang, esc) || ' '}</span></div>`;
     }).join('');
     return { inner: `${e.title ? `<div class="cdh">${esc(e.title)}</div>` : ''}<div class="bd">${lines}</div>` };
   },
+  // a metaphor object: inline library SVG coloured by the tone, or a cut-out picture; "idle" float/tilt/pulse after it lands.
+  // Default = settle and hold ("none"): a prop that floats forever reads as hanging (Kamil 2026-12-05; huashu-art-motion rule:
+  // the subject settles, only the environment keeps moving). Ask for "float" by name when a hover is the point.
+  prop: (e, { esc, tn, at, pp }) => {
+    const idle = e.idle ?? 'none';
+    const loop = idle === 'none' ? '' : `animation:pr${idle} ${idle === 'pulse' ? 1.6 : 3.2}s ease-in-out ${f2(at + 0.5)}s infinite both`;
+    const art = e.svg ?? `<img class="pri" src="${esc(e.img)}" alt="">`;
+    // the label rides inside the act wrapper (ref lesson R44: labels travel with their prop; a sibling stayed behind when
+    // the prop entered or moved)
+    const label = e.label ? `<div class="prl">${esc(kt(e.label))}</div>` : '';
+    const prw = `<div class="prw" style="${loop}">${art}</div>`;
+    let body = `${prw}${label}`;
+    if (Array.isArray(e.acts) && e.acts.length) {  // acts (gfx/prop_acts.mjs): one track on a wrapper, impacts get a burst ring
+      const tr = actsTrack(e.acts, `pa${uid(e)}`), parts = partTrack(e.acts, e.can ?? propName(e.src), `.pp${uid(e)}`, `pp${uid(e)}`);
+      const rings = tr.bursts.map(t => `<i class="prb" style="border-color:${tn};animation:scburst .45s ${EASE_IN} ${f2(t)}s both"></i>`).join('');
+      // the rings sit in a box the size of the art, so a label under it does not push them down (pg-review phase C code-3)
+      body = `<style>${tr.css}${parts}</style><div class="pra pp${uid(e)}" style="${tr.style}"><div style="position:relative">${prw}${rings}</div>${label}</div>`;
+    }
+    return { style: `color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'};`, inner: body };
+  },
+  // "cards": [{text, icon, at?}] (2-6); "w" total width; "tilt" degrees between neighbours (default 6); card i is dealt at
+  // its own "at" or at + i * "step" (0.18 s)
+  fan: (e, { esc, icon, tn, at }) => {
+    const cs = Array.isArray(e.cards) ? e.cards : [], n = Math.max(cs.length, 1), W = num(e.w, 940), tilt = num(e.tilt, 6);
+    // tilted cards reach out past their own box: the fan is laid in 88 % of "w", centred, so the outer corners stay in it
+    const cw = Math.round(W * 0.88 / (n * 0.82 + 0.18)), step = cw * 0.82, ch = Math.round(cw * 1.62), mid = (n - 1) / 2, x0 = W * 0.06;
+    const longest = Math.max(4, ...cs.flatMap(c => String(c.text ?? '').split(/\s+/).map(w => w.length)));
+    // the longest word fits the card width, but never under FAN_MIN px (phone floor, scene_check MIN_TEXT_PX): a longer word
+    // breaks with a hyphen (soft hyphens, hyphens: manual) instead of running under the next card
+    const fs = Math.max(FAN_MIN, Math.round(Math.min(cw * 0.17, (cw - 44) / (longest * 0.62)))), fit = Math.max(3, Math.floor((cw - 44) / (fs * 0.62)));
+    const soft = t => esc(kt(String(t).split(' ').map(w => w.length <= fit ? w : w.match(new RegExp(`.{1,${fit - 1}}`, 'g')).join('\u0001')).join(' ')))
+      .replace(/\u0001/g, '&shy;');  // break marks set on the raw words: kt() may glue a short word on with a no-break space
+    const cards = cs.map((c, i) => {
+      const r = (i - mid) * tilt, t = num(c.at, at + i * num(e.step, 0.18)), lift = Math.round(Math.abs(i - mid) ** 2 * cw * 0.03);
+      const face = `<div class="fn" style="color:${tn};font-size:${Math.round(cw * 0.3)}px">${i + 1}</div>`
+        + `<div class="fi" style="width:${Math.round(cw * 0.62)}px;height:${Math.round(cw * 0.62)}px;background:color-mix(in srgb,${tn} 14%,#fff);color:${tn}">${icon(c.icon ?? 'sparkles')}</div>`
+        + `<div class="fl" style="font-size:${fs}px">${soft(c.text ?? '')}</div>`;
+      const box = `left:${Math.round(x0 + i * step)}px;top:${lift}px;width:${cw}px;height:${ch}px;border-color:${tn};--r:${r}deg;z-index:${i + 1};animation:fandeal .55s ${EASE_IN} ${f2(t)}s both`;
+      if (!e.flip) return `<div class="fc" style="${box}">${face}</div>`;
+      // "flip" (morenicksaraev1 AHnu2aWEiX0, Kamil 2026-12-05 "jaka różnica potężna jakościowa"): dealt face down, a coloured
+      // back with the big number; on its word ("flip_at") the card turns (scaleX 1 -> 0 -> 1) and shows its face
+      const ft = num(c.flip_at, at + n * num(e.step, 0.18) + 0.5 + i * 0.3);
+      return `<div class="fc fcf" style="${box}"><div class="fx" style="border-color:${tn};animation:fanflip .5s ${EASE_MOVE} ${f2(ft)}s both">${face}`
+        + `<div class="fb" style="background:${tn};font-size:${Math.round(cw * 0.62)}px;animation:fanbackoff .01s linear ${f2(ft + 0.25)}s forwards">${i + 1}</div></div></div>`;
+    }).join('');
+    return { style: `width:${W}px;height:${ch + Math.round(mid ** 2 * cw * 0.03) + 30}px;`, inner: `<div class="fan">${cards}</div>` };
+  },
   // a big number or word with a label under it (arjay: a red serif "0 rows", "55% got it wrong"); "set" changes it on the word
-  big: (e, { esc, tn, m, pp }) => ({
-    inner: `<div class="bgv" style="font-size:${num(e.size, 220)}px;color:${e.tone ? tn : pp ? '#16181d' : '#f1f2f4'}">${e.set ? swap(setVals(e, esc(e.t), esc), m) : esc(e.t)}</div>`
-      + `${e.sub ? `<div class="bgs">${esc(kt(e.sub))}</div>` : ''}`,
+  // phase C (Kamil 2026-12-05 "teksty ... mają taką głębię jak je ludzie robią, nie są takie płaskie", K50; ref lesson R31
+  // hero word): in a 9:16 scene the word has depth (a 3-step extrusion + a soft drop, .bgd) and may do the verb it says on
+  // the word: "verb" grow / shrink / shake / fall / rise / sink at "verb_at" (seconds in the card)
+  big: (e, { esc, at, tn, m, pp, v }) => ({
+    inner: `<div class="bgv${v || e.depth ? ' bgd' : ''}" style="font-size:${num(e.size, 220)}px;color:${e.tone ? ink(e, tn, pp) : pp ? '#16181d' : '#f1f2f4'}${e.verb ? `;animation:kv${e.verb} ${KV_D[e.verb]}s ${KV_EASE[e.verb]} ${f2(e.verb_at)}s both` : ''}">${Array.isArray(e.set) && e.set.length ? bigSwap(e, setVals(e, e.t, v => v), { esc, at, tn, m }) : esc(e.t)}</div>`
+      // the sub belongs to the first title only: it leaves with it at the first "set" swap (long 2026-12-07, Kamil review
+      // 95.9 / 392.5 / 489.8: "jeden tekst zmieniasz a drugi zostawiasz na stałe", "baza notatek" written twice)
+      + `${e.sub ? `<div class="bgs"${Array.isArray(e.set) && e.set.length ? ` style="animation:${SWAP_OUT} ${f2(e.set[0][0])}s forwards"` : ''}>${esc(kt(e.sub))}</div>` : ''}`,
   }),
+  // "crop" [x, y, w] (parts of the screenshot width): the card shows only that detail, zoomed to the card width, so its text reads
+  // on a phone (references zoom one button until its text is 40-70 px, house-style 9); "crop_at": the push-in from the whole
+  // page to the detail starts then (0.8 s). Margins in % are taken from the card width, so the crop needs no image size; the
+  // image sits in its own clip box (.pnv), so a negative margin never slides it over the browser bar (v5 still, 2026-12-01).
+  // the card: pieces listed after it sit on top of it; "img" = a screenshot at the full card width, top aligned, the bottom cut by
+  // the card (object-fit cover cut the left edge of a wide page: "tem e-Faktur" in mock v3, 2026-12-01); "title" = a browser-like bar
+  panel: (e, { esc, tn }) => ({ style: `width:${num(e.w, 940)}px;height:${num(e.h, 600)}px;`,
+    inner: `<div class="pnl"${e.edge ? ` style="box-shadow:0 0 0 6px ${tn},0 24px 60px rgba(20,24,30,.18)"` : ''}>`
+      + `${e.title ? `<div class="pnb"><i></i><i></i><i></i><span>${esc(e.title)}</span></div>` : ''}`
+      + `${e.img ? `<div class="pnv"><img class="pni" src="${esc(e.img)}" alt=""${cropStyle(e)}></div>` : ''}</div>` }),
+  // header: kicker (caps, accent), serif title, accent rule drawn left to right, optional stat on the right
+  // *part* of the title = serif italic in the accent (arjay "You're on the *wrong effort setting*"; short loop 2026-12-04 drew the stars)
+  head: (e, { esc, at, tn, m, pp }) => {
+    const w = num(e.w, 940), ink = pp ? '#16181d' : '#f1f2f4';
+    // "hook": true = the title of a short as the refs draw it (Kamil 2026-12-05 "tytuł na czarno zamienić na ładnie sformatowany
+    // jak na refach"): bold sans lines, the *part* on its own line in white serif italic on a tilted block of the tone
+    if (e.hook) {
+      const body = esc(kt(e.title)).split(/\*([^*]+)\*/).map((t, i) => (!t.trim() ? '' : i % 2
+        ? `<span class="hkb" style="background:${tn};animation:scpopin .35s ${m.draw} ${f2(at + 0.15)}s both">${t.trim()}</span>` : `<span class="hkp">${t.trim()}</span>`)).join('');
+      return { style: `width:${w}px;`, inner: `<div class="hkt" style="font-size:${num(e.size, 76)}px;color:${ink}">${body}</div>` };
+    }
+    return { style: `width:${w}px;`, inner: `<div class="hdr">${e.kicker ? `<div class="hdk" style="color:${tn}">${esc(e.kicker)}</div>` : ''}`
+      + `${e.stat ? `<div class="hds" style="color:${tn}">${esc(e.stat)}${e.stat_sub ? `<small>${esc(e.stat_sub)}</small>` : ''}</div>` : ''}</div>`
+      + `<div class="hdt" style="font-size:${num(e.size, 66)}px;color:${ink}">${esc(kt(e.title)).replace(/\*([^*]+)\*/g, `<em class="hda" style="color:${tn};font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700">$1</em>`)}</div>`
+      + `<i class="hdr-rule" style="background:${tn};animation:scgrow .5s ${m.draw} ${f2(at + 0.25)}s both"></i>`
+      + `${e.sub ? `<div class="hdsub">${esc(kt(e.sub))}</div>` : ''}` };
+  },
+  // the highlighted part (*...*) gets a marker sweep left to right on "sweep_at" (default: 0.4 s after the card lands)
+  quote: (e, { esc, at, tn, m, pp }) => {
+    // the marker never runs ahead of its text (Kamil 2026-12-04: "najpierw idzie podkreslenie a potem tekst"): it starts once the entrance (0.4 s) is done
+    // and, when the words write themselves on, once they are written
+    const ha = f2(Math.max(num(e.sweep_at, at + 0.4), at + 0.4, writeEnd(e, at + 0.4))), w = num(e.w, 860);
+    const body = writeOn(e, at + 0.4, esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`));
+    return { style: `width:${w}px;`, inner: `<div class="qcm" style="color:${tn}"></div><div class="qct" style="font-size:${num(e.size, 64)}px;color:${pp ? '#16181d' : '#f1f2f4'}">${body}</div>`
+      + `${e.by ? `<div class="qcb">${esc(kt(e.by))}</div>` : ''}` };
+  },
+  // avatar (initial in the accent), name + handle, optional kicker ("Pinned comment"), text with a swept *part*, likes,
+  // and a Follow button that flips to "Following" on "follow_at" (the end card of 15 of 15 Saraev-family Shorts)
+  post: (e, { esc, at, tn, m, pp }) => {
+    const ha = f2(Math.max(num(e.sweep_at, at + 0.5), at + 0.5, writeEnd(e, at + 0.5))), w = num(e.w, 900), ink = pp ? '#16181d' : '#f1f2f4';
+    const body = e.t ? writeOn(e, at + 0.5, esc(e.t).replace(/\*([^*]+)\*/g, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${ha}s both">$1</span>`)) : '';
+    const fa = e.follow_at !== undefined ? f2(num(e.follow_at, at)) : null;
+    const btn = fa === null ? '' : `<span class="psb"><span class="psf" style="background:${tn};animation:scfadeout .2s ${fa}s forwards">Follow</span>`
+      + `<span class="psd" style="animation:scfade .2s ${fa}s both"></span></span>`;  // "Following" from CSS: the two states share one place
+    return { style: `width:${w}px;`, inner: `<div class="pst">`
+      + `${e.kicker ? `<div class="psk">${esc(e.kicker)}</div>` : ''}`
+      + `<div class="psh"><span class="psa" style="background:${tn}">${esc(e.name.trim()[0].toUpperCase())}</span>`
+      + `<span class="psn" style="color:${ink}">${esc(e.name)}${e.handle ? `<small>${esc(e.handle)}</small>` : ''}</span>${btn}</div>`
+      + `${body ? `<div class="psx" style="color:${ink}">${body}</div>` : ''}`
+      + `${e.likes ? `<div class="psl">\u2665 ${esc(e.likes)}</div>` : ''}</div>` };
+  },
   // a callout tag in a person's / thing's colour with a leader line to what it is about (arjay: "Sam: "Blue mug, 350 ml""
   // pointing at the row); the line starts under the tag (inside it), so the tag's width needs no measuring
   tag: (e, { esc, at, tn, m }) => {
@@ -620,6 +901,19 @@ const PIECES = {
   // arjay qH2kD: Server -> 1. db transaction -> 2. read outbox -> worker -> 3. mq, "server crashes" on the arrow
   flow: (e, { esc, icon, at, m }) => {
     const col = e.dir === 'col', sAt = e.steps.map((s, i) => num(s.at, at + i * num(e.step, 0.5)));
+    // "back": [{at, from, to, text}] = the way back (fixes, a retry): a U arrow under the row draws from step "from" to step
+    // "to" on the word, a dot runs it, the text sits in its bottom (NOTES_LOG 116). Step centres: 150 + i * 430 px (.fst 300,
+    // .fc 130); the arrow leaves under the icon tiles, so it does not cross the labels
+    const back = col ? '' : [].concat(e.back ?? []).map(b => {
+      const x1 = 150 + b.from * 430, x0 = 150 + b.to * 430, y0 = 14, y1 = 104, r = 40, wide = e.steps.length * 300 + (e.steps.length - 1) * 130;
+      const d = `M${x1} ${y0} L${x1} ${y1 - r} Q${x1} ${y1} ${x1 - r} ${y1} L${x0 + r} ${y1} Q${x0} ${y1} ${x0} ${y1 - r} L${x0} ${y0 + 6}`;
+      const len = Math.round((y1 - y0) * 2 + (x1 - x0)), dd = num(b.d, 0.7), tn = tone(b.tone ?? 'bad');
+      return `<div class="fbk" style="width:${wide}px"><svg viewBox="0 0 ${wide} 130" width="${wide}" height="130" style="overflow:visible">`
+        + `<path d="${d}" fill="none" stroke="${tn}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" style="stroke-dasharray:${len};stroke-dashoffset:${len};animation:scdraw ${f2(dd)}s ${m.lineDraw} ${f2(b.at)}s forwards"/>`
+        + `<g transform="translate(${x0} ${y0})"><path d="M0 -6 L-20 26 L20 26 Z" fill="${tn}" style="transform-box:fill-box;transform-origin:center top;animation:scpop .16s ${EASE_POP} ${f2(b.at + dd - 0.05)}s both"/></g></svg>`
+        + `<i class="pk" style="background:${tn};color:${tn};offset-path:path('${d}');animation:scpath ${f2(dd)}s ${EASE_MOVE} ${f2(b.at + dd)}s both"></i>`
+        + (b.text ? `<span class="fbt" style="left:${(x0 + x1) / 2}px;color:${tn};animation:scfade .25s ${EASE_IN} ${f2(b.at + dd * 0.5)}s both">${esc(kt(b.text))}</span>` : '') + `</div>`;
+    }).join('');
     const ev = k => { const o = {}; for (const [t, i] of e[k] ?? []) (o[i] ??= []).push(t); return o; };
     const lit = ev('lit'), fail = ev('fail'), pk = ev('packet');
     return { inner: `<div class="bd${col ? ' col' : ''}">${e.steps.map((s, i) => {
@@ -631,7 +925,7 @@ const PIECES = {
       const runs = (pk[i - 1] ?? []).map(t => `<i class="fcp" style="animation:scrun${col ? 'v' : ''} ${f2(num(e.packet_d, 0.6))}s ${EASE_MOVE} ${f2(t)}s both"></i>`).join('');
       const brk = (fail[i] ?? []).map(t => `<i class="fcb" style="animation:scfade .2s ${f2(t)}s both"></i><span class="fcx" style="animation:scpop .3s ${EASE_POP} ${f2(t)}s both">${icon('x')}</span>`).join('');
       return `<div class="fc"><i class="fcl" style="animation:scgrow${col ? 'v' : ''} .3s ${EASE_IN} ${f2(c0)}s both"></i>${runs}${brk}</div>${box}`;
-    }).join('')}</div>` };
+    }).join('')}</div>${back}` };
   },
   // a quantity as things you can count: one tile = one answer / request / user (arjay: "144 answers, 1 tile each", waffle 55 %);
   // "show": [[s, n]] = tiles 1..n are there from s (16 x 8 x 4 x 3 grows to 144), "fill": [[s, n, tone]] = the next n turn a colour
@@ -648,9 +942,12 @@ const PIECES = {
   },
   // a comparison you see by length: one bar per thing ("v" 0..1, the value written at its end); with "b" two dots on one track,
   // "v" -> "b" (arjay: "asked 61 % -> built 10 %"); "lit": [[s, row]] puts the lime band behind a row on the word
+  // narrower than BARS_NARROW (a short's band, w 760): the label goes above its track, so the track keeps the width (the
+  // 340 + 220 px label and value columns left a 100 px bar, v8 still 2026-12-01)
   bars: (e, { esc, at, m }) => {
     const ev = {}; for (const [t, i] of e.lit ?? []) (ev[i] ??= []).push(t);
-    return { inner: `${e.title ? `<div class="gtt">${esc(kt(e.title))}</div>` : ''}<div class="bd">${e.items.map((it, i) => {
+    // without "w" the box shrinks to its labels and the 1fr track column to 0 px: no bar at all (2026-11-28)
+    return { style: e.w ? '' : `width:${BARS_W}px;`, inner: `${e.title ? `<div class="gtt">${esc(kt(e.title))}</div>` : ''}<div class="bd${e.w && e.w < BARS_NARROW ? ' nar' : ''}">${e.items.map((it, i) => {
       const a = num(it.at, at + 0.2 + i * num(e.step, 0.35)), tn = tone(it.tone ?? e.tone), pc = x => `${(Math.min(Math.max(x, 0), 1) * 100).toFixed(1)}%`;
       const lits = (ev[i] ?? []).map(t => `<i class="tst hl" style="animation:scfade .25s ${EASE_IN} ${f2(t)}s both"></i>`).join('');
       const track = it.b === undefined
@@ -713,16 +1010,26 @@ const PIECES = {
 };
 
 // the common box of a piece: place and size, then the drawer's inner HTML wrapped in its entrance and later moves
-function piece(e, esc, icon, m = MOTION.legacy, pp = false) {
-  const at = pieceAt(e);
+function piece(e, esc, icon, m = MOTION.legacy, pp = false, v = false) {
+  // a 9:16 card's opening pieces are on from its first frame, their entrance and their drawer's own build (typed words, a
+  // prop sliding in) already played: a card follows another with a hard cut, never a few frames of bare paper while they
+  // come in (orch-reopen3-d1-blank-top; frame sheet of finale 05 2026-12-06: 2-5 empty frames at every card start although
+  // each first piece came in at 0). Their acts at their own times (prop "acts", "mark_at", say words) play as before.
+  const open = v && pieceAt(e) <= OPEN_S;
+  const at = open ? pieceAt(e) - PLAYED_S : pieceAt(e);
+  // a prop's own "enter" act at the card's start (prop_acts.mjs: it slides in from a side) is that build too: it stands
+  if (open && Array.isArray(e.acts) && e.acts[0]?.do === 'enter' && num(e.acts[0].at, 0) <= OPEN_S) e = { ...e, acts: e.acts.slice(1) };  // checkCard: "enter" only as the first act
   const anim = m.anims[e.anim ?? DEF_ANIM[e.k] ?? 'up'];
   const tn = tone(e.tone);
-  const drawn = PIECES[e.k]?.(e, { esc, icon, at, tn, m, pp }) ?? { inner: '' };
+  const drawn = PIECES[e.k]?.(e, { esc, icon, at, tn, m, pp, v }) ?? { inner: '' };
   if (drawn.html !== undefined) return drawn.html;
   const style = `left:${e.x}px;top:${e.y}px;${e.w ? `width:${e.w}px;` : ''}${e.h ? `height:${e.h}px;` : ''}${drawn.style ?? ''}`;
   let inner = drawn.inner;
-  if (e.hl_at !== undefined) inner = `<i class="ghl" style="background:${tn};animation:scgrow .4s ${EASE_IN} ${f2(e.hl_at)}s both"></i><span class="ght">${inner}</span>`;
+  // "hl_at" lights the whole box, except where the piece's own drawer times its "hl" lines with it (a terminal: D3 2026-12-05,
+  // the whole dark terminal turned maroon instead of its two lines)
+  if (e.hl_at !== undefined && !OWN_HL.has(e.k)) inner = `<i class="ghl" style="background:${tn};animation:scgrow .4s ${EASE_IN} ${f2(e.hl_at)}s both"></i><span class="ght">${inner}</span>`;
   if (e.strike_at !== undefined) inner += `<i class="gstrk" style="animation:scgrow .25s ${m.strike} ${f2(e.strike_at)}s both"></i>`;
+  if (e.unveil !== undefined) inner = `<span class="rvl" style="display:block;animation:screveal .1s linear ${f2(e.unveil)}s both">${inner}</span>`;
   const outs = [`${anim} ${f2(at)}s both`];
   for (const t of [].concat(e.pulse_at ?? [])) outs.push(`scpulse .45s ${EASE_POP} ${f2(t)}s`);  // no fill: the entrance's end state stays
   if (e.strike_at !== undefined) outs.push(`scdimh .25s ease-out ${f2(e.strike_at + 0.1)}s forwards`);
@@ -741,7 +1048,7 @@ function piece(e, esc, icon, m = MOTION.legacy, pp = false) {
 // must still land before 0; a seeked frame shows its final state. render.mjs and scene_check.mjs call this on the whole
 // specs file; a spec without "extends" comes back as the same object (drawn byte for byte as before).
 const PAST = 600;
-const TIME_KEYS = ['gone', 'dim', 'click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'cmd_at'];
+const TIME_KEYS = ['gone', 'dim', 'click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'cmd_at', 'unveil'];
 export function shiftPiece(e, d) {
   const add = v => (typeof v === 'number' ? +(v + d).toFixed(3) : v), s = JSON.parse(JSON.stringify(e));
   s.at = +(pieceAt(e) + d).toFixed(3);
@@ -787,28 +1094,46 @@ export function resolveExtends(specs) {
 // stack in one column in reading order (top to bottom, then left to right), so the camera fits a tall narrow block into
 // the tall narrow board and the text stays big (Kamil 2026-11-05: on a phone held sideways a wide drawing shrunk into the
 // side field cannot be read; "większe i pionowo narysowane"). Kept pieces of "extends" come first: under the new ones.
+// the cursors of a card are one mouse (Kamil 2026-12-05 D2: "myszka jest zacięta, są dwa kursory"): every cursor stayed to the
+// end of its card, so a second one stood next to the first; a cursor without "gone" now leaves the moment the next one comes in
+export function oneMouse(els) {
+  const cur = els.filter(e => e.k === 'cursor').sort((a, b) => num(a.at, 0) - num(b.at, 0));
+  const gone = new Map(cur.slice(0, -1).filter(e => e.gone === undefined).map(e => [e, num(cur[cur.indexOf(e) + 1].at, 0)]));
+  return gone.size ? els.map(e => (gone.has(e) ? { ...e, gone: gone.get(e) } : e)) : els;
+}
+
 export function drawnEls(sp) {
-  const all = [...(sp._held ?? []), ...sp.els];
+  const all = oneMouse([...(sp._held ?? []), ...sp.els]);
   const col = sp.layout === 'side' && sp.canvas !== 'v' && all.every(e => !TIED.includes(e.k));
   return { els: col ? [...all].sort((a, b) => (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0)) : all, col };
 }
 
+
+// root style: the side clip, and "no_fade_in" (the first card of a short is opaque on frame 0, as the reference shorts open)
+function rootStyle(sp, side) {
+  const st = [];
+  if (side) st.push(`clip-path:inset(${SIDE.y}px ${W - SIDE.x - SIDE.w}px ${H - SIDE.y - SIDE.h}px ${SIDE.x}px round 48px)`);
+  if (sp.no_fade_in) st.push('animation:none');
+  return st.length ? ` style="${st.join(';')}"` : '';
+}
 export function scene(sp, esc, icon) {
   const bad = checkScene(sp);
   if (sp.extends !== undefined && !Array.isArray(sp._held)) bad.push('"extends": run resolveExtends(specs) on the specs file first');
   if (bad.length) throw new Error(`"${sp.id}": scene: ${bad.join('; ')}`);
   const safeIcon = n => { try { return icon(n); } catch { throw new Error(`"${sp.id}": no icon "${n}" in lucide-static`); } };
   const cam = sp.cam === 'none' ? null : sp.cam ?? [{ t: 0, on: '*' }];
-  const side = sp.layout === 'side' && sp.canvas !== 'v', { els, col } = drawnEls(sp), pp = sp.look === 'paper';
-  const world = els.map(e => piece(e, esc, safeIcon, MOTION[sp.motion ?? 'legacy'], pp)).join('');
+  const side = sp.layout === 'side' && sp.canvas !== 'v', { els, col } = drawnEls(sp), pp = sp.look === 'paper', gl = sp.look === 'glow';
+  const world = els.map(e => piece(e, esc, safeIcon, MOTION[sp.motion ?? 'legacy'], pp, sp.canvas === 'v')).join('');
   // extra CSS only for a scene that uses it: every scene without these keys stays byte for byte as before (motion.test golden)
-  const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '');
+  const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '') + (gl ? GLOW_CSS : '')
+    + (els.some(e => e.k === 'big' && (sp.canvas === 'v' || e.depth || e.verb)) ? KINETIC_CSS : '') + (els.some(e => e.unveil !== undefined) ? REVEAL_CSS : '')
+    + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '') + (els.some(e => e.k === 'fan') ? FAN_CSS : '') + (sp.bg === 'flow' ? FLOW_CSS : '');  // only with a [band] / a fan / bg flow: other scenes stay byte for byte
   const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"` : '';
   const bg = side ? `<div class="board" style="left:${SIDE.x}px;top:${SIDE.y}px;width:${SIDE.w}px;height:${SIDE.h}px"></div>`
-    : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : '';
+    : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : sp.bg === 'flow' ? FLOW_BG : '';
   const zoom = sp.canvas_zoom ? ` data-zoom="${esc(JSON.stringify(sp.canvas_zoom.map(z => ({ t: z.t, on: z.on, k: num(z.k, CANVAS_ZOOM.k), d: num(z.d, CANVAS_ZOOM.d) }))))
     .replace(/"/g, '&quot;')}"` : '';
-  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}"${side ? ` style="clip-path:inset(${SIDE.y}px ${W - SIDE.x - SIDE.w}px ${H - SIDE.y - SIDE.h}px ${SIDE.x}px round 48px)"` : ''}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
+  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}${sp.bg === 'grid' || sp.bg === 'flow' ? ' bggrid' : ''}${gl ? ' glow' : ''}"${rootStyle(sp, side)}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
 }
 
 // a side column follows the newest pieces: each stop frames what came in since the stop before (cumulative "on" lists
@@ -832,7 +1157,10 @@ export function frameStops(pieces, safe, view) {
   // (+ the 0.9 s move: the camera leaves the old framing when its move to t starts)
   const READ_HOLD = 2.0, MOVE = 0.9;
   const reading = t => pieces.filter(p => !p.ln && p.at !== undefined && p.at <= t + 0.6 && p.at >= t - MOVE - READ_HOLD && !(p.gone <= t - MOVE));
-  const fit = (got, s) => {
+  // a piece's box at t: its grown box from its verb on (sceneFit p.grow)
+  const boxAt = (p, t) => (p.grow && t !== undefined && t >= p.grow.at - 0.05 ? { ...p, x: p.grow.x, y: p.grow.y, w: p.grow.w, h: p.grow.h } : p);
+  const fit = (got0, s) => {
+    const got = got0.map(p => boxAt(p, s.t));
     const x0 = Math.min(...got.map(p => p.x)), y0 = Math.min(...got.map(p => p.y));
     const x1 = Math.max(...got.map(p => p.x + p.w)), y1 = Math.max(...got.map(p => p.y + p.h));
     const pad = s.pad ?? 50, bw = x1 - x0 + 2 * pad, bh = y1 - y0 + 2 * pad;
@@ -869,14 +1197,15 @@ export function frameStops(pieces, safe, view) {
   const grow = (dur, zmax) => {
     const GAP = 0.6, MV = 0.55, on = t => pieces.map((p, i) => [p, i])
       .filter(([p]) => !p.ln && (p.at ?? 0) <= t + 1e-6 && !(p.gone !== undefined && p.gone <= t)).map(([, i]) => i);
-    const ev = [...new Set(pieces.filter(p => !p.ln).flatMap(p => [p.at ?? 0, ...(p.gone !== undefined ? [p.gone] : [])]))]
+    const ev = [...new Set(pieces.filter(p => !p.ln).flatMap(p => [p.at ?? 0, ...(p.gone !== undefined ? [p.gone] : []), ...(p.grow ? [p.grow.at] : [])]))]
       .filter(t => t >= 0 && t < dur).sort((a, b) => a - b);
     const groups = [];
     for (const t of ev) { const g = groups.at(-1); if (g && t - g[1] < GAP) g[1] = t; else groups.push([t, t]); }
     const stops = [];
     for (const [a, b] of groups) {
       const idx = on(b), last = stops.at(-1);
-      if (!idx.length || (last && last.idx.join() === idx.join())) continue;
+      const grows = pieces.some((p, i) => p.grow && idx.includes(i) && p.grow.at >= a - 1e-6 && p.grow.at <= b + 1e-6);
+      if (!idx.length || (last && last.idx.join() === idx.join() && !grows)) continue;
       const t = last ? Math.min(dur, a + 0.05) : 0;
       stops.push({ t, move: last ? Math.max(0.2, Math.min(MV, t - last.t)) : undefined, idx, zmax });
     }
@@ -899,16 +1228,41 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
     if (el.dataset.bb) { const [x, y, w, h] = el.dataset.bb.split(' ').map(Number); return { id: el.dataset.id, x, y, w, h, ln: true }; }
     // with what sticks out of it (a node's label is wider than its icon: "Księgarnia" was cut, 2026-11-08); offset geometry,
     // so an entrance animation's transform does not move the box
-    let x0 = 0, y0 = 0, x1 = el.offsetWidth, y1 = el.offsetHeight;
+    let x0 = 0, y0 = 0, x1 = el.offsetWidth, y1 = el.offsetHeight, grown = null;
     for (const d of el.querySelectorAll ? el.querySelectorAll('*') : []) {
       if (!(d.offsetWidth > 0 && d.offsetHeight > 0)) continue;
+      // a word written on (.wro) and its marker span (.qch) inside a big text: their inline box is the font's content area,
+      // taller than the big's line-height .95, so they grew the piece and zoomed the camera out; the text block holds them
+      if (d.closest && d.closest('.bgv') && d.classList && (d.classList.contains('wro') || d.classList.contains('qch'))) continue;
+      // a span wrapped over two lines (a swept *part* of a quote or post) reports one box as wide as both lines: the camera
+      // zoomed out to fit a box that is not there (post at 0.89 instead of 1.23, 2026-12-01); its block parent holds it anyway
+      if (d.getClientRects && d.getClientRects().length > 1) continue;
       let x = 0, y = 0, n = d;
       for (; n && n !== el; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
       if (n !== el) continue;
-      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + d.offsetWidth); y1 = Math.max(y1, y + d.offsetHeight);
+      // a big word's "verb": "grow" scales it 1.3x about its centre (@keyframes kvgrow) and a long word runs past its box
+      // (scrollWidth): the camera frames that size, or the grown word ran off the frame (D9 2026-12-05 "ODHACZONYCH")
+      const big = d.classList && d.classList.contains('bgv');
+      const w = big ? Math.max(d.offsetWidth, d.scrollWidth || 0) : d.offsetWidth, h = big ? Math.max(d.offsetHeight, d.scrollHeight || 0) : d.offsetHeight;
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h);
+      // a big word with "set" has one .bgv per text: the union of every grown text, from the first grow on
+      if (big && typeof getComputedStyle === 'function' && /\bkvgrow\b/.test(getComputedStyle(d).animationName || '')) {
+        const g = { x: x - w * 0.15, y: y - h * 0.15, w: w * 1.3, h: h * 1.3, at: parseFloat(getComputedStyle(d).animationDelay) || 0 };
+        if (grown) {
+          const gx = Math.min(grown.x, g.x), gy = Math.min(grown.y, g.y);
+          grown = { x: gx, y: gy, w: Math.max(grown.x + grown.w, g.x + g.w) - gx, h: Math.max(grown.y + grown.h, g.y + g.h) - gy, at: Math.min(grown.at, g.at) };
+        } else grown = g;
+      }
     }
     const at = el.dataset.at === undefined ? undefined : +el.dataset.at, gone = el.dataset.gone === undefined ? undefined : +el.dataset.gone;
-    return { id: el.dataset.id, x: el.offsetLeft + x0, y: el.offsetTop + y0, w: x1 - x0, h: y1 - y0, at, gone };
+    const p = { id: el.dataset.id, x: el.offsetLeft + x0, y: el.offsetTop + y0, w: x1 - x0, h: y1 - y0, at, gone };
+    // a big word's "verb": "grow" (scale 1.3 about its centre, @keyframes kvgrow) from its verb_at on: the camera frames that
+    // size from then (frameStops: a grow stop on the verb), or the grown word ran off the frame (D9 2026-12-05 "ODHACZONYCH")
+    if (grown) {
+      const gx0 = Math.min(p.x, el.offsetLeft + grown.x), gy0 = Math.min(p.y, el.offsetTop + grown.y);
+      p.grow = { at: grown.at, x: gx0, y: gy0, w: Math.max(p.x + p.w, el.offsetLeft + grown.x + grown.w) - gx0, h: Math.max(p.y + p.h, el.offsetTop + grown.y + grown.h) - gy0 };
+    }
+    return p;
   });
   // what the viewer sees, in the scene's own px: the frame, or a side scene's board (its clip-path inset)
   const sc = world.parentElement, view = (() => {  // null outside a page (a test's stand-in world): no closure, no 16:9 solo
@@ -1079,7 +1433,52 @@ const SCENE_CSS = `<style>
 </style>`;
 
 // explainer pieces (table, code, big, tag) and "set" values: only in scenes that use them (scene())
+// phase C forms: drawn only into a scene that uses them, so older scenes stay byte for byte (golden test)
+const KINETIC_CSS = `<style>
+.scene .bgd{text-shadow:0 3px 0 rgba(0,0,0,.14),0 6px 0 rgba(0,0,0,.10),0 9px 0 rgba(0,0,0,.07),0 22px 34px rgba(0,0,0,.24)}
+@keyframes kvgrow{to{transform:scale(1.3)}}@keyframes kvshrink{to{transform:scale(.62)}}@keyframes kvrise{to{transform:translateY(-120px)}}
+@keyframes kvsink{to{transform:translateY(70px) scaleY(.86)}}@keyframes kvfall{to{transform:translateY(180px) rotate(9deg);opacity:.35}}
+@keyframes kvshake{0%,100%{transform:none}20%{transform:translateX(-18px)}40%{transform:translateX(16px)}60%{transform:translateX(-12px)}80%{transform:translateX(8px)}}
+</style>`;
+const REVEAL_CSS = '<style>@keyframes screveal{from{filter:blur(16px);opacity:.5}to{filter:none;opacity:1}}</style>';
 const EXPLAIN_CSS = `<style>
+.scene .prw,.scene .pra{transform-origin:50% 85%}.scene .pra{position:relative}.scene .prb{position:absolute;left:10%;top:60%;width:80%;height:40%;border:6px solid;border-radius:50%;opacity:0}.scene .prw .prs,.scene .prw .pri{display:block;width:100%;height:auto}
+.scene .prl{margin-top:18px;width:max-content;max-width:900px;position:relative;left:50%;transform:translateX(-50%);text-align:center;font-size:44px;font-weight:700;line-height:1.15;white-space:nowrap}
+@keyframes prfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+@keyframes prtilt{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+@keyframes prpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+.scene .pnl{width:100%;height:100%;display:flex;flex-direction:column;background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 24px 60px rgba(20,24,30,.18),0 2px 6px rgba(20,24,30,.08)}
+.scene .pnb{display:flex;align-items:center;gap:10px;height:64px;padding:0 22px;background:#f1f1ee;border-bottom:1px solid #e4e3dc;font-size:34px;color:#5b616a}
+.scene .pnb i{width:14px;height:14px;border-radius:50%;background:#d6d5cf}.scene .pnb span{margin-left:14px}
+.scene .pst{background:#fff;border-radius:26px;padding:34px 38px;box-shadow:0 24px 60px rgba(20,24,30,.18),0 2px 6px rgba(20,24,30,.08);font-family:Inter,'DejaVu Sans',sans-serif}
+.scene .psk{font-size:34px;color:#5b616a;margin-bottom:16px}.scene .psh{display:flex;align-items:center;gap:20px}
+.scene .psa{width:76px;height:76px;border-radius:50%;color:#fff;font:700 38px/76px Inter,sans-serif;text-align:center;flex:none}
+.scene .psn{font-weight:700;font-size:36px;display:flex;flex-direction:column;flex:1}.scene .psn small{font-weight:400;font-size:34px;color:#5b616a}
+.scene .psb{position:relative;display:inline-grid}.scene .psb>span{grid-area:1/1;padding:14px 30px;border-radius:40px;font:700 34px Inter,sans-serif;text-align:center}
+.scene .psf{color:#fff}.scene .psd{color:#16181d;border:3px solid #d6d5cf;background:#fff}.scene .psd::before{content:'Following'}
+.scene .psx{font-size:40px;line-height:1.3;margin-top:24px;white-space:normal}.scene .psl{font-size:34px;color:#5b616a;margin-top:20px}
+.scene .pnv{flex:1;min-height:0;overflow:hidden}.scene .pni{flex:none;display:block;width:100%;height:auto}
+@keyframes pnzoom{from{width:100%;margin-left:0;margin-top:0}}
+.scene .hkt{display:flex;flex-direction:column;align-items:center;gap:.14em;font-family:Montserrat,'DejaVu Sans',sans-serif;font-weight:800;line-height:1.1;letter-spacing:-.01em;text-align:center;white-space:normal}
+.scene .hkp{text-wrap:balance}
+.scene .hkb{display:inline-block;padding:.06em .34em .14em;border-radius:.16em;color:#fff;font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;transform:rotate(-1.5deg);box-shadow:0 .06em 0 rgba(0,0,0,.14)}
+@keyframes scpopin{from{opacity:0;transform:rotate(-1.5deg) scale(.86)}to{opacity:1;transform:rotate(-1.5deg) scale(1)}}
+.scene .hdr{display:flex;justify-content:space-between;align-items:flex-end}
+.scene .hdk{font-weight:800;font-size:34px;letter-spacing:3px;text-transform:uppercase}
+.scene .hds{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-size:80px;line-height:.9}
+.scene .hds small{font-family:inherit;font-style:normal;font-size:32px;margin-left:8px;opacity:.8}
+.scene .hdt{font-family:Georgia,'DejaVu Serif',serif;line-height:1.1;margin-top:10px;white-space:normal}
+.scene .hdr-rule{display:block;height:5px;margin-top:22px;border-radius:3px;transform-origin:left;width:100%}
+.scene .hdsub{margin-top:18px;font-size:38px;color:#8a9099;white-space:normal}
+/* the quote mark sits right over its text (long 2026-12-07 review 1132.5 "znaczek cytatu powinien być bliżej tekstu": 135 px
+   box under a glyph ~70 px tall left a gap of a text line) */
+.scene .qcm{font-family:Georgia,'DejaVu Serif',serif;font-size:150px;line-height:.6;height:84px}
+/* the mark is drawn by CSS, not a text node: its glyph box (taller than its ink) is no word over the quote's first line */
+.scene .qcm::before{content:'\\201C'}
+.scene .qct{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;line-height:1.18;white-space:normal}
+.scene .qch{background:linear-gradient(var(--qc),var(--qc)) no-repeat 0 88%/0% 38%;padding:0 4px}
+.scene .qcb{margin-top:22px;font-weight:700;font-size:40px;color:#9aa0a8}
+@keyframes scsweep{to{background-size:100% 38%}}
 .scene .sw{position:relative;display:inline-grid;vertical-align:top}
 .scene .sw>*{grid-area:1/1}
 .scene .swf{position:absolute;inset:-4px -12px;border-radius:10px;background:#c6f135}
@@ -1098,7 +1497,7 @@ const EXPLAIN_CSS = `<style>
 .scene .tst.bad{background:rgba(229,72,77,.32);box-shadow:inset 0 0 0 4px #e5484d}
 .scene .tst.ok{background:rgba(62,207,142,.26);box-shadow:inset 0 0 0 4px #3ecf8e}
 .scene .tst.hl{background:rgba(198,241,53,.55)}
-.scene .code .pi{width:auto;height:auto;background:#16181c;border:2px solid #2a2d33;border-radius:18px;overflow:hidden}
+.scene .code .pi{width:auto;min-width:max-content;height:auto;background:#16181c;border:2px solid #2a2d33;border-radius:18px;overflow:hidden}
 .scene .cdh{padding:18px 34px;border-bottom:2px solid #24272c;font-weight:700;font-size:44px;color:#9aa0a8}
 .scene .code .bd{padding:30px 40px 34px;font-family:'DejaVu Sans Mono',monospace;font-size:50px;line-height:1.45;color:#e7e9ec}
 .scene .cdl{position:relative;white-space:pre}
@@ -1113,13 +1512,18 @@ const EXPLAIN_CSS = `<style>
 .scene :is(.flow,.grid,.bars,.timeline,.quiz,.form) .pi{width:auto;height:auto}
 .scene .flow .bd{display:flex;align-items:flex-start;padding:0}.scene .flow .bd.col{flex-direction:column;align-items:center}
 .scene .fst{position:relative;display:flex;flex-direction:column;align-items:center;width:300px;padding:10px 6px 14px;border-radius:22px}
-.scene .fsl{position:absolute;inset:0;border-radius:22px;background:rgba(198,241,53,.5)}
+/* the lit step: a lime line under it, no tile behind it (Kamil 2026-11-23 "tlo zolte jest kompletnie bez sensu napisy wychodza
+   z poza niego": a 50 % lime tile on the dark scene read as olive and the label ran past its sides) */
+.scene .fsl{position:absolute;left:28%;right:28%;bottom:0;height:6px;border-radius:3px;background:#c6f135}
 .scene .fsi{position:relative;display:flex;align-items:center;justify-content:center;width:150px;height:150px;border:4px solid currentColor;border-radius:30%;background:#16181c}
 .scene .fsi svg{width:78px;height:78px;stroke:currentColor;stroke-width:2}
 .scene .fsn{position:absolute;left:-16px;top:-16px;display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:#c6f135;color:#111;font-weight:800;font-size:34px}
 .scene .fsx{position:relative;margin-top:18px;font-weight:700;font-size:46px;line-height:1.15;text-align:center;color:#f1f2f4}
 .scene .fss{position:relative;margin-top:6px;font-size:34px;text-align:center;color:#9aa0a8}
 .scene .fc{position:relative;flex:none;width:130px;height:150px;margin-top:10px}
+.scene .fbk{position:relative;height:150px}
+.scene .fbk .pk{margin:-13px 0 0 -13px}
+.scene .fbt{position:absolute;top:118px;transform:translateX(-50%);white-space:nowrap;font-weight:800;font-size:44px;line-height:1}
 .scene .flow .col .fc{width:150px;height:90px;margin-top:0}
 .scene .fcl{position:absolute;left:8px;right:8px;top:73px;height:5px;border-radius:3px;background:#8b9096;transform-origin:left}
 .scene .flow .col .fcl{left:73px;right:auto;top:6px;bottom:6px;width:5px;height:auto;transform-origin:top}
@@ -1139,7 +1543,10 @@ const EXPLAIN_CSS = `<style>
 .scene .gc{position:relative;display:block;aspect-ratio:1;border-radius:22%;background:#3a3d43;overflow:hidden}
 .scene .gc b{position:absolute;inset:0}
 .scene .bars .bd,.scene .quiz .bd,.scene .form .bd{padding:0}
-.scene .brw{position:relative;display:grid;grid-template-columns:340px 1fr 220px;align-items:center;column-gap:30px;min-height:104px;padding:0 20px;border-radius:14px}
+/* label and value columns at least 340 / 220 px and as wide as their text: a longer label ran under its track and the value
+   wrapped a word a line (long 2026-12-07 review 264.9, "AI przytakuje na stwierdzenia" under the red bar) */
+.scene .brw{position:relative;display:grid;grid-template-columns:minmax(340px,max-content) 1fr minmax(220px,max-content);align-items:center;column-gap:30px;min-height:104px;padding:0 20px;border-radius:14px}
+.scene .bd.nar .brw{grid-template-columns:1fr auto;row-gap:8px;padding:14px 20px}.scene .bd.nar .brl{grid-column:1/-1}
 .scene .brl{position:relative;font-weight:700;font-size:46px;color:#f1f2f4;white-space:nowrap}
 .scene .brt{position:relative;height:40px;border-radius:20px;background:#2a2d33}
 .scene .brf,.scene .brd{position:absolute;left:0;top:0;bottom:0;border-radius:20px;transform-origin:left}
@@ -1177,6 +1584,13 @@ const EXPLAIN_CSS = `<style>
 // marker; a terminal stays dark (it is a real terminal). Only in a scene with the key.
 const PAPER_CSS = `<style>
 .scene.paper{background:#f4f3ee;background-image:none}
+/* paper beside the speaker (long 2026-12-06 stills): the dark see-through board under paper ink made the sub and the
+   outlines dark on dark; the paper look gets a paper board, see-through (Kamil 2026-12-06 on the long DRY: "jak pokazujesz
+   po mojej stronie cos to zaaplikuj przezroczystosc dla okienka"): .76 lets the room show and keeps the ink on light */
+.scene.side.paper .board{background:rgba(244,243,238,.76);border-color:rgba(22,24,29,.10)}
+/* ... and the paper sheet itself (.scene.paper, clipped to the board) must not cover it again: only the board's .76 */
+.scene.side.paper{background-color:transparent}
+.scene.paper.bggrid{background-image:linear-gradient(#e6e5de 1.5px,transparent 1.5px),linear-gradient(90deg,#e6e5de 1.5px,transparent 1.5px);background-size:26px 26px}
 .scene.paper .win .pi,.scene.paper .file .pi,.scene.paper .code .pi,.scene.paper .tbx{background:#fff;border:2px solid #e2e0d8;border-radius:16px;box-shadow:0 14px 40px rgba(40,36,20,.08)}
 .scene.paper .tb{border-bottom-color:#ecebe4;color:#2a2c31}.scene.paper .tb svg{stroke:#6b6f76}
 .scene.paper .rt{color:#1d1f24}.scene.paper .sk{background:#e6e4dc}
@@ -1207,4 +1621,28 @@ const PAPER_CSS = `<style>
 .scene.paper .form .pi{background:#fff;border-color:#e2e0d8;box-shadow:0 14px 40px rgba(40,36,20,.08)}.scene.paper .ffh{border-bottom-color:#ecebe4;color:#16181d}
 .scene.paper .ffl{color:#6b6f76}.scene.paper .ffv{border-color:#e2e0d8;color:#16181d}
 .scene.paper .term .pi{box-shadow:0 14px 40px rgba(40,36,20,.18)}
+</style>`;
+
+// "look": "glow" (Kamil 2026-11-23, drawing engines A + B merged): our underline-lit flow and big labels on a navy gradient with a
+// faint grid; every node a round glowing disc in its own colour (blue, coral, green, violet), arrows dashed and marching in the
+// colour of the node they point to, packets with a halo. A table gets a glass panel. Only in a scene with the key.
+const GLOW_CSS = `<style>
+.scene.glow{background:radial-gradient(120% 90% at 20% 0%,#16306b 0%,#0e1c44 48%,#09122c 100%);background-size:auto}
+.scene.glow::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(140,180,255,.07) 2px,transparent 2px),linear-gradient(90deg,rgba(140,180,255,.07) 2px,transparent 2px);background-size:96px 96px}
+.scene.glow .flow .fst:nth-child(1){--gc:#6ea8fe}.scene.glow .flow .fst:nth-child(3){--gc:#ff8a6b}.scene.glow .flow .fst:nth-child(5){--gc:#3ecf8e}.scene.glow .flow .fst:nth-child(7){--gc:#b58cff}.scene.glow .flow .fst:nth-child(9){--gc:#6ea8fe}
+.scene.glow .flow .fc:nth-child(2){--gc:#ff8a6b}.scene.glow .flow .fc:nth-child(4){--gc:#3ecf8e}.scene.glow .flow .fc:nth-child(6){--gc:#b58cff}.scene.glow .flow .fc:nth-child(8){--gc:#6ea8fe}
+.scene.glow .fsi{color:var(--gc,#6ea8fe)!important;border-radius:50%;border-width:6px;width:168px;height:168px;background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--gc,#6ea8fe) 55%,#0b1633),color-mix(in srgb,var(--gc,#6ea8fe) 22%,#0b1633));box-shadow:0 0 0 16px color-mix(in srgb,var(--gc,#6ea8fe) 14%,transparent),0 0 80px color-mix(in srgb,var(--gc,#6ea8fe) 50%,transparent)}
+.scene.glow .fsi svg{stroke:#fff;stroke-width:2.2}
+.scene.glow .fsn{background:var(--gc,#6ea8fe);color:#0b1633}
+.scene.glow .fsx{text-shadow:0 4px 24px rgba(0,0,0,.45)}
+.scene.glow .fsl{background:var(--gc,#6ea8fe);box-shadow:0 0 22px var(--gc,#6ea8fe)}
+.scene.glow .fcl{height:8px;border-radius:4px;background:repeating-linear-gradient(90deg,var(--gc,#6ea8fe) 0 26px,transparent 26px 46px);background-size:46px 100%;animation-name:scgrow,glowmarch;animation-duration:.3s,.9s;animation-timing-function:cubic-bezier(.215,.61,.355,1),linear;animation-iteration-count:1,infinite;filter:drop-shadow(0 0 10px var(--gc,#6ea8fe))}
+.scene.glow .fcl::after{border-left-color:var(--gc,#6ea8fe);top:-12px;border-width:16px 0 16px 24px;right:-14px}
+.scene.glow .flow .col .fcl{background:repeating-linear-gradient(180deg,var(--gc,#6ea8fe) 0 26px,transparent 26px 46px);background-size:100% 46px}
+.scene.glow .flow .col .fcl::after{border-top-color:var(--gc,#6ea8fe);border-left-color:transparent}
+.scene.glow .fcp{background:#fff;box-shadow:0 0 0 8px color-mix(in srgb,var(--gc,#6ea8fe) 45%,transparent),0 0 34px var(--gc,#6ea8fe)}
+@keyframes glowmarch{to{background-position:46px 0}}
+.scene.glow .tbx,.scene.glow .win .pi,.scene.glow .chip .pi,.scene.glow .steps .pi{background:rgba(14,28,68,.72);border:2px solid rgba(110,168,254,.4);box-shadow:0 0 60px rgba(110,168,254,.16),0 30px 80px rgba(0,0,0,.4)}
+.scene.glow .trw{border-top-color:rgba(110,168,254,.18)}.scene.glow .trw.th{background:rgba(110,168,254,.12)}
+.scene.glow .stamp .pi{background:rgba(9,18,44,.9)}
 </style>`;

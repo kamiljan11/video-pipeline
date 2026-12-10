@@ -45,6 +45,63 @@ class OnScreen(unittest.TestCase):
         self.assertTrue(C.on_screen(5000, 1, 100, None))  # last window runs to the end
 
 
+class Threads(unittest.TestCase):
+    """2026-12-08: windows at ffmpeg's default threads made 13695 tasks in assemble's MemoryMax 28G unit"""
+    def test_window_caps_graph_and_encoder_threads(self):
+        a = C.window_args(["-i", "r.mkv"], [], [0], ["[0:v]null[v0]"], (0, 30), "v0", "", ["-c:v", "x"], "o.mkv", threads=7)
+        self.assertEqual(a[a.index("-filter_complex_threads") + 1], "7")
+        self.assertLess(a.index("-filter_complex_threads"), a.index("-i"))  # a global option, before the inputs
+        self.assertEqual(a[a.index("-threads") + 1], "7")
+        self.assertGreater(a.index("-threads"), a.index("-c:v"))  # the encoder's, after the codec
+        self.assertEqual(a[-1], "o.mkv")
+
+    def test_no_cap_leaves_the_command_as_before(self):
+        a = C.window_args(["-i", "r.mkv"], [], [0], ["[0:v]null[v0]"], (0, 30), "v0", "", ["-c:v", "x"], "o.mkv")
+        self.assertNotIn("-filter_complex_threads", a)
+        self.assertNotIn("-threads", a)
+
+    def test_per_job_shares_the_heavy_budget(self):
+        import cpu_budget
+        self.assertEqual(cpu_budget.per_job(2, cpus=32), 12)   # 32 - 8 reserved, two windows
+        self.assertEqual(cpu_budget.per_job(6, cpus=32), 4)
+        self.assertEqual(cpu_budget.per_job(64, cpus=8), 2)    # never below 2
+        self.assertEqual(cpu_budget.per_job(0, cpus=32), 24)
+
+
+class FitMemory(unittest.TestCase):
+    """2026-12-08: 2 long windows (8-14 GB each) in a MemoryMax 28G unit sat at the cap; oomd took the Claude app"""
+    def test_long_unit_gets_what_fits(self):
+        G = 2**30
+        self.assertEqual(C.fit_memory(2, 28 * G), 1)    # (28 - 4) // 14
+        self.assertEqual(C.fit_memory(4, 64 * G), 4)
+        self.assertEqual(C.fit_memory(4, 40 * G), 2)
+        self.assertEqual(C.fit_memory(3, 16 * G), 1)    # never below 1
+
+    def test_no_cap_or_a_short_scope_keeps_the_wanted_number(self):
+        self.assertEqual(C.fit_memory(2, None), 2)
+        self.assertEqual(C.fit_memory(2, 8 * 2**30), 2)
+
+    def test_reads_the_units_memory_max(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            (root / "user.slice" / "vp-long.service").mkdir(parents=True)
+            (root / "user.slice" / "vp-long.service" / "memory.max").write_text(f"{28 * 2**30}\n")
+            cg = root / "cgroup"; cg.write_text("0::/user.slice/vp-long.service\n")
+            self.assertEqual(C.cgroup_memory_max(str(cg), str(root)), 28 * 2**30)
+            (root / "user.slice" / "vp-long.service" / "memory.max").write_text("max\n")
+            self.assertIsNone(C.cgroup_memory_max(str(cg), str(root)))
+            self.assertIsNone(C.cgroup_memory_max(str(root / "missing"), str(root)))
+
+    def test_a_cap_on_a_parent_counts(self):  # pg-review 2026-12-09 code-3: the leaf said "max" under a capped unit
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t); leaf = root / "user.slice" / "vp-long.service" / "work"; leaf.mkdir(parents=True)
+            (leaf / "memory.max").write_text("max\n")
+            (leaf.parent / "memory.max").write_text(f"{28 * 2**30}\n")
+            (root / "user.slice" / "memory.max").write_text(f"{40 * 2**30}\n")
+            cg = root / "cgroup"; cg.write_text("0::/user.slice/vp-long.service/work\n")
+            self.assertEqual(C.cgroup_memory_max(str(cg), str(root)), 28 * 2**30)  # the tightest on the way up
+
+
 class WindowArgs(unittest.TestCase):
     def setUp(self):
         self.inputs = ["-i", "rough.mkv", *card(10, "a.mov"), *card(300, "b.mov"), "-i", "pip.mkv"]

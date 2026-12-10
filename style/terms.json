@@ -1,0 +1,7 @@
+{
+  "_doc": "Words whisper gets wrong, lower-case form as heard -> the form the captions show (terms.py). Kamil 2026-12-05: 'napisałeś OBSIDIANĘ, a ma być OBSYDIANA' (the app Obsidian, not the stone). Add a row per correction; the key is one word without punctuation.",
+  "obsydianę": "Obsydiana",
+  "obsydianą": "Obsydianem",
+  "obsidianę": "Obsydiana",
+  "obsidiana": "Obsydiana"
+}

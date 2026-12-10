@@ -54,3 +54,53 @@ test('a logo file that is not there stops the render with its name', { skip: noC
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /FAILED gfx end: logo .*missing\.png not found/);
 });
+
+// alpha of the frame's pixel at (x, y) at t (rgba)
+const alphaAt = (mov, t, x, y) => {
+  const raw = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(t), '-i', mov, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'],
+    { maxBuffer: 64 * 1024 * 1024 });
+  return raw[(y * 1080 + x) * 4 + 3];
+};
+
+test('"over_face": the 9:16 end card leaves the top of the frame clear (the face shows), without it the board covers it (NOTES_LOG 149)',
+  { skip: noChrome }, () => {
+    const { r, gfx } = run([{ ...card, id: 'over', canvas: 'v', over_face: true }, { ...card, id: 'board', canvas: 'v' }], false);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(alphaAt(path.join(gfx, 'over.mov'), 1.6, 540, 300) < 30, 'over the face: the top is see-through');
+    assert.ok(alphaAt(path.join(gfx, 'board.mov'), 1.6, 540, 300) > 200, 'the plain card is an opaque board');
+    assert.ok(alphaAt(path.join(gfx, 'over.mov'), 1.6, 540, 1800) > 150, 'the scrim under the words is dark');
+  });
+
+test('"safe_h" outside 300..1700 or not on a 9:16 full web card stops the render by name, before any page is captured', () => {
+  for (const [extra, why] of [[{ canvas: 'v', layout: 'full', safe_h: 200 }, 'below 300'], [{ canvas: 'v', layout: 'split', safe_h: 900 }, 'split'],
+    [{ safe_h: 900 }, '16:9']]) {
+    const { r, gfx } = run([{ id: 'w', type: 'web', dur: 3, url: 'https://example.com/', find: 'x', ...extra }], false);
+    assert.ok(!fs.existsSync(path.join(gfx, 'web')), 'no capture tried');
+    assert.notEqual(r.status, 0, why);
+    assert.match(r.stderr, /"w": safe_h = 300\.\.1700 px, only on a 9:16 full web card/, why);
+  }
+});
+
+// a 9:16 web card opens on its first frame like a scene card (K105, frame sheet 2026-12-06_05-D14-card-switches-v2: the page
+// background faded in over 0.35 s and the window popped in at 0.1 s while the face tile below it was there from frame 0 -> the
+// camera's face showed through the card above the face tile, two faces for 4-5 frames)
+test('a 9:16 web card is drawn on frame 0: no fade-in, no window pop, with or without "no_fade_in"', { skip: noChrome }, async () => {
+  const { keyOf } = await import('../webshot_lib.mjs');
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'webopen-')); made.push(work);
+  const sp = { id: 'w', type: 'web', canvas: 'v', layout: 'split', dur: 4, url: 'https://example.com/a', find: 'quote' };
+  const dir = path.join(work, 'gfx', 'web'); fs.mkdirSync(dir, { recursive: true });
+  const key = keyOf(path.join(work, 'gfx_specs.json'), sp);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=white:s=1290x2400', '-frames:v', '1', path.join(dir, `${key}.png`)]);
+  fs.writeFileSync(path.join(dir, `${key}.json`), JSON.stringify({ kind: 'page', url: sp.url, final_url: sp.url, host: 'example.com', title: 'Example',
+    width: 1290, height: 2400, phone: true, rects: [[200, 900, 800, 57]], text: [[900, 57]], captured: '2026-12-06T00:00:00.000Z' }));
+  const { r, gfx } = render(work, [sp]);
+  assert.equal(r.status, 0, r.stderr);
+  const white = t => {
+    const raw = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(t), '-i', path.join(gfx, 'w.mov'), '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { maxBuffer: 64 * 1024 * 1024 });
+    let n = 0; for (let i = 0; i < raw.length; i += 4) if (raw[i] > 240 && raw[i + 1] > 240 && raw[i + 2] > 240 && raw[i + 3] > 240) n++;
+    return n;
+  };
+  const at0 = white(0), later = white(1.0);
+  assert.ok(later > 200000, `the page window is drawn at 1.0 s (${later} white px)`);
+  assert.ok(at0 > 0.9 * later, `frame 0 already shows the window: ${at0} white px vs ${later} at 1.0 s`);
+});

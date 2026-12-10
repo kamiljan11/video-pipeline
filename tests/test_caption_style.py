@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -52,6 +53,37 @@ class CaptionStyleTest(unittest.TestCase):
         self.assertEqual(second.count("&H8C8C8C&"), 1)  # "działa"
         self.assertNotIn("&H8C8C8C&", third)  # the last word: nothing ahead
         self.assertTrue(third.startswith("Ten model "))  # said words are plain white
+
+    def test_a_line_breaks_after_a_colon_and_never_ends_on_an_opening_quote(self):  # D2 frame check 2026-12-05, 4c8190ed19
+        words = [(1.0, 1.2, " Nie"), (1.3, 1.6, " pisz:"), (1.7, 1.9, ' "Mam'), (2.0, 2.3, " dobry"), (2.4, 2.8, ' plan".'),
+                 (2.9, 3.1, " Nie"), (3.15, 3.3, " to"), (3.35, 3.5, ' "ok"')]
+        (self.d / "rec.cw.json").write_text(json.dumps({"transcription": [
+            {"offsets": {"from": round(a * 1000), "to": round(b * 1000)}, "text": t} for a, b, t in words]}))
+        (self.d / "rec.sil").write_text("silence_start: 0\nsilence_end: 1.0\nsilence_start: 3.6\nsilence_end: 5\n")
+        heads = [ln.replace("{\\c&HFFFFFF&}", "").split("}")[-1] for ln in self.lines(keeps=[[0, 7]], caption_case="as_said")]
+        firsts = {h.split()[0] for h in heads}
+        self.assertIn('"Mam', firsts)  # the quote starts its own line, not the tail of "Nie pisz:"
+        self.assertFalse(any(h.rstrip().endswith('"Mam') for h in heads))
+        self.assertTrue(any('"ok"' in h and h.startswith("Nie") for h in heads))  # a closed quote may end a line
+
+    def test_a_short_quote_is_not_split_over_two_lines(self):  # frame check orch-quote-split-d2 2026-12-05
+        words = [(1.0, 1.2, " Nie"), (1.3, 1.6, " pisz:"), (1.7, 1.9, ' "Mam'), (2.0, 2.3, " świetny"), (2.4, 2.8, ' pomysł",'),
+                 (2.9, 3.1, " prawda?")]
+        (self.d / "rec.cw.json").write_text(json.dumps({"transcription": [
+            {"offsets": {"from": round(a * 1000), "to": round(b * 1000)}, "text": t} for a, b, t in words]}))
+        (self.d / "rec.sil").write_text("silence_start: 0\nsilence_end: 1.0\nsilence_start: 3.6\nsilence_end: 5\n")
+        heads = {re.sub(r"\{[^}]*\}", "", ln) for ln in self.lines(keeps=[[0, 5]], caption_case="as_said")}  # whole lines, no tags
+        self.assertFalse(any(re.search(r'["„«”»]', h) for h in heads), heads)  # 20 characters: too long for one line, the marks go
+        self.assertIn("Mam świetny", heads)
+        self.assertTrue(all(len(h) <= 18 for h in heads), heads)
+
+    def test_a_quote_that_fits_one_line_stays_whole(self):
+        words = [(1.0, 1.2, " Nie"), (1.3, 1.6, " pisz:"), (1.7, 1.9, ' "Mam'), (2.0, 2.3, " dobry"), (2.4, 2.8, ' plan",'), (2.9, 3.1, " prawda?")]
+        (self.d / "rec.cw.json").write_text(json.dumps({"transcription": [
+            {"offsets": {"from": round(a * 1000), "to": round(b * 1000)}, "text": t} for a, b, t in words]}))
+        (self.d / "rec.sil").write_text("silence_start: 0\nsilence_end: 1.0\nsilence_start: 3.6\nsilence_end: 5\n")
+        heads = {re.sub(r"\{[^}]*\}", "", ln) for ln in self.lines(keeps=[[0, 5]], caption_case="as_said")}
+        self.assertIn('"Mam dobry plan"', heads)
 
     def test_pop_only_where_a_line_comes_in(self):
         first, second, third = self.lines(caption_pop=True)

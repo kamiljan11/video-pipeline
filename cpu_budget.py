@@ -20,6 +20,13 @@ def heavy_threads(cpus: int | None = None) -> int:
     return max(MIN_THREADS, total - RESERVED_CORES)
 
 
+def per_job(jobs: int, cpus: int | None = None) -> int:
+    """Threads for each of `jobs` heavy processes run at once (assemble's stage-2 windows, its piece cuts): the heavy
+    budget shared, never below 2. 2026-12-08: windows at ffmpeg's default (a thread per core for the graph and again for
+    the encoder, per window) made 13695 tasks in assemble, the unit hit MemoryMax 28G and oomd took the Claude app."""
+    return max(2, heavy_threads(cpus) // max(1, jobs))
+
+
 def low_priority() -> None:
     """subprocess preexec_fn / in-process call: lower CPU priority of the current process."""
     os.nice(NICE)

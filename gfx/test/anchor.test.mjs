@@ -99,3 +99,21 @@ test('a ring placed by hand coordinates is refused, a ring "on" a piece is not',
   assert.match(r.stdout, /CLASH s: els\[3\] \(ring\) placed by hand at x\/y: give it "on"/);
   assert.match(r.stdout, /CLASH s: els\[2\] \(line\) joins two hand points/);
 });
+
+test('in Chrome: "flow.1" is the second step, not a connector; "fan.1" is the second card (pg-review 2026-12-05, NOTES_LOG 112)', async () => {
+  const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
+  try {
+    const sp = { id: 'f', type: 'scene', dur: 6, look: 'paper', els: [
+      { k: 'flow', id: 'fl', x: 100, y: 100, dir: 'row', steps: [{ text: 'AI' }, { text: 'bramka' }, { text: 'gotowe' }] },
+      { k: 'ring', on: 'fl.1', at: 2 },
+      { k: 'fan', id: 'fan', x: 100, y: 600, w: 520, cards: [{ text: 'testy' }, { text: 'drugie AI' }] },
+      { k: 'ring', on: 'fan.1', at: 2 },
+    ] };
+    await resolveAnchors([sp], opener(browser), esc, icon);
+    const [, step, , card] = sp.els;
+    // steps are 300 px wide with 130 px connectors: step 1 spans x 530..830 from the flow's left (100)
+    // the connector before it spans 400..530; the ring takes the step's content (icon + label) inside 530..830
+    assert.ok(step.x >= 100 + 430 && step.x + step.w <= 100 + 730 && step.w > 140, `the bramka step, not a 130 px connector: ${JSON.stringify(step)}`);
+    assert.ok(card.x > 100 + 520 * 0.3 && card.w > 120, `the second card, on the right half of the fan: ${JSON.stringify(card)}`);
+  } finally { await browser.close(); }
+});

@@ -37,6 +37,14 @@ class SceneTimesTest(unittest.TestCase):
         # before its click; the terminal types from at + 0.5; zoom and read-along steps
         self.assertEqual(t["moves"], [1.0, 2.0, 2.5, 3.0, 4.1, 5.3])
 
+    def test_a_drawing_that_acts_is_not_a_still_panel(self):  # NOTES_LOG 129: cursors were added to pass short.panel_moves
+        els = [{"k": "prop", "id": "p", "at": 1.5, "acts": [{"do": "enter", "from": "left", "at": 1.5}, {"do": "hop", "at": 4.0}], "strike_at": 6.0},
+               {"k": "chat", "id": "c", "msgs": [{"who": "me", "t": "x", "at": 2.5}]}, {"k": "bars", "id": "b", "items": [{"label": "a", "v": 1, "at": 3.2}]},
+               {"k": "cursor", "id": "k", "at": 5.0, "click_at": 5.6}, {"k": "head", "id": "h", "title": "t", "at": 0}]
+        t = gfx_events.scene_times({"type": "scene", "dur": 8, "els": els})
+        self.assertEqual(t["acts"], [1.5, 2.5, 3.2, 4.0, 6.0])  # entrance, message, bar, act, strike; no cursor, nothing at 0
+        self.assertEqual(gfx_events.overlay_fields({"type": "scene", "dur": 8, "els": els}, 10.0)["acts"], [11.5, 12.5, 13.2, 14.0, 16.0])
+
     def test_film_seconds_on_the_overlay_only_what_is_there(self):
         f = gfx_events.overlay_fields(SCENE, 10.0)
         self.assertEqual(f["zooms"], [12.5])
@@ -187,6 +195,14 @@ class CardTimedForTheCutTest(unittest.TestCase):
         edge = [{"in": 100.0, "out": 110.01}, {"in": 110.3, "out": 130.0}]  # a cut edge moved by 10 ms: one sample lands 0.3 s off
         self.assertIsNone(gfx_events.stale(then, then)); self.assertIsNone(gfx_events.stale(then, gfx_events.source_under(edge, 2.0, 20.0)))
         self.assertIsNone(gfx_events.stale(then, then[:10]))  # a shorter card is compared over what both have
+
+
+    def test_a_typed_text_a_tick_turned_x_and_a_growing_word_move_the_panel(self):  # D1 from zero 2026-12-05
+        els = [{"k": "code", "id": "c", "at": 0.0, "lines": ["a" * 13, "b" * 26], "cps": 13, "type_at": 1.0, "mark": [[4.5, 1, "b"]]},
+               {"k": "check", "id": "t", "on": "c", "at": 0.5, "x_at": 2.5}, {"k": "big", "id": "w", "t": "x", "at": 0.2, "verb": "grow", "verb_at": 6.0}]
+        self.assertEqual(gfx_events.drawn_acts(els), [0.2, 0.5, 1.0, 2.1, 2.5, 4.5, 6.0])  # line 2 starts after 13 / 13 s + 0.1
+        untyped = [{**els[0], "type": False}]
+        self.assertEqual(gfx_events.drawn_acts(untyped), [4.5])  # lines that are simply there do not type
 
 
 if __name__ == "__main__":

@@ -958,6 +958,18 @@
    "why": "the cut itself: which pieces of the recording stay (verify_cut.py checks them against the words)"
   },
   {
+   "id": "plan.logos",
+   "kind": "plan",
+   "name": "logos",
+   "owner": "motion-designer",
+   "check": "gate:scene_map.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "official logo file per named product said in the recording (style/names.json); scene_map fails a name with no logo on screen or logo_why (Kamil K11, NOTES_LOG 84)"
+  },
+  {
    "id": "plan.master",
    "kind": "plan",
    "name": "master",
@@ -1006,6 +1018,18 @@
    "why": "the music dips under the voice (sidechain); words_check.py measures the words stay understood"
   },
   {
+   "id": "plan.music_dips",
+   "kind": "plan",
+   "name": "music_dips",
+   "owner": "dzwiekowiec",
+   "check": "gate:words_check.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a local ride on the music over a word the voice leaves quiet; words_check.py sound measures the bed stays 10 dB under it"
+  },
+  {
    "id": "plan.podcast",
    "kind": "plan",
    "name": "podcast",
@@ -1018,16 +1042,52 @@
    "why": "form switch like vertical: two people in one wide shot (ADR-0031); face_track.py hands the EDL to podcast.py (speakers from mouth motion, wide/L/R shots, 9:16 stack), build_edl validates, style/podcast.json holds the shot rules"
   },
   {
+   "id": "plan.color_ref",
+   "kind": "plan",
+   "name": "color_ref",
+   "owner": "operator",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "false turns off color_ref.py (the wall behind the people holds exposure and white balance still, Kamil 2026-11-22 'paleta barw sie zmienia'); on by default when <work>/color_ref.json measured the recording"
+  },
+  {
+   "id": "plan.slow_ok",
+   "kind": "plan",
+   "name": "slow_ok",
+   "owner": "montazysta",
+   "check": "gate:film_check.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "words said slowly on purpose, [{i, word, why}]; swallowed_words skips them only while the word is still at i (NOTES_LOG 120)"
+  },
+  {
    "id": "plan.voice_clean",
    "kind": "plan",
    "name": "voice_clean",
    "owner": "dzwiekowiec",
    "check": "gate:words_check.py",
    "use": {
-    "long": "required",
-    "short": "required"
+    "long": "report",
+    "short": "report"
    },
-   "why": "the voice through DeepFilterNet before the chain (voice_clean.py, Kamil 2026-11-14); words_check.py measures the words stay understood"
+   "why": "the voice through DeepFilterNet before the chain, only for a raw microphone (plan mic_raw; Kamil 2026-12-05 NOTES_LOG 121: the microphone already cleans the voice); words_check.py measures the words stay understood"
+  },
+  {
+   "id": "plan.mic_raw",
+   "kind": "plan",
+   "name": "mic_raw",
+   "owner": "dzwiekowiec",
+   "check": "gate:edl_guard.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "why a recording is a raw microphone; without it edl_guard refuses a cleaning voice chain (NOTES_LOG 121)"
   },
   {
    "id": "plan.music_moods",
@@ -1956,6 +2016,18 @@
    "why": "the content of the card itself (no choice to make: a card of that type has it)"
   },
   {
+   "id": "opt.kicker",
+   "kind": "opt",
+   "name": "kicker",
+   "owner": "motion-designer",
+   "check": "gate:gfx/cards_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "define card: 1-2 word label over the term, like a dictionary entry (Kamil notes 2026-12-07); the content of the card itself"
+  },
+  {
    "id": "opt.text",
    "kind": "opt",
    "name": "text",
@@ -2139,6 +2211,18 @@
    "why": "Kamil note 19: long.meme_review / short.meme_review (fail level) demand it for every meme on screen; no meme, nothing to review"
   },
   {
+   "id": "plan.memes",
+   "kind": "plan",
+   "name": "memes",
+   "owner": "montazysta",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "off unless the plan says true (Kamil 2026-11-23: no memes until the meme base and matching are real); build_edl drops meme cards and prints how many"
+  },
+  {
    "id": "plan.retakes_ok",
    "kind": "plan",
    "name": "retakes_ok",
@@ -2173,6 +2257,18 @@
     "short": "report"
    },
    "why": "two cards meant to share the screen, named as a pair with a reason; unused = one card at a time (build_edl.py stops on any other overlap over 0.5 s)"
+  },
+  {
+   "id": "plan.style_ok",
+   "kind": "plan",
+   "name": "style_ok",
+   "owner": "montazysta",
+   "check": "gate:style_diff.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a metric outside the 90 refs' band waived with the reason (>= 10 chars), e.g. end_state for Kamil's full-screen end card; read by style_diff.py on the render and film_check short.layout_rhythm before it; unused = every metric inside the band"
   },
   {
    "id": "opt.bookend",
@@ -2453,6 +2549,53 @@
     "short": "infra"
    },
    "why": "the EDL whose frames cut the speaker out (behind.py reads spec[\"behind\"][\"edl\"]); set with behind, nothing to choose"
+  },
+  {
+   "id": "pfx.depth",
+   "kind": "pfx",
+   "name": "depth",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "infra"
+   },
+   "why": "a 9:16 big word always draws with depth (K50); the long may ask for it by name"
+  },
+  {
+   "id": "pfx.verb",
+   "kind": "pfx",
+   "name": "verb",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.verb_at",
+   "kind": "pfx",
+   "name": "verb_at",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "when the verb plays (the time of its word), not an effect to choose"
+  },
+  {
+   "id": "pfx.write",
+   "kind": "pfx",
+   "name": "write",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "quote / post write themselves on by default (Kamil 2026-12-06); write: false is an opt-out that scene_check unwritten fails without write_why, not an effect to choose"
   },
   {
    "id": "pfx.anim",
@@ -3455,6 +3598,17 @@
    }
   },
   {
+   "id": "pfx.back",
+   "kind": "pfx",
+   "name": "back",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
    "id": "pfx.fail",
    "kind": "pfx",
    "name": "fail",
@@ -3623,6 +3777,17 @@
    "id": "pfx.reveal",
    "kind": "pfx",
    "name": "reveal",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.unveil",
+   "kind": "pfx",
+   "name": "unveil",
    "owner": "motion-designer",
    "check": "gate:gfx/scene_lib.mjs",
    "use": {
@@ -3848,6 +4013,547 @@
     "short": "report"
    },
    "why": "style/REF-shorts-arjay.md › Gramatyka obrazu 2026-11-16: the thought drawn (process, quantity, comparison, time, choice, state), not written"
+  },
+  {
+   "id": "piece.head",
+   "kind": "piece",
+   "name": "head",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): screen header (kicker, serif title with *accent*, rule, stat), arjay house-style 8"
+  },
+  {
+   "id": "piece.panel",
+   "kind": "piece",
+   "name": "panel",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_visual",
+    "short": "short.scene_visual"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): real screenshot on a white card (proof), crop/crop_at zoom onto the detail"
+  },
+  {
+   "id": "piece.post",
+   "kind": "piece",
+   "name": "post",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_visual",
+    "short": "short.scene_visual"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): post / pinned comment / Follow button as the viewer knows it"
+  },
+  {
+   "id": "piece.quote",
+   "kind": "piece",
+   "name": "quote",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_visual",
+    "short": "short.scene_visual"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "ADR-0035 / house-style: quote card with the source and a swept part"
+  },
+  {
+   "id": "bg.grid",
+   "kind": "bg",
+   "name": "grid",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): fine 26 px grid on paper (house-style 1b)"
+  },
+  {
+   "id": "bg.flow",
+   "kind": "bg",
+   "name": "flow",
+   "owner": "motion-designer",
+   "check": "gate:accepted.py",
+   "use": {
+    "long": "report",
+    "short": "required"
+   },
+   "why": "Kamil 2026-12-05 NOTES_LOG 111: subtle moving background like kamiljan.com (grid + aurora + sliding waves), more dopamine, not distracting"
+  },
+  {
+   "id": "plan.scene_map",
+   "kind": "plan",
+   "name": "scene_map",
+   "owner": "motion-designer",
+   "check": "gate:scene_map.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "Kamil 2026-12-04 'realnie sluchal i rysowal do tego co mowil': thoughts of the film -> shape -> pieces, held by scene_map.py (observe, not yet in film_check)"
+  },
+  {
+   "id": "pfx.by",
+   "kind": "pfx",
+   "name": "by",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.handle",
+   "kind": "pfx",
+   "name": "handle",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.img",
+   "kind": "pfx",
+   "name": "img",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.kicker",
+   "kind": "pfx",
+   "name": "kicker",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.likes",
+   "kind": "pfx",
+   "name": "likes",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.stat",
+   "kind": "pfx",
+   "name": "stat",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.stat_sub",
+   "kind": "pfx",
+   "name": "stat_sub",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.crop",
+   "kind": "pfx",
+   "name": "crop",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_beat",
+    "short": "short.scene_beat"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): panel shows only a detail of the screenshot, enlarged"
+  },
+  {
+   "id": "pfx.crop_at",
+   "kind": "pfx",
+   "name": "crop_at",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_beat",
+    "short": "short.scene_beat"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): the zoom from the whole page onto the detail, on the word"
+  },
+  {
+   "id": "pfx.edge",
+   "kind": "pfx",
+   "name": "edge",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_beat",
+    "short": "short.scene_beat"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): accent frame on a panel"
+  },
+  {
+   "id": "pfx.follow_at",
+   "kind": "pfx",
+   "name": "follow_at",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_beat",
+    "short": "short.scene_beat"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): Follow turns into Following on the word"
+  },
+  {
+   "id": "pfx.sweep_at",
+   "kind": "pfx",
+   "name": "sweep_at",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.scene_beat",
+    "short": "short.scene_beat"
+   },
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "house-style.md 2026-12-01 (measured on the reference Shorts): marker sweep over the *part* of a quote or post on the word"
+  },
+  {
+   "id": "piece.prop",
+   "kind": "piece",
+   "name": "prop",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "plan.sfx_density",
+   "kind": "plan",
+   "name": "sfx_density",
+   "owner": "dzwiekowiec",
+   "check": "gate:music/make_beds.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "plan.zoom_on_split",
+   "kind": "plan",
+   "name": "zoom_on_split",
+   "owner": "montazysta",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "opt.colors",
+   "kind": "opt",
+   "name": "colors",
+   "owner": "motion-designer",
+   "check": "gate:gfx/guru_rig.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "opt.poses",
+   "kind": "opt",
+   "name": "poses",
+   "owner": "motion-designer",
+   "check": "gate:gfx/guru_rig.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.acts",
+   "kind": "pfx",
+   "name": "acts",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.idle",
+   "kind": "pfx",
+   "name": "idle",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.over",
+   "kind": "pfx",
+   "name": "over",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.src",
+   "kind": "pfx",
+   "name": "src",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "pfx.svg",
+   "kind": "pfx",
+   "name": "svg",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "opt.breakout",
+   "kind": "opt",
+   "name": "breakout",
+   "owner": "montazysta",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "plan.caption_level",
+   "kind": "plan",
+   "name": "caption_level",
+   "owner": "montazysta",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "opt.safe_h",
+   "kind": "opt",
+   "name": "safe_h",
+   "owner": "motion-designer",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "opt.caption_band",
+   "kind": "opt",
+   "name": "caption_band",
+   "owner": "motion-designer",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
+   "id": "piece.fan",
+   "kind": "piece",
+   "name": "fan",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "clone test 2026-12-05 (morenicksaraev1): numbered option cards dealt one by one; NOTES_LOG 105"
+  },
+  {
+   "id": "plan.music_engine",
+   "kind": "plan",
+   "name": "music_engine",
+   "owner": "dzwiekowiec",
+   "check": "gate:music/ace_bed.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "ADR-0039: ACE-Step bed per film, synth fallback; NOTES_LOG 103"
+  },
+  {
+   "id": "pfx.cards",
+   "kind": "pfx",
+   "name": "cards",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.tilt",
+   "kind": "pfx",
+   "name": "tilt",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "what the piece shows or where it sits (its content), not an effect to choose"
+  },
+  {
+   "id": "pfx.flip",
+   "kind": "pfx",
+   "name": "flip",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "fan cards dealt face down and turned on their word (NOTES_LOG 109)"
+  },
+  {
+   "id": "plan.hook_title",
+   "kind": "plan",
+   "name": "hook_title",
+   "owner": "producent-shortow",
+   "check": "gate:accepted.py",
+   "use": {
+    "long": "never",
+    "short": "required"
+   },
+   "why": "Kamil 2026-12-05 (NOTES_LOG 128): the short's title is drawn in the first card like the refs; the default \"box\" (black caption box) does not count",
+   "want": [
+    "card"
+   ]
+  },
+  {
+   "id": "pfx.hook",
+   "kind": "pfx",
+   "name": "hook",
+   "owner": "motion-designer",
+   "check": "gate:accepted.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "NOTES_LOG 128: a head with \"hook\": true is the drawn title of a short (sans lines, the *part* on a tilted block); accepted.py r_drawn_title wants it in the first card"
+  },
+  {
+   "id": "plan.mid_sentence_ok",
+   "kind": "plan",
+   "name": "mid_sentence_ok",
+   "owner": "montazysta",
+   "check": "gate:accepted.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "the reason a keep may start inside a sentence (accepted r_sentence_start, NOTES_LOG 135), not an effect to choose"
+  },
+  {
+   "id": "plan.motif_exempt",
+   "kind": "plan",
+   "name": "motif_exempt",
+   "owner": "producent-shortow",
+   "check": "gate:film_check.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "the reason a short may draw the robot on more than half of its scenes (short.motif_share, NOTES_LOG 137)"
+  },
+  {
+   "id": "pfx.can",
+   "kind": "pfx",
+   "name": "can",
+   "owner": "motion-designer",
+   "check": "gate:gfx/prop_acts.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a prop's own moving part (a scale tips, a tag swings: Kamil 2026-12-05 animate by nature); scene_check stiffDrawings"
+  },
+  {
+   "id": "opt.over_face",
+   "kind": "opt",
+   "name": "over_face",
+   "owner": "producent-shortow",
+   "check": "gate:accepted.py",
+   "use": {
+    "long": "never",
+    "short": "required"
+   },
+   "why": "NOTES_LOG 149 / K102 (orch-reopen-black-end-card): the 9:16 end card lies over the last face frame as the ref shorts end; accepted r_end_card stops a 9:16 end card without it; the long keeps its 16:9 board"
   }
  ]
 }

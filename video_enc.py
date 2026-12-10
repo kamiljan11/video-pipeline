@@ -25,6 +25,8 @@ from pathlib import Path
 
 RENDER_NODE = "/dev/dri/renderD128"
 VAAPI_QP = 16  # the lowest QP step that measured >= libx264 crf 18 (see above)
+# 2026-12-08 "VAAPI QP 16 gave 131 doubled frames": the phone's, not the encoder's (ADR-0048: on the repaired recording 0;
+# VAAPI only shows the phone's near copies as exact ones). ingest_check.py keeps such recordings out
 
 
 @dataclass(frozen=True)
@@ -36,7 +38,11 @@ class Encoder:
 
 
 def x264(proxy: bool) -> Encoder:
-    preset = ["-preset", "ultrafast", "-crf", "30"] if proxy else ["-preset", "medium", "-crf", "18"]
+    # a preview at crf 18, not 30 (U12, eed4aa0; assemble.py SEG_ENC note): at crf 30 every keyframe pulses (2.80x > the
+    # smooth_check 1.8x bar); 18fb6d2 brought crf 30 back and the long dry of 2026-12-06 failed smooth_check at 3.03x.
+    # crf 16: the redrawn long dry (vp-long-dry9) still read 1.81x at crf 18; on its chunk 003 re-encoded: crf 18 1.62x,
+    # crf 16 1.55x, crf 14 1.51x (veryfast 18 1.73x, ipratio no change), so 16 = under the bar at +~20 % size
+    preset = ["-preset", "ultrafast", "-crf", "16"] if proxy else ["-preset", "medium", "-crf", "18"]
     return Encoder("x264", [], "", ["-c:v", "libx264", *preset, "-pix_fmt", "yuv420p"])
 
 

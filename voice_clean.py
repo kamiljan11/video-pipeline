@@ -20,7 +20,11 @@ import tempfile
 from pathlib import Path
 
 DEFAULT_BIN = Path.home() / ".local/share/vp-voice/dfn/deep-filter"
-CHAIN = "highpass=f=70,loudnorm=I=-14:TP=-1.0:LRA=9"  # assemble.py's default voice chain behind DeepFilterNet
+CHAIN = "highpass=f=70,loudnorm=I=-14:TP=-1.0:LRA=9"  # assemble.py's default voice chain (loudness only), also behind DeepFilterNet
+# Kamil 2026-12-05 (NOTES_LOG 121): "mikrofon już ma usuwanie szumów, boostowanie jakości daje efekt odwrotny". Measured
+# 2026-11-14 (above): the raw microphone scored best (3.80 / 3.74), every cleaner lowered it. So a voice is not cleaned,
+# compressed or equalised unless the EDL says the microphone was raw ("mic_raw": the reason, edl_guard checks it).
+ENHANCE = frozenset({"afftdn", "anlmdn", "acompressor", "agate", "deesser", "dynaudnorm", "equalizer"})
 # The rough cut's sound has small holes between its pieces (each piece's sound ends a fraction of a ms before the next
 # one's timestamp). A wav has no timestamps: written as it comes, the holes close and the voice runs ahead of the picture,
 # more with every cut. Whole long 2026-11-14, 338 pieces: the wav 37 ms shorter than the track, lip_check "voice before

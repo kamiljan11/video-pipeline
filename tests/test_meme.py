@@ -38,7 +38,7 @@ class BuildEdlMemeTest(unittest.TestCase):
     def build(self, spec: dict, **extra):
         (self.d / "specs.json").write_text(json.dumps([{"id": "m1", "type": "meme", "dur": 2.0, "meme": "drake", **spec}]))
         plan = {"words": "rec.cw.json", "sil": "rec.sil", "src": "rec.mp4", "keeps": [[0, 1]], "edl_out": "edl.json", "vertical": True,
-                "gfx": [{"id": "m1", "word": 1}], "gfx_specs": "specs.json", "gfx_dir": str(self.d), **extra}
+                "gfx": [{"id": "m1", "word": 1}], "gfx_specs": "specs.json", "gfx_dir": str(self.d), "memes": True, **extra}
         (self.d / "plan.json").write_text(json.dumps(plan))
         return subprocess.run([sys.executable, str(ROOT / "build_edl.py"), "plan.json"], cwd=self.d, capture_output=True, text=True, check=False)
 
@@ -46,6 +46,18 @@ class BuildEdlMemeTest(unittest.TestCase):
         r = self.build(spec, **extra)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads((self.d / "edl.json").read_text())["overlays"][0]
+
+    def test_memes_are_off_unless_the_plan_asks(self):  # Kamil 2026-11-23 "nie uzywaj memow bo nie umiesz ... w innych filmach"
+        r = self.build({}, memes=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("meme card(s) left out: m1", r.stderr)
+        self.assertEqual(json.loads((self.d / "edl.json").read_text()).get("overlays", []), [])
+        self.assertNotEqual(self.build({}, memes="yes").returncode, 0)
+
+    def test_a_long_burns_no_captions(self):  # Kamil 2026-11-23 "napisy ciagle na longu nikt tak nie robi"
+        r = self.build({}, vertical=False, ass_out="subs.ass")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("burned captions are for a short", r.stderr)
 
     def test_a_meme_is_split_by_default_and_full_on_request(self):
         o = self.overlay({"canvas": "v"})

@@ -65,6 +65,32 @@ def _cam_moves(cam: Any) -> list[float]:
     return out
 
 
+def drawn_acts(els: list[dict], skip: frozenset = frozenset()) -> list[float]:
+    """card seconds at which the drawing itself moves: a prop act (enter, hop, move, strike, shake, its own part act), a piece
+    that comes in after the card started, a chat message, a bar, a strike. Kamil 2026-12-05 ("myszki się bugują przy każdym
+    przyciśnięciu"): short.panel_moves counted only the camera, a cursor and typing, so cursors were added to still cards to
+    pass it (19 in one short); a drawing that acts is not a still panel (NOTES_LOG 129). skip: acts not counted (film_check
+    GESTURES when a pulse or hop must not count as a change, 2026-12-06)"""
+    out: list[float] = []
+    for e in els:
+        if e.get("k") == "cursor": continue  # a cursor is a "move" already
+        at = piece_at(e)
+        if at > 0: out.append(at)
+        out += [t for a in e.get("acts") or [] if isinstance(a, dict) and a.get("do") not in skip and (t := _num(a.get("at"))) is not None]
+        out += [t for k in ("msgs", "items") for m in e.get(k) or [] if isinstance(m, dict) and (t := _num(m.get("at"))) is not None]
+        # a tick that turns into an X, a big word that grows, a typed text (each line as it starts, each marker): the picture
+        # changes with no cursor (D1 from zero 2026-12-05: a 9 s typed command counted as a still panel)
+        out += [t for k in ("strike_at", "x_at", "verb_at") if (t := _num(e.get(k))) is not None]
+        if e.get("k") == "code" and isinstance(e.get("lines"), list):
+            out += [t for m in e.get("mark") or [] if isinstance(m, list) and m and (t := _num(m[0])) is not None]
+            if e.get("type") is not False:  # gfx/scene_lib.mjs code: a line takes len / cps s, then "step" (0.1 s) to the next
+                t, cps = _num(e.get("type_at")), _num(e.get("cps")) or 40.0
+                t = at + 0.3 if t is None else t
+                for line in e["lines"]:
+                    out.append(t); t += max(len(str(line)) / cps, 0.05) + (_num(e.get("step")) or 0.1)
+    return sorted(set(out))
+
+
 def scene_times(sp: dict) -> dict[str, list]:
     """card seconds of a scene's inner events: {"zooms", "moves", "read_along", "items"}"""
     dur = _num(sp.get("dur")) or 0.0
@@ -86,7 +112,7 @@ def scene_times(sp: dict) -> dict[str, list]:
         end = min([dur] + [t for k in ("gone", "out_at") if (t := _num(e.get(k))) is not None])
         items.append((n, piece_at(e), end))
     return {"zooms": zooms, "read_along": read, "items": [[a, b] for _, a, b in sorted(items)],
-            "moves": sorted(set(_cam_moves(sp.get("cam")) + zooms + cursor + typing + read))}
+            "moves": sorted(set(_cam_moves(sp.get("cam")) + zooms + cursor + typing + read)), "acts": drawn_acts(els)}
 
 
 def card_times(sp: dict) -> dict[str, list]:
@@ -94,8 +120,8 @@ def card_times(sp: dict) -> dict[str, list]:
     if sp.get("type") == "scene": return scene_times(sp)
     if sp.get("type") == "web":  # the quote lines marked as said (render.mjs web, webshot_lib markTimes)
         read = [t for v in sp.get("read_along") or [] if (t := _num(v)) is not None]
-        return {"zooms": [], "read_along": read, "items": [], "moves": read}
-    return {"zooms": [], "read_along": [], "items": [], "moves": []}
+        return {"zooms": [], "read_along": read, "items": [], "moves": read, "acts": []}
+    return {"zooms": [], "read_along": [], "items": [], "moves": [], "acts": []}
 
 
 def overlay_fields(sp: dict, at: float) -> dict[str, list]:

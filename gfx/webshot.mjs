@@ -8,7 +8,7 @@
 import { chromium } from 'playwright-core';
 import fs from 'fs'; import https from 'https'; import path from 'path'; import { execFile } from 'child_process';
 import { pathToFileURL } from 'url'; import { promisify } from 'util';
-import { viewOf, BEFORE, AFTER, PER_CARD, checkUrl, allowedRequest, blockedIp, findQuote, lines, keyOf, ownImg, pdfWords } from './webshot_lib.mjs';
+import { viewOf, BEFORE, AFTER, PER_CARD, checkUrl, allowedRequest, blockedIp, findQuote, lines, textBands, keyOf, ownImg, pdfWords } from './webshot_lib.mjs';
 import { guardedLookup, startGuardProxy, chromeArgs, chromeProxy } from './netguard.mjs';
 import { isMain } from './cli.mjs';
 
@@ -144,10 +144,20 @@ export async function capture(specFile, outDir, opts = {}) {
       const qy = Math.min(...rects.map(r => r[1])), y0 = Math.max(0, Math.floor(qy - BEFORE)), y1 = Math.min(docH, Math.ceil(qy + AFTER));
       if (job.dead) throw new Error('karta przerwana');
       await pg.screenshot({ path: path.join(dir, `${key}.png`), fullPage: true, clip: { x: 0, y: y0, width: VIEW.width, height: Math.max(VIEW.height, y1 - y0) } });
+      // every line of visible text in the shot (webshot_lib motion: the scroll never stops in the middle of one)
+      const text = await pg.evaluate(([y0, y1]) => {
+        const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode());) {
+          if (!n.textContent.trim()) continue;
+          const r = document.createRange(); r.selectNodeContents(n);
+          for (const c of r.getClientRects()) { const y = c.top + scrollY; if (c.width > 0 && c.height > 0 && y + c.height > y0 && y < y1) out.push([y, c.height]); }
+        }
+        return out;
+      }, [y0, y1]);
       const [width, height] = await size(job, path.join(dir, `${key}.png`));
       const k = width / VIEW.width, final = new URL(pg.url());
       return save(job, key, { kind: 'page', url: sp.url, final_url: final.href, host: final.hostname, title: (await pg.title()).trim(), width, height, phone: sp.canvas === 'v',
-        rects: lines(rects.map(([x, y, w, h]) => [x * k, (y - y0) * k, w * k, h * k])) });
+        rects: lines(rects.map(([x, y, w, h]) => [x * k, (y - y0) * k, w * k, h * k])), text: textBands(text.map(([y, h]) => [(y - y0) * k, h * k])) });
     } finally {
       await ctx.close().catch(() => {});  // already gone when the card ran out of time
     }

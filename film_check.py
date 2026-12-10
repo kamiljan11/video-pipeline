@@ -12,12 +12,17 @@ Outputs (story.json, clips.json, posts.json) come from the editorial team, team/
 """
 from __future__ import annotations
 
+import bisect
 import datetime
+import hashlib
+import importlib
 import inspect
 import itertools
 import json
+import math
 import os
 import re
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -31,13 +36,18 @@ import gfx_events  # when a piece comes in inside a scene (prompt_shown_at)
 import gfx_types  # next to this script: which card types are a separate screen
 import hook_check  # the 6 hook killers
 import ig_check  # the Instagram carousels and Reel captions (round 2 IG1-IG6)
+import kind as content_kind  # one person or two: which rule set (content_kind.py)
 import manifest  # which pipeline commit made each film and material
+import meme_ledger  # which meme templates the last films showed
 import post_check  # the LinkedIn post graphic alone (OCR) and the text habits
+import publish_check  # the publish step after the upload, proven in <out>/publish.json
 import research_gate  # research for thumbnails must be in them
 import retakes  # the same words said twice: a retake the cut kept (also retake_check.py on the cut itself)
+import scene_map as scene_map_check  # the drawing held to the thoughts it draws
 import thumb_check  # the long thumbnails as the feed shows them
 import timeline  # film time of a source time: the one place (frame-exact pieces)
 import title_check  # the A/B/C titles of the long
+import transcript_check  # a long cuts only what the recording's audio proves is a mistake
 import waivers  # Kamil's own words for a rule he set aside (short end_card)
 
 ROOT = Path(__file__).resolve().parent
@@ -65,6 +75,8 @@ def load(p: Path, what: str):
 
 
 TEXT_CARDS = ("kw", "lower", "maxim", "cta")  # words only: a sticker or meme carries a picture (judged in content_review)
+# = gfx/cards_lib.mjs LOOK_TYPES: the text cards a long draws on paper (long.card_look)
+LOOK_TYPES = ("kw", "count", "lower", "cta", "end", "chap")
 # "on", "owner", "extends": piece / film / scene ids (a camera stop "on": ["au"]), not words: a new camera is not a new text (2026-11-08)
 TEXT_SKIP_KEYS = {"id", "type", "file", "icon", "bg", "tone", "anim", "k", "src", "url", "photo", "layout", "who", "mark", "head", "font",
                   "on", "owner", "extends", "from", "to"}  # "from"/"to": a line or cursor attached to piece ids (gfx/anchor_lib.mjs)
@@ -117,6 +129,28 @@ def review_problems(f: Path, specs: dict, how: str) -> list[str]:
         elif r.get("verdict") != "ok": bad.append(f"{i} judged {r.get('verdict')!r}: {r.get('why', '')[:60]}")
         elif len(str(r.get("why", "")).strip()) < SKIP_MIN: bad.append(f"{i} ok without a reason")
     return bad
+
+
+STANDALONE_KEY = "__standalone__"  # content_review_<short>.json: the whole short read by a stranger (NOTES_LOG 55)
+STANDALONE_FIELDS = ("hook", "thought", "payoff", "why", "reader")
+
+
+def spoken_hash(text: str) -> str:
+    """the key of the stranger's read: a cut that keeps other words must be read again"""
+    import hashlib
+    return hashlib.sha256(" ".join(text.split()).encode()).hexdigest()[:16]
+
+
+def standalone_problem(r, h: str) -> str:
+    """the stranger's read of a whole short (content_review.py): "" when it holds, else what is missing. The reader sees only
+    the words of the cut (no plan, no long film) and names the hook, the one complete thought and the payoff in their own
+    words; "ok" with a field shorter than SKIP_MIN is not a read. "reader" names who read it (a fresh-context subagent given
+    only content_review_<short>.md, RUNBOOK); the gate proves a named read of this exact cut, not the reader's independence"""
+    if not isinstance(r, dict): return f"not read as a stranger ({STANDALONE_KEY} in content_review)"
+    if r.get("hash") != h: return "the cut changed after the stranger's read"
+    if r.get("verdict") != "ok": return f"the stranger judged it {r.get('verdict')!r}: {str(r.get('why', ''))[:60]}"
+    thin = [k for k in STANDALONE_FIELDS if len(str(r.get(k, "")).strip()) < SKIP_MIN]
+    return f"read without {', '.join(thin)}" if thin else ""
 
 
 THUMB_TEXT = ("big", "sub", "tag")
@@ -177,6 +211,9 @@ def punches(edl: dict) -> list[float]:
     out = []
     for s, acc in zip(edl["segments"], timeline.starts(edl["segments"], exact(edl)), strict=True):
         z = s.get("zoom")
+        if isinstance(z, dict) and z.get("keys"):  # keyed moves (beat grammar, podcast word punches): every quick push in
+            out += [acc + t0 for (t0, v0), (t1, v1) in itertools.pairwise(z["keys"]) if v1 > v0 + 0.05 and t1 - t0 <= 1.0]
+            continue
         # inside the piece, or a fast punch right on its cut (build_edl emph on a word that opens the piece: t0 = 0,
         # 0.3 s; 2026-11-08 s09 counted 1 of its 3 punches); a slow drift over the whole piece is not a punch
         if isinstance(z, dict) and z.get("b", 0) > z.get("a", 0) + 0.1 and (
@@ -198,7 +235,7 @@ def zoom_steps(edl: dict) -> list[float]:
 
 
 NOT_READ = {"id", "type", "icon", "tone", "k", "bg", "anim", "file", "owner", "layout", "cam", "img", "src", "sfx", "font", "mark",
-            "edl", "words", "behind", "hl", "acc", "theme", "logo", "url", "shot", "meme", "canvas", "side", "on", "from", "to", "icons"}  # not read text
+            "edl", "words", "behind", "hl", "acc", "theme", "logo", "url", "shot", "meme", "canvas", "side", "on", "from", "to", "icons", "bookend"}  # not read text
 
 
 def read_words(spec) -> int:
@@ -217,10 +254,25 @@ def reading_need(sp: dict, per_word=1.2, head_words=4, per_more=0.35, minimum=2.
     rest: Negacz's 1.5 s a word holds for his 3-word cards, a long line is read at about 3 words a second); a picture card
     (scene drawn piece by piece, web shot, slide: narrated, looked at rather than read) scene_min. Reference: Negacz text
     cards 1.5 s a word (n 92), drawn scenes 23 s median (n 101), style/REF-long-negacz.md L3, L4. The plan builder uses it too"""
-    if sp.get("type") in ("scene", "web", "slide") or sp.get("drawn") is True: return scene_min  # "drawn": a card written
-    # word by word on the spoken words (film 2 shorts' paper cards, 2026-11-15), looked at like a scene, not read at once
+    if sp.get("type") in ("scene", "web", "slide") or sp.get("drawn") is True:  # "drawn": a card written word by word on
+        return max(scene_min, typed_need(sp))  # the spoken words (film 2 shorts' paper cards, 2026-11-15), looked at like a scene
     n = read_words(sp)
-    return max(minimum, per_word * min(n, head_words) + per_more * max(n - head_words, 0))
+    return max(minimum, per_word * min(n, head_words) + per_more * max(n - head_words, 0), typed_need(sp))
+
+
+MAXIM_CHAR_MAX = 0.045  # = gfx/maxim_lib.mjs CHAR_MAX (tests/test_maxim_typed_hold.py checks both match)
+TYPED_READ = 1.5  # s the finished sentence stays after its last letter (Kamil 24.11 dry8 23:16: "napis nie dokonczyl sie pisac a juz zniknal")
+
+
+def typed_need(sp: dict) -> float:
+    """a maxim typed on the spoken words ("at" = start of each word): the card must outlive its last letter by TYPED_READ s,
+    else it is gone mid-word (maxim_lib wordTimes squeezes late words into the last 0.3 s). 0 for any other card"""
+    at = sp.get("at")
+    words = [t.replace("*", "") for t in str(sp.get("text", "")).split() if t.strip("*")]  # = maxim_lib maximWords
+    if sp.get("type") != "maxim" or not isinstance(at, list) or not at or len(at) != len(words): return 0.0
+    times = [float(x) for x in at if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)]
+    if len(times) != len(at): return 0.0  # maxim_lib wordTimes then types at an even pace and leaves 40 % of the card to read
+    return round(max(times) + MAXIM_CHAR_MAX * len(words[-1]) + TYPED_READ, 2)
 
 UNTIMED = ("lower", "end", "chap")  # cards held to their own length, not to a reading time (screen_grammar uses the same)
 
@@ -233,6 +285,15 @@ def full_spans(edl: dict, specs: dict) -> list[tuple[float, float]]:
         if spans and a <= spans[-1][1] + 0.05: spans[-1][1] = max(spans[-1][1], b)  # back to back = one screen (frame rounding)
         else: spans.append([a, b])
     return [(a, b) for a, b in spans]
+
+
+def merge_spans(spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """the union of [a, b) spans, sorted and without overlaps (a second under two cards counts once)"""
+    out: list[tuple[float, float]] = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1]: out[-1] = (out[-1][0], max(out[-1][1], b))
+        elif b > a: out.append((a, b))
+    return out
 
 
 def cover_spans(edl: dict) -> list[tuple[float, float]]:
@@ -258,7 +319,7 @@ def covered(spans: list[tuple[float, float]], end: float) -> float:
 
 def max_gap(edl: dict, end: float) -> float:
     """longest stretch of the film with no card on screen, no punch-in, no b-roll and no framing jump"""
-    moves = [t for o in edl.get("overlays", []) for t in o.get("moves", [])]  # round 2 S14: motion inside a panel (camera, cursor, typing)
+    moves = [t for o in edl.get("overlays", []) for k in ("moves", "acts") for t in o.get(k, [])]  # round 2 S14: motion inside a panel (camera, cursor, typing, the drawing acting)
     spans = cover_spans(edl) + [(t, t) for t in punches(edl) + zoom_steps(edl) + moves]
     gap, t = 0.0, 0.0
     for a, b in sorted(spans):
@@ -291,6 +352,15 @@ def meme_roles_problems(cid: str, sp: dict, roles) -> list[str]:
         return [f'{cid}: "roles" = {len(want)} lines, how each text plays its role: ' + " / ".join(want)]
     return []
 
+
+SWALLOW_MIN_S, SWALLOW_PER_LETTER = 1.2, 0.25  # swallowed_words: a kept word this long hides retakes (NOTES_LOG 120)
+
+
+# gfx/prop_acts.mjs LAZY: a gesture of the whole picture, not the thing doing what it does (scene_beat; scene_check lazyMotion)
+GESTURES = frozenset({"hop", "shake", "spin"})
+# long.layout_balance (film_check Film.layout_balance): share bands of the long's three states, whole film / each third
+LAYOUT_BANDS = {"face": (0.15, 0.30), "screen": (0.25, 0.50), "beside": (0.30, 0.55)}
+LAYOUT_THIRD = {"face": (0.05, 0.45), "screen": (0.10, 0.65), "beside": (0.15, 0.70)}
 
 class Film:
     def __init__(self, work: Path, name: str):
@@ -330,6 +400,13 @@ class Film:
 
     # ---- metrics: name -> value (number, bool or a (bool, detail) pair) ----
     def story_parts(self): return len(self.parts())
+
+    def cuts_heard(self):
+        """every long cut of >= transcript_check.MIN_WORDS words is heard in the recording: the words are the audio and a
+        "retake" is said again in the kept words (Kamil 2026-12-06: only fails and repeats go, never content)"""
+        if self.vertical: return True, "shorts are cut for length"
+        bad = transcript_check.check(self.work, self.plan)
+        return not bad, "; ".join(bad[:4])
 
     def parts_with_chap_at_start(self):
         chaps = [o["at"] for o in self.ovs if self.typ(o) == "chap"]
@@ -379,6 +456,133 @@ class Film:
         on_face = [t for t in punches(self.edl) if not any(a <= t < b for a, b in spans)]  # a canvas zoom inside a card is not one
         return round(len(on_face) / (face / 60), 2), ""
     def behind_cards(self): return sum(1 for o in self.ovs if "behind" in self.specs.get(o["id"], {}))
+
+    def behind_spread(self, every_s: float = 180.0, max_gap_s: float = 300.0):
+        """words behind the speaker all through the long (Kamil 2026-12-06 "bramka przestala pilnowac tych napisow za glowa
+        tylko jeden sie pojawia": 3 cards in 31 min passed ">= 2"): one card per every_s of film, no stretch longer than
+        max_gap_s without one, counted from the film's start and up to its end"""
+        # no off switch here either (pg-review r3 data-1): a "long.behind" skip waived this no_skip gate and showed OK
+        at = sorted(o["at"] for o in self.ovs if "behind" in self.specs.get(o["id"], {}))
+        need = math.ceil(self.len / every_s)
+        gaps = [b - a for a, b in itertools.pairwise([0.0, *at, self.len])]
+        worst = max(gaps) if gaps else self.len
+        ok = len(at) >= need and worst <= max_gap_s
+        return ok, f"{len(at)} behind cards (want >= {need}, one per {every_s:g} s), longest stretch without one {worst:.0f} s (want <= {max_gap_s:g})"
+
+    # Kamil 2026-12-06 "bramka musi pilnowac % ... ile czasu jest dany typ ekranu ... 1. tylko my nic nie ma 2. pokazujemy ekran
+    # 3. my plus rzeczy do okola nas": the share of each of the long's three states, whole film and each third. Bands from the
+    # data we have: bare face 18-26 % of a lesson (course study CCC) and p50 21 % in 90 ref shorts; a separate screen <= 50 %
+    # (Kamil 5.11, Negacz 65 % too much) and ref graphic p50 28 %; beside him = ref split p50 46 %
+
+    def layout_states(self, a: float, b: float) -> dict[str, float]:
+        """share of [a, b) film seconds in each state: screen = a separate full screen, face = nothing on him, the rest beside"""
+        span = max(b - a, 1e-9)
+        cut = lambda spans: sum(max(0.0, min(y, b) - max(x, a)) for x, y in spans)
+        screen = cut(merge_spans(full_spans(self.edl, self.specs)))
+        covered = cut(merge_spans(cover_spans(self.edl)))
+        return {"screen": screen / span, "face": max(span - covered, 0.0) / span, "beside": max(covered - screen, 0.0) / span}
+
+    def layout_balance(self):
+        """the three states of the long hold their bands over the film and in each third of it"""
+        bad, parts = [], [("film", 0.0, self.len)] + [(f"third {i + 1}", self.len * i / 3, self.len * (i + 1) / 3) for i in range(3)]
+        shown = ""
+        for name, a, b in parts:
+            st, bands = self.layout_states(a, b), (LAYOUT_BANDS if name == "film" else LAYOUT_THIRD)
+            if name == "film": shown = ", ".join(f"{k} {v:.0%}" for k, v in st.items())
+            bad += [f"{name}: {k} {st[k]:.0%} (want {lo:.0%}-{hi:.0%})" for k, (lo, hi) in bands.items() if not lo <= st[k] <= hi]
+        return not bad, ("; ".join(bad) + f" [film: {shown}]") if bad else shown
+
+    def zoom_pulse(self, within_s: float = 1.5, step: float = 0.03):
+        """the camera never dips back and punches in again inside one shot (Kamil 2026-12-06 "tez bylo pulsowanie ekranu":
+        9 dip-and-punch moves of 0.3 s in the long's EDL): zoom keys going down then up again within within_s"""
+        bad = []
+        for i, sg in enumerate(self.edl.get("segments") or []):
+            keys = sg.get("zoom", {}).get("keys") if isinstance(sg.get("zoom"), dict) else None
+            for a, b, c in zip(keys or [], (keys or [])[1:], (keys or [])[2:]):
+                if b[1] < a[1] - step and c[1] > b[1] + step and c[0] - a[0] <= within_s:
+                    bad.append(f"segment {i} at {a[0]:.2f}-{c[0]:.2f} s")
+        return not bad, f"{len(bad)} zoom pulses: {', '.join(bad[:6])}" if bad else "no zoom pulse"
+
+    def open_on_face(self, min_s: float = 4.0):
+        """the long opens on him: no separate screen (full card or the corner tile) before his first sentence ends, and not
+        before min_s (Kamil 2026-12-06 "od razu w pierwszych sekundach robisz od razu przejscie na ekran to jest mega
+        rozpraszajace nikt tak nie robi na profesjonalnych filmach": the hook card ch0_baza filled the screen from 0.0 s)"""
+        words = self.film_words()
+        end = next((t for t, w in words if w.endswith((".", "?", "!"))), None)
+        if end is None: return False, "no first sentence end in the film's words: the opening cannot be measured"
+        nxt = next((t for t, _ in words if t > end), self.len)  # the hook is over when his next sentence starts
+        hold = max(min_s, nxt)
+        early = sorted((a, b) for a, b in full_spans(self.edl, self.specs) if a < hold - 0.05)
+        first = early[0][0] if early else None
+        return not early, (f"a screen at {first:.2f} s, before his first sentence ends ({hold:.2f} s): open on his face"
+                           if early else f"on his face until {hold:.2f} s (first sentence said)")
+
+    def tail_live(self, max_s: float = 0.6):
+        """no frozen frame at the end (Kamil 2026-12-06 "osstatnie 2 sekundy jest jakis freeze na ekranie"): the EDL "tail"
+        is padded with the last frame (ffmpeg tpad), so a tail over max_s holds a still picture of him; let the recording
+        play to its end instead (the last kept segment longer) or end on the last word"""
+        tail = float(self.edl.get("tail") or 0)
+        return tail <= max_s, f"tail {tail:g} s of the last frame frozen (want <= {max_s:g} s: play the recording instead)"
+
+    def card_look(self):
+        """every text card of a long (keyword, count, name strap, definition, subscribe, end, chapter roadmap / part tag) wears the paper look of the drawn
+        scenes (Kamil 2026-12-06 on a dark keyword box in the long's DRY: "tutaj naleciałość w starym stylu"): spec "look":
+        "paper" (gfx/cards_lib.mjs paperLook); the dark panels of the old template are the old style"""
+        old = sorted({o["id"] for o in self.ovs if self.typ(o) in LOOK_TYPES and self.specs.get(o["id"], {}).get("look") != "paper"})
+        return not old, f"{len(old)} text card(s) in the old dark style (want \"look\": \"paper\"): {', '.join(old[:8])}"
+
+    def music_engine_ace(self):
+        """the long's music is made for it by the engine the shorts use (ACE-Step, music/ace_bed.py), not the synth fallback
+        (Kamil 2026-12-06 "czy realnie sie generuje unikatowa muzyka z silnikiem ktory mamy na longach?": plan_long had no
+        music_engine, so make_beds drew the old synth bed). The caption differs from the last film's: music_palette_new"""
+        eng = self.plan.get("music_engine")
+        if not (isinstance(eng, dict) and eng.get("name") == "ace"):
+            return False, 'no "music_engine": {"name": "ace", "caption", "bpm", "key", "seed"} in the plan: the synth fallback plays'
+        if str(ROOT / "music") not in sys.path: sys.path.insert(0, str(ROOT / "music"))
+        ace = importlib.import_module("ace_bed")
+        try: req = ace.request(eng, self.len + 1)  # the film's own length, as make_beds asks it (30 s passed a 31-min long)
+        except ValueError as e: return False, str(e)
+        if not (ace.ACE_HOME / ".venv" / "bin" / "python").exists():
+            return False, f"no ACE-Step venv at {ace.ACE_HOME} (set ACE_HOME): make_beds would stop"
+        n = len(ace.parts(req))
+        return True, f"ACE bed {self.len + 1:.0f} s in {n} run{'s' if n > 1 else ''}: {eng.get('caption', '')[:60]!r}"
+
+    def sfx_variety(self, min_kinds: int = 4, max_share: float = 0.5, min_events: int = 6):
+        """the sounds follow what each piece does, not one sound for everything (Kamil 2026-12-06 "fx sa jedne i te same a
+        rozne przeciez sa animacje i elementy wiec tez powinno to wdl ich natury reagowac"): the drawn scenes' sounds
+        (music/scene_sfx.py, as make_beds plays them) use >= min_kinds sounds and none is more than max_share of them"""
+        if str(ROOT / "music") not in sys.path: sys.path.insert(0, str(ROOT / "music"))
+        sfx = importlib.import_module("scene_sfx")
+        sparse = self.plan.get("sfx_density") == "sparse"
+        names = [n for _o, sp in self.scene_specs() for _t, n in sfx.events(sp, sparse=sparse)]
+        if len(names) < min_events: return False, f"{len(names)} sounds over {len(self.scene_specs())} drawn scenes (want >= {min_events})"
+        cnt = {n: names.count(n) for n in set(names)}
+        top = max(cnt, key=lambda n: cnt[n])
+        ok = len(cnt) >= min_kinds and cnt[top] / len(names) <= max_share
+        return ok, f"{len(names)} sounds, {len(cnt)} kinds, {top!r} {cnt[top] / len(names):.0%} (want >= {min_kinds} kinds, <= {max_share:.0%} one)"
+
+    def named_screens(self, near_s: float = 5.0):
+        """a repo, a site or a tool he names is shown as its real screen (Kamil 2026-12-06 "mowimy higher mind i nie
+        pokazujesz nagrania ktore pokazuje to z githuba"): every bible.json "screens" entry {"say": regex, "what"} said in the
+        film has, within near_s of its first word, a web card or a drawn scene showing a screenshot (panel/post "img")"""
+        bible = self.work / "bible.json"
+        screens = (load(bible, "bible").get("screens") if bible.exists() else None)
+        if not isinstance(screens, list):  # [] = he names none; the key is there so nobody forgets to list them
+            return False, 'no "screens" in bible.json: list every repo / site / tool he names, {"say": regex, "what": url or file}'
+        words = self.film_words()
+        text = " ".join(w for _, w in words).lower()
+        starts = list(itertools.accumulate((len(w) + 1 for _, w in words[:-1]), initial=0))  # char offset of each word
+        bad = []
+        for sc in screens:
+            if not (isinstance(sc, dict) and isinstance(sc.get("say"), str)): bad_input(f'bible.json screens: {{"say": regex, "what"}}, got {sc!r}')
+            try: m = re.search(sc["say"], text, re.IGNORECASE) if words else None
+            except re.error as e: bad_input(f'bible.json screens: "say" {sc["say"]!r} is not a regex ({e})')
+            if not m: continue
+            t = words[bisect.bisect_right(starts, m.start()) - 1][0]  # the word the match starts in, even mid-word
+            shown = [o["id"] for o in self.ovs if o["at"] - near_s <= t <= o["at"] + o["dur"] + near_s and (
+                self.typ(o) == "web" or any(isinstance(e, dict) and e.get("img") for e in self.specs.get(o["id"], {}).get("els") or []))]
+            if not shown: bad.append(f"{sc['say']!r} said at {t:.0f} s, no real screen of {sc.get('what', '?')} near it")
+        return not bad, "; ".join(bad) or f"{len(screens)} named screens shown"
 
     def effect_spread(self):
         """every kind of effect the film uses is spread over the film, not spent in its first minutes (Kamil 2026-11-10:
@@ -518,6 +722,15 @@ class Film:
     def music_palette_new(self):
         pal = self.plan.get("music_palette")
         if not isinstance(pal, dict): return False, "no music_palette in the plan: the old bed, the same in every film"
+        # the values make_beds refuses, refused before the render (D7 2026-12-05: "B flat major" + key 9 failed only at beds)
+        if type(pal.get("key", 0)) is not int or not -6 <= pal.get("key", 0) <= 6:
+            return False, f"music_palette.key: whole semitones -6..6 (music/gen_music.py --key), got {pal.get('key')!r}"
+        eng = self.plan.get("music_engine")
+        if isinstance(eng, dict) and eng.get("name") == "ace":
+            if str(ROOT / "music") not in sys.path: sys.path.insert(0, str(ROOT / "music"))
+            ace_bed = importlib.import_module("ace_bed")  # the ACE-Step request make_beds sends: its checks, run before the render
+            try: ace_bed.request(eng, self.len + 1)  # the film's own length, as make_beds sends it
+            except ValueError as e: return False, f"{e} (make_beds stops on it: ACE_FALLBACK=synth only by hand)"
         led = load(LEDGER, "music ledger (render/music_ledger.json, written by make_beds.py)") if LEDGER.exists() else {}
         if not isinstance(led, dict): bad_input(f"music ledger {LEDGER}: an object of entries, got {type(led).__name__}")
         # a fragment test folder is a piece of a film, not the last film (2026-11-14: the fragment of this long refused the long)
@@ -525,8 +738,20 @@ class Film:
                   and not (Path(str(v.get("work") or "/nowhere")) / "FRAGMENT.json").exists()]
         if not others: return True, ""
         last = max(others, key=lambda v: v.get("at", ""))
+        eng = self.plan.get("music_engine")
+        if isinstance(eng, dict) and eng.get("name") == "ace" and last.get("caption"):
+            # an ACE bed is made from its caption; the synth palette under it is only the fallback (make_beds ledger "caption")
+            same = str(eng.get("caption", "")).strip().lower() == str(last["caption"]).strip().lower()
+            return not same, f"same ACE caption as the last film ({last.get('work')}, {last.get('film')})" if same else "a new ACE caption"
         same = (last.get("name"), last.get("key", 0)) == (pal.get("name"), pal.get("key", 0))
         return not same, f"same palette and key as the last film ({last.get('work')}, {last.get('film')})" if same else ""
+
+    def meme_fresh(self):
+        """no meme template twice in the film or in the last meme_ledger.RECENT other films (Kamil 2026-11-22: "te same memy ciagle")"""
+        try: seen = meme_ledger.recent(self.work)
+        except (ValueError, TypeError) as e: bad_input(str(e))
+        bad = meme_ledger.problems(meme_ledger.used(self.plan.get("gfx") or [], self.specs), seen)
+        return not bad, "; ".join(bad)
 
     def music_moods(self): return len(self.plan.get("music_moods") or [])
     def sfx_style_v2(self): return self.plan.get("sfx_style") == "v2"
@@ -561,11 +786,13 @@ class Film:
         used = {o["id"] for o in self.ovs}
         scenes = [sp for i, sp in self.specs.items() if i in used and sp.get("type") == "scene"]
         if not scenes: return True, "no drawn scene"
-        with tempfile.TemporaryDirectory(prefix="fc-scenes-") as d:
-            f = Path(d) / "scenes.json"
-            f.write_text(json.dumps(scenes, ensure_ascii=False))
+        # the file sits in the work dir: scene_check resolves prop files ("file:pp/barrier.svg") next to the spec file
+        # (short "bramka" 2026-12-05: from a temp dir every file prop was "missing")
+        with tempfile.NamedTemporaryFile("w", dir=self.work, prefix=".fc-scenes-", suffix=".json", encoding="utf-8") as fh:
+            fh.write(json.dumps(scenes, ensure_ascii=False))
+            fh.flush()
             try:
-                r = subprocess.run(["node", str(ROOT / "gfx" / "scene_check.mjs"), str(f)], capture_output=True, text=True,
+                r = subprocess.run(["node", str(ROOT / "gfx" / "scene_check.mjs"), fh.name], capture_output=True, text=True,
                                    timeout=900, check=False)
             except (OSError, subprocess.TimeoutExpired) as e:
                 return False, f"gfx/scene_check.mjs did not run: {e}"
@@ -580,6 +807,37 @@ class Film:
         bad, wrong = retakes.problems(self.film_words(), self.plan, n, window)
         detail = (["retake kept (cut the worse take, or name it in plan retakes_ok): " + "; ".join(bad[:8])] if bad else []) + wrong
         return not bad and not wrong, "; ".join(detail) or "no phrase said twice"
+
+    def swallowed_words(self, min_s: float = SWALLOW_MIN_S, per_letter: float = SWALLOW_PER_LETTER):
+        """Kamil 2026-12-05 (short 1, NOTES_LOG 120): "3 razy mówię i piszę to tym samym": whisper merged three takes into
+        one, so retakes_left (same words twice) and retake_check saw nothing; the merged words last far too long ("samym"
+        2.18 s, "to" 1.62 s, "pisze" 1.31 s). A kept word >= min_s AND >= per_letter s a letter = takes hidden inside it
+        (measured on 805 kept words of our shorts: only those 3 pass both; slow stressed words stay under 0.23 s a letter).
+        Fix: find the takes (silencedetect -40 dB 0.12 s on the source), put the words on the best take and cut the rest;
+        a word said slowly on purpose = plan "slow_ok" [{"i": index, "word": its text, "why": reason}]; the word must still be
+        at that index (a new transcript shifts indexes: the waiver then fails, it never moves to another word; pg-review r3)"""
+        if not self.plan.get("words"): return False, "plan has no \"words\": nothing measured (the transcript of the cut is needed)"
+        raw = load(self.work / self.plan["words"], "words")["transcription"]
+        slow = self.plan.get("slow_ok", [])
+        norm = lambda t: re.sub(r"[^\wąćęłńóśźż]", "", str(t), flags=re.IGNORECASE).lower()
+        if not isinstance(slow, list): return False, "plan \"slow_ok\" = a list of {\"i\", \"word\", \"why\"}"
+        wrong = [f"slow_ok {e!r}: needs i (a word index), word, why (>= 10 chars)" for e in slow
+                 if not (isinstance(e, dict) and isinstance(e.get("i"), int) and e.get("word") and len(str(e.get("why", "")).strip()) >= 10)]
+        wrong += [f"slow_ok word {e['i']} is {raw[e['i']].get('text', '').strip()!r} now, not {e['word']!r} (new transcript?)" if 0 <= e["i"] < len(raw)
+                  else f"slow_ok word {e['i']} is outside the transcript ({len(raw)} words)"
+                  for e in slow if isinstance(e, dict) and isinstance(e.get("i"), int) and e.get("word")
+                  and not (0 <= e["i"] < len(raw) and norm(raw[e["i"]].get("text", "")) == norm(e["word"]))]
+        if wrong: return False, "; ".join(wrong[:6])
+        segs = self.edl["segments"]
+        ok = {e["i"] for e in slow}
+        bad = []
+        for i, w in enumerate(raw):
+            t0, t1 = w["offsets"]["from"] / 1000, w["offsets"]["to"] / 1000
+            letters = len(re.sub(r"[^\wąćęłńóśźż]", "", w.get("text", ""), flags=re.IGNORECASE))
+            if i in ok or not letters or not any(sg["in"] <= t0 <= sg["out"] for sg in segs): continue
+            if t1 - t0 >= min_s and (t1 - t0) / letters >= per_letter:
+                bad.append(f"word {i} {w['text'].strip()!r} lasts {t1 - t0:.2f} s at {t0:.2f} s of the source")
+        return not bad, ("takes hidden in a word (whisper merged retakes; cut to the best take, or plan slow_ok): " + "; ".join(bad[:6])) if bad else "no word swallows a take"
 
     def story(self) -> dict:
         p = self.work / "story.json"
@@ -830,34 +1088,44 @@ class Film:
                 if end - at < min_s: bad.append(f"{o['id']}.{e.get('id', e.get('k'))} {end - at:.1f} s")
         return not bad, f"pieces up < {min_s:g} s: {', '.join(bad[:8])}" if bad else "every piece stays long enough to read"
 
-    def scene_detail(self, s_per_piece: float = 3.0):
+    def scene_detail(self, s_per_change: float = 3.0, solo_s: float = 6.0):
         """Kamil 2026-11-15 (note 46): "mało realnie jest rysowane… więcej elementów, strzałek, jakby ktoś realnie to
-        tłumaczył": a scene brings a new piece at least every s_per_piece seconds, and two or more boxes (node, chip, file,
-        win) are joined by at least one line (arrow)"""
+        tłumaczył": something new happens at least every s_per_change seconds (a piece comes in, or a piece does what it does:
+        acts, set, marks, rows, typing; Kamil 2026-12-05 "animate by nature", a pulse or hop does not count), a scene of
+        solo_s or more has two or more pieces, and two or more boxes (node, chip, file, win) are joined by a line (arrow)"""
         bad = []
         for o, sp in self.scene_specs():
             els, dur = sp.get("els") or [], self.ov_dur(o)
-            if dur / max(len(els), 1) > s_per_piece: bad.append(f"{o['id']}: {len(els)} pieces in {dur:.0f} s")
+            n = len({round(t, 1) for t in self.scene_events(sp, gestures=False) if 0 <= t <= dur})
+            if dur / max(n, 1) > s_per_change: bad.append(f"{o['id']}: {n} changes in {dur:.0f} s")
+            if dur >= solo_s and len(els) < 2: bad.append(f"{o['id']}: {len(els)} piece in {dur:.0f} s")
             if sum(e.get("k") in ("node", "chip", "file", "win") for e in els) >= 2 and not any(e.get("k") == "line" for e in els):
                 bad.append(f"{o['id']}: boxes without an arrow")
-        return not bad, "; ".join(bad[:8]) or "scenes drawn in detail"
+        return not bad, f"{len(bad)}: " + "; ".join(bad[:8]) if bad else "scenes drawn in detail"
 
     @staticmethod
-    def scene_events(sp: dict) -> list[float]:
+    def scene_events(sp: dict, gestures: bool = True) -> list[float]:
         """every moment a drawn scene changes on screen (s from the card start): pieces coming in and leaving, chat messages,
         words, rows marked or lit, values set, code marks, clicks, switches, counts (style/REF-shorts-arjay.md: the panel
-        changes on the word, not only when a new piece comes in)"""
+        changes on the word, not only when a new piece comes in). gestures=False leaves out a pulse and a whole-picture
+        gesture (hop, shake, spin): they stress what is there, the thing does not do what it does
+        (Kamil 2026-12-06 "zamiast pulsowania czy skakania ... realnie rzeczy wg swojej natury sie zachowywaly")"""
         def num(v):
             return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
         ts: list[float] = []
         for e in sp.get("els") or []:
             if not isinstance(e, dict):
                 continue
-            for k in ("at", "gone", "dim", "hl_at", "strike_at", "click_at", "on_at", "back_at", "x_at", "out_at", "out_start", "cmd_at", "packet_at", "type_at"):
+            for k in ("at", "gone", "dim", "hl_at", "strike_at", "click_at", "on_at", "back_at", "x_at", "out_at", "out_start", "cmd_at", "packet_at", "type_at", "sweep_at", "crop_at", "follow_at"):
                 if (v := num(e.get(k))) is not None: ts.append(v)
-            pulse = e.get("pulse_at")
+            pulse = e.get("pulse_at") if gestures else None
             ts += [v for v in map(num, pulse if isinstance(pulse, list) else [pulse]) if v is not None]
             ts += [v for m in e.get("msgs") or [] if isinstance(m, dict) and (v := num(m.get("at"))) is not None]
+            # a prop that acts (hop, move, strike, its own part) and a big word that grows change the picture too (NOTES_LOG 129)
+            ts += [v for m in e.get("acts") or [] if isinstance(m, dict) and (gestures or m.get("do") not in GESTURES)
+                   and (v := num(m.get("at"))) is not None]
+            if (v := num(e.get("verb_at"))) is not None: ts.append(v)
+            ts += gfx_events.drawn_acts([e], frozenset() if gestures else GESTURES)  # typed text (each line, each marker), a tick turned X: one list with panel_moves
             for key in ("words", "set", "state", "set_cell", "mark", "read_along", "steps", "lit", "fail", "packet", "show", "fill", "pick", "head"):
                 ts += [v for x in e.get(key) or [] if isinstance(x, list) and x and (v := num(x[0] if key != "words" else x[1])) is not None]
             for key in ("steps", "items", "fields", "lanes"):  # round 2 pieces: a step / bar / field / segment lands or changes
@@ -882,7 +1150,7 @@ class Film:
         for o, sp in self.scene_specs():
             dur = min(float(sp.get("dur") or 0) or self.ov_dur(o), self.ov_dur(o))
             if dur <= 0: bad.append(f"{o['id']} has no length (no \"dur\" on the card or the scene): nothing measured"); continue
-            ts = [0.0, *[t for t in self.scene_events(sp) if 0 <= t <= dur], dur]
+            ts = [0.0, *[t for t in self.scene_events(sp, gestures=False) if 0 <= t <= dur], dur]
             gap, at = max(((b - a), a) for a, b in itertools.pairwise(ts))
             if gap > max_gap: bad.append(f"{o['id']} still {gap:.1f} s from {at:.1f} s")
         if not self.scene_specs(): return True, "no drawn scene on screen (nothing to measure)"
@@ -897,11 +1165,105 @@ class Film:
         writes it only now and then; at most max_share of its own pieces only write (chip, text, say, big, stat, steps)"""
         bad = []
         for o, sp in self.scene_specs():
-            own = [e.get("k") for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
+            # a prop is the thing it draws (its file, or its own inline drawing): six different drawings are not one trick,
+            # the same drawing on every card still is (NOTES_LOG 129)
+            own = [self.piece_kind(e) for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
             txt = sum(1 for k in own if k in self.TEXT_KINDS)
             if own and txt / len(own) > max_share: bad.append(f"{o['id']} {txt}/{len(own)} pieces only write")
         if not self.scene_specs(): return True, "no drawn scene on screen (nothing to measure)"
         return not bad, "; ".join(bad[:8]) or "scenes draw the thought, not only write it"
+
+    @staticmethod
+    def piece_kind(e: dict) -> str:
+        if e.get("k") != "prop": return str(e.get("k"))
+        if isinstance(e.get("src"), str): return f"prop:{e['src']}"
+        art = e.get("svg") or e.get("img")  # a prop that names no drawing is no drawing: never one kind shared by all of them
+        return f"prop:{hashlib.sha1(str(art).encode()).hexdigest()[:8]}" if art else "prop:none"
+
+    def own_drawings(self):
+        """Kamil 2026-12-05 ("miales rysowac kazde na nowo", "uzywasz tych samych elementow i sposobow i ikon", NOTES_LOG
+        131): a film draws its own thoughts. A prop of this film (its file, or its inline drawing) that another film's
+        work dir beside this one (work_short*, work_long*: gfx specs) already used is a reused drawing, named with the dir
+        it came from. Held on the long too since 2026-12-06 (Kamil: longs "rysowane od zera" like the shorts)"""
+        mine = {self.piece_kind(e): o["id"] for o, sp in self.scene_specs() for e in sp.get("els") or []
+                if isinstance(e, dict) and e.get("k") == "prop"}
+        mine.pop("prop:none", None)
+        if not mine: return True, "no drawn props (nothing to compare)"
+        bad, seen = [], 0
+        for d in sorted({*self.work.parent.glob("work_short*"), *self.work.parent.glob("work_long*")}):
+            f = d / str(self.plan.get("gfx_specs"))
+            if d.resolve() == self.work.resolve() or not f.is_file(): continue
+            try: other = json.loads(f.read_text())
+            except (OSError, ValueError) as err:
+                self.warns.append(("own_drawings", f"{f}: unreadable, not compared ({err})")); continue
+            seen += 1
+            theirs = {self.piece_kind(e) for sp in other if isinstance(sp, dict) for e in sp.get("els") or []
+                      if isinstance(e, dict) and e.get("k") == "prop"}
+            bad += [f"{mine[k]}: {k} already drawn in {d.name}" for k in sorted(mine.keys() & theirs)]
+        return not bad, "; ".join(bad[:6]) or f"{len(mine)} drawings, none in the {seen} other films beside this one"
+
+    def motif_share(self, min_scenes: int = 4, max_share: float = 0.5):
+        """Kamil 2026-12-05 ("czy bedzie uparty na obrazki robotow? w serii fajnie ze w jednym filmie trzyma sie stylu", "Yes, add
+        the gate"; orchestrator note orch-recycled-robot "rysowal od nowa, chyba ze do kontekstu pasuje", NOTES_LOG 137): the
+        robot of paper_art (marked data-motif="robot") is the AI of a story, not the picture of every thought. With >= min_scenes
+        drawn scenes, the robot is on at most max_share of them. Plan "motif_exempt": "<why, >= 20 chars>" for a film Kamil
+        accepted before the gate"""
+        scenes = [(o["id"], sp) for o, sp in self.scene_specs()
+                  if any(isinstance(e, dict) and e.get("k") == "prop" for e in sp.get("els") or [])]
+        robot = [i for i, sp in scenes if any(isinstance(e, dict) and e.get("k") == "prop" and 'data-motif="robot"' in str(e.get("svg", ""))
+                                              for e in sp.get("els") or [])]
+        why = self.plan.get("motif_exempt")
+        if isinstance(why, str) and len(why.strip()) >= 20: return True, f"exempt: {why.strip()[:120]}"
+        if len(scenes) < min_scenes: return True, f"{len(scenes)} drawn scenes < {min_scenes}: not judged (robot on {len(robot)})"
+        ok = len(robot) <= max_share * len(scenes)
+        return ok, (f"the robot on {len(robot)}/{len(scenes)} drawn scenes ({', '.join(robot)})" + ("" if ok else
+                    f" > {max_share:.0%}: draw the other thoughts as what they are (a dial, a coin, a reader), keep the robot for the AI's own moments"))
+
+    def scene_variety(self, min_scenes: int = 4, max_share: float = 0.4, min_kinds: int = 3, max_run: int = 2):
+        """Kamil 24.11 dry8 (24:35 "system jest tylko zbudowany na 2 typach ekranow, trzeba to rozbudowac", 28:54 "znowu ten sam
+        nudny styl rysowania"; 11 of 15 scenes were a flow of arrows): the main picture of a scene (its most used own piece
+        kind) varies over the film. With >= min_scenes scenes: >= min_kinds main kinds, none on more than max_share of the
+        scenes (2 always allowed), never more than max_run scenes in a row with the same one. Which kind fits which thought: README "Gramatyka obrazu"
+        """
+        mains = []
+        for o, sp in sorted(self.scene_specs(), key=lambda x: x[0]["at"]):
+            # a prop is the thing it draws (its file, or its own inline drawing): six different drawings are not one trick,
+            # the same drawing on every card still is (NOTES_LOG 129)
+            own = [self.piece_kind(e) for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
+            if own: mains.append((o["id"], max(dict.fromkeys(own), key=own.count)))
+        if len(mains) < min_scenes: return True, f"{len(mains)} drawn scenes (< {min_scenes}: not judged)"
+        count: dict[str, int] = {}
+        for _, k in mains: count[k] = count.get(k, 0) + 1
+        top, n = max(count.items(), key=lambda kv: kv[1])
+        bad = []
+        if len(count) < min_kinds: bad.append(f"{len(count)} main kinds < {min_kinds}")
+        if n > max(2, max_share * len(mains)): bad.append(f"{top} on {n}/{len(mains)} scenes > {max_share:.0%}")  # 2 of a kind always fine
+        run = 1
+        for (_, a), (bid, b) in itertools.pairwise(mains):
+            run = run + 1 if a == b else 1
+            if run == max_run + 1: bad.append(f"{run}+ {b} scenes in a row up to {bid}")
+        mix = ", ".join(f"{k} {v}" for k, v in sorted(count.items(), key=lambda kv: -kv[1]))
+        return not bad, ("; ".join(bad) + f" (mix: {mix})") if bad else f"scene mix: {mix}"
+
+    def chapters_as_questions(self, max_vs_median: float = 2.0):
+        """Kamil 24.11 dry8 23:17 ("rozdzialy powinny bardziej byc napisane jako pytania na ktore odpowiadamy", the last part
+        "procesy i premie" took the whole last quarter): every part tag reads as a question (story.json "question", cut to
+        40 characters) and no part runs longer than max_vs_median x the median part (an even split of any count passes)"""
+        tags = sorted(((o["at"], self.specs.get(o["id"], {})) for o in self.ovs
+                       if self.specs.get(o["id"], {}).get("type") == "chap" and self.specs.get(o["id"], {}).get("chap_style") == "part_tag"),
+                      key=lambda x: x[0])
+        if len(tags) < 2: return True, f"{len(tags)} part tags (not judged)"
+        bad = []
+        for at, sp in tags:
+            parts, k = sp.get("parts") or [], sp.get("current")
+            label = sp["text"] if sp.get("text") is not None else (parts[k - 1] if isinstance(k, int) and 0 < k <= len(parts) else "")  # = cards_lib
+            if not str(label).rstrip().endswith("?"): bad.append(f"{k}/{len(parts)} \"{label}\" at {at:.0f} s is not a question")
+        ends = [a for a, _ in tags[1:]] + [self.len]
+        spans = [(e - a, a) for (a, _), e in zip(tags, ends)]
+        med = statistics.median(d for d, _ in spans)
+        for d, a in spans:
+            if d > max_vs_median * med: bad.append(f"part at {a:.0f} s runs {d:.0f} s (> {max_vs_median:g} x median part {med:.0f} s)")
+        return not bad, "; ".join(bad[:6]) or f"{len(tags)} parts, all questions, longest {max(d for d, _ in spans):.0f} s"
 
     def scene_concrete(self, max_share: float = 0.34):
         """style/REF-shorts-arjay.md: the panel shows real things (a row "42 Blue mug 5", a named person, a real command),
@@ -919,6 +1281,57 @@ class Film:
         if not self.scene_specs(): return True, "no drawn scene on screen (nothing to measure)"
         return not bad, "; ".join(bad[:8]) or "scenes show real rows, not placeholders"
 
+    GRID_PX = 120  # coordinates snap to 120 px cells (round(v / 120)); same kind in the same cell = same place (layout twin, C4).
+    # Snapping, not a distance test: two pieces a few px apart across a cell edge count as different places (warn gate, observe)
+
+    @classmethod
+    def grid_cell(cls, v) -> int | None:
+        """a piece coordinate on the 120 px grid; None when it is not a number (checkScene refuses such a spec before render)"""
+        return round(float(v) / cls.GRID_PX) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    def scene_unique(self, min_share: float = 0.62, min_scenes: int = 3):
+        """Kamil 2026-12-01 ("rama jest podobna ... ale calosc jest unikatowo rysowana", ADR-0035): the frame repeats, the picture
+        does not. A scene's composition = its own pieces (kind + place on a 120 px grid); at least min_share of the scenes have
+        no layout twin in this film (C4: 87 % p50, 62 % p10 on 8 reference channels), and no headline text is drawn twice"""
+        sigs: dict[tuple, list[str]] = {}
+        texts: dict[str, list[str]] = {}
+        scenes = sorted(self.scene_specs(), key=lambda x: x[0]["at"])
+        for o, sp in scenes:
+            own = [e for e in sp.get("els") or [] if isinstance(e, dict) and e.get("k") not in self.TIED_KINDS]
+            if not own: continue  # a scene of tied pieces only has no picture of its own to compare
+            sig = tuple(sorted((str(e.get("k")), self.grid_cell(e.get("x")), self.grid_cell(e.get("y"))) for e in own))
+            sigs.setdefault(sig, []).append(o["id"])
+            for e in own:
+                t = e.get("t") if isinstance(e.get("t"), str) else e.get("text") if isinstance(e.get("text"), str) else None
+                if t and len(t.strip()) >= 4: texts.setdefault(t.strip().lower(), []).append(o["id"])
+        n = sum(len(ids) for ids in sigs.values())
+        if n < min_scenes: return True, f"{n} drawn scenes (< {min_scenes}: not judged)"
+        unique = sum(len(ids) for ids in sigs.values() if len(ids) == 1)
+        share = unique / n
+        bad = []
+        if share < min_share:
+            twins = [ids for ids in sigs.values() if len(ids) > 1]
+            bad.append(f"{unique}/{n} scenes without a layout twin ({share:.0%} < {min_share:.0%}); twins: " + "; ".join("=".join(t) for t in twins[:4]))
+        dup = [f"\"{t[:30]}\" in {', '.join(ids)}" for t, ids in texts.items() if len(set(ids)) > 1]
+        if dup: bad.append("text drawn twice: " + "; ".join(dup[:4]))
+        return not bad, "; ".join(bad) or f"{unique}/{n} scenes unique ({share:.0%}), no text drawn twice"
+
+    def scene_map(self):
+        """Kamil 2026-12-04 ("realnie sluchal i rysowal do tego co mowil"): the film's thoughts written before the specs
+        (plan "scene_map": words -> shape -> pieces) and every scene held to them by scene_map.py (sync, fit, variety)"""
+        if not self.scene_specs(): return True, "no drawn scenes (not judged)"
+        if not self.plan.get("scene_map"): return False, "no plan \"scene_map\": write the thoughts (words -> shape -> idea -> pieces) before the specs"
+        smap = load(self.work / self.plan["scene_map"], "scene map")
+        times = [w["offsets"]["from"] / 1000 for w in load(self.work / self.plan["words"], "words")["transcription"]]
+        specs = list(self.specs.values())
+        try: under, tf = scene_map_check.film_clock(self.work, self.plan, specs, times)  # film seconds, as scene_map.py (D1 2026-12-05)
+        except ValueError as e: return False, str(e)
+        bad, m = scene_map_check.problems(smap, specs, self.plan, times, under=under)
+        bad += scene_map_check.untimed(smap, specs, under, tf.name)
+        stats = f"{m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, {len(m['main_kinds'])} kinds, template drawings {m['template_pct']} %"
+        if under is None: stats += ", source clock (no cut yet)"  # said, not silent (pg-review session code-1)
+        return not bad, ("; ".join(bad[:4]) + f" ({stats})") if bad else stats
+
     def list_items(self, min_on: float = 3):
         """round 2 S11: list item cards in a short stay >= 3 s each (build_edl already holds each to <= 0.3 s after its
         numeral, gfx_events.cue_problems)"""
@@ -933,7 +1346,7 @@ class Film:
         for o in self.ovs:
             d = self.ov_dur(o)
             if self.typ(o) not in ("web", "scene") or d < panel: continue
-            ts = [o["at"], *sorted(o.get("moves", [])), o["at"] + d]
+            ts = [o["at"], *sorted([*o.get("moves", []), *o.get("acts", [])]), o["at"] + d]  # "acts": the drawing itself moves (NOTES_LOG 129)
             if (g := max(b - a for a, b in itertools.pairwise(ts))) > every: bad.append(f"{o['id']} still {g:.1f} s")
         return not bad, "; ".join(bad[:6]) or "every panel moves"
 
@@ -1048,6 +1461,22 @@ class Film:
         bad = [f"{name} {len(hk & key(t)) / len(hk):.0%}" for name, t in (("title", title), ("first sentence", self.first_sentence())) if t and len(hk & key(t)) / len(hk) >= share]
         return not bad, f"the hook repeats the {', '.join(bad)} of its words" if bad else "the hook adds to the title and first sentence"
 
+    def standalone_reviewed(self):
+        """Kamil 2026-11-28 "musimy mieć shorty, które same w sobie niosą jakąś wartość i są autonomiczne" (NOTES_LOG 55,
+        K61/N55): a stranger reads only the words of the cut (content_review.py <work> <short>, the "__standalone__" entry)
+        and names its hook, its one complete thought and its payoff; the first sentence does not lean back on a film the
+        viewer has not seen (shorts.LEANS_BACK, the clip scout's own rule)"""
+        import shorts
+        fw = self.film_words()
+        if not fw: return False, "no words"
+        first = self.first_sentence()
+        if shorts.LEANS_BACK.match(first): return False, f"the first sentence leans back on what came before: {first[:60]!r}"
+        f = self.work / f"content_review_{self.name}.json"
+        if not f.exists(): return False, f"no {f.name}: python3 content_review.py {self.work} {self.name}, then the stranger's read"
+        rev = load(f, f.name)
+        bad = standalone_problem(rev.get(STANDALONE_KEY) if isinstance(rev, dict) else None, spoken_hash(" ".join(w for _, w in fw)))
+        return not bad, bad or "a stranger named its hook, thought and payoff"
+
     def callback_end(self):
         """round 2 S6 (Sinek 3/3): the last sentence comes back to the hook: a number or content word of the first sentence
         (shorts.callback, which also scores the clip choice) or of the hook text (WARN)"""
@@ -1065,6 +1494,103 @@ class Film:
         n = len(punches(self.edl)) + len(zoom_steps(self.edl)) + len(self.ovs)
         v = round(n / max(self.len / 60, 1e-9), 1)
         return (v if sc < scene_share else 99.0), f"{n} changes in {self.len:.0f} s" + (f", scene {sc:.0%} (not counted)" if sc >= scene_share else "")
+
+    def one_bed(self):
+        """Kamil 2026-12-04 (short feedback): one ambient bed a short, no mood switch inside it (plan "music_moods" holds
+        at most one mood)"""
+        moods = self.plan.get("music_moods") or []
+        kinds = {m[1] for m in moods if isinstance(m, list | tuple) and len(m) > 1}
+        return len(kinds) <= 1, f"music moods {sorted(kinds)}" if kinds else "one bed"
+
+    def sfx_sparse(self):
+        """ref lesson R56 (133 refs: locked SFX per 10 s p50 0, no risers): the short's sound effects follow the refs'
+        grammar, music/make_beds.py "sfx_density": "sparse" (no card or punch whoosh; one pop a scene + its hits)"""
+        v = self.plan.get("sfx_density")
+        return v == "sparse", f'sfx_density {v!r} (want "sparse")'
+
+    def first_word_s(self, at_most: float = 0.3):
+        """ref lesson R1 (30 ref shorts: first word at 0.05 s, max 0.22 s): the short starts talking, no silent lead-in"""
+        fw = self.film_words()
+        if not fw: return False, "no words"
+        return fw[0][0] <= at_most, f"first word {fw[0][1]!r} at {fw[0][0]:.2f} s (want <= {at_most} s)"
+
+    def picture_events(self) -> list[float]:
+        """film times something new lands on the picture: punch-ins, framing jumps, card starts, the pieces of a drawn scene"""
+        ev = punches(self.edl) + zoom_steps(self.edl) + [o["at"] for o in self.ovs]
+        for o in self.ovs:  # a chat message, a prop's act and a growing word land on the picture too (NOTES_LOG 129)
+            ev += [o["at"] + t for t in self.scene_events(self.specs.get(o["id"], {}))]
+        return sorted(ev)
+
+    def layout_runs(self, step: float = 0.1) -> list[tuple[str, float]]:
+        """the film's formats from the cut, before any render: "split" (a split / split_full card), "graphic" (a full card or
+        the end board), "face" (nothing, or a smaller box, over the face); [(format, seconds)] in film order"""
+        marks = []
+        for o in self.edl.get("overlays", []):
+            sp = self.specs.get(o["id"], {})
+            lay = str(sp.get("layout") or "")
+            fmt = "split" if lay.startswith("split") else "graphic" if lay == "full" or sp.get("type") == "end" else None
+            if fmt: marks.append((o["at"], o["at"] + o["dur"], fmt))
+        end = max([self.len] + [b for _, b, _ in marks])
+        runs: list[tuple[str, float]] = []
+        for i in range(round(end / step)):
+            t = (i + 0.5) * step
+            on = [m for m in marks if m[0] <= t < m[1]]
+            fmt = max(on, key=lambda m: m[0])[2] if on else "face"
+            if runs and runs[-1][0] == fmt: runs[-1] = (fmt, runs[-1][1] + step)
+            else: runs.append((fmt, step))
+        return runs
+
+    def layout_rhythm(self, bands_path: Path = ROOT / "style" / "ref_bands.json"):
+        """the layout against the 90 ref shorts BEFORE the render (style_diff.py measures the render 15 min later): format
+        changes a minute >= refs p10, median split / face / graphic shot <= refs p90, the last second on the face like 86 %
+        of the refs. D2/D5 2026-12-05: every card back to back = one 47 s tile shot, found only by style_diff after the
+        render. A metric the plan waives in "style_ok" (same paths and reason rule as style_diff) passes"""
+        b = json.loads(bands_path.read_text())["bands"]["all"]
+        waive = {k: v for k, v in (self.plan.get("style_ok") or {}).items() if isinstance(v, str) and len(v.strip()) >= 10}
+        runs = self.layout_runs()
+        if not runs: return False, "no film"
+        minutes = sum(d for _, d in runs) / 60
+        got = {"layout.switch_per_min": round((len(runs) - 1) / max(minutes, 1e-9), 2)}
+        for fmt, key in (("split", "split"), ("face", "full_face"), ("graphic", "graphic")):
+            ds = sorted(d for f, d in runs if f == fmt)
+            if ds: got[f"layout.state_runs_s.{key}.p50"] = round(ds[len(ds) // 2] if len(ds) % 2 else (ds[len(ds) // 2 - 1] + ds[len(ds) // 2]) / 2, 2)
+        bad = []
+        if got["layout.switch_per_min"] < b["layout.switch_per_min"]["p10"] and "layout.switch_per_min" not in waive:
+            bad.append(f"{got['layout.switch_per_min']} format changes/min < refs p10 {b['layout.switch_per_min']['p10']}")
+        for k, v in got.items():
+            if k.endswith(".p50") and v > b[k]["p90"] and k not in waive:
+                bad.append(f"{k.split('.')[2]} shot median {v} s > refs p90 {b[k]['p90']} s")
+        last = runs[-1][0]
+        if last != "face" and "end_state" not in waive:
+            bad.append(f"ends on {last} (refs end on the face {b['end_state']['share']['full_face']:.0%}): end on the face or "
+                       "waive \"end_state\" in style_ok")
+        txt = ", ".join(f"{k.removeprefix('layout.')} {v}" for k, v in got.items()) + f", ends {last}"
+        return not bad, ("; ".join(bad) + f" ({txt}): put face beats between the cards" if bad else txt)
+
+    def attention_reset(self, lo: float = 4.0, hi: float = 5.0):
+        """ref lesson R5 (Zack, refs): after the hook an attention reset lands 4-5 s in (a punch, a new graphic or piece)"""
+        hit = [round(t, 2) for t in self.picture_events() if lo <= t <= hi]
+        return bool(hit), f"picture events at {hit} s" if hit else f"nothing new on the picture between {lo} and {hi} s"
+
+    def card_kind(self, o: dict) -> str:
+        """a screen type: the card's type, for a drawn scene the kind of its first element (fan, flow, code, prop, bars...)"""
+        sp = self.specs.get(o["id"], {})
+        if sp.get("type") != "scene": return sp.get("type") or "?"
+        els = [e for e in sp.get("els") or [] if isinstance(e, dict)]
+        return f"scene:{els[0].get('k', '?')}" if els else "scene:empty"
+
+    def screen_types(self, min_types: int = 5, max_share: float = 0.43, min_cards: int = 5):
+        """ref lesson R38 (120-short catalogue): >= 5 distinct screen types a short, one type <= 43 % of the card time
+        (scene_variety, Kamil 24.11, counts the main kinds of drawn scenes in a row; this one weighs the time on screen);
+        a short with fewer than min_cards cards is judged by scene_unique alone"""
+        if len(self.ovs) < min_cards: return True, f"{len(self.ovs)} cards (< {min_cards}): not judged"
+        t: dict[str, float] = {}
+        for o in self.ovs:
+            k = self.card_kind(o); t[k] = t.get(k, 0.0) + o["dur"]
+        tot = sum(t.values()) or 1e-9
+        top = max(t, key=lambda k: t[k])
+        ok = len(t) >= min_types and t[top] / tot <= max_share
+        return ok, f"{len(t)} types ({', '.join(sorted(t))}), {top} {t[top] / tot:.0%} of card time (want >= {min_types}, <= {max_share:.0%})"
 
     def last_line_on_face(self):
         """round 2 S15: the last sentence is said on the face: no full-screen card or split over it (skip: end_hold)"""
@@ -1174,6 +1700,11 @@ class Out:
         longs = {f.stem.removeprefix("long_") for f in d.glob("long_*.*") if f.suffix in (".jpg", ".png") and not f.stem.endswith("_2560")}
         miss = [c for c in self.made("clips.json") if not list(d.glob(f"{c}_cover.*"))]
         bad = ([f"{len(longs)} long thumbnail variants (want >= 2 for an A/B test)"] if len(longs) < 2 else []) + [f"no cover for {c}" for c in miss]
+        return not bad, "; ".join(bad)
+
+    def out_published(self):
+        """phase "publish" (after the long's upload): A/B test, YT posts at the LinkedIn times, queue filled, blog live"""
+        bad = publish_check.problems(self.out)
         return not bad, "; ".join(bad)
 
     def out_thumbs_read(self):
@@ -1355,12 +1886,27 @@ def fragment_of(work: Path) -> dict | None:
     return rec if ok else None
 
 
+def talk(obj) -> bool:
+    """two people (kind.is_talk: the plan's "podcast" key, else content_kind.json in the work folder)"""
+    work = getattr(obj, "work", None)
+    return content_kind.is_talk(obj.plan, work) if work is not None else bool(content_kind.from_plan(obj.plan))
+
+
 def judge(obj, item: dict) -> tuple[str, str]:
     skip = (obj.plan.get("skip") or {}).get(item["id"])
     # "no_skip": an item that is itself a list of reasons (the capability map) has no off switch: one sentence on
     # long.capabilities waived every required feature at once (pg-review 2026-11-09 code-1); its "no_skip" says what to do
     if item.get("no_skip") and skip is not None: return "FAIL", f'"skip": {{"{item["id"]}": ...}} is not allowed: {item["no_skip"]}'
     if isinstance(skip, str) and len(skip.strip()) >= SKIP_MIN: return "SKIP", skip.strip()
+    # "podcast": a conversation of two people (plan "podcast", ADR-0031) is not a solo explainer: {"off": why} = not
+    # asked there, {"value": x, "why": ...} = its own threshold (Kamil 2026-11-22: minimal graphics, no drawings)
+    pod = item.get("podcast") if talk(obj) else None
+    if isinstance(pod, dict) and isinstance(pod.get("off"), str): return "SKIP", f"podcast: {pod['off']}"
+    if isinstance(pod, dict) and "value" in pod: item = {**item, "value": pod["value"]}
+    # "plan_on": {"key": k, "off": why} = the item is asked only when the plan sets k to true (memes are off unless the
+    # plan asks, build_edl drops the cards: Kamil 2026-11-23 "nie uzywaj memow")
+    gate = item.get("plan_on")
+    if isinstance(gate, dict) and obj.plan.get(gate.get("key")) is not True: return "SKIP", f'plan "{gate.get("key")}" off: {gate.get("off")}'
     fn = getattr(obj, item["metric"], None)
     if fn is None: raise SystemExit(f"film_check: style/checklist.json {item['id']}: unknown metric {item['metric']!r}")
     args = item.get("args", {})  # "args": the metric's own parameters, data like the value

@@ -107,7 +107,8 @@ class DryRunBedsTest(_DryRunBase):
 
     def test_the_beds_written_into_the_edl_do_not_ask_for_a_new_dry_run(self):
         import json
-        (self.work / "edl_long.json").write_text(json.dumps({"segments": [1], "music": "/r/b/music.wav", "sfx": "/r/b/sfx.wav"}, indent=1))
+        (self.work / "edl_long.json").write_text(json.dumps({"segments": [1], "music": "/r/b/music.wav", "sfx": "/r/b/sfx.wav",
+                                                             "music_source": "ace"}, indent=1))
         self.assertEqual("", dry_run.passed(self.work, "long"))  # the dry run ends after make_beds
         (self.work / "edl_long.json").write_text('{"segments": [1]}', encoding="utf-8")  # the full render, before make_beds
         self.assertEqual("", dry_run.needed(self.work, "long"))
@@ -127,3 +128,14 @@ class DryRunBedsTest(_DryRunBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DryRunDerivedDriftTest(unittest.TestCase):
+    """2026-12-08: make_beds wrote "music_source" into the edl, not in DERIVED -> the long's 2K render refused after 3.5 h"""
+
+    def test_every_key_make_beds_writes_into_the_edl_is_derived(self):
+        import re
+        src = (Path(dry_run.__file__).parent / "music" / "make_beds.py").read_text(encoding="utf-8")
+        written = set(re.findall(r'\bedl\["(\w+)"\]\s*=(?!=)', src))
+        self.assertTrue(written, "no edl[...] = in make_beds.py: the pattern no longer matches, fix this test")
+        self.assertEqual(set(), written - set(dry_run.DERIVED))

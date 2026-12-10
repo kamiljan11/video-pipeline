@@ -12,6 +12,7 @@ from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
+import scene_sfx  # music/ = the script's own dir, on sys.path when run as a script
 
 SR = 44100
 edl_p, od = sys.argv[1], sys.argv[2]; os.makedirs(od, exist_ok=True)
@@ -21,6 +22,9 @@ specs = {s["id"]: s for s in json.loads(Path(edl["gfx_specs"]).read_text())} if 
 rng = np.random.default_rng(3)
 MOODS = ("tension", "story", "upbeat", "resolve", "drop")  # = music/gen_music.py
 v2 = edl.get("sfx_style") == "v2"  # sounds by motion type (typing ticks, list clicks, riser + impact...); absent or "v1" = the classic set
+# "sfx_density": "sparse" = the refs' grammar (ref study 2026-12-05 cause 10): no card whoosh, no punch whoosh, per scene one pop + hits
+SPARSE = edl.get("sfx_density") == "sparse"
+if edl.get("sfx_density") not in (None, "full", "sparse"): sys.exit(f"sfx_density: \"full\" or \"sparse\", got {edl.get('sfx_density')!r}")
 if edl.get("sfx_style") not in (None, "v1", "v2"): sys.exit(f'sfx_style: "v1" or "v2", got {edl["sfx_style"]!r}')
 moods = edl.get("music_moods") or None  # [[t_out_seconds, mood], ...]: the bed follows the mood of each moment
 if moods is not None:
@@ -167,7 +171,7 @@ def card_v2(o, sp, ty):
             if type(dl) in (int, float) and np.isfinite(dl):
                 put2(at + dl - 0.05, swoosh(0.16), 0.2); put2(at + dl, click(2 ** (vr.uniform(-1, 1) / 12)), 0.5)
     if ty == "chap": put2(at - 0.9, riser(0.9), 0.55); put2(at, impact(), 0.7)
-    if ty in ("slide", "web", "scene"): put2(at - 0.3, whoosh(0.8), 0.9)
+    if ty in ("slide", "web", "scene") and not SPARSE: put2(at - 0.3, whoosh(0.8), 0.9)
     if ty == "end": put2(at - 0.3, whoosh(0.9, False), 0.8)
     if ty == "cta": put2(at + 0.1, ding(), 0.6)
     if ty == "maxim":  # a soft key press per letter, under the voice; no whoosh. ("float": only its own "sfx" moments)
@@ -187,7 +191,7 @@ for o in edl.get("overlays", []):
         # null = an item already on an "upto" list card (gfx/cards_lib.mjs, plan2:L8): no pop for it
         for dl in sp.get("delays", []):
             if type(dl) in (int, float): put(o["at"] + dl + 0.05, pop(), 0.7)
-    if ty in ("chap", "slide", "web", "scene"): put(o["at"] - 0.3, whoosh(0.8), 0.9)  # = gfx_types.CARD_WHOOSH
+    if ty in ("chap", "slide", "web", "scene") and not SPARSE: put(o["at"] - 0.3, whoosh(0.8), 0.9)  # = gfx_types.CARD_WHOOSH
     if ty == "end": put(o["at"] - 0.3, whoosh(0.9, False), 0.8)
     if ty == "cta": put(o["at"] + 0.1, ding(), 0.6)
     if ty == "maxim": put(o["at"] - 0.1, whoosh(0.45), 0.45)  # the sentence comes in softly; its own moments via "sfx"
@@ -195,7 +199,7 @@ acc = 0.0
 for s in segs:
     z = s.get("zoom")
     # emphasis punch-in; with an editing grammar (beat_fx) punches are silent unless their moment asks for a sound
-    if "beat_fx" not in edl and isinstance(z, dict) and z["t0"] > 0.01 and z["b"] > z["a"] + 0.1:
+    if "beat_fx" not in edl and not SPARSE and isinstance(z, dict) and z["t0"] > 0.01 and z["b"] > z["a"] + 0.1:
         put(acc + z["t0"] - 0.05, whoosh(0.35), 0.35)
     acc += s["out"] - s["in"]
 BEAT_SFX = {"pop": lambda: (pop(), 0.7, 0.0), "whoosh": lambda: (whoosh(0.35), 0.35, -0.05), "ding": lambda: (ding(), 0.5, 0.0)}
@@ -210,6 +214,10 @@ def sfx_of(fn, g, dt=0.0):  # a card sound for CARD_SFX
     return lambda: (fn(), g, dt)
 CARD_SFX = {**BEAT_SFX, "pen": pen_sfx, "pencil": sfx_of(pencil, 0.5), "tick": sfx_of(keytick, 0.4), "type": sfx_of(typing, 0.4), "click": sfx_of(click, 0.5), "riser": sfx_of(riser, 0.55), "impact": sfx_of(impact, 0.7), "paper": sfx_of(paper, 0.6), "scatter": sfx_of(scatter, 0.6), "roar": sfx_of(roar, 0.8), "swoosh": sfx_of(swoosh, 0.45), "drop": sfx_of(thud, 0.8)}
 for o in edl.get("overlays", []):
+    if v2:  # every element, act and mark of a drawn scene makes its sound (sfx_auto: false in the spec = none)
+        for t, name in scene_sfx.events(specs.get(o["id"], {}), sparse=SPARSE):
+            sig, g, dt = CARD_SFX[name]()
+            put2(o["at"] + t + dt, sig, g * 0.7)
     for e in specs.get(o["id"], {}).get("sfx") or []:  # a malformed entry is skipped: a sound never stops the render
         if isinstance(e, list) and len(e) == 2 and isinstance(e[0], (int, float)) and np.isfinite(e[0]) and isinstance(e[1], str) and e[1] in CARD_SFX:
             sig, g, dt = CARD_SFX[e[1]]()
@@ -219,14 +227,25 @@ sfx /= max(1e-9, np.abs(sfx).max()) / 0.8
 d16 = (np.stack([sfx, sfx], 1) * 32767).astype(np.int16)
 with wave.open(os.path.join(od, "sfx.wav"), "wb") as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(d16.tobytes())
-# "music_palette": {"name": "lofi"|"drive"|"cinematic"|"tech"|"bright", "key": -6..6} = another piece of music per film
+# "music_palette": {"name": "lofi"|"drive"|"cinematic"|"tech"|"bright"|"ambient", "key": -6..6} = another piece of music per film
 # (gen_music.py PALETTES); without it the old bed
 pal = edl.get("music_palette")
 if pal is not None and not (isinstance(pal, dict) and isinstance(pal.get("name"), str) and type(pal.get("key", 0)) is int):
     sys.exit(f"music_palette: {{\"name\": <palette>, \"key\": <semitones -6..6>}}, got {pal!r}")
 pal_args = ["--palette", pal["name"], "--key", str(pal.get("key", 0))] if pal else []
-subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "gen_music.py"), os.path.join(od, "music.wav"), f"{total + 1:.2f}",
-                str(edl.get("music_seed", 7)), *([json.dumps(moods)] if moods else []), *pal_args], check=True)
+# "music_engine": {"name": "ace", "caption", "bpm", "key", "seed"} = a bed from ACE-Step 1.5 (music/ace_bed.py: real instruments,
+# any genre; Kamil 2026-12-05 "nie zostawiamy rzeczy bez wprowadzania"). A failure (no venv, bad field, generation error)
+# stops the film (Kamil 2026-12-06: a gate that lets it through is no gate; the 2026-12-06 long got the synth bed without a
+# word): ACE_FALLBACK=synth in the environment draws the synth bed instead, said in the log and in edl music_source.
+eng, ace_ok = edl.get("music_engine"), False
+if isinstance(eng, dict) and eng.get("name") == "ace":
+    sys.path.insert(0, os.path.dirname(__file__))
+    import ace_bed  # next to this script; its plan half needs no torch
+    ace_ok = ace_bed.bed_or_stop(eng, total + 1, os.path.join(od, "music.wav"))
+if not ace_ok:
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "gen_music.py"), os.path.join(od, "music.wav"), f"{total + 1:.2f}",
+                    str(edl.get("music_seed", 7)), *([json.dumps(moods)] if moods else []), *pal_args], check=True)
+edl["music_source"] = "ace" if ace_ok else "synth"  # what the viewer hears, for the report and the ledger
 # the palette this project used: film_check.py keeps the next film from reusing it (Kamil: a new music every film). A fragment
 # test (FRAGMENT.json, fragment.py) is a piece of a film, not a film: 2026-11-14 its entry made the whole long "the same
 # music as the last film", although that entry was a piece of the same long. So a fragment test writes no entry.
@@ -241,7 +260,8 @@ if pal and not (Path(edl_p).resolve().parent / "FRAGMENT.json").exists():
             if not isinstance(led, dict): raise TypeError(f"not an object of entries: {type(led).__name__}")
             work = str(Path(edl_p).resolve().parent)
             led[f"{work}::{edl.get('name', '')}"] = {"work": work, "film": edl.get("name", ""), "name": pal["name"],
-                                                     "key": pal.get("key", 0), "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+                                                     "key": pal.get("key", 0), "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                                     "source": edl["music_source"], **({"caption": eng["caption"]} if ace_ok else {})}
             tmp.write_text(json.dumps(led, indent=1, ensure_ascii=False)); os.replace(tmp, led_p)  # whole file or none
     except (OSError, ValueError, TypeError) as e:  # the ledger only guards the next film; the bed itself is done
         tmp.unlink(missing_ok=True)

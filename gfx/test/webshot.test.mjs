@@ -1,7 +1,7 @@
 // node --test gfx/test/*.test.mjs   (pure helpers of the "web" card; the browser part is checked by hand, see README)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkUrl, allowedRequest, privateIp, findQuote, lines, motion, pdfWords, cacheKey, vZoom, V_MIN_WIN, V_MIN_WIN_PHONE, viewOf, VIEW, VIEW_V } from '../webshot_lib.mjs';
+import { checkUrl, allowedRequest, privateIp, findQuote, lines, textBands, motion, pdfWords, cacheKey, vZoom, V_MIN_WIN, V_MIN_WIN_PHONE, viewOf, VIEW, VIEW_V } from '../webshot_lib.mjs';
 
 test('only public https pages are captured', () => {
   assert.equal(checkUrl('https://en.wikipedia.org/wiki/Teleprompter').hostname, 'en.wikipedia.org');
@@ -47,6 +47,20 @@ test('a quote is found across text nodes, quotes, dashes and line breaks', () =>
 
 test('rects of one line merge, lines stay apart', () => {
   assert.deepEqual(lines([[10, 100, 50, 20], [60, 102, 40, 18], [0, 130, 30, 20], [0, 0, 0, 0]]), [[10, 100, 90, 20], [0, 130, 30, 20]]);
+});
+
+test('motion: the window never stops with a line of text cut by its top edge (orch-reopen-28eee0de8c)', () => {
+  // a 50 px title line from 3580: the plain target 3600 would cut it in half; the scroll stops 6 px over it
+  const mo = motion({ height: 6000, rects: [[0, 4000, 100, 30]], text: [[3500, 40], [3580, 50], [4000, 30]] }, 1000, 8);
+  assert.equal(mo.target, 3574);
+  // two lines of a paragraph touching: the nearest gap that is in no line (under the second one)
+  assert.equal(motion({ height: 6000, rects: [[0, 4000, 100, 30]], text: [[3560, 30], [3590, 30]] }, 1000, 8).target, 3622);
+  // a stop that would push the quote out of the window is not taken (D1 2026-12-05: the found sentence cut at the bottom)
+  assert.equal(motion({ height: 6000, rects: [[0, 4000, 100, 500]], text: [[3000, 1000]] }, 1000, 8).target, 3600);
+  assert.equal(motion({ height: 6000, rects: [[0, 4000, 100, 30]], text: [[3700, 40]] }, 1000, 8).target, 3600);  // in a gap: as before
+  assert.deepEqual(textBands([[10.4, 20], [12, 20], [30, 20], [50, 10], [0, 0]]), [[10, 22], [30, 20], [50, 10]]);  // a paragraph's next line stays apart
+  // a 9:16 zoom scales the lines with the shot
+  assert.deepEqual(vZoom({ width: 1000, height: 2000, rects: [[0, 500, 1000, 20]], text: [[500, 20]] }, 900).text, [[450, 18]]);
 });
 
 test('motion: scroll to the quote, none when it is already in view, refuse a too short card', () => {

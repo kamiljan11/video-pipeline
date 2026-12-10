@@ -54,16 +54,34 @@ def transcribe(media: str, backend: str | None = None) -> list[str]:
         if head in (f"{key}:{want}", key if want == "cpu" else None):  # a key without a build: written by the CPU build
             USED[media] = want; return body.split()
     words, used = _whisper(media, backend=want)
+    rep = looped(words)
+    if rep:  # whisper fed its own text back and repeated one phrase (dry7 2026-11-23: one 6-word phrase 1382 times,
+        # 9434 words heard of 4367, seven passages swallowed): hear it again without the text context
+        print(f"WARN words_check: whisper looped on {media} ({rep}); heard again with -mc 0", file=sys.stderr)
+        words, used = _whisper(media, backend=want, context=False)
+        if looped(words): print(f"WARN words_check: whisper still loops on {media} with -mc 0 ({looped(words)})", file=sys.stderr)
     USED[media] = used
     try: cache.write_text(f"{key}:{used}\n" + " ".join(words), encoding="utf-8")
     except OSError as e: print(f"words_check: no cache for {media}: {e}", file=sys.stderr)
     return words
 
 
+LOOP_N, LOOP_MAX = 6, 20  # a 6-word phrase heard more than 20 times = a whisper loop, not speech (real repeats stay under 5)
+
+
+def looped(words: list[str]) -> str:
+    """the phrase whisper repeats with its count, "" when no 6-word phrase is heard over LOOP_MAX times"""
+    seen: dict[tuple[str, ...], int] = {}
+    for i in range(len(words) - LOOP_N + 1):
+        k = tuple(words[i:i + LOOP_N]); seen[k] = seen.get(k, 0) + 1
+    top = max(seen.items(), key=lambda kv: kv[1], default=None)
+    return f"{' '.join(top[0])!r} x{top[1]}" if top and top[1] > LOOP_MAX else ""
+
+
 REHEAR_MAX = 24  # short-window re-hearings a check (2-4 whisper passes each, ~10 s a pass: the 2026-11-14 long had 12 flags, 24 passes in 3:47); a run with more flags fails, it does not stall
 
 
-def _whisper(media: str, timeout: int = 7200, backend: str | None = None) -> tuple[list[str], str]:
+def _whisper(media: str, timeout: int = 7200, backend: str | None = None, context: bool = True) -> tuple[list[str], str]:
     with tempfile.TemporaryDirectory() as tmp:
         wav = os.path.join(tmp, "a.wav")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", media, "-vn", "-ac", "1", "-ar", "16000", wav], check=True, timeout=1800)
@@ -77,7 +95,7 @@ def _whisper(media: str, timeout: int = 7200, backend: str | None = None) -> tup
             print(f"words_check: no progress file {prog}: {e}", file=sys.stderr)
             pf = None
         try:
-            _, used = whisper_bin.run(["-pp", "-otxt", "-of", os.path.join(tmp, "a"), wav], backend=backend,
+            _, used = whisper_bin.run(["-pp", "-otxt", "-of", os.path.join(tmp, "a"), *([] if context else ["-mc", "0"]), wav], backend=backend,
                                       stdout=subprocess.DEVNULL, stderr=pf or subprocess.DEVNULL, check=True, preexec_fn=low_priority, timeout=timeout)
         finally:
             if pf is not None:
@@ -141,6 +159,14 @@ def film_time(segments: list[dict], t: float, lead: float = 0.0) -> float | None
     return None
 
 
+def piece_clamp(segments: list[dict], start: float, end: float) -> float:
+    """end, held inside the piece that plays start (a word's end time may run into a pause the cut took out)"""
+    for s in segments:
+        if s["in"] <= start <= s["out"]:
+            return min(end, s["out"])
+    return start
+
+
 def mean_db(media: str, t0: float, d: float) -> float | None:
     """mean level of media over [t0, t0+d]; None when ffmpeg gave no measurement (the caller keeps the word a problem)"""
     try:
@@ -167,15 +193,19 @@ def confirm_kept(bad: list[str], expected: list[str], times: list[tuple[float, f
         line = next((x for x in bad if x.startswith(f"missing: {context(expected, i, len(gone))} ")), None)
         if line is None:
             continue
-        # word starts only: the transcript's end times run late (2026-11-08 "Claude." ended 0.1 s after its piece, the
-        # cut-out pause after it was silence, -60 dB)
+        # pieces are found by word starts: the transcript's end times run late (2026-11-08 "Claude." ended 0.1 s after its
+        # piece, the cut-out pause after it was silence, -60 dB); the last end only widens the level window below, held
+        # inside the piece that plays its start (piece_clamp), so a cut-out pause is never measured
         f0, f1 = film_time(segments, times[i][0], WORD_LEAD), film_time(segments, times[i + len(gone) - 1][0], WORD_LEAD)
         if f0 is not None and f1 is not None and f1 < f0:  # word starts out of order in the transcript
             f0, f1 = f1, f0
         if f0 is None or f1 is None:
             still.append(line + " (cut out)")
             continue
-        db = mean_db(rough, f0, max(f1 - f0, 0.0) + 0.3)
+        # to the last word's end, inside its own piece: a start stamped early in a pause put the 0.3 s window on silence
+        # (2026-12-07 long "roku": stamped 23.08 s, said 23.5-23.9 s, film 10.79 s measured -50 dB, the film = the recording)
+        e1 = film_time(segments, piece_clamp(segments, times[i + len(gone) - 1][0], times[i + len(gone) - 1][1]))
+        db = mean_db(rough, f0, max(max(f1, e1 or f1) - f0, 0.0) + 0.3)
         if db is None:
             still.append(line + f" (level at {f0:.2f} s not measured, see the ffmpeg line above)")
         elif db > SPEECH_DB:
@@ -343,7 +373,8 @@ def plan_times(edl_txt: Path) -> dict | None:
     """plan tokens, their source times and the EDL pieces next to edl_<n>.txt; None when a file is missing"""
     edl_json = edl_txt.with_suffix(".json")
     plan_p = edl_json.with_name(edl_json.name.replace("edl_", "plan_", 1))
-    if not (edl_txt.exists() and edl_json.exists() and plan_p.exists()):
+    # not edl_<n>: no plan of its own (the EDL itself would be read as the plan: KeyError 'words', found 2026-12-09)
+    if not (edl_json.name.startswith("edl_") and edl_txt.exists() and edl_json.exists() and plan_p.exists()):
         return None
     plan = json.loads(plan_p.read_text(encoding="utf-8"))
     words = json.loads((plan_p.parent / plan["words"]).read_text(encoding="utf-8"))["transcription"]
@@ -362,6 +393,37 @@ def preflight(edl_txt: Path) -> int:
     print(f"words plan: {len(loc['toks'])} tokens timed, {len(loc['segments'])} pieces OK"); return 0
 
 
+def masked(voice: np.ndarray, bed: np.ndarray, loc: dict) -> tuple[list[tuple[float, float]], int]:
+    """the said words whose voice is under MASK_DB over the bed, as (margin dB, film time), worst first; and how many said
+    words were measured"""
+    lows = []
+    for t0, t1 in loc["times"]:
+        a, b = film_time(loc["segments"], t0), film_time(loc["segments"], t1)
+        if a is None or b is None:
+            continue  # a word the cut left out
+        m = voice_over_bed(voice, bed, a, max(b, a + 0.3))
+        if m is not None:
+            lows.append((m, a))
+    return sorted(x for x in lows if x[0] < MASK_DB), len(lows)
+
+
+def mix(args_json: Path, edl_txt: Path) -> int:
+    """dip preflight (2026-12-07: a dry run went on for 40 min with the voice 9.5 dB over the bed at 110.6 s, heard only by
+    the words check after the render): every said word's voice >= MASK_DB over the bed, from assemble's own audio graph,
+    before the picture is made. The 2026-12-06 long that passed: 5187 words, the lowest 10.3 dB. Exit 1 names the words"""
+    loc = plan_times(edl_txt)
+    if loc is None:
+        print(f"words mix: no plan next to {edl_txt}, not measured"); return 0  # a panel preview: the full checks still run
+    st = stems(args_json)
+    if st is None:
+        print(f"words mix: FAIL could not render the stems of {args_json}"); return 1
+    bad, n = masked(*st, loc)
+    if bad:
+        print(f"words mix: FAIL {len(bad)} of {n} said words under {MASK_DB:.0f} dB over the bed (music dip too shallow), "
+              f"worst {[(round(m, 1), round(t, 2)) for m, t in bad[:8]]} (dB, s)"); return 1
+    print(f"words mix: {n} said words >= {MASK_DB:.0f} dB over the bed OK"); return 0
+
+
 def main(argv: list[str]) -> int:
     out = None
     edl = None
@@ -369,8 +431,10 @@ def main(argv: list[str]) -> int:
     if "--edl" in argv: i = argv.index("--edl"); edl = argv[i + 1]; argv = argv[:i] + argv[i + 2:]
     if len(argv) == 2 and argv[0] == "plan":  # run_v4 before assemble: the code the checks run after the render, on this
         return preflight(Path(argv[1]))       # film's plan, in a second (2026-11-10: a 3-field keep crashed it after 50 min)
+    if len(argv) == 3 and argv[0] == "mix":  # assemble.py before the picture: the dip preflight
+        return mix(Path(argv[1]), Path(argv[2]))
     if len(argv) != 3 or argv[0] not in ("cut", "sound"):
-        print("usage: words_check.py cut <edl.txt> <rough.mkv> | sound <rough.mkv> <final.mp4> [--edl edl_<n>.txt] [--json out.json]",
+        print("usage: words_check.py cut <edl.txt> <rough.mkv> | mix <assemble.audio.args.json> <edl.txt> | sound <rough.mkv> <final.mp4> [--edl edl_<n>.txt] [--json out.json]",
               file=sys.stderr); return 2
     mode, a, b = argv
     expected = norm(Path(a).read_text(encoding="utf-8")) if mode == "cut" else transcribe(a)

@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""scene_map.py plan.json  -> drawing drawn from what is said, checked (Kamil 2026-12-04: "zeby on realnie sluchal i rysowal
+do tego co mowil, a nie mial sztywne 2-3 sposoby rysowania").
+
+The plan's "scene_map" file lists the thoughts of the film (a thought = the words of one idea, any length; not a GLOSSARY
+"beat", which is 1-2 s with one picture change): the words of one thought, the shape of that thought and the scene
+pieces that draw it. The editor writes it BEFORE the specs (transcript -> idea per thought -> pieces), this script holds the
+specs to it:
+  {"thoughts": [{"w": [first, last], "shape": "proof", "idea": "fake rulings marked one by one", "card": "<scene id>",
+              "pieces": ["<piece id>", ...]}, ...]}      a thought with "card": null = the face alone (no drawing)
+Checks (exit 1 on any):
+  - shape is one of SHAPES and every piece kind fits it (README "Dobor typu ekranu do tresci zdania"; HELPERS fit any shape;
+    in a contrast/compare thought any kind drawn twice fits: a pair of the same thing is the comparison)
+  - every piece of every mapped scene belongs to exactly one thought (nothing drawn that nobody said)
+  - sync: a piece comes in within SYNC_EARLY..SYNC_LATE s of a word of its thought (card time = word time - card start)
+  - variety: at least MIN_KINDS main piece kinds per film, no two thoughts in a row with the same shape and main kind
+  - every drawn thought names its "picture" (what the sentence makes you see) and "device" (object/comparison/metaphor/literal)
+  - a drawn thought about a thing the speaker saw or read (SOURCE_CUES: "widziałem", "post", "artykuł", "zrzut"...) shows the
+    REAL screen: "source" = the screenshot file one of its panel/post pieces shows, or "source": null + "source_why" (Kamil
+    2026-12-05, KFC clone: "to jest realny screen od autora ... powinieneś wskazać ekran, bo to źródło"; NOTES_LOG 104)
+  - a drawn thought stating a fact (FACT_CUES: "100 razy", "30%", "badanie", "raport") shows its source screen zoomed ("crop")
+    or marked (ring/tag/arrow/stamp), or "source": null + "source_why" (Kamil K29: "pokazac nagranie ekranu ... i podkreslic zoomwac fakty")
+  - a drawn thought whose words go back (BACK_CUES: "z powrotem", "od nowa", "w kółko") draws a flow "back" arrow, or
+    "back_why" (Kamil K39, NOTES_LOG 116: "powinna być strzałka, która jest rysowana")
+  - a thought (drawn or face) naming a product of style/names.json shows its official logo file (plan "logos": {name: file}) on
+    one of its pieces, or "logo_why" (Kamil K11, NOTES_LOG 84: "nazwę własną obsydian ... logo wstawić")
+Prints the metrics: thoughts, distinct ideas, sync %, template drawings % (main piece a chart/diagram template that draws
+any sentence: bars, stat, chip...; lower = drawn from the story), devices, main kinds, face-only thoughts.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+# thought shape -> main piece kinds that draw it (gfx/scene_lib.mjs kinds)
+SHAPES = {
+    "title": {"head", "text", "say", "big"},
+    "quantity": {"big", "stat", "grid", "bars"},
+    "sequence": {"flow", "steps", "timeline"},
+    "relation": {"node", "you", "line"},
+    "list": {"steps", "chip", "check", "toggle", "flow", "fan"},  # fan: numbered option cards (NOTES_LOG 105)
+    "compare": {"bars", "table", "quiz"},
+    "time": {"timeline", "steps"},
+    "choice": {"quiz", "toggle"},
+    "thing": {"form", "panel", "post", "win", "file", "code", "chat", "term", "table"},
+    "proof": {"panel", "quote", "file", "post", "chat", "table", "code", "stat"},
+    "contrast": {"chip", "bars", "text", "check", "say", "big"},
+}
+# chart/diagram templates: they draw ANY sentence of a shape; the rest draw a thing from the story (a filing, a chat, a quote)
+TEMPLATE_KINDS = {"bars", "stat", "grid", "chip", "head", "text", "say", "big", "steps", "flow", "timeline", "node", "toggle", "quiz"}
+DEVICES = {"object", "comparison", "metaphor", "literal"}  # how the picture comes from the sentence (the editor's "picture" line)
+PAIR_SHAPES = {"contrast", "compare"}  # two pieces of one kind, side by side, draw these whatever the kind
+HELPERS = {"stamp", "ring", "tag", "line", "check", "cursor", "arrow"}  # mark another piece, fit any shape
+ANY_SHAPE = {"prop"}  # a metaphor object (gfx/prop_lib.mjs) draws whatever the sentence pictures: its "picture" line decides
+SYNC_EARLY, SYNC_LATE = 0.6, 1.2  # s before / after a word of the thought
+# timed lists whose rows start with the second they show on screen (grid fill, flow lit / fail / packet, timeline head,
+# table state / set_cell, read-along, big "set", code "mark")
+TIMED_ROWS = frozenset({"set", "mark", "fill", "lit", "fail", "packet", "head", "show", "state", "set_cell", "read_along"})
+
+
+def change_times(e: dict) -> list[float]:
+    """every second a piece changes what it shows (orch-long-empty-boards 2026-12-06: a piece in with the card meets its
+    thought when it changes on its word): its entrance, its timed rows, any "<x>_at" and the "at" of its parts (acts,
+    items, steps, segments, rows). A pulse only stresses what is already there, so "pulse_at" is not a change"""
+    out: list[float] = []
+
+    def walk(v) -> None:
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if isinstance(x, (int, float)) and not isinstance(x, bool) and (k == "at" or (k.endswith("_at") and k != "pulse_at")):
+                    out.append(float(x))
+                elif k in TIMED_ROWS and isinstance(x, list):
+                    out.extend(float(r[0]) for r in x if isinstance(r, list) and r and isinstance(r[0], (int, float)))
+                elif isinstance(x, (dict, list)) and k != "pulse_at":
+                    walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    walk(e)
+    return out
+
+MIN_KINDS = 4
+# words of a thing seen or read: its card is the real screenshot, not a redrawn replica (NOTES_LOG 104)
+SOURCE_CUES = re.compile(r"\b(widzia\w*|zobaczy\w*|przeczyta\w*|napisa[łl]\w*|wpis\w*|post\w*|tweet\w*|artyku\w*|zrzut\w*|screen\w*)",
+                         re.IGNORECASE)
+SOURCE_KINDS = {"panel", "post"}
+
+
+def word_times(cw: dict) -> list[float]:
+    return [w["offsets"]["from"] / 1000 for w in cw["transcription"]]
+
+
+def word_texts(cw: dict) -> list[str]:
+    return [w["text"] for w in cw["transcription"]]
+
+
+# a "source_why" that names an outside work (a paper, a post, an article, a report, a repo or issue): that source exists, so it
+# is shown, never excused (Kamil 2026-12-06: "jak jest jakis research albo cos co wymaga pokazania ekranu nagranego ... np na
+# github ... czy nagrywasz ekran i pokazujesz? ... to tez musi byc bramka"; the long excused Lemkin's posts, a Princeton
+# arXiv paper and a UK institute study as "no screenshot exists in the work dir")
+OUTSIDE_WHY = re.compile(r"arxiv|https?://|\b(?:a|the|his|its|their|\w+'s) (?:\w+ )?(?:paper|study|report|article)\b|\binstitute\b|"
+                         r"\bposts? on x\b|\btweets?\b|\bgithub\b|\bissues?\b|\brepo\b|\bfortune\b|\bdocs? page\b", re.IGNORECASE)
+# ("no study behind it" is an imagined case: an article of a named work, "a Princeton paper", "the institute's study", is a source)
+
+
+# words telling the viewer to do something on a screen (write a comment, type in the chat, click, subscribe): the thought
+# shows that screen being used, a comment box written into, not a drawing (Kamil 2026-12-06 "mowisz napisz w komentarzu to
+# przeciez mozna bylo zrobic taki jak by niby nagranie z yt")
+# (the imperative only: "napisz / zostaw komentarz", "kliknij", "subskrybuj"; a story about a comment someone left is not an
+# action asked of the viewer, pg-review r2 2026-12-06)
+UI_CUES = re.compile(r"\b(?:napisz|wpisz|zostaw)(?:cie)? (?:\w+ ){0,3}(?:w |pod )?(?:komentarz\w*|czac\w*|okienk\w*|okn\w*)|"
+                     r"\bkliknij(?:cie)?\b|\b(?:za)?subskrybuj(?:cie)?\b", re.IGNORECASE)
+UI_KINDS = {"post", "chat", "form", "term", "code", "win"}
+
+
+def ui_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
+    """the words ask for an action on a screen: one of the thought's pieces is that screen (a post / chat / form / terminal /
+    window), or a screenshot of it (a panel or post "img")"""
+    if not (cue := UI_CUES.search(said)):
+        return None
+    pieces = [els[p] for p in b.get("pieces", []) if p in els]
+    if any(e.get("k") in UI_KINDS or (e.get("k") in SOURCE_KINDS and e.get("img")) for e in pieces):
+        return None
+    return (f"{tag}: the words ask for an action on a screen ({cue.group(0)!r}): show that screen being used (a comment written "
+            f"into a post, a message typed in a chat, a click in a window: {'/'.join(sorted(UI_KINDS))} or a screenshot panel)")
+
+
+def outside_problem(tag: str, b: dict) -> str | None:
+    """a thought excused from its screen by a reason that itself names an outside source: capture that source"""
+    why = b.get("source_why")
+    if b.get("source") is not None or not isinstance(why, str) or not (m := OUTSIDE_WHY.search(why)):
+        return None
+    return (f"{tag}: \"source_why\" names an outside source ({m.group(0)!r}): it exists, so show it: capture the page "
+            f"(gfx/webshot.mjs: url + find, crop away what must not show) into a panel/post piece with \"source\" = that file")
+
+
+def source_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
+    """a thought about a thing seen/read: the real screenshot on one of its panel/post pieces, or a stated reason why not"""
+    cue = SOURCE_CUES.search(said)
+    if not cue:
+        return None
+    src = b.get("source")
+    if src is None and isinstance(b.get("source_why"), str) and b["source_why"].strip():
+        return None
+    shown = [str(els[p].get("img") or els[p].get("src") or "") for p in b.get("pieces", []) if p in els and els[p].get("k") in SOURCE_KINDS]
+    if isinstance(src, str) and src and any(src in x for x in shown):
+        return None
+    return (f"{tag}: the words say a thing seen or read ({cue.group(0)!r}): \"source\" = the real screenshot shown by one of its "
+            f"{'/'.join(sorted(SOURCE_KINDS))} pieces, or \"source\": null + \"source_why\" (no real screen exists, a redraw is meant)")
+
+
+# a fact (a number with its unit, a study, a report): its real source screen, zoomed or marked on the fact (Kamil K29, readiness_kamil.json)
+FACT_CUES = re.compile(r"\d+\s*(razy|procent\w*|%|x\b|tys\w*|mln|milion\w*|miliard\w*)|\b(badani\w*|raport\w*|według\s+(?:badań|badania|raportu|danych|statystyk\w*|naukowc\w*|GUS\w*)|statystyk\w*|naukowc\w*)",
+                       re.IGNORECASE)
+MARKS = {"ring", "tag", "arrow", "stamp"}  # helper pieces that point at the fact on the screenshot
+# a way back (a step returns, a loop, start again): drawn as a flow "back" arrow, not only said (Kamil K39, NOTES_LOG 116)
+BACK_CUES = re.compile(r"\b(wraca\w*|z powrotem|cofa\w*|cofn\w*|od nowa|od początku|w kółko|pętl\w*|zawraca\w*|zawróci\w*)",
+                       re.IGNORECASE)
+
+
+NAMES_FILE = Path(__file__).resolve().parent / "style" / "names.json"
+LOGO_KEYS = ("img", "src", "icon", "logo")  # piece fields that can show a logo file
+
+
+def name_cues(path: Path = NAMES_FILE) -> dict[str, re.Pattern]:
+    return {k: re.compile(r"\b(" + v["say"] + r")", re.IGNORECASE) for k, v in json.loads(path.read_text())["names"].items()}
+
+
+def logo_problem(tag: str, b: dict, els: dict, said: str, logos: dict, cues: dict[str, re.Pattern]) -> str | None:
+    """a named product said: one of the thought's pieces shows its official logo file (plan "logos"[name]), or a "logo_why" reason"""
+    if isinstance(b.get("logo_why"), str) and b["logo_why"].strip():
+        return None
+    for name, rx in cues.items():
+        if not (cue := rx.search(said)):
+            continue
+        f = logos.get(name)
+        shown = [str(els[p].get(k) or "") for p in b.get("pieces", []) if p in els for k in LOGO_KEYS]
+        if isinstance(f, str) and f and any(f in x for x in shown):
+            continue
+        return (f"{tag}: the words name {name!r} ({cue.group(0)!r}): show its official logo at the word (plan \"logos\": "
+                f"{{\"{name}\": \"<file in the work dir>\"}} on a piece's img/src/icon), or \"logo_why\" (Kamil K11, NOTES_LOG 84)")
+    return None
+
+
+def fact_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
+    """a fact said over a drawing: the source screenshot (panel/post with "source") and on it a zoom ("crop") or a mark piece"""
+    cue = FACT_CUES.search(said)
+    if not cue or (b.get("source") is None and isinstance(b.get("source_why"), str) and b["source_why"].strip()):
+        return None
+    pieces = [els[p] for p in b.get("pieces", []) if p in els]
+    src = b.get("source")
+    shot = [e for e in pieces if e.get("k") in SOURCE_KINDS and isinstance(src, str) and src and src in str(e.get("img") or e.get("src") or "")]
+    if shot and (any(isinstance(e.get("crop"), list) for e in shot) or any(e.get("k") in MARKS for e in pieces)):
+        return None
+    return (f"{tag}: the words state a fact ({cue.group(0)!r}): show its source screen (\"source\" on a "
+            f"{'/'.join(sorted(SOURCE_KINDS))} piece) zoomed (\"crop\") or marked ({', '.join(sorted(MARKS))}) on the fact, "
+            f"or \"source\": null + \"source_why\" (no source exists: say so)")
+
+
+def back_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
+    """a way back said over a drawing: one of its flow pieces draws the "back" arrow"""
+    cue = BACK_CUES.search(said)
+    if not cue or (isinstance(b.get("back_why"), str) and b["back_why"].strip()):
+        return None
+    if any(els[p].get("k") == "flow" and els[p].get("back") for p in b.get("pieces", []) if p in els):
+        return None
+    return (f"{tag}: the words go back ({cue.group(0)!r}): draw it as a flow with \"back\" (the arrow from the step back to "
+            f"where it returns), or \"back_why\" (the words do not mean a way back here)")
+
+
+def card_second(under: list[float], s: float, step: float = 0.5) -> float | None:
+    """card second at which source second `s` is said; under[i] = source second on screen at card second i*step
+    (film_clock / gfx_events.source_under). A card over several keeps skips the words cut between them: those return None"""
+    for i, a in enumerate(under):
+        nxt = under[i + 1] if i + 1 < len(under) else None
+        if nxt is not None and abs(nxt - a - step) < 0.02:  # one keep runs from this sample to the next
+            if a <= s < nxt: return round(i * step + (s - a), 3)
+            continue
+        # a cut between the samples (or the last one): the word just before the next sample is timed back from it, the word
+        # just after this one forward from it; a word in neither was cut out
+        if nxt is not None and nxt - step <= s < nxt: return round((i + 1) * step - (nxt - s), 3)
+        if a <= s < a + step: return round(i * step + (s - a), 3)
+    return None
+
+
+def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
+             words: list[str] | None = None, under: dict[str, list[float]] | None = None) -> tuple[list[str], dict]:
+    """under: card id -> film-to-source clock of the last cut (build_edl); without it a card is timed in source seconds"""
+    out: list[str] = []
+    by_id = {s["id"]: s for s in specs}
+    start = {}  # card id -> source second of its first frame (word + lead, as build_edl times it)
+    lead = plan.get("gfx_lead", 0.0)
+    for g in plan.get("gfx", []):
+        if isinstance(g.get("word"), int) and g["id"] in by_id:
+            if not 0 <= g["word"] < len(times):
+                out.append(f"plan gfx {g['id']!r}: word {g['word']} is not in the transcript ({len(times)} words)"); continue
+            start[g["id"]] = times[g["word"]] + g.get("lead", lead)
+    owner: dict[tuple[str, str], int] = {}
+    cues = name_cues() if words is not None else {}
+    raw_logos = plan.get("logos")
+    logos: dict = raw_logos if isinstance(raw_logos, dict) else {}
+    synced = timed = 0
+    mains: list[str] = []
+    thoughts = smap.get("thoughts", [])
+    for n, b in enumerate(thoughts):
+        tag = f"thought {n} (w {b.get('w')})"
+        w = b.get("w")
+        if not (isinstance(w, list) and len(w) == 2 and all(isinstance(i, int) for i in w) and 0 <= w[0] <= w[1] < len(times)):
+            out.append(f"{tag}: \"w\" = [first word, last word] of the transcript"); mains.append(""); continue
+        card = b.get("card")
+        by_card = {e.get("id"): e for e in by_id[card].get("els", []) if e.get("id")} if card in by_id else {}
+        if words is not None and (lp := logo_problem(tag, b, by_card, "".join(words[w[0]:w[1] + 1]), logos, cues)):
+            out.append(lp)
+        if card is None:
+            mains.append("face"); continue
+        if b.get("shape") not in SHAPES:
+            out.append(f"{tag}: \"shape\" = one of {', '.join(SHAPES)}, got {b.get('shape')!r}"); mains.append(""); continue
+        if not (isinstance(b.get("picture"), str) and b["picture"].strip()) or b.get("device") not in DEVICES:
+            out.append(f"{tag}: \"picture\" = the picture this sentence makes (from its meaning, not a menu of modes) and "
+                       f"\"device\" = one of {', '.join(sorted(DEVICES))}")
+        if card not in by_id or card not in start:
+            out.append(f"{tag}: card {card!r} is not a scene the plan places on a word"); mains.append(""); continue
+        els = {e.get("id"): e for e in by_id[card].get("els", []) if e.get("id")}
+        if words is not None and (sp := source_problem(tag, b, els, "".join(words[w[0]:w[1] + 1]))):
+            out.append(sp)
+        if op := outside_problem(tag, b):
+            out.append(op)
+        if words is not None:
+            said = "".join(words[w[0]:w[1] + 1])
+            out += [p for p in (fact_problem(tag, b, els, said), back_problem(tag, b, els, said), ui_problem(tag, b, els, said)) if p]
+        main = ""
+        # a pair of the same thing side by side (two quotes, two forms) draws any contrast/compare: the thought decides, not a menu
+        kinds = [els[p].get("k") for p in b.get("pieces", []) if p in els]
+        pairs = {k for k in kinds if kinds.count(k) >= 2} if b["shape"] in PAIR_SHAPES else set()
+        for pid in b.get("pieces", []):
+            e = els.get(pid)
+            if e is None:
+                out.append(f"{tag}: piece {pid!r} is not in scene {card!r}"); continue
+            if (card, pid) in owner:
+                out.append(f"{tag}: piece {pid!r} of {card!r} is already drawn by thought {owner[(card, pid)]}"); continue
+            owner[(card, pid)] = n
+            k = e.get("k")
+            if k not in HELPERS:
+                if k not in SHAPES[b["shape"]] and k not in pairs and k not in ANY_SHAPE:
+                    out.append(f"{tag}: a {k!r} does not draw a {b['shape']!r} thought (use {', '.join(sorted(SHAPES[b['shape']]))})")
+                main = main or k
+            if isinstance(e.get("at"), (int, float)):
+                timed += 1
+                if under and card in under:  # film seconds: a card spanning keeps (card_clock) loses the cut words' time
+                    said = [t for i in range(w[0], w[1] + 1) if (t := card_second(under[card], times[i])) is not None]
+                else:
+                    said = [times[i] - start[card] for i in range(w[0], w[1] + 1)]
+                # a piece in with the card that changes on its word (K107: the big word in as a question, "set" to the answer)
+                # lands when it changes: its entrance, each "set", its verb, an act, an item or a mark is a moment it can meet its thought
+                lands = change_times(e)
+                if any(-SYNC_LATE <= s - t <= SYNC_EARLY for s in said for t in lands):
+                    synced += 1
+                else:
+                    out.append(f"{tag}: piece {pid!r} comes in at {e['at']:.2f} s and changes at no word of its thought (said "
+                               f"{e['at'] - SYNC_LATE:.2f} to {e['at'] + SYNC_EARLY:.2f} s of the card; a piece lands or changes up to {SYNC_EARLY:g} s before its word or {SYNC_LATE:g} s after)")
+        mains.append(main)
+    for card in {b.get("card") for b in thoughts if b.get("card")}:
+        for e in by_id.get(card, {}).get("els", []):
+            if (card, e.get("id")) not in owner:
+                out.append(f"{card}: piece {e.get('id')!r} ({e.get('k')}) belongs to no thought: map it to the words it draws or drop it")
+    for n in range(1, len(thoughts)):
+        a, b = thoughts[n - 1], thoughts[n]
+        if a.get("card") and b.get("card") and mains[n] and (a.get("shape"), mains[n - 1]) == (b.get("shape"), mains[n]):
+            out.append(f"thought {n}: same shape {b.get('shape')!r} and piece {mains[n]!r} as the thought before: draw this thought another way")
+    kinds = {m for m in mains if m and m != "face"}
+    if len(kinds) < MIN_KINDS:
+        out.append(f"only {len(kinds)} main piece kinds ({', '.join(sorted(kinds))}), at least {MIN_KINDS}: the drawing repeats one trick")
+    ideas = {(b.get("shape"), b.get("idea")) for b in thoughts if b.get("card")}
+    drawn = [m for m in mains if m and m != "face"]
+    metrics = {"template_pct": round(100 * sum(m in TEMPLATE_KINDS for m in drawn) / len(drawn), 1) if drawn else None,
+               "devices": sorted({b.get("device") for b in thoughts if b.get("card") and b.get("device") in DEVICES}),
+               "thoughts": len(thoughts), "ideas": len(ideas), "sync_pct": round(100 * synced / timed, 1) if timed else None,
+               "main_kinds": sorted(kinds), "face_thoughts": sum(1 for m in mains if m == "face")}
+    return out, metrics
+
+
+def film_clock(d: Path, plan: dict, specs: list[dict], times: list[float]) -> tuple[dict[str, list[float]] | None, Path]:
+    """the film-to-source clock of each drawn card, from the cut itself (<edl>: segments + the card's "at") and the card's
+    CURRENT length, so a card lengthened after the cut still has a clock to its end (pg-review session data-1). None: no cut
+    yet. ValueError: no readable cut, or a cut from other keeps than the plan's (stale: run build_edl). scene_map.py and
+    film_check.py both time pieces on it"""
+    import gfx_events
+    edl_p = d / plan.get("edl_out", "edl.json")
+    if not edl_p.exists(): return None, edl_p
+    try: edl = json.loads(edl_p.read_text()); segs, ovs = edl["segments"], edl.get("overlays", [])
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise ValueError(f"cannot read {edl_p} ({e}): run build_edl again") from e
+    keeps = plan.get("keeps") or []
+    try:
+        if keeps and segs:  # every keep has a piece of the cut and every piece sits in a keep, or the cut is from other keeps
+            # a keep is [w0, w1] or [w0, w1, {"t0", "t1"}] (build_edl.py): an explicit edge is where the cut is (pg-review fix data-1)
+            span = [((k[2] if len(k) > 2 else {}).get("t0", times[k[0]]) - 1.0,
+                     (k[2] if len(k) > 2 else {}).get("t1", times[k[1] + 1] if k[1] + 1 < len(times) else times[k[1]] + 2.0) + 0.5)
+                    for k in keeps]
+            hit = lambda g, k: min(g["out"], k[1]) > max(g["in"], k[0])
+            if any(not any(hit(g, k) for g in segs) for k in span) or any(not any(hit(g, k) for k in span) for g in segs):
+                raise ValueError(f"{edl_p.name} was cut from other keeps than plan.json: run build_edl again")
+        dur = {s["id"]: s.get("dur") for s in specs if s.get("type") == "scene"}
+        return {o["id"]: gfx_events.source_under(segs, o["at"], float(dur[o["id"]] or o.get("dur", 0)))
+                for o in ovs if o.get("id") in dur and isinstance(o.get("at"), (int, float))}, edl_p
+    except (IndexError, KeyError, TypeError, AttributeError) as e:  # keeps past the words, a segment without in/out (pg-review fix code-1)
+        raise ValueError(f"{edl_p.name} does not fit plan.json ({type(e).__name__}: {e}): run build_edl again") from e
+
+
+def untimed(smap: dict, specs: list[dict], under: dict | None, name: str) -> list[str]:
+    """the cut exists: every drawn scene card has its film clock, or it is timed for nothing"""
+    if under is None: return []
+    return [f"card {s['id']!r}: not in {name} (build_edl did not place it): run build_edl again"
+            for s in specs if s.get("type") == "scene" and s["id"] not in under and any(t.get("card") == s["id"] for t in smap.get("thoughts", []))]
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2:
+        print((__doc__ or "").strip().splitlines()[0]); return 2
+    plan_p = Path(argv[1]); d = plan_p.parent
+    plan = json.loads(plan_p.read_text())
+    if "scene_map" not in plan:
+        print(f"{plan_p}: no \"scene_map\" in the plan"); return 1
+    smap = json.loads((d / plan["scene_map"]).read_text())
+    specs = json.loads((d / plan["gfx_specs"]).read_text())
+    cw = json.loads((d / plan["words"]).read_text())
+    try: under, tf = film_clock(d, plan, specs, word_times(cw))
+    except ValueError as e:
+        print(f"scene_map: {e}"); return 1
+    if under is None:  # said out loud, not silent: before the first cut there is no film clock (pg-review smap code-1)
+        print(f"scene_map: no {tf.name} yet: cards timed in source seconds (a card over several keeps may read off; run build_edl first)")
+    bad, m = problems(smap, specs, plan, word_times(cw), word_texts(cw), under)
+    bad += untimed(smap, specs, under, tf.name)
+    for b in bad: print("SCENE_MAP", b)
+    print(f"scene_map: {m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, template drawings {m['template_pct']} %, "
+          f"devices {', '.join(m['devices'])}, main kinds {len(m['main_kinds'])} "
+          f"({', '.join(m['main_kinds'])}), face-only thoughts {m['face_thoughts']}, {len(bad)} problems")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

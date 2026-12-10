@@ -6,6 +6,7 @@ checks "layout"; assemble.py draws the face box over the card with rounded top c
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -57,7 +58,15 @@ class BuildEdlSplitTest(unittest.TestCase):
         self.assertTrue(o["split"]); self.assertFalse(o["pip"])
         o = self.overlay({"type": "scene", "canvas": "v", "layout": "corner", "els": []})
         self.assertTrue(o["corner"]); self.assertNotIn("split", o)
-        for spec in ({"type": "scene", "canvas": "v"}, {"type": "scene", "canvas": "v", "layout": "full"}):
+        # "split_full" = the references' speaker at the bottom: face over the bottom half, face point at 40 % of the box
+        o = self.overlay({"type": "scene", "canvas": "v", "layout": "split_full", "els": []})
+        self.assertTrue(o["split"]); self.assertEqual(o["face_box"], [0, 960, 1080, 960])
+        self.assertEqual(o["face_anchor"], 0.40); self.assertEqual(o["caption_y"], 960)
+        self.assertEqual(self.overlay({"type": "scene", "canvas": "v", "layout": "split_full", "face_anchor": 0.5, "els": []})["face_anchor"], 0.5)
+        # "full" = screen only, no face (house-style 9, C1: 27-37 % of a reference Short): no box, no circle
+        o = self.overlay({"type": "scene", "canvas": "v", "layout": "full", "els": []})
+        self.assertNotIn("split", o); self.assertNotIn("corner", o); self.assertFalse(o["pip"])
+        for spec in ({"type": "scene", "canvas": "v"}, {"type": "scene", "canvas": "v", "layout": "side"}, {"type": "float", "canvas": "v", "layout": "full"}):
             with self.subTest(spec=spec):
                 r = self.build(spec)
                 self.assertNotEqual(r.returncode, 0)
@@ -67,7 +76,7 @@ class BuildEdlSplitTest(unittest.TestCase):
         self.assertNotIn("split", self.overlay({"canvas": "v", "layout": "full"}))
 
     def test_a_16_9_web_card_keeps_its_pip(self):  # as before this change
-        r = self.build({}, vertical=False)
+        r = self.build({}, vertical=False, ass_out=None)  # a long burns no captions (build_edl ass_out rule)
         self.assertEqual(r.returncode, 0, r.stderr)
         (o,) = json.loads((self.d / "edl.json").read_text())["overlays"]
         self.assertTrue(o["pip"])
@@ -99,7 +108,7 @@ class BuildEdlSplitTest(unittest.TestCase):
                 r = self.build(spec)
                 self.assertNotEqual(r.returncode, 0)
                 self.assertIn("layout", r.stderr)
-        r = self.build({"layout": "full"}, vertical=False)  # layout on a 16:9 card
+        r = self.build({"layout": "full"}, vertical=False, ass_out=None)  # layout on a 16:9 card
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("layout", r.stderr)
 
@@ -109,6 +118,72 @@ class BuildEdlSplitTest(unittest.TestCase):
             with self.subTest(extra=extra):
                 o = self.overlay({"canvas": "v", **keys, **extra})
                 self.assertEqual({k: o[k] for k in keys}, keys)
+
+    def test_captions_on_the_speaker_are_a_named_error(self):  # Kamil 2026-12-05 i3: caption_y 1640 sat on the beard in the tile
+        tile = {"canvas": "v", "face_box": [90, 1330, 900, 590], "breakout": 340}
+        for cy in (1640, 1300):  # on the beard (i3); on the face
+            with self.subTest(caption_y=cy):
+                r = self.build({**tile, "caption_y": cy})
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("on the speaker's head", r.stderr)
+        self.assertEqual(self.overlay({**tile, "caption_y": 930})["caption_y"], 930)  # above the head
+        self.assertEqual(self.overlay({**tile, "caption_y": 1740})["caption_y"], 1740)  # under the chin (ref IVRhHcmFAcE)
+        self.assertEqual(self.overlay({"canvas": "v", "face_box": [0, 960, 1080, 960], "caption_y": 960})["caption_y"], 960)  # the seam (v13)
+
+    def test_caption_level_puts_every_line_at_one_height_and_is_gated(self):  # Kamil 2026-12-05 "w jednej linii na jednym poziomie"
+        tile = {"canvas": "v", "face_box": [90, 1330, 900, 590], "breakout": 340, "face_anchor": 0.45, "caption_y": 930}
+        r = self.build(tile, caption_level=1740)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ys = set(re.findall(r"\\pos\(540,(\d+)\)", (self.d / "c.ass").read_text()))
+        self.assertEqual(ys, {"1740"})  # the card's own caption_y gives way to the one level
+        r = self.build(tile, caption_level=1640)
+        self.assertNotEqual(r.returncode, 0); self.assertIn("head", r.stderr)
+        for bad in ("x", 2000, 930.5, True):
+            with self.subTest(caption_level=bad):
+                r = self.build({"canvas": "v"}, caption_level=bad)
+                self.assertNotEqual(r.returncode, 0); self.assertIn("caption_level", r.stderr)
+
+    def test_a_full_screen_scene_stays_over_the_caption_level_or_names_its_caption_band(self):  # NOTES_LOG 91, 94
+        full = {"type": "scene", "canvas": "v", "layout": "full", "els": []}
+        r = self.build(full, caption_level=1090)  # default safe height 1170 runs through the captions
+        self.assertNotEqual(r.returncode, 0); self.assertIn("the drawing reaches", r.stderr)
+        self.assertEqual(self.build({**full, "safe_h": 870}, caption_level=1090).returncode, 0)  # above the band only
+        # row 94 (Kamil 2026-12-05 "pod tymi napisami rysować"): above and under, around a band covering the line and its gap
+        self.assertEqual(self.build({**full, "caption_band": [990, 1190]}, caption_level=1090).returncode, 0)
+        for bad in ([1050, 1130], [990], "x", [990, True]):
+            with self.subTest(caption_band=bad):
+                r = self.build({**full, "caption_band": bad}, caption_level=1090)
+                self.assertNotEqual(r.returncode, 0); self.assertIn("caption_band", r.stderr)
+
+    def test_a_punch_on_a_face_word_goes_back_before_the_card_of_its_shot(self):  # D1 2026-12-05: 0 punches, every face beat shared a shot
+        r = self.build({"canvas": "v"}, gfx=[{"id": "w1", "word": 2, "lead": 0}], emph=[{"word": 0, "amt": 0.12}])
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("back before w1", r.stdout)
+        edl = json.loads((self.d / "edl.json").read_text())
+        (o,) = edl["overlays"]; (sg,) = edl["segments"]
+        keys = sg["zoom"]["keys"]
+        self.assertAlmostEqual(keys[2][1], keys[0][1] + 0.12, places=3)  # in on the word
+        self.assertEqual(keys[-1][1], keys[0][1]); self.assertLessEqual(keys[-1][0], o["at"])  # back at the shot's level before the card
+        # a card that comes too soon after the word: no punch (it would snap back at once)
+        r = self.build({"canvas": "v"}, gfx=[{"id": "w1", "word": 1, "lead": 0}], emph=[{"word": 0, "amt": 0.12}])
+        self.assertIn("emph skipped (box on screen)", r.stdout)
+
+    def test_a_full_screen_page_leaves_no_empty_half_under_the_captions(self):  # NOTES_LOG 138 + 146 (K99)
+        # orch-caption-over-source: a full page ran through the captions; kept above them (safe_h) it left the half under
+        # them empty (D6 2026-12-05 19-24 s): with one caption level a 9:16 page or meme is split_full with the face tile
+        page = {"type": "web", "canvas": "v", "layout": "full"}
+        for sp in (page, {**page, "safe_h": 860}, {"type": "meme", "canvas": "v", "layout": "full"}):
+            r = self.build(sp, caption_level=1090, memes=sp["type"] == "meme")
+            self.assertNotEqual(r.returncode, 0); self.assertIn("split_full", r.stderr); self.assertIn("empty", r.stderr)
+        tile = {"layout": "split_full", "face_box": [90, 1400, 900, 520], "breakout": 340, "face_anchor": 0.45}  # the shorts' TILE
+        self.assertEqual(self.build({**page, **tile}, caption_level=1090).returncode, 0)
+        self.assertEqual(self.build(page).returncode, 0)  # no caption level (an old short): nothing to hold
+
+    def test_a_card_a_blink_after_its_cut_starts_on_it_except_in_a_podcast_short(self):  # NOTES_LOG 95
+        self.assertIn("moved onto its cut", self.build({"canvas": "v"}, lead=-0.55).stdout + "")
+        o = json.loads((self.d / "edl.json").read_text())["overlays"][0]
+        self.assertEqual(o["at"], 0.0)
+        r = self.build({"canvas": "v"}, lead=-0.55, podcast=True)
+        self.assertNotIn("moved onto its cut", r.stdout)
 
     def test_a_box_value_ffmpeg_cannot_use_is_a_named_error(self):  # face_zoom 0 divided by zero in assemble.py
         for k, bad in (("face_zoom", 0), ("face_zoom", 1.5), ("face_anchor", 2), ("caption_y", "x"), ("caption_y", True)):

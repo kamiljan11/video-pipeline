@@ -29,6 +29,12 @@ PALETTES = {
     "bright": {"bpm": 100, "prog": [(50, [0, 4, 7, 14]), (57, [0, 4, 7, 12]), (59, [0, 3, 7, 10]), (55, [0, 4, 7, 11])],
                "pad_fc": 2600, "pad_gain": 0.016, "arp": [0, 2, 1, 3], "arp_div": 2, "arp_skip": 0.15, "arp_parts": ((1, 1.0), (2, 0.45)),
                "arp_decay": 6, "kick": [0, 2], "snare": [1, 3], "hat_div": 2, "bass": [0, 2, 4, 6], "verb": 0.35},
+    # no drums (Kamil 2026-12-04: "tendencje robienia muzyki w jednym stylu, syncbeat, nie pasuje wszedzie"): the talking-head
+    # references carry a dark bed with no beat (C7: onset pulse 0.03-0.06, 50-58 % of the floor under 250 Hz); every palette
+    # above had a kick, so every short pulsed. A warm low pad, a sparse soft bell, a long bass note per bar
+    "ambient": {"bpm": 60, "prog": [(45, [0, 3, 7, 10]), (41, [0, 4, 7, 11]), (48, [0, 4, 7, 14]), (43, [0, 3, 7, 12])],
+                "pad_fc": 900, "pad_gain": 0.032, "arp": [0, 2, 3, 1], "arp_div": 1, "arp_skip": 0.55, "arp_parts": ((1, 1.0), (3, 0.08)),
+                "arp_decay": 1.2, "arp_jitter": 0.35, "kick": [], "snare": [], "hat_div": 0, "bass": [0], "verb": 0.65},
 }
 argv = list(sys.argv); PAL = None; KEY = 0
 for flag in ("--palette", "--key"):
@@ -208,7 +214,8 @@ def palette_bed(p):
             npl = int(0.9 * SR); tq = np.arange(npl) / SR
             pl = sum(np.sin(2 * np.pi * f * k * tq) * a for k, a in p["arp_parts"]) * np.exp(-tq * p["arp_decay"]) * np.clip(tq / 0.004, 0, 1) * 0.04
             pan = 0.5 + 0.35 * np.sin(e * 0.9)
-            add(L, t0 + e * beat / div, pl * (1 - pan) * 2); add(R, t0 + e * beat / div, pl * pan * 2)
+            te = t0 + e * beat / div + (rng.uniform(-p["arp_jitter"], p["arp_jitter"]) if p.get("arp_jitter") else 0.0)  # off the grid: no tick
+            add(L, max(te, 0.0), pl * (1 - pan) * 2); add(R, max(te, 0.0), pl * pan * 2)
     for b in range(4, tb_n):
         if b % 16 in (14, 15): continue
         t0 = b * bar

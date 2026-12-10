@@ -28,6 +28,18 @@ class LongResearchTest(unittest.TestCase):
         if story: (self.d / "story.json").write_text(json.dumps(story))
         return film_check.Film(self.d, "long")
 
+    def test_layout_rhythm_is_held_to_the_refs_before_the_render(self):  # D2/D5 2026-12-05: one 47 s tile shot
+        specs = [{"id": f"s{i}", "type": "scene", "layout": "split_full"} for i in range(5)] + [{"id": "e", "type": "end"}]
+        butt = [{"id": f"s{i}", "at": i * 9.0, "dur": 9.0} for i in range(5)] + [{"id": "e", "at": 50.0, "dur": 2.0}]
+        ok, detail = self.film(butt, specs, length=50.0).layout_rhythm()
+        self.assertFalse(ok)
+        self.assertIn("split shot median 45.0 s", detail); self.assertIn("ends on graphic", detail); self.assertIn("format changes/min", detail)
+        beats = [{"id": f"s{i}", "at": i * 10.0, "dur": 8.0} for i in range(5)] + [{"id": "e", "at": 50.0, "dur": 2.0}]
+        f = self.film(beats, specs, length=50.0, style_ok={"end_state": "Kamil 2026-12-04: the end card full screen"})
+        self.assertEqual([x for x, _ in f.layout_runs()], ["split", "face"] * 5 + ["graphic"])
+        self.assertTrue(f.layout_rhythm()[0], f.layout_rhythm()[1])  # face beats between the cards, the end card waived
+        self.assertFalse(self.film(beats, specs, length=50.0, style_ok={"end_state": "x"}).layout_rhythm()[0])  # no reason
+
     def test_effects_spent_in_the_first_minutes_are_named(self):  # Kamil 2026-11-10: "potem juz o nich zapominasz"
         specs = [{"id": "s", "type": "scene"}, {"id": "k", "type": "kw"}, {"id": "b", "type": "lower", "behind": {}}, {"id": "w", "type": "web"}]
         card = lambda i, at: {"id": i, "at": float(at), "dur": 3.0}
@@ -87,6 +99,31 @@ class LongResearchTest(unittest.TestCase):
         ok, detail = self.film(ovs, specs, said={15: "dwa"}, story=STORY).roadmap_in_opening()
         self.assertFalse(ok); self.assertIn("number 3 is not said", detail)
 
+    def test_a_word_hiding_merged_takes_fails(self):  # Kamil 2026-12-05 short 1, NOTES_LOG 120: 3 takes merged into "samym" 2.18 s
+        f = self.film([], [], length=40)
+        w = json.loads((self.d / "w.json").read_text())
+        w["transcription"][10] = {"offsets": {"from": 10000, "to": 12180}, "text": " samym,"}
+        (self.d / "w.json").write_text(json.dumps(w))
+        ok, detail = film_check.Film(self.d, "long").swallowed_words()
+        self.assertFalse(ok); self.assertIn("word 10 'samym,' lasts 2.18 s", detail)
+        w["transcription"][10] = {"offsets": {"from": 10000, "to": 11360}, "text": ' "gotowe"?'}  # a stressed word: 0.23 s a letter
+        (self.d / "w.json").write_text(json.dumps(w))
+        self.assertTrue(film_check.Film(self.d, "long").swallowed_words()[0])
+        self.assertTrue(f.swallowed_words()[0])  # plain words
+        self.assertFalse(self.film([], [], length=40, slow_ok="10").swallowed_words()[0])  # pg-review r3: not a list
+        w["transcription"][10] = {"offsets": {"from": 10000, "to": 12180}, "text": " samym,"}
+        (self.d / "w.json").write_text(json.dumps(w))
+        def waived(entry):
+            (self.d / "plan_long.json").write_text(json.dumps({"words": "w.json", "gfx_specs": "specs.json", "slow_ok": [entry]}))
+            return film_check.Film(self.d, "long").swallowed_words()
+        self.assertTrue(waived({"i": 10, "word": "samym", "why": "said slowly for the punchline"})[0])
+        self.assertFalse(waived({"i": 10, "word": "samym", "why": "slow"})[0])  # no reason
+        ok, detail = waived({"i": 11, "word": "samym", "why": "said slowly for the punchline"})  # data-2: shifted index
+        self.assertFalse(ok); self.assertIn("is 'słowo' now", detail)
+        self.assertIn("outside the transcript", waived({"i": 99, "word": "samym", "why": "said slowly for the punchline"})[1])
+        (self.d / "plan_long.json").write_text(json.dumps({"gfx_specs": "specs.json"}))
+        self.assertIn("nothing measured", film_check.Film(self.d, "long").swallowed_words()[1])  # no transcript: not a pass
+
     def test_a_retake_the_cut_kept_fails_and_a_named_repeat_passes(self):  # Kamil 2026-11-09: cut the worse take
         fill = {i: f"w{i}" for i in range(40)}  # every other second a different word (the default "słowo" repeats)
         take = ["to", "jest", "bardzo", "ważne", "zdanie"]
@@ -109,7 +146,11 @@ class LongResearchTest(unittest.TestCase):
         self.assertFalse(self.film([], [], said=kto, length=40, retakes_ok={"to jest bardzo ważne": "said twice on purpose for emphasis"}).retakes_left()[0])
 
     def test_a_scene_scene_check_rejects_fails_the_film(self):  # 2026-11-09: 8 of 18 shorts passed with scenes run_v4 rejects
-        good = {"id": "sc", "type": "scene", "dur": 6, "els": [{"k": "chip", "id": "c", "x": 0, "y": 500, "text": "exit 2", "tone": "bad", "at": 2}]}
+        good = {"id": "sc", "type": "scene", "dur": 6, "els": [  # drawn from the first frame and filled (16:9 fill gates, 2026-12-06)
+            {"k": "prop", "id": "p", "x": 140, "y": 260, "w": 900, "src": "ph:rocket", "at": 0, "acts": [{"do": "roll", "at": 2}]},
+            {"k": "big", "id": "b", "x": 140, "y": 60, "t": "Wyjście", "at": 0, "set": [[3.5, "Wyjście: błąd"]]},
+            {"k": "chip", "id": "c", "x": 1100, "y": 300, "text": "exit 2", "tone": "bad", "at": 0},
+            {"k": "prop", "id": "p2", "x": 1100, "y": 480, "w": 560, "src": "ph:scales", "at": 0, "acts": [{"do": "strike", "at": 4.5}]}]}
         bad = {**good, "canvas_zoom": [{"t": 1, "on": "c", "k": 5}]}  # k 1.05..1.6
         ok, detail = self.film([{"id": "sc", "at": 10, "dur": 6}], [good]).scenes_valid()
         self.assertTrue(ok, detail)
@@ -117,6 +158,66 @@ class LongResearchTest(unittest.TestCase):
         self.assertFalse(ok); self.assertIn("canvas_zoom[0]", detail)
         self.assertTrue(self.film([], [bad]).scenes_valid()[0])  # a scene the film does not show is not its problem
         self.assertEqual(self.film([], []).scenes_valid(), (True, "no drawn scene"))
+
+    def test_ref_lessons_first_word_reset_and_screen_types(self):  # phase A 2026-12-05: R1, R5, R38
+        said = {0: "AI"}
+        self.assertTrue(self.film([], [], said=said, length=20).first_word_s()[0])  # word at 0.0 s
+        late = self.film([], [], said=said, length=20)
+        late._fw = [(0.6, "AI")]
+        self.assertFalse(late.first_word_s()[0])
+        sc = {"id": "sc", "type": "scene", "els": [{"k": "chip", "id": "a", "at": 0.5}, {"k": "chip", "id": "b", "at": 4.2}]}
+        self.assertTrue(self.film([{"id": "sc", "at": 0.3, "dur": 8}], [sc], length=20).attention_reset()[0])  # piece b at 4.5 s
+        still = {**sc, "els": [{"k": "chip", "id": "a", "at": 0.5}]}
+        ok, detail = self.film([{"id": "sc", "at": 0.3, "dur": 8}], [still], length=20).attention_reset()
+        self.assertFalse(ok); self.assertIn("between 4.0 and 5.0", detail)
+        chat = {**sc, "els": [{"k": "chat", "id": "a", "at": 0.5, "msgs": [{"who": "me", "t": "x", "at": 4.1}]}]}  # NOTES_LOG 129:
+        self.assertTrue(self.film([{"id": "sc", "at": 0.3, "dur": 8}], [chat], length=20).attention_reset()[0])  # a message lands too
+        kinds = ["fan", "flow", "code", "form", "prop"]
+        specs = [{"id": f"s{i}", "type": "scene", "els": [{"k": k}]} for i, k in enumerate(kinds)]
+        ovs = [{"id": f"s{i}", "at": 10 * i, "dur": 8} for i in range(5)]
+        self.assertTrue(self.film(ovs, specs, length=60).screen_types()[0])
+        same = [{"id": f"s{i}", "type": "scene", "els": [{"k": "flow" if i < 3 else k}]} for i, k in enumerate(kinds)]
+        ok, detail = self.film(ovs, same, length=60).screen_types()
+        self.assertFalse(ok); self.assertIn("scene:flow 60%", detail)
+        self.assertTrue(self.film([], [], length=20, sfx_density="sparse").sfx_sparse()[0])
+        self.assertFalse(self.film([], [], length=20).sfx_sparse()[0])
+        self.assertTrue(self.film([], [], length=20, music_moods=[[0, "calm"], [10, "calm"]]).one_bed()[0])
+        self.assertFalse(self.film([], [], length=20, music_moods=[[0, "calm"], [10, "tense"]]).one_bed()[0])
+
+    def test_a_new_film_needs_new_music_and_an_ace_bed_is_judged_by_its_caption(self):  # Kamil 2026-12-04, phase A
+        from unittest import mock
+        led = self.d / "ledger.json"
+        led.write_text(json.dumps({"x::s": {"work": "/elsewhere", "film": "s", "name": "lofi", "key": 2, "at": "2026-12-05T08:00:00",
+                                            "caption": "calm ambient pads"}}))
+        ace = {"name": "ace", "caption": "Calm ambient pads"}
+        with mock.patch.object(film_check, "LEDGER", led):
+            self.assertFalse(self.film([], [], length=20, music_palette={"name": "lofi", "key": 2}).music_palette_new()[0])
+            self.assertTrue(self.film([], [], length=20, music_palette={"name": "lofi", "key": 3}).music_palette_new()[0])
+            self.assertFalse(self.film([], [], length=20, music_palette={"name": "lofi", "key": 3}, music_engine=ace).music_palette_new()[0])
+            new = {**ace, "caption": "warm piano, slow"}
+            self.assertTrue(self.film([], [], length=20, music_palette={"name": "lofi", "key": 2}, music_engine=new).music_palette_new()[0])
+
+    def test_music_values_make_beds_refuses_fail_before_the_render(self):  # D7 2026-12-05: failed only at the beds step
+        from unittest import mock
+        ace = {"name": "ace", "caption": "calm ambient, soft kalimba notes", "bpm": 78, "key": "C major", "seed": 46}
+        with mock.patch.object(film_check, "LEDGER", self.d / "none.json"):
+            self.assertTrue(self.film([], [], length=20, music_palette={"name": "ambient", "key": 2}, music_engine=ace).music_palette_new()[0])
+            ok, why = self.film([], [], length=20, music_palette={"name": "ambient", "key": 9}, music_engine=ace).music_palette_new()
+            self.assertFalse(ok); self.assertIn("-6..6", why)
+            ok, why = self.film([], [], length=20, music_palette={"name": "ambient", "key": 2}, music_engine={**ace, "key": "B flat major"}).music_palette_new()
+            self.assertFalse(ok); self.assertIn("music_engine.key", why)
+
+    def test_a_scene_with_a_file_prop_finds_it_in_the_work_dir(self):  # short "bramka" 2026-12-05: from a temp dir it was "missing"
+        (self.d / "pp").mkdir()
+        (self.d / "pp/box.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>')
+        # a prop acts on its word, long too (2026-12-06); drawn from the first frame and filled, no hop (lazyMotion, 16:9 fill gates)
+        sc = {"id": "sc", "type": "scene", "dur": 6, "els": [
+            {"k": "prop", "id": "p", "x": 140, "y": 260, "w": 900, "src": "file:pp/box.svg", "at": 0, "acts": [{"do": "roll", "at": 2}]},
+            {"k": "big", "id": "b", "x": 140, "y": 60, "t": "Pudełko", "at": 0, "set": [[3.5, "Pudełko: jest"]]},
+            {"k": "prop", "id": "p2", "x": 1100, "y": 260, "w": 600, "src": "file:pp/box.svg", "at": 0, "acts": [{"do": "strike", "at": 4.5}]}]}
+        ok, detail = self.film([{"id": "sc", "at": 10, "dur": 6}], [sc]).scenes_valid()
+        self.assertTrue(ok, detail)
+        self.assertEqual(sorted(p.name for p in self.d.glob(".fc-scenes-*")), [])  # the spec file is gone after the check
 
     def test_a_scene_check_that_cannot_run_or_says_nothing_fails_with_a_reason(self):  # pg-review T3 2026-11-09
         from unittest import mock
@@ -296,6 +397,45 @@ class ShortResearchTest(unittest.TestCase):
         self.assertTrue(self.short(WORDS).callback_end()[0])
         self.assertFalse(self.short([*WORDS[:-4], "Tak", "to", "wygląda", "zawsze."]).callback_end()[0])
 
+    def test_short_standalone_read_by_a_stranger(self):
+        """NOTES_LOG 55 (Kamil 2026-11-28, readiness K61/N55): no read, a thin read, a changed cut or an opener that leans
+        back fail; the stranger's full read passes"""
+        f = self.short(WORDS)
+        ok, detail = f.standalone_reviewed()
+        self.assertFalse(ok); self.assertIn("content_review.py", detail)  # the old case: short 3 rendered with no read
+        h = film_check.spoken_hash(" ".join(WORDS))
+        full = {"verdict": "ok", "hash": h, "hook": "who checks the changes", "thought": "most changes go unreviewed",
+                "payoff": "a gate that checks before merge", "why": "clear without the long film",
+                "reader": "fresh-context subagent, sheet only"}
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: full}))
+        self.assertTrue(self.short(WORDS).standalone_reviewed()[0])
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: {**full, "payoff": "ok"}}))
+        self.assertIn("without payoff", self.short(WORDS).standalone_reviewed()[1])
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: full}))
+        self.assertIn("changed", self.short([*WORDS[:-1], "inaczej."]).standalone_reviewed()[1])
+        ok, detail = self.short(["Jak", "mówiłem,", *WORDS]).standalone_reviewed()
+        self.assertFalse(ok); self.assertIn("leans back", detail)
+
+    def test_content_review_sheet_asks_the_stranger(self):
+        """content_review.py writes the short's whole text and a todo "__standalone__" entry the gate reads"""
+        import content_review
+        self.short(WORDS)
+        self.assertEqual(content_review.main([str(self.d), "s1"]), 0)
+        rev = json.loads((self.d / "content_review_s1.json").read_text())
+        self.assertEqual(rev[film_check.STANDALONE_KEY]["verdict"], "todo")
+        self.assertEqual(rev[film_check.STANDALONE_KEY]["hash"], film_check.spoken_hash(" ".join(WORDS)))
+        self.assertIn("92% zmian idzie", (self.d / "content_review_s1.md").read_text())
+
+    def test_the_sheet_says_only_words_the_cut_keeps(self):  # D5 2026-12-05: cut side remarks were read as the short
+        import content_review
+        words = ["Zenbook", "Linux", "wycięte.", *WORDS]
+        self.short(words, [{"id": "k", "at": 0.0, "dur": 4.0}], [{"id": "k", "type": "kw", "text": "x"}])
+        edl = json.loads((self.d / "edl_s1.json").read_text()); edl["segments"] = [{"in": 3.0, "out": float(len(words))}]
+        (self.d / "edl_s1.json").write_text(json.dumps(edl))
+        md, _ = content_review.sheet(self.d, "s1")
+        said = next(line for line in md.splitlines() if line.startswith("- said:"))
+        self.assertNotIn("Zenbook", said); self.assertIn(WORDS[0], said)
+
     def test_s7_changes_per_minute(self):
         ovs = [{"id": f"k{i}", "at": i * 5, "dur": 2} for i in range(8)]
         v, _ = self.short(WORDS, ovs, [{"id": f"k{i}", "type": "kw"} for i in range(8)]).changes_per_min()
@@ -451,10 +591,16 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
     def test_a_scene_brings_pieces_and_arrows(self):
         boxes = [{"k": "node", "id": "a", "at": 0}, {"k": "chip", "id": "b", "at": 2}, {"k": "node", "id": "c", "at": 4}]
         ok, detail = self.film([{"id": "s", "at": 0, "dur": 9}], [{"id": "s", "type": "scene", "els": boxes}]).scene_detail()
-        self.assertFalse(ok); self.assertIn("boxes without an arrow", detail); self.assertNotIn("pieces in", detail)
+        self.assertFalse(ok); self.assertIn("boxes without an arrow", detail); self.assertNotIn("changes in", detail)
         joined = boxes + [{"k": "line", "id": "l", "from": "a", "to": "b", "at": 5}]
         self.assertTrue(self.film([{"id": "s", "at": 0, "dur": 9}], [{"id": "s", "type": "scene", "els": joined}]).scene_detail()[0])
-        self.assertIn("4 pieces in 20 s", self.film([{"id": "s", "at": 0, "dur": 20}], [{"id": "s", "type": "scene", "els": joined}]).scene_detail()[1])
+        self.assertIn("4 changes in 20 s", self.film([{"id": "s", "at": 0, "dur": 20}], [{"id": "s", "type": "scene", "els": joined}]).scene_detail()[1])
+        acting = [{"k": "prop", "id": "p", "at": 0, "acts": [{"do": "strike", "at": t} for t in (2, 4.5, 7)]},
+                  {"k": "big", "id": "b", "at": 0, "set": [[8.5, "tak"]]}]  # two pieces that do what they do: detailed
+        self.assertTrue(self.film([{"id": "s", "at": 0, "dur": 10}], [{"id": "s", "type": "scene", "els": acting}]).scene_detail()[0])
+        hops = [{"k": "prop", "id": "p", "at": 0, "acts": [{"do": "hop", "at": t} for t in (2, 4.5, 7)]}, acting[1]]
+        self.assertIn("2 changes in 10 s", self.film([{"id": "s", "at": 0, "dur": 10}], [{"id": "s", "type": "scene", "els": hops}]).scene_detail()[1])
+        self.assertIn("1 piece in 8 s", self.film([{"id": "s", "at": 0, "dur": 8}], [{"id": "s", "type": "scene", "els": acting[:1]}]).scene_detail()[1])
 
     def test_a_scene_changes_on_the_word(self):  # style/REF-shorts-arjay.md 2026-11-16
         still = [{"k": "table", "id": "t", "at": 0.5}, {"k": "chip", "id": "c", "at": 1.0}]
@@ -487,6 +633,108 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         self.assertTrue(self.film([{"id": "s", "at": 0, "dur": 9}], [{"id": "s", "type": "scene", "els": drawn}]).scene_visual()[0])
         none = self.film([{"id": "k", "at": 0, "dur": 4}], [{"id": "k", "type": "kw", "text": "a"}])
         self.assertIn("nothing to measure", none.scene_visual()[1])
+
+    def test_scenes_vary_their_main_picture(self):  # Kamil 24.11 dry8: "system jest tylko zbudowany na 2 typach ekranow"
+        def run(kinds):
+            ovs = [{"id": f"s{i}", "at": i * 30, "dur": 9} for i in range(len(kinds))]
+            specs = [{"id": f"s{i}", "type": "scene", "els": [{"k": k}, {"k": "stamp"}]} for i, k in enumerate(kinds)]
+            return self.film(ovs, specs).scene_variety()
+        ok, detail = run(["flow"] * 11 + ["table"] * 4)  # the dry8 mix
+        self.assertFalse(ok); self.assertIn("2 main kinds < 3", detail); self.assertIn("flow on 11/15", detail); self.assertIn("in a row", detail)
+        ok, detail = run(["flow", "bars", "table", "grid", "flow", "timeline", "quiz", "form"])
+        self.assertTrue(ok, detail); self.assertIn("flow 2", detail)  # stamp sits on a piece: not a main kind
+        self.assertFalse(run(["flow", "bars", "grid", "table", "table", "table"])[0])  # 3 in a row
+        self.assertIn("not judged", run(["flow", "flow", "flow"])[1])
+        self.assertTrue(run(["flow", "table", "flow", "bars"])[0])  # 2 of a kind in a short film is fine
+
+    def test_a_short_draws_its_own_props(self):  # Kamil 2026-12-05: "miales rysowac kazde na nowo" (NOTES_LOG 131)
+        root = self.d / "shorts"; mine, other = root / "work_short2", root / "work_short1"
+        for d in (mine, other, root / "work_short0"): d.mkdir(parents=True)
+        def short(d, svg):
+            (d / "w.json").write_text(json.dumps({"transcription": [{"offsets": {"from": 0, "to": 400}, "text": " a"}]}))
+            (d / "specs.json").write_text(json.dumps([{"id": "s", "type": "scene", "els": [{"k": "prop", "svg": svg}, {"k": "head"}]}]))
+            (d / "edl_long.json").write_text(json.dumps({"segments": [{"in": 0.0, "out": 9.0}], "overlays": [{"id": "s", "at": 0, "dur": 5}]}))
+            (d / "plan_long.json").write_text(json.dumps({"words": "w.json", "gfx_specs": "specs.json"}))
+            return film_check.Film(d, "long")
+        short(other, "<svg>scales</svg>")
+        ok, detail = short(mine, "<svg>scales</svg>").own_drawings()
+        self.assertFalse(ok); self.assertIn("already drawn in work_short1", detail)
+        ok, detail = short(mine, "<svg>robot with a cloud</svg>").own_drawings()
+        self.assertTrue(ok, detail); self.assertIn("none in the 1 other films", detail)  # work_short0 has no specs: skipped
+        long_ = root / "work_long_2026-12-06"; long_.mkdir()
+        short(long_, "<svg>robot with a cloud</svg>")  # a long beside the shorts: its drawings count too (Kamil 2026-12-06)
+        ok, detail = short(mine, "<svg>robot with a cloud</svg>").own_drawings()
+        self.assertFalse(ok); self.assertIn("already drawn in work_long_2026-12-06", detail)
+        self.assertFalse(short(long_, "<svg>scales</svg>").own_drawings()[0])  # and the long is held to the shorts' drawings
+        (long_ / "specs.json").write_text("[]")
+        (other / "specs.json").write_text("{broken")
+        f = short(mine, "<svg>scales</svg>"); self.assertTrue(f.own_drawings()[0])
+        self.assertIn("unreadable", f.warns[0][1])  # a broken neighbour is said, not silently passed
+
+    def test_the_robot_is_not_the_picture_of_every_thought(self):  # Kamil 2026-12-05 robots everywhere (NOTES_LOG 137)
+        R, O = '<svg><circle data-motif="robot"/></svg>', "<svg>coin</svg>"
+        def run(svgs, plan_extra=None):
+            ovs = [{"id": f"s{i}", "at": i * 9, "dur": 8} for i in range(len(svgs))]
+            specs = [{"id": f"s{i}", "type": "scene", "els": [{"k": "prop", "svg": v}]} for i, v in enumerate(svgs)]
+            f = self.film(ovs, specs); f.plan.update(plan_extra or {})
+            return f.motif_share()
+        ok, detail = run([R, R, R, O])
+        self.assertFalse(ok); self.assertIn("3/4", detail)  # D1 before: a robot on 4 of 4 cards
+        self.assertTrue(run([R, O, R, O])[0])  # the hook and the payoff
+        self.assertIn("not judged", run([R, R, R])[1])
+        self.assertTrue(run([R, R, R, R], {"motif_exempt": "accepted by Kamil before the gate"})[0])
+        self.assertFalse(run([R, R, R, R], {"motif_exempt": "x"})[0])  # a reason, not a word
+
+    def test_scene_map_holds_the_drawing_to_the_thoughts(self):  # Kamil 2026-12-04: draw what is said, not 2-3 fixed ways
+        ovs = [{"id": "s0", "at": 0, "dur": 9}]
+        specs = [{"id": "s0", "type": "scene", "els": [{"id": "h", "k": "head", "at": 0.1}, {"id": "n", "k": "stat", "at": 2.0},
+                                                       {"id": "f", "k": "form", "at": 4.0}, {"id": "c", "k": "code", "at": 6.0}]}]
+        words = [(float(i), f"w{i}") for i in range(10)]
+        f = self.film(ovs, specs, words)
+        ok, d = f.scene_map(); self.assertFalse(ok); self.assertIn('no plan "scene_map"', d)
+        f.plan.update({"gfx": [{"id": "s0", "word": 0}], "scene_map": "map.json"})
+        th = [{"w": [0, 0], "shape": "title", "idea": "a", "card": "s0", "pieces": ["h"]},
+              {"w": [2, 2], "shape": "quantity", "idea": "b", "card": "s0", "pieces": ["n"]},
+              {"w": [4, 4], "shape": "thing", "idea": "c", "card": "s0", "pieces": ["f"]},
+              {"w": [6, 6], "shape": "proof", "idea": "d", "card": "s0", "pieces": ["c"]}]
+        for x in th: x.update(picture="what the sentence shows", device="object")
+        (self.d / "map.json").write_text(json.dumps({"thoughts": th}))
+        ok, d = f.scene_map(); self.assertTrue(ok, d); self.assertIn("4 thoughts, 4 ideas, sync 100.0 %, 4 kinds, template drawings 50.0 %", d)
+        th[1]["w"] = [8, 8]  # the number drawn 6 s before it is said
+        (self.d / "map.json").write_text(json.dumps({"thoughts": th}))
+        ok, d = f.scene_map(); self.assertFalse(ok); self.assertIn("piece 'n' comes in at 2.00 s", d)
+        th[1]["w"] = [2, 2]
+        (self.d / "map.json").write_text(json.dumps({"thoughts": th}))  # words 1-3 cut under the card: on film word 4 is at 1.0 s
+        (self.d / "edl.json").write_text(json.dumps({"segments": [{"in": 0.0, "out": 1.0}, {"in": 4.0, "out": 9.5}],  # the cut
+                                                     "overlays": [{"id": "s0", "at": 0.0, "dur": 9}]}))
+        ok, d = f.scene_map(); self.assertFalse(ok); self.assertIn("piece 'f' comes in at 4.00 s", d)  # film clock, as scene_map.py
+
+    def test_scenes_are_drawn_new_not_repeated(self):  # Kamil 2026-12-01: frame repeats, the picture does not (ADR-0035)
+        def run(els_per_scene):
+            ovs = [{"id": f"s{i}", "at": i * 10, "dur": 9} for i in range(len(els_per_scene))]
+            specs = [{"id": f"s{i}", "type": "scene", "els": els} for i, els in enumerate(els_per_scene)]
+            return self.film(ovs, specs).scene_unique()
+        same = [{"k": "flow", "x": 60, "y": 200}, {"k": "stamp", "x": 500, "y": 900}]
+        ok, d = run([same, same, same, [{"k": "big", "x": 60, "y": 200, "t": "5"}]])
+        self.assertFalse(ok); self.assertIn("1/4 scenes without a layout twin", d); self.assertIn("s0=s1=s2", d)
+        ok, d = run([[{"k": "flow", "x": 60, "y": 200}], [{"k": "flow", "x": 60, "y": 800}], [{"k": "grid", "x": 60, "y": 200}],
+                     [{"k": "quote", "x": 80, "y": 300, "t": "ship it"}]])
+        self.assertTrue(ok, d)  # the same kind in another place is another composition
+        ok, d = run([[{"k": "big", "x": 0, "y": 0, "t": "48 zł"}], [{"k": "quote", "x": 0, "y": 600, "t": "48 zł"}], [{"k": "grid", "x": 0, "y": 0}]])
+        self.assertFalse(ok); self.assertIn("text drawn twice", d)
+        self.assertIn("not judged", run([same, same])[1])
+
+    def test_chapters_are_questions_of_even_length(self):  # Kamil 24.11 dry8 23:17
+        def run(labels, starts, end=600):
+            ovs = [{"id": f"c{i}", "at": a, "dur": 3} for i, a in enumerate(starts)] + [{"id": "k", "at": end - 4, "dur": 4}]
+            specs = [{"id": f"c{i}", "type": "chap", "chap_style": "part_tag", "parts": labels, "current": i + 1} for i in range(len(starts))]
+            f = self.film(ovs, specs + [{"id": "k", "type": "kw", "text": "a"}]); f.len = end
+            return f.chapters_as_questions()
+        ok, d = run(["Kto jest kim", "Od czego zacząć?", "Procesy i premie"], [0, 100, 200])
+        self.assertFalse(ok); self.assertIn("\"Kto jest kim\" at 0 s is not a question", d); self.assertIn("part at 200 s runs 400 s", d)
+        ok, d = run(["Kto?", "Od czego zacząć?", "Co dalej?", "I potem?"], [0, 150, 300, 450])
+        self.assertTrue(ok, d)
+        self.assertIn("not judged", run(["Kto?"], [0])[1])
 
     def test_round_2_pieces_change_on_the_word(self):  # a step lit, a dot run, tiles filled, a field set count as changes
         live = [{"k": "flow", "at": 0.2, "steps": [{"text": "a"}, {"text": "b", "at": 2.4}], "lit": [[4.6, 1]]},

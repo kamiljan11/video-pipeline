@@ -84,6 +84,56 @@ class PipRenderTest(unittest.TestCase):
                               f"format=rgb24,crop=1:1:{px}:{py}", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
         self.assertLess(raw[0], 90, list(raw))
 
+    def test_head_pieces_are_keyed_by_the_recording_and_a_preview_never_feeds_a_render(self):
+        """pg-review 2026-12-09 (code-1/data-1): the head squares carried neither the recording's content key nor the preview's
+        quick-encode mark, so a --proxy preview's coarse squares were joined by the next full render"""
+        tmp = Path(tempfile.mkdtemp(prefix="pip-key-"))
+        src, card = tmp / "src.mp4", tmp / "card.mov"
+        run("-f", "lavfi", "-i", f"color=c=0x202020:s={self.W}x{self.H}:r=30:d=2", "-f", "lavfi", "-i", "sine=f=220:d=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(src))
+        run("-f", "lavfi", "-i", f"color=c=blue:s={self.W}x{self.H}:r=30:d=1.5,format=yuva444p10le", "-c:v", "prores_ks",
+            "-profile:v", "4444", "-pix_fmt", "yuva444p10le", str(card))
+        edl = {"sources": {"A": str(src)}, "w": self.W, "h": self.H, "src_w": self.W, "src_h": self.H, "seg_exact": True, "head_track": True,
+               "face": [0.52, 0.42], "pip_size": 120, "out_name": "final.mp4",
+               "segments": [{"src": "A", "in": 0.0, "out": 2.0, "zoom": 1.0, "face": [0.5, 0.42], "head": [0.10, 0.25, 0.22, 0.70]}],
+               "overlays": [{"file": str(card), "at": 0.2, "dur": 1.5, "id": "c", "pip": True}]}
+        (tmp / "edl.json").write_text(json.dumps(edl))
+
+        def heads(*flags):
+            r = subprocess.run([sys.executable, str(ROOT / "assemble.py"), str(tmp / "edl.json"), str(tmp), *flags],
+                               capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            return sorted(p.name for d in tmp.glob("*segs") if d.name != "segs" for p in d.glob("*.mkv") if "_black-" not in p.name)
+        prev = heads("--proxy")
+        self.assertTrue(prev and all(n.endswith("_pv.mkv") for n in prev), prev)
+        key = __import__("ingest_check").content_key(src)[:8]
+        full = heads()
+        self.assertEqual(len(full), len(prev) * 2, full)  # the full render cut its own, never the preview's
+        self.assertTrue(all(f"_s{key}" in n for n in full), full)
+
+    def test_a_small_window_has_a_frame_of_its_own_size(self):
+        """Kamil 2026-11-23: pip_size 450 left a 680 px accent frame behind the person (a slab right of and under the window).
+        The frame follows pip_size: just outside the window the card shows, not the accent."""
+        tmp = Path(tempfile.mkdtemp(prefix="pip-frame-"))
+        src, card = tmp / "src.mp4", tmp / "card.mov"
+        run("-f", "lavfi", "-i", f"color=c=0x202020:s={self.W}x{self.H}:r=30:d=2", "-f", "lavfi", "-i", "sine=f=220:d=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(src))
+        run("-f", "lavfi", "-i", f"color=c=blue:s={self.W}x{self.H}:r=30:d=1.5,format=yuva444p10le", "-c:v", "prores_ks",
+            "-profile:v", "4444", "-pix_fmt", "yuva444p10le", str(card))
+        edl = {"sources": {"A": str(src)}, "w": self.W, "h": self.H, "src_w": self.W, "src_h": self.H, "seg_exact": True, "head_track": True,
+               "face": [0.5, 0.42], "pip_size": 120, "out_name": "final.mp4",
+               "segments": [{"src": "A", "in": 0.0, "out": 2.0, "zoom": 1.0, "face": [0.5, 0.42], "head": [0.4, 0.25, 0.6, 0.7]}],
+               "overlays": [{"file": str(card), "at": 0.2, "dur": 1.5, "id": "c", "pip": True}]}
+        (tmp / "edl.json").write_text(json.dumps(edl))
+        r = subprocess.run([sys.executable, str(ROOT / "assemble.py"), str(tmp / "edl.json"), str(tmp)],
+                           capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        x, y = self.W - 72 + 25, self.H - 120 - 72 - 20 + 60  # 25 px right of the window (assemble.py pip_x + pip_size, pip_y)
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "1.0", "-i", str(tmp / "final.mp4"), "-frames:v", "1", "-vf",
+                              f"format=rgb24,crop=1:1:{x}:{y}", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+        self.assertLess(raw[1], 90, list(raw))  # the blue card (the default accent frame is teal: green high)
+        self.assertGreater(raw[2], 150, list(raw))
+
     def test_b_roll_still_reads_its_own_file_next_to_a_window(self):
         """pip.mkv is one more stage-2 input: the b-roll input numbers must step over it (review 2026-11-05 code-1)"""
         tmp = Path(tempfile.mkdtemp(prefix="pip-broll-"))

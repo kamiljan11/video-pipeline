@@ -11,5 +11,16 @@
     "#programowanie",
     "#ai"
   ],
-  "_doc_instagram": "instagram_hashtags: the default tags of every carousel caption (ig_carousel.py; platform limit 5, ig_check WARN above 3); a post overrides with posts.json 'hashtags_ig'."
+  "_doc_instagram": "instagram_hashtags: the default tags of every carousel caption (ig_carousel.py; platform limit 5, ig_check WARN above 3); a post overrides with posts.json 'hashtags_ig'.",
+  "cetus_logo": {
+    "approved_sha256": [],
+    "forbidden_sha256": [
+      "034313f4a1527d1d408b37b6e415ee57c374c16cd16e569e51c5d212b03e7576",
+      "973d8b6509a47b1cf6797652a862c2c51ca46c3bd684bebbfb3141641384f2d1",
+      "33de59a46d4f3004cac1189112512a79c09fd35f387bec45906e567fd282693e",
+      "4a75130a1a75da3d32e18d78712aa6c09047a4b42f6195483867025a8e28a91e",
+      "f673992ec6540744050045f05e4f1a71b2cbc40df70c70b1f1a77aeed42b7fe6"
+    ]
+  },
+  "_doc_cetus_logo": "cetus_logo (Kamil 2026-10-31, ZASADY-KAMILA-SHORTY: the Cetus logo is the whale with a gear from automation.cetuspro.com, never the star from cetus-automation-logo.zip): accepted.py r_brand_logo judges a file by its bytes, never its name. Any file a card shows (end-card logo, file: prop) whose sha256 is in forbidden_sha256 (the 5 SVGs of that zip) fails; an end-card logo passes only when its sha256 is in approved_sha256 (fail closed: Kamil's whale file, or any other brand logo, is hashed in on purpose: sha256sum <file>)"
 }

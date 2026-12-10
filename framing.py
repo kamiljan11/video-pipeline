@@ -224,3 +224,191 @@ def hook_punch(out: list[dict], boxed: set, at: float, exact: bool, window: floa
         sg["hook_punch"] = True
         return {"at": round(starts[kk] + rel, 3), "seg": kk, "how": "punch"}
     return {"at": None, "why": why}
+
+
+def apply_seg_zoom(segs: list[dict], seg_zoom: dict) -> list[str]:
+    """plan "seg_zoom" {"<source in, 2 decimals>": zoom}: the shot's base level. A punch already on the shot (build_edl emph:
+    {"a", "b", "t0", "t1"}) keeps its push from the new base (D1 2026-12-05: the override replaced the punch with a flat 1.0
+    and short.punch counted 0). Changes segs in place; returns the source in-points it set."""
+    done = []
+    for sg in segs:
+        ov = seg_zoom.get(f"{sg['in']:.2f}")
+        if ov is None: continue
+        z = sg.get("zoom")
+        if isinstance(z, dict) and "a" in z and "b" in z:  # every level of the punch moves by the same step (beat keys too)
+            d = ov - z["a"]
+            sg["zoom"] = {**z, "a": ov, "b": round(z["b"] + d, 4)}
+            if "keys" in z: sg["zoom"]["keys"] = [[t, round(v + d, 4)] for t, v in z["keys"]]
+        else:
+            sg["zoom"] = ov
+        done.append(f"{sg['in']:.2f}")
+    return done
+
+
+def flat_under_cards(segs: list[dict], ovs: list[dict], min_overlap: float = 0.25) -> list[str]:
+    """zoom 1.0 on every segment a split, split_full or corner card overlaps (the face is then in a box or a circle: refs zoom
+    only the full-screen face, Kamil 2026-12-05); segs in output order, ovs with "at"/"dur" in output time. Returns the
+    changed segments' source in-points ("%.2f"). A card that covers less than min_overlap s of the segment (its lead-in
+    in the segment's last frames) leaves the zoom: the face is still full screen for the rest of it."""
+    acc, flat = 0.0, []
+    for sg in segs:
+        d = sg["out"] - sg["in"]
+        boxes = [o for o in ovs if (o.get("split") or o.get("corner") or o.get("layout") == "split_full")
+                 and min(o["at"] + o.get("dur", 0), acc + d) - max(o["at"], acc) >= min(min_overlap, d)]
+        z = sg.get("zoom", 1.0)
+        # a punch on the full-screen face that is back at 1.0 before the first box of its shot (build_edl emph) stays
+        if isinstance(z, dict) and z.get("keys") and boxes and z["keys"][-1][1] == 1.0 and z["keys"][-1][0] <= min(o["at"] for o in boxes) - acc + 1e-6:
+            acc += d; continue
+        if z != 1.0 and boxes:
+            sg["zoom"] = 1.0
+            flat.append(f"{sg['in']:.2f}")
+        acc += d
+    return flat
+
+
+def tall_crop(w: int, h: int, face_y: float, bw: int, bh: int, hr: int, anc: float) -> tuple[int, int, int]:
+    """the speaker tile with its head breakout (assemble.py "breakout"): the box bw x bh plus hr rows above it come from
+    ONE crop of the w x h picture, so the tile is the bottom bh rows of the tall picture and the head above it lines up.
+    anc = where the face point (face_y px in the picture) sits in the tall box height. Returns (tall box height, source rows
+    of the crop (even, <= h), crop top (inside the picture))."""
+    bt = bh + hr
+    ch = min(round(bt * w / bw / 2) * 2, h)
+    y0 = int(min(max(face_y - ch * anc, 0), h - ch))
+    return bt, ch, y0
+
+
+def card_hold(dur: float, frames: int, fps: float = 30.0) -> float:
+    """Seconds the card's last frame must be held so its file fills its EDL window. snap_to_cuts moves a start onto the cut
+    and lengthens "dur" by the move, but the .mov was rendered from the spec's shorter dur: the file then ended up to 0.15 s
+    before the face box / captions of its window did (Kamil 2026-12-05 i8b 19.6 s: 3 frames of the split face tile over the
+    full-frame face, "cos glitchuje"). Under half a frame = 0 (rounding)."""
+    gap = dur - frames / fps
+    return round(gap, 3) if gap > 0.5 / fps else 0.0
+
+
+def snap_to_cuts(segs: list[dict], ovs: list[dict], snap: float) -> list[str]:
+    """A card ("at", "dur" in output seconds) that starts less than `snap` after a cut (a segment start, 0 included) starts on
+    it and keeps its end, and one that ends less than `snap` from a later cut ends on it: the frames between would show
+    another format for a blink. Changes ovs in place; returns "id -d s" / "id end ±d s" for each moved card."""
+    cuts, t = [], 0.0
+    for s in segs:
+        cuts.append(t)
+        t += s["out"] - s["in"]
+    moved = []
+    for o in ovs:
+        c = max((c for c in cuts if c <= o["at"] + 1e-9), default=None)
+        if c is not None and 1e-6 < o["at"] - c < snap:
+            d = round(o["at"] - c, 3)
+            o["at"], o["dur"] = round(c, 3), round(o["dur"] + d, 3)
+            moved.append(f"{o.get('id')} -{d:g} s")
+        # its end too: a card ending less than `snap` before or after a cut (not the film's end) ends on it, so the next shot
+        # starts clean (i5: a split card 6 ms over the next shot's punch-in, or 4 ms of bare face before the next card)
+        end = o["at"] + o["dur"]
+        # the end card starts AT the talk's end, its "at" rounded to ms: up to 0.5 ms under t is still "at the end", not
+        # "over it" (D3 2026-12-05: at 42.439 < t 42.4394 cut the 2 s end card to 0 s)
+        if end > t + 1e-6 and o["at"] < t - 1e-3:
+            # past the talk (i6: the speaker tile ran 0.6 s over the recording's end, breakout.py had no frames for it)
+            moved.append(f"{o.get('id')} end -{round(end - t, 3):g} s (talk ends)")
+            o["dur"] = round(t - o["at"], 3)
+            continue
+        e = min((c for c in cuts[1:] if abs(c - end) < snap), key=lambda c: abs(c - end), default=None)
+        if e is not None and abs(e - end) > 1e-6 and e > o["at"]:
+            d = round(e - end, 3)
+            o["dur"] = round(e - o["at"], 3)
+            moved.append(f"{o.get('id')} end {d:+g} s")
+    return moved
+
+
+PUSH_STEP = 0.08  # a second moment in one shot pushes in this much more (never back out and in again: a pulse)
+ZOOM_CAP = 1.38
+
+
+def push_on(zoom: dict, t0: float, speed: float, step: float = PUSH_STEP, cap: float = ZOOM_CAP) -> bool:
+    """the next moment in a shot that is already punched in pushes in a step from where the camera is, from t0 (at least
+    0.2 s after its last key); it never snaps back to the shot's level and punches again: that dip-and-punch read as the
+    screen pulsing (Kamil 2026-12-06 "tez bylo pulsowanie ekranu"; film_check zoom_pulse). False = at the cap, no move"""
+    keys = zoom.get("keys") or [[0.0, zoom["a"]], [zoom["t0"], zoom["a"]], [zoom["t1"], zoom["b"]]]
+    t0 = max(t0, keys[-1][0] + 0.2); cur = keys[-1][1]; new = round(min(cur + step, cap), 3)
+    if new - cur < 0.03:
+        return False
+    zoom["keys"] = [*keys, [round(t0, 3), cur], [round(t0 + speed, 3), new]]
+    zoom["b"] = max(v for _, v in zoom["keys"])
+    return True
+
+
+
+# the zoom grammar of the face shots, applied after every other zoom pass (build_edl): talking-head editors change the
+# framing ON a cut or with one push that then holds; they never punch in just before a cut, never cut out and punch back in,
+# and never zoom out inside a shot except to hand the face to a card (Kamil 2026-12-07 review of the long: 1213.5 "zoom in
+# i nagle uciecie na zoom out i in", 1352.1 "zooming jest popsuty", 2024.5 "nie potrzebny byl powrot i znowu")
+LATE_RISE_S = 1.5   # a punch that starts this close to its shot's end is cut away before it reads: dropped
+EARLY_RISE_S = 0.8  # a punch this soon after a cut that went out (wider): the cut takes the punch's level instead
+MIN_STEP = 0.08     # a framing change on a cut smaller than this reads as a glitch, not a jump cut: it grows to a full step
+QUICK_S = 1.0       # a move faster than this is a punch / a snap back; a slower one is the drift of a long shot and stays
+FALL_TO_CARD_S = 0.5  # a zoom out inside a shot stays only when a card comes within this after it
+
+
+def _keys(z) -> list[list[float]]:
+    if not isinstance(z, dict):
+        return [[0.0, float(z)]]
+    return [list(k) for k in z.get("keys") or [[0.0, z["a"]], [z["t0"], z["a"]], [z["t1"], z["b"]]]]
+
+
+def _from_keys(keys: list[list[float]]):
+    # a key between two of the same level is a no-op, so is a last key that only repeats the level before it
+    keys = [k for i, k in enumerate(keys) if i == 0 or k[1] != keys[i - 1][1] or (i + 1 < len(keys) and keys[i + 1][1] != k[1])]
+    vals = [v for _, v in keys]
+    if max(vals) - min(vals) < 1e-6:
+        return round(vals[0], 4)
+    if len(keys) == 3 and keys[0][1] == keys[1][1] and keys[0][0] == 0.0:  # one move: the plain {a, b, t0, t1} form
+        return {"a": keys[0][1], "b": keys[2][1], "t0": keys[1][0], "t1": keys[2][0]}
+    if len(keys) == 2 and keys[0][0] == 0.0:
+        return {"a": keys[0][1], "b": keys[1][1], "t0": 0.0, "t1": keys[1][0]}
+    rise = next(((ta, tb) for (ta, va), (tb, vb) in pairwise(keys) if vb != va), (0.0, keys[-1][0]))
+    return {"a": keys[0][1], "b": max(vals), "t0": rise[0], "t1": rise[1], "keys": keys}
+
+
+def tidy_moves(segs: list[dict], ovs: list[dict], exact: bool = False) -> list[str]:
+    """the zoom grammar above, on segs in output order (ovs "at"/"dur" in output time). Per shot: (1) a zoom out inside it
+    (a quick one, under QUICK_S) holds the level instead, unless a card starts within FALL_TO_CARD_S of its end (the hand-off to it, build_edl emph); (2) a punch (quick)
+    that starts under LATE_RISE_S before the shot ends is dropped; (3) a punch under EARLY_RISE_S after a cut that went out
+    (wider: in, cut out, in again) starts at its top level on the cut; (4) a cut that changes the framing by less than MIN_STEP changes it
+    by MIN_STEP the same way (the other way at 1.0 / ZOOM_CAP; the rest of the shot moves with it). A cut that keeps the
+    level exactly is left as planned. Changes segs in place; returns one
+    "<source in> <rule>" per change."""
+    starts = timeline.starts(segs, exact)
+    boxes = [o["at"] for o in ovs]  # any card: a split / corner one takes the face, a side or full one comes over it
+    done, prev = [], None
+    for sg, st in zip(segs, starts, strict=True):
+        d = timeline.piece_len(sg, exact)
+        keys, why = _keys(sg.get("zoom", 1.0)), []
+        for i in range(1, len(keys)):  # (1) no zoom out inside a shot, unless a card takes the face
+            if keys[i][1] < keys[i - 1][1] - 1e-6 and keys[i][0] - keys[i - 1][0] < QUICK_S and not any(-0.1 <= b - (st + keys[i][0]) <= FALL_TO_CARD_S for b in boxes):
+                keys[i][1] = keys[i - 1][1]; why.append("no zoom out")
+        rises = [(i, keys[i - 1][0]) for i in range(1, len(keys)) if keys[i][1] > keys[i - 1][1] + 0.03 and keys[i][0] - keys[i - 1][0] < QUICK_S]
+        for i, t in reversed(rises):  # (2) no punch just before the cut
+            if t > d - LATE_RISE_S and t > 0.01:
+                lv = keys[i - 1][1]
+                for k in keys[i:]:
+                    k[1] = min(k[1], lv)
+                why.append("late punch")
+        cut_moved = prev is not None and prev - keys[0][1] >= 0.03  # the cut went out (wider) and the shot punches back in
+        first = next((i for i, _ in rises), None)
+        if cut_moved and first is not None and keys[first - 1][0] < EARLY_RISE_S:  # (3) the cut does the punch
+            top = keys[first][1]
+            keys = [[0.0, top]] + [k for k in keys[first + 1:]]
+            why.append("punch on the cut")
+        step = keys[0][1] - prev if prev is not None else 0.0
+        if prev is not None and 1e-6 < abs(step) < MIN_STEP:  # (4) no twitch of a cut: a jump cut changes the framing by a full step
+            to = prev + MIN_STEP if step > 0 else prev - MIN_STEP
+            if not 1.0 - 1e-6 <= to <= ZOOM_CAP:  # no room that way: the other way
+                to = prev - MIN_STEP if step > 0 else prev + MIN_STEP
+            if 1.0 - 1e-6 <= to <= ZOOM_CAP:
+                dv = to - keys[0][1]
+                keys = [[t, round(min(max(v + dv, 1.0), ZOOM_CAP), 4)] for t, v in keys]
+                why.append("full step")
+        if why:
+            sg["zoom"] = _from_keys(keys)
+            done.append(f"{sg['in']:.2f} {'+'.join(dict.fromkeys(why))}")
+        prev = _keys(sg["zoom"])[-1][1]
+    return done

@@ -60,7 +60,7 @@ def discover(root: Path = ROOT) -> dict[str, set[str]]:
     render = (root / "gfx" / "render.mjs").read_text()
     scene = (root / "gfx" / "scene_lib.mjs").read_text()
     build = (root / "build_edl.py").read_text()
-    body = _between(render, "const html = sp => {", "\n};\n", "gfx/render.mjs")
+    body = _between(render, "const cardHtml = sp => {", "\n};\n", "gfx/render.mjs")
     # every `sp.type === 'x'` of the dispatcher (also `a || b` and ternaries) and `case 'x':` of a switch (round 5 critic)
     cards = set(re.findall(r"sp\.type === '(\w+)'", body)) | set(re.findall(r"case '(\w+)':", body) if "switch (sp.type)" in body else [])
     pieces = set(re.findall(r"'(\w+)'", _between(scene, "export const KINDS = [", "]", "gfx/scene_lib.mjs")))

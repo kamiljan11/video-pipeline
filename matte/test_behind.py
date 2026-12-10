@@ -83,6 +83,13 @@ def sha(p: Path) -> str:
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "no ffmpeg")
 class BehindTest(unittest.TestCase):
+    def test_card_quality_is_the_same_number_as_the_gfx_cards(self):  # pg-review round 2 code-2: two literals for one decision
+        import re
+        js = (Path(behind.__file__).resolve().parent / "gfx" / "pace_lib.mjs").read_text()
+        m = re.search(r"CARD_QSCALE = (\d+)", js)
+        assert m, "CARD_QSCALE not found in gfx/pace_lib.mjs"
+        self.assertEqual(int(m.group(1)), behind.CARD_QSCALE)
+
     def setUp(self):
         self.d = Path(tempfile.mkdtemp(prefix="behind-"))
         self.addCleanup(shutil.rmtree, self.d, True)

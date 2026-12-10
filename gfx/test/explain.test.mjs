@@ -1,7 +1,7 @@
 // explainer pieces, "set", "look": "paper" and "cam": "grow" (style/REF-shorts-arjay.md, 2026-11-16)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkScene, codeHtml, frameStops, scene, sceneFit, camKeyframes, soloKeys } from '../scene_lib.mjs';
+import { checkScene, codeHtml, frameStops, scene, sceneFit, camKeyframes, soloKeys, oneMouse } from '../scene_lib.mjs';
 import { attached, place } from '../anchor_lib.mjs';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -54,7 +54,8 @@ test('set: a chip, text, big number or stat changes on the word; not before it c
   for (const e of [{ k: 'chip', text: 'v5' }, { k: 'text', t: 'v5' }, { k: 'big', t: '5' }, { k: 'stat', value: '5', label: 'v' }]) {
     const p = { ...e, x: 0, y: 0, at: 1, set: [[3, '6']] };
     assert.deepEqual(checkScene(sc([p])), [], e.k);
-    assert.match(scene(sc([p]), esc, icon), /scswin \.32s [^"]* 3\.00s both">6</, e.k);
+    // a big value is written on at its word (Kamil 2026-12-07, bigSwap), the others swing in
+    assert.match(scene(sc([p]), esc, icon), e.k === 'big' ? /class="wro" style="animation:scfade [^"]* 3\.00s both">6</ : /scswin \.32s [^"]* 3\.00s both">6</, e.k);
     assert.ok(checkScene(sc([{ ...p, set: [[0.5, '6']] }])).length, `${e.k}: a value set before the piece came in`);
   }
   assert.ok(checkScene(sc([{ k: 'node', x: 0, y: 0, set: [[3, 'a']] }])).some(b => b.includes('"set" only on')));
@@ -84,6 +85,15 @@ test('look paper: a class and its CSS; text drawn in ink, not white', () => {
   assert.ok(checkScene(sc([{ k: 'text', x: 0, y: 0, t: 'a' }], { look: 'neon' })).some(b => b.includes('"look"')));
 });
 
+test('look glow: a class and its CSS, flow discs coloured per step, the old look untouched', () => {
+  const flow = { k: 'flow', id: 'f', x: 0, y: 0, steps: [{ text: 'a', icon: 'map' }, { text: 'b', icon: 'box' }] };
+  const h = scene(sc([flow], { look: 'glow' }), esc, icon);
+  assert.ok(h.includes('class="scene glow"') && h.includes('.scene.glow{') && h.includes('glowmarch'));
+  const plain = scene(sc([flow], {}), esc, icon);
+  assert.ok(!plain.includes('.scene.glow{') && !plain.includes('glowmarch'), 'a scene without the key carries none of it');
+  assert.deepEqual(checkScene(sc([flow], { look: 'glow' })), []);
+});
+
 test('cam grow: one stop per entrance group, each framing only what is on screen, the first piece filling the area', () => {
   const pieces = [{ id: 'a', x: 0, y: 0, w: 400, h: 200, at: 0.5 }, { id: 'b', x: 0, y: 400, w: 400, h: 200, at: 3 },
     { id: 'c', x: 0, y: 800, w: 400, h: 200, at: 3.3 }, { id: 'l', x: 0, y: 0, w: 10, h: 900, ln: true }, { id: 'd', x: 600, y: 0, w: 400, h: 200, at: 6, gone: 8 }];
@@ -95,6 +105,15 @@ test('cam grow: one stop per entrance group, each framing only what is on screen
   assert.ok(st[1].z < st[0].z, 'the framing widens as pieces come in');
   assert.ok(st[1].move <= 0.55 && st[1].move >= 0.2);
   assert.ok(camKeyframes(st, 10).includes('scale(1.5)'));
+});
+
+test('cam grow: a word that grows on its verb gets its own stop at verb_at, framed wider for the 1.3x box', () => {
+  const safe = { x: 0, y: 0, w: 1000, h: 1000 };
+  const w = { id: 'w', x: 300, y: 300, w: 400, h: 100, at: 0.5 };
+  const st = frameStops([{ ...w, grow: { at: 2, x: 240, y: 285, w: 520, h: 130 } }], safe, null).grow(6, 2.0);
+  assert.deepEqual(st.map(s => s.t), [0, 2.05]);
+  assert.ok(st[1].z < st[0].z, 'the frame widens when the word grows');
+  assert.deepEqual(frameStops([w], safe, null).grow(6, 2.0).map(s => s.t), [0], 'no verb: no extra stop');
 });
 
 test('cam grow: checked and drawn', () => {
@@ -118,4 +137,112 @@ test('cam grow in the page: sceneFit builds the stops from the measured pieces',
     assert.deepEqual(stops.map(s => s.t), [0, 3.05]);
     assert.match(style.animation, /^cam_fit 10s linear both$/);
   } finally { delete global.document; }
+});
+
+test('a piece "size" is pixels: a scale like 1.3 is refused (it drew a 1 px icon, 2026-11-28)', () => {
+  assert.ok(checkScene(sc([{ k: 'node', x: 0, y: 0, size: 1.3 }])).some(b => b.includes('"size" = pixels')));
+  assert.ok(!checkScene(sc([{ k: 'node', x: 0, y: 0, size: 260 }])).some(b => b.includes('"size"')));
+});
+
+test('quote: serif card, the *starred* part gets a marker sweep on sweep_at; bad specs are named', () => {
+  const q = { k: 'quote', id: 'q', x: 80, y: 300, at: 0.5, t: 'Ship it before it is *perfect*', by: 'Reid Hoffman', sweep_at: 2 };
+  assert.deepEqual(checkScene(sc([q])), []);
+  const h = scene(sc([q]), esc, icon);
+  assert.ok(h.includes('.scene .qch{'), 'quote CSS in');
+  // the quote writes itself on (writeOn, Kamil 2026-12-06): the sweep waits for its words, 0.9 + 28 letters / 24 = 2.07 s
+  assert.match(h, /<span class="qch" style="--qc:[^;]+;animation:scsweep \.4s [^"]* 2\.07s both"><span class="wro"[^>]*>perfect<\/span><\/span>/);
+  assert.match(h, /class="qcb">Reid Hoffman</);
+  const plain = scene(sc([{ ...q, sweep_at: undefined }]), esc, icon);
+  assert.match(plain, /scsweep \.4s [^"]* 2\.07s both/, 'default sweep: after the quote is written on (writeOn)');
+  assert.match(checkScene(sc([{ ...q, t: 'open *half' }])).join(';'), /does not close/);
+  assert.match(checkScene(sc([{ ...q, t: 'no star', sweep_at: 2 }])).join(';'), /"sweep_at" needs/);
+  assert.match(checkScene(sc([{ ...q, hl_at: 2 }])).join(';'), /lights the whole card/);
+  assert.match(checkScene(sc([{ ...q, t: '' }])).join(';'), /"t" = the quote/);
+});
+
+test('head: kicker in the accent, serif title, rule drawn, stat on the right; title required', () => {
+  const h = { k: 'head', id: 'h', x: 70, y: 150, at: 0.1, kicker: 'Problem · 1 / 4', title: 'Faktury zjadały pół dnia', stat: '3 h', stat_sub: '/ mies.' };
+  assert.deepEqual(checkScene(sc([h])), []);
+  const html = scene(sc([h]), esc, icon);
+  assert.ok(html.includes('.scene .hdk{'), 'header CSS in');
+  assert.match(html, /class="hdk" style="color:[^"]+">Problem · 1 \/ 4</);
+  assert.match(html, /class="hds" style="color:[^"]+">3 h<small>\/ mies\.<\/small>/);
+  assert.match(html, /class="hdr-rule" style="background:[^;]+;animation:scgrow \.5s [^"]* 0\.35s both"/);
+  assert.match(checkScene(sc([{ ...h, title: '' }])).join(';'), /"title" = what this screen is about/);
+  assert.match(checkScene(sc([{ ...h, stat: 3 }])).join(';'), /"stat" is text/);
+  const acc = scene(sc([{ ...h, title: 'AI *zmyśla*' }]), esc, icon);  // *part* = serif italic accent, no stars on screen
+  assert.match(acc, /AI <em class="hda" style="color:[^"]+">zmyśla<\/em>/); assert.ok(!acc.includes('*zmyśla*'));
+  assert.match(scene(sc([{ ...h, title: '*ab & cd*' }]), esc, icon), /<em class="hda"[^>]*>ab\s&amp;\scd<\/em>/);  // escaped first, then the accent
+  assert.match(scene(sc([{ ...h, title: '5 * 3' }]), esc, icon), /class="hdt"[^>]*>5\s\*\s3</);  // a lone star stays a star
+});
+
+test('panel: white card with shadow, optional browser bar, screenshot and accent edge; bg grid on paper', () => {
+  const p = { k: 'panel', id: 'p', x: 70, y: 170, w: 940, h: 720, at: 0.1, title: 'ksef.podatki.gov.pl', img: 'file:///tmp/shot.png', edge: true };
+  const spec = sc([p], { look: 'paper', bg: 'grid' });
+  assert.deepEqual(checkScene(spec), []);
+  const html = scene(spec, esc, icon);
+  assert.match(html, /class="scene paper bggrid"/);
+  assert.match(html, /<div class="pnl" style="box-shadow:0 0 0 6px [^"]+"><div class="pnb"><i><\/i><i><\/i><i><\/i><span>ksef\.podatki\.gov\.pl<\/span><\/div><div class="pnv"><img class="pni" src="file:\/\/\/tmp\/shot\.png"/);
+  assert.match(html, /\.pni\{flex:none;display:block;width:100%;height:auto\}/);  // full width, never the left edge cut
+  assert.match(checkScene(sc([{ ...p, w: 0 }])).join(';'), /"w" and "h"/);
+  assert.match(checkScene(sc([{ ...p, img: 'javascript:x' }])).join(';'), /"img" = a file:/);
+  // crop: one detail zoomed to the card width (+ push-in from the whole page at crop_at)
+  const z = scene(sc([{ ...p, crop: [0.5, 0.1, 0.25], crop_at: 1.2 }], { look: 'paper' }), esc, icon);
+  assert.match(z, /class="pni" src="[^"]+" alt="" style="max-width:none;width:400%;margin-left:-200%;margin-top:-40%;animation:pnzoom \.8s [^"]+ 1\.2s both"/);
+  assert.match(z, /@keyframes pnzoom\{from\{width:100%;margin-left:0;margin-top:0\}\}/);
+  assert.deepEqual(checkScene(sc([{ ...p, crop: [0.5, 0.1, 0.25] }])), []);
+  assert.match(checkScene(sc([{ ...p, crop: [0.8, 0, 0.3] }])).join(';'), /"crop" = \[x, y, w\]/);
+  assert.match(checkScene(sc([{ ...p, crop: [0, 0, 0.3], img: undefined }])).join(';'), /"crop" needs "img"/);
+  assert.match(checkScene(sc([{ ...p, crop_at: 1 }])).join(';'), /"crop_at" needs "crop"/);
+});
+
+test('post: social post / pinned comment / follow box with a swept part and a Follow -> Following flip', () => {
+  const p = { k: 'post', id: 'q', x: 90, y: 300, at: 0.2, name: 'Kamil Jan', handle: '@kamiljan', kicker: 'Pinned comment', t: 'the *free repo* is below', likes: '1.2k', follow_at: 2 };
+  const spec = sc([p], { look: 'paper' });
+  assert.deepEqual(checkScene(spec), []);
+  const html = scene(spec, esc, icon);
+  assert.match(html, /<div class="psk">Pinned comment<\/div>/);
+  assert.match(html, /class="psa"[^>]*>K<\/span>/);
+  // written on word by word from 0.7 s; the sweep after the last letter (0.7 + 22 / 24 = 1.62 s)
+  assert.match(html, /<span class="qch"[^>]*scsweep[^>]*1\.62s both"><span class="wro"[^>]*>free<\/span> <span class="wro"[^>]*>repo<\/span><\/span>/);
+  assert.match(html, /class="psf"[^>]*scfadeout \.2s 2\.00s forwards">Follow<\/span><span class="psd"[^>]*scfade \.2s 2\.00s both"><\/span>/);
+  assert.match(html, /\.psd::before\{content:'Following'\}/);
+  assert.match(checkScene(sc([{ ...p, name: '' }])).join(';'), /"name" = who posted it/);
+  assert.match(checkScene(sc([{ ...p, t: undefined, follow_at: undefined }])).join(';'), /needs "t"/);
+  assert.match(checkScene(sc([{ ...p, t: 'open *star' }])).join(';'), /does not close/);
+  assert.match(checkScene(sc([{ ...p, likes: 3 }])).join(';'), /"likes" is text/);
+});
+
+test('9:16 layout "full": screen only, the band runs down to the captions', async () => {
+  const { sceneSafe } = await import('../scene_lib.mjs');
+  const v = { k: 'chip', id: 'c', x: 100, y: 300, at: 0.2, text: 'x' };
+  assert.deepEqual(checkScene({ id: 's', type: 'scene', canvas: 'v', layout: 'full', dur: 4, els: [v] }), []);
+  assert.match(checkScene({ id: 's', type: 'scene', canvas: 'v', layout: 'side', dur: 4, els: [v] }).join(';'), /"split", "split_full" .*"corner" or "full"/);
+  assert.deepEqual(sceneSafe({ canvas: 'v', layout: 'full' }), { x: 60, y: 130, w: 960, h: 1170 });
+  assert.equal(sceneSafe({ canvas: 'v', layout: 'split' }).h, 930);
+  assert.deepEqual(checkScene({ id: 's', type: 'scene', canvas: 'v', layout: 'split_full', dur: 4, els: [v] }), []);
+  assert.equal(sceneSafe({ canvas: 'v', layout: 'split_full' }).h, 760);  // above the captions on the seam at y 960
+});
+
+test('oneMouse: a cursor without "gone" leaves when the next one comes in; the last stays, a set "gone" is kept, no cursor = same array', () => {
+  const els = [{ k: 'big', t: 'x' }, { k: 'cursor', id: 'b', at: 2 }, { k: 'cursor', id: 'a', at: 0.2 }, { k: 'cursor', id: 'c', at: 4, gone: 5 }];
+  const out = oneMouse(els);
+  assert.deepEqual(out.map(e => e.gone), [undefined, 4, 2, 5]);
+  assert.equal(els[1].gone, undefined, 'the spec is not changed');
+  const one = [{ k: 'big', t: 'x' }, { k: 'cursor', id: 'a', at: 0.2 }];
+  assert.equal(oneMouse(one), one);
+});
+
+test('head "hook": the title of a short drawn as the refs do: sans lines, the *part* on a tilted block of the tone; one part, no black box', () => {
+  const sp = { type: 'scene', id: 'h', dur: 4, canvas: 'v', layout: 'split_full', look: 'paper', els: [{ k: 'head', id: 't', x: 0, y: 0, w: 900, hook: true, title: 'Nie mów AI, co myślisz: *będzie przytakiwać*', tone: 'bad', at: 0 }] };
+  assert.deepEqual(checkScene(sp), []);
+  const h = scene(sp, s => String(s), () => '<svg/>').replace(/\u00a0/g, ' ');  // kt() glues short Polish words with a hard space
+  assert.ok(h.includes('class="hkt"') && h.includes('<span class="hkp">Nie mów AI, co myślisz:</span>'), 'the plain words on their own lines');
+  assert.match(h, /<span class="hkb" style="background:[^"]+">będzie przytakiwać<\/span>|<span class="hkb" style="background:[^;]+;animation:[^"]+">będzie przytakiwać<\/span>/);
+  assert.ok(!h.includes('class="hdr-rule"'), 'no header rule under a hook title');
+  const bad = t => checkScene({ ...sp, els: [{ ...sp.els[0], ...t }] }).join(' ');
+  assert.match(bad({ title: 'no part marked' }), /a "hook" title marks one \*part\*/);
+  assert.match(bad({ title: '*two* marked *parts*' }), /marks one \*part\*/);
+  assert.match(bad({ hook: 'yes' }), /"hook": true/);
+  assert.match(bad({ title: undefined }), /"title" = what this screen/);  // pg-review: named, not a TypeError
 });

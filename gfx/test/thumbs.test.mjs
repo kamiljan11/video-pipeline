@@ -193,3 +193,9 @@ test('no orphan: a one-letter word, a short preposition, "nie" or a short last w
   assert.equal(keepTogether('Kto sprawdza?'), 'Kto sprawdza?');  // a long last word: nothing to keep
   assert.equal(keepTogether(undefined), '');
 });
+
+test('covers of shorts only need no long variants; an empty spec or one long variant is still named', () => {
+  assert.deepEqual(checkThumbs({ shorts: [v('s1')] }, dir), []);
+  assert.ok(checkThumbs({}, dir).some(b => b.includes('"long": at least 2 variants')));
+  assert.ok(checkThumbs({ long: [v('A')], shorts: [v('s1')] }, dir).some(b => b.includes('"long": at least 2 variants')));
+});

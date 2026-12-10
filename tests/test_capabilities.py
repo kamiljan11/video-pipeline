@@ -43,7 +43,7 @@ class MapTest(unittest.TestCase):
     def test_a_new_card_type_without_an_entry_fails(self):
         d = self.copy_root()
         r = d / "gfx" / "render.mjs"
-        r.write_text(r.read_text().replace("const html = sp => {", "const html = sp => {\n  if (sp.type === 'xray') return '';", 1))
+        r.write_text(r.read_text().replace("const cardHtml = sp => {", "const cardHtml = sp => {\n  if (sp.type === 'xray') return '';", 1))
         bad = C.problems(C.load(), C.discover(d), d)
         self.assertIn("card.xray: in the code, not in style/capabilities.json (add it with an owner, a check and a use)", bad)
 
@@ -75,7 +75,7 @@ class MapTest(unittest.TestCase):
     def test_the_brief_lists_a_menu(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out): C.main(["brief", "dzwiekowiec"])
-        self.assertIn("menu.palette (pick from): bright, cinematic, drive, lofi, tech", out.getvalue())
+        self.assertIn("menu.palette (pick from): ambient, bright, cinematic, drive, lofi, tech", out.getvalue())
 
     def test_plan_keys_read_as_P_outside_build_edl_are_found(self):
         self.assertIn("critic_accept", C.discover()["plan"])
@@ -228,7 +228,7 @@ class RoundFourTest(unittest.TestCase):  # completeness critic round 3 (2026-11-
     def test_blind_spots_of_the_scan_are_closed(self):
         d = copy_root(self)
         r = d / "gfx" / "render.mjs"
-        r.write_text(r.read_text().replace("const html = sp => {", "const html = sp => {\n  const zz = sp.type === 'badge' ? 1 : 0;", 1)
+        r.write_text(r.read_text().replace("const cardHtml = sp => {", "const cardHtml = sp => {\n  const zz = sp.type === 'badge' ? 1 : 0;", 1)
                      + "\nconst _y = sp => sp?.gap;\nconst _z = sp => { const { zing, zong = 1 } = sp; return zing + zong; };\n")
         b = d / "build_edl.py"; b.write_text(b.read_text() + '\nif "newkey" in P: pass\n')
         f = C.discover(d)
@@ -331,7 +331,7 @@ class RoundSixTest(unittest.TestCase):  # completeness critic round 5 (2026-11-0
     def test_other_ways_of_naming_a_card_or_reading_a_spec_are_found(self):
         d = copy_root(self)
         r = d / "gfx" / "render.mjs"
-        r.write_text(r.read_text().replace("const html = sp => {", "const html = sp => {\n  if (sp.type === 'quiz' || sp.type === 'poll') return '';", 1))
+        r.write_text(r.read_text().replace("const cardHtml = sp => {", "const cardHtml = sp => {\n  if (sp.type === 'quiz' || sp.type === 'poll') return '';", 1))
         p = d / "post_check.py"
         p.write_text(p.read_text() + '\nx = spec.get("zeta")\ny = self.specs[o["id"]].get("eta")\nz = spec["theta"]["iota"]\nw = spec.get("long")\n')
         f = C.discover(d)

@@ -11,8 +11,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STUB = """import os, sys
+STUB = """import os, sys, time
 name = os.path.basename(sys.argv[0])
+if os.environ.get("SLOW_" + name.split(".")[0]): time.sleep(float(os.environ["SLOW_" + name.split(".")[0]]))
 log = os.environ["RUNV4_LOG"]
 open(log, "a").write(name + "\\n")
 plan = name == "words_check.py" and sys.argv[1:2] == ["plan"]  # the preflight before assemble fails on its own switch
@@ -50,7 +51,7 @@ class RunV4GateTest(unittest.TestCase):
         for rel in ("build_edl.py", "face_track.py", "critic.py", "assemble.py", "music/make_beds.py", "to_otio.py",
                     "beatfx.py", "behind.py", "edl_guard.py", "film_check.py", "av_check.py", "sync_check.py", "lip_check.py", "words_check.py",
                     "research_gate.py", "retake_check.py", "music_check.py", "manifest.py", "capabilities.py", "design_ledger.py", "waivers.py", "dry_run.py", "accept.py", "sound_seen.py",
-                    "review_player.py"):
+                    "review_player.py", "ingest_check.py", "content_kind.py", "color_ref.py", "smooth_check.py", "disk_room.py"):
             (vp / rel).parent.mkdir(parents=True, exist_ok=True)
             (vp / rel).write_text(STUB)
         (vp / "gfx").mkdir()
@@ -79,6 +80,31 @@ class RunV4GateTest(unittest.TestCase):
                            env={**os.environ, "RUNV4_LOG": str(log), **env}, capture_output=True, text=True)
         self.assertEqual(r.returncode, rc, r.stderr)
         return (self.vp / "render" / "render.log").read_text(), log.read_text().split() if log.exists() else []
+
+    def test_a_hung_ingest_check_is_stopped_and_named(self):
+        """pg-review 2026-12-09 ops-1: the ingest gate had no time limit, a hung probe held the night render"""
+        self.run_v4(rc=1, SLOW_ingest_check="30", INGEST_TIMEOUT="1")
+        self.assertIn("FAILED ingest_check x: TIMEOUT after 1 s", (self.vp / "render" / "render.log").read_text())
+
+    def test_post_render_checks_run_at_once_and_all_failures_are_named(self):
+        """2026-12-08: the checks after assemble ran one by one on 1 of 32 cores; now in parallel, each to its end"""
+        t0 = time.monotonic()
+        self.run_v4(rc=0, SLOW_av_check="2", SLOW_smooth_check="2", SLOW_lip_check="2")
+        self.assertLess(time.monotonic() - t0, 5.5)  # 3 x 2 s one after another would be >= 6 s
+        self.run_v4(rc=1, FAIL_av_check="1", FAIL_smooth_check="1")
+        log = (self.vp / "render" / "render.log").read_text()
+        self.assertIn("FAILED av_check x", log)
+        self.assertIn("FAILED smooth_check x", log)  # not hidden behind the first failure
+        self.assertNotIn("DONE x", log.split("FAILED av_check x")[-1])
+
+    def test_bad_recording_stops_the_film_before_any_edit(self):
+        """ingest_check (2026-12-08: the phone doubled 8 % of the frames): a refused recording stops the film before
+        research_gate and build_edl, and the run fails"""
+        _, calls = self.run_v4(rc=1, FAIL_ingest_check="1")
+        self.assertIn("ingest_check.py", calls)
+        self.assertNotIn("build_edl.py", calls)
+        self.assertNotIn("research_gate.py", calls)
+        self.assertIn("FAILED ingest_check x", (self.vp / "render" / "render.log").read_text())
 
     def test_scene_clash_stops_every_film_before_the_graphics(self):
         (self.work / "gfx_specs.json").write_text(json.dumps(SCENE))
@@ -159,16 +185,33 @@ class RunV4GateTest(unittest.TestCase):
         self.assertNotIn("make_beds.py", calls)
         self.assertNotIn("assemble.py", calls)
 
+    def test_no_disk_room_stops_the_film_before_assemble(self):  # 2026-11-23: dry7 died on "No space left on device"
+        render, calls = self.run_v4(rc=1, FAIL_disk_room="1")
+        self.assertIn("FAILED disk_room x", render)
+        self.assertNotIn("assemble.py", calls)
+        self.assertFalse((self.out / "film.mp4").exists())
+
+    def test_disk_room_is_checked_before_assemble_and_pruned_after_the_film(self):
+        _, calls = self.run_v4()
+        self.assertEqual(calls[calls.index("assemble.py") - 1], "disk_room.py")
+        self.assertEqual(calls.count("disk_room.py"), 2)  # need before, prune after DONE
+
     def test_dropped_voice_keeps_the_film_out_of_out(self):  # av_check after assemble (film 2026-11-04: 0.65 s of voice lost)
         render, calls = self.run_v4(rc=1, FAIL_av_check="1")
-        self.assertEqual(calls[calls.index("assemble.py") + 1], "av_check.py")
+        self.assertIn("av_check.py", calls[calls.index("assemble.py"):])  # post_checks: parallel jobs, no fixed order
         self.assertIn("FAILED av_check x", render)
         self.assertNotIn("DONE x", render)
         self.assertFalse((self.out / "film.mp4").exists())
 
     def test_cards_off_the_words_keep_the_film_out_of_out(self):  # sync_check after av_check
         render, calls = self.run_v4(rc=1, FAIL_sync_check="1")
-        self.assertEqual(calls[calls.index("av_check.py") + 1:][:5], ["sound_seen.py", "sound_seen:key", "sound_seen.py", "sound_seen:same", "sync_check.py"])
+        # post_checks run at once: which checks ran is fixed, their order across jobs is not (pg-review round 2 code-1, a race);
+        # inside the sound job the order is fixed
+        mine = {"smooth_check.py", "sync_check.py"}  # lips/words jobs run beside them: keep only these checks' calls
+        # anchor on assemble, not av_check: av_check is one of the parallel jobs too (CI 2026-12-09: sound_seen logged before it)
+        after = [c for c in calls[calls.index("assemble.py") + 1:] if c in mine or c.startswith("sound_seen")][:6]
+        self.assertCountEqual(after, ["smooth_check.py", "sound_seen.py", "sound_seen:key", "sound_seen.py", "sound_seen:same", "sync_check.py"])
+        self.assertEqual([c for c in after if c.startswith("sound_seen")], ["sound_seen.py", "sound_seen:key", "sound_seen.py", "sound_seen:same"])
         self.assertIn("FAILED sync_check x", render)
         self.assertFalse((self.out / "film.mp4").exists())
 
@@ -196,7 +239,7 @@ class RunV4GateTest(unittest.TestCase):
 
     def test_lips_off_the_voice_keep_the_film_out_of_out(self):  # lip_check after sync_check (2026-11-04: voice 46 ms late)
         render, calls = self.run_v4(rc=1, FAIL_lip_check="1")
-        self.assertEqual(calls[calls.index("sync_check.py") + 1], "lip_check.py")
+        self.assertIn("lip_check.py", calls[calls.index("assemble.py"):])  # own job beside sync_check (parallel)
         self.assertIn("FAILED lip_check x", render)
         self.assertFalse((self.out / "film.mp4").exists())
 
@@ -207,7 +250,7 @@ class RunV4GateTest(unittest.TestCase):
 
     def test_lost_words_keep_the_film_out_of_out(self):  # words_check cut + sound after lip_check
         render, calls = self.run_v4(rc=1, FAIL_words_check="1")
-        self.assertEqual(calls[calls.index("lip_check.py") + 1], "words_check.py")
+        self.assertIn("words_check.py", calls[calls.index("assemble.py"):])  # own job beside lip_check (parallel)
         self.assertIn("FAILED words_check cut x", render)
         self.assertFalse((self.out / "film.mp4").exists())
         render, calls = self.run_v4(rc=0, WORDS_CHECK="off")
@@ -220,6 +263,24 @@ class RunV4GateTest(unittest.TestCase):
         self.assertNotIn("assemble.py", calls)
         render, calls = self.run_v4(rc=0, WORDS_CHECK="off", FAIL_words_plan="1")
         self.assertIn("DONE x", render)
+
+    def test_the_kind_is_measured_before_build_edl_and_a_failure_stops_the_film(self):  # ADR-0032
+        render, calls = self.run_v4(DRY="1")
+        self.assertLess(calls.index("content_kind.py"), calls.index("build_edl.py"))
+        self.assertLess(calls.index("color_ref.py"), calls.index("build_edl.py"))  # the wall measured before the EDL names it
+        (self.tmp / "calls.log").unlink(); (self.vp / "render" / "render.log").unlink()
+        render, calls = self.run_v4(rc=1, FAIL_content_kind="1")
+        self.assertIn("FAILED content_kind x", render)
+        self.assertNotIn("build_edl.py", calls)
+        (self.tmp / "calls.log").unlink(); (self.vp / "render" / "render.log").unlink()
+        render, calls = self.run_v4(rc=1, FAIL_color_ref="1")
+        self.assertIn("FAILED color_ref x", render)
+        self.assertNotIn("build_edl.py", calls)
+
+    def test_a_film_that_stutters_stays_out_of_out(self):  # U12 2026-11-22: "klatkowanie co pare sekund"
+        render, calls = self.run_v4(rc=1, FAIL_smooth_check="1")
+        self.assertIn("FAILED smooth_check x", render)
+        self.assertIn("smooth_check.py", calls)
 
     def test_open_research_renders_nothing(self):  # research_gate before build_edl (2026-11-08: 0/24 Long items in the long)
         render, calls = self.run_v4(rc=1, FAIL_research_gate="1")
@@ -336,8 +397,8 @@ class RunV4GateTest(unittest.TestCase):
     def test_the_stages_of_a_run_are_timed_in_the_work_folder(self):  # Kamil 2026-11-10: a film's hours measured, not guessed
         self.run_v4(DRY="1")
         marks = [ln.split(" ", 1) for ln in (self.work / "timeline.log").read_text().splitlines()]
-        self.assertEqual([m[1] for m in marks], ["run dry x", "gfx", "plan x", "beds x", "assemble x", "checks x",  # each check timed apart (2026-11-15: where the hours go)
-                                                  "check av x", "check sync x", "check lips x", "check words_cut x", "check retake x",
+        self.assertEqual([m[1] for m in marks], ["run dry x", "gfx", "plan x", "check ingest x", "beds x", "assemble x", "checks x",  # each check timed apart (2026-11-15: where the hours go)
+                                                  "check av x", "check smooth x", "check sync x", "check lips x", "check words_cut x", "check retake x",
                                                   "check words_sound x", "check music x", "end "])
         for when, _ in marks:
             self.assertRegex(when, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")

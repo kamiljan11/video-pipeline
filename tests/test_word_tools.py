@@ -163,6 +163,29 @@ class ConfirmKeptTest(unittest.TestCase):
             C.transcribe = real
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "no ffmpeg")
+    def test_a_word_stamped_early_in_a_pause_is_measured_to_its_end(self):  # 2026-12-07 long "roku" at 10.79 s
+        d = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, d)
+        rough = f"{d}/rough.wav"  # film 0-0.5 s silence, 0.5-1.0 s a tone (the word said late), 1.0-5 s silence
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-f", "lavfi", "-i", "sine=f=300:d=0.5",
+                        "-filter_complex", "[0:a]atrim=0:0.5[a];[0:a]atrim=0:4[b];[a][1:a][b]concat=n=3:v=0:a=1", rough], check=True)
+        exp = ["aa", "bb", "cc"]
+        real = C.transcribe
+        try:
+            C.transcribe = lambda m: ["aa", "cc"]
+            bad = [f"missing: {C.context(exp, 1, 1)} | heard: -"]
+            # bb stamped 10.0-10.95 s (film 0-0.95): its start sits in the pause, the tone comes 0.5 s later
+            still, kept = C.confirm_kept(bad, exp, [(9.0, 9.5), (10.0, 10.95), (11.5, 11.7)], list(SEGS), rough)
+            self.assertEqual((len(still), len(kept)), (0, 1), (still, kept))
+            # the end held inside its piece: a span run past the piece's out-point measures only up to it
+            self.assertEqual(C.piece_clamp(list(SEGS), 11.8, 15.0), 12.0)
+            self.assertEqual(C.piece_clamp(list(SEGS), 15.0, 16.0), 15.0)
+            # the same word with silence over its whole span stays a problem
+            still, kept = C.confirm_kept(bad, exp, [(9.0, 9.5), (11.2, 11.6), (11.7, 11.9)], list(SEGS), rough)
+            self.assertEqual(len(kept), 0); self.assertIn("silence", still[0])
+        finally:
+            C.transcribe = real
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "no ffmpeg")
     def test_no_measurement_is_a_problem_not_a_fake_level(self):  # ffmpeg failed: never "silence at -99 dB"
         self.assertIsNone(C.mean_db("/nonexistent/rough.mkv", 1.0, 0.5))
         exp = ["aa", "bb"]
@@ -340,3 +363,28 @@ class ChunkJsonTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WhisperLoopTest(unittest.TestCase):  # dry7 2026-11-23: "także to jest bardzo ważna kwestia" x1382, 7 passages swallowed
+    def test_a_looped_phrase_is_named_and_real_repeats_are_not(self):
+        loop = ["także", "to", "jest", "bardzo", "ważna", "kwestia"] * 30
+        self.assertIn("x", C.looped(["a", "b"] + loop + ["c"]))
+        self.assertEqual(C.looped(["tak", "tak", "tak", "no", "i", "tak", "tak", "tak"] * 3), "")
+
+    def test_a_loop_is_heard_again_without_the_text_context(self):
+        calls: list[bool] = []
+
+        def fake(media, timeout=7200, backend=None, context=True):
+            calls.append(context)
+            return (["także", "to", "jest", "bardzo", "ważna", "kwestia"] * 30 if context else ["dobre", "słowa"]), backend or "cpu"
+        real = C._whisper
+        try:
+            C._whisper = fake
+            with tempfile.TemporaryDirectory() as d:
+                m = Path(d) / "f.mp4"; m.write_bytes(b"x")
+                self.assertEqual(C.transcribe(str(m)), ["dobre", "słowa"])
+                self.assertEqual(calls, [True, False])
+                self.assertEqual(C.transcribe(str(m)), ["dobre", "słowa"])  # the cache keeps the clean hearing
+                self.assertEqual(calls, [True, False])
+        finally:
+            C._whisper = real

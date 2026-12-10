@@ -11,15 +11,16 @@ import { PER_CARD, keyOf, markTimes, motion, vZoom } from './webshot_lib.mjs';
 import { COUNT_DELAY, FADE_OUT, countFrom, countParts, countSeconds, fmtNum, numWidth } from './count_lib.mjs';
 import { CARET_HOLD, MARK_DUR, charTimes, maximSeek, maximWords, wordTimes } from './maxim_lib.mjs';
 import { loadTheme } from './theme_lib.mjs';
-import { camKeyframes, colFollow, frameStops, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
+import { camKeyframes, colFollow, frameStops, pieceTimes, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
+import { resolveProps } from './prop_lib.mjs';
 import { esc, icon, prose } from './html_lib.mjs';
-import os from 'os'; import { pageCount, shot } from './pace_lib.mjs';
-import { chapHtml, checkCard, listHtml, lowerHtml, noteHtml, usesCardsLib } from './cards_lib.mjs';
+import os from 'os'; import { behindTimeoutMs, browsersFor, cardSeconds, diskCheck, diskWithRoom, freshCard, movArgs, movKey, pageCount, shot } from './pace_lib.mjs';
+import { chapHtml, checkCard, listHtml, lowerHtml, noteHtml, paperLook, usesCardsLib } from './cards_lib.mjs';
 const [specFile, outDir, mode, ...only] = process.argv.slice(2);
 const STILLS = mode === '--stills';
 // a scene's "extends" (S11) is resolved on the whole file, before the stills filter: the scene it goes on from may not be drawn
-const specs = resolveExtends(JSON.parse(fs.readFileSync(specFile, 'utf8'))).filter(sp => !STILLS || !only.length || only.includes(sp.id));
+const specs = resolveProps(resolveExtends(JSON.parse(fs.readFileSync(specFile, 'utf8'))), path.dirname(path.resolve(specFile))).filter(sp => !STILLS || !only.length || only.includes(sp.id));
 const ACCEPTED = `${outDir}/stills/accepted.json`;
 const SCOPE = `${outDir}/stills/scope.json`;
 const accepted = !STILLS && fs.existsSync(SCOPE) ? (fs.existsSync(ACCEPTED) ? JSON.parse(fs.readFileSync(ACCEPTED, 'utf8')) : {}) : null;
@@ -29,7 +30,7 @@ if (accepted && process.env.STILLS === 'off') console.error('WARN stills gate of
 // the moment a still shows: "still" in the spec, else when every piece of a scene is in (+0.6 s), else 60 % into the card
 const stillTime = sp => {
   if (typeof sp.still === 'number') return Math.min(Math.max(sp.still, 0), sp.dur - 1 / 30);
-  const ins = sp.type === 'scene' ? (sp.els ?? []).flatMap(e => [e.at, ...(e.words ?? []).map(w => w[1]), ...(e.msgs ?? []).map(m => m.at)]).filter(Number.isFinite) : [];
+  const ins = sp.type === 'scene' ? (sp.els ?? []).flatMap(pieceTimes) : [];
   return Math.min(ins.length ? Math.max(...ins) + 0.6 : sp.dur * 0.6, sp.dur - 0.3);
 };
 const THEME = loadTheme(specFile);  // work/theme.json -> style/themes/<name>.json colors; null = the template's own
@@ -47,7 +48,9 @@ const endBrand = sp => {
   if (!fs.existsSync(f)) { console.error(`FAILED gfx ${sp.id}: logo ${f} not found`); process.exit(1); }
   return `<div class="brand"><img src="${pathToFileURL(f).href.replace(/"/g, '%22')}"${sp.logo_h ? ` style="height:${+sp.logo_h}px"` : ''}>${sp.logo_sub ? `<div class="u">${esc(sp.logo_sub)}</div>` : ''}</div>`;
 };
-const html = sp => {
+// "look": "paper" = the light paper card (cards_lib paperLook) around a text card's html
+const html = sp => paperLook(sp, cardHtml(sp));
+const cardHtml = sp => {
   if (sp.type === 'kw') return kwBox(sp, prose(sp.text));
   if (sp.type === 'count') {  // "from" (S11, count_lib countFrom): the start of each number; without it 0 and the same html as before
     const parts = countParts(sp.text), fr = countFrom(sp, parts.filter(p => typeof p !== 'string').length); let k = 0;
@@ -57,7 +60,9 @@ const html = sp => {
   if (sp.type === 'lower') return lowerHtml(sp);  // "define": true = term + definition (gfx/cards_lib.mjs, ledger plan2:L12)
   if (sp.type === 'list') return listHtml(sp);  // "upto" / "dim_done": one stacked list (cards_lib, plan2:L8)
   if (sp.type === 'note') return noteHtml(sp);  // caveat / pointer in the corner away from the face (cards_lib, plan2:L21)
-  if (sp.type === 'end') return `<div class="endc"><div class="t">${prose(sp.text)}</div><div class="bar"></div><div class="s">${prose(sp.sub)}</div>${endBrand(sp)}</div>`;
+  // "over_face" (orch-reopen-black-end-card 2026-12-06, NOTES_LOG 149): the 9:16 end card lies over the last face frame (the
+  // tail), a scrim from the bottom under the words, as the ref shorts end; without it the dark board covers the frame
+  if (sp.type === 'end') return `<div class="endc${sp.over_face ? ' over' : ''}"><div class="t">${prose(sp.text)}</div><div class="bar"></div><div class="s">${prose(sp.sub)}</div>${endBrand(sp)}</div>`;
   // the icon says the action: a bell only on a subscribe card (Kamil 2026-11-15 note 52: a bell on "Higher Mind za darmo ·
   // link w opisie" made no sense), a link icon on a card that sends to a link; spec "icon" (a lucide name) overrides
   if (sp.type === 'cta') {
@@ -89,14 +94,26 @@ const WIN = { x: 140, y: 110, w: 1720, view: 1060 };  // 16:9 canvas; the face p
 // "split_full" (ledger S19, gfx_types.SPLIT_FULL): the card in the top 1080x960, its source line ending above the captions on the seam at y 960
 const WIN_V = { split: { x: 60, y: 110, w: 960, view: 760 }, split_full: { x: 60, y: 100, w: 960, view: 600 }, full: { x: 50, y: 230, w: 980, view: 780 } };
 const CHROME = 122;  // tab row 64 + address bar 58 (template.html .web .top/.addr)
+// "safe_h" outside its range or off a 9:16 full web card: checked with the other bad fields before any page is captured
+// (pg-review run3 code-2), and again where the card is drawn
+function safeHProblem(sp) {
+  const v = sp.canvas === 'v', layout = sp.layout ?? 'split';
+  return sp.safe_h !== undefined && !(v && layout === 'full' && Number.isFinite(sp.safe_h) && sp.safe_h >= 300 && sp.safe_h <= 1700)
+    ? `"${sp.id}": safe_h = 300..1700 px, only on a 9:16 full web card, got ${JSON.stringify(sp.safe_h)}` : null;
+}
 function web(sp) {
+  const v = sp.canvas === 'v', layout = sp.layout ?? 'split';
+  // "safe_h" (a full page kept above a caption level; build_edl now refuses a full page with one, K99): it draws from y 130, its window +
+  // source line end within safe_h, over the caption band (frame check orch-caption-over-source 2026-12-05)
+  const bad = safeHProblem(sp);
+  if (bad) throw new Error(bad);
   const base = `${outDir}/web/${keyOf(specFile, sp)}`;
   if (!fs.existsSync(`${base}.json`)) throw new Error(`no capture for "${sp.id}": run gfx/webshot.mjs first`);
-  const v = sp.canvas === 'v', layout = sp.layout ?? 'split', W = v ? WIN_V[layout] : WIN;
+  const W = !v ? WIN : sp.safe_h !== undefined ? { ...WIN_V.full, y: 130, view: Math.round(sp.safe_h - CHROME - 52) } : WIN_V[layout];
   if (!W || (!v && sp.layout !== undefined)) throw new Error(`"${sp.id}": layout "split" or "full", only on a 9:16 card (canvas "v"), got ${JSON.stringify(sp.layout)}`);
   const m = JSON.parse(fs.readFileSync(`${base}.json`, 'utf8'));
   const z = v ? vZoom(m, W.w) : { s: W.w / m.width, x0: 0 };
-  const shown = v ? z : { height: m.height * z.s, rects: m.rects.map(([x, y, w, h]) => [x * z.s, y * z.s, w * z.s, h * z.s]) };
+  const shown = v ? z : { height: m.height * z.s, rects: m.rects.map(([x, y, w, h]) => [x * z.s, y * z.s, w * z.s, h * z.s]), text: (m.text ?? []).map(([y, h]) => [y * z.s, h * z.s]) };
   const mo = motion(shown, W.view, sp.dur), id = sp.id.replace(/[^\w-]/g, '_');
   const anim = mo.scroll ? `animation:ws_${id} ${mo.scroll}s cubic-bezier(.45,0,.2,1) ${mo.start}s both` : '';
   let markAt; try { markAt = markTimes(mo, shown.rects.length, sp.read_along, sp.dur); } catch (e) { throw new Error(`"${sp.id}": ${e.message}`); }  // L16b
@@ -105,7 +122,9 @@ function web(sp) {
   const addr = m.final_url ? m.final_url.replace(/^https:\/\//, '') : (m.host || '');
   const src = sp.src || `Źródło: ${m.host || m.title}${m.title && m.host ? ` · ${m.title}` : ''}${m.kind === 'pdf' ? ` · str. ${m.page}` : ''}`;
   return `<style>@keyframes ws_${id}{from{transform:translateY(0)}to{transform:translateY(-${mo.target.toFixed(0)}px)}}</style>`
-    + `<div class="web${v ? ` ${layout}` : ''}"${sp.no_fade_in ? ' style="animation:none"' : ''}><div class="win" style="left:${W.x}px;top:${W.y}px;width:${W.w}px">`
+    // a 9:16 web card opens on its first frame like a scene card (K105): no fade of the page background, no pop of the window, or the
+    // face tile (there from frame 0) sits under a see-through card: two faces for 4-5 frames (frame sheet 2026-12-06_05-D14 v2, K106)
+    + `<div class="web${v ? ` ${layout}` : ''}"${v || sp.no_fade_in ? ' style="animation:none"' : ''}><div class="win" style="left:${W.x}px;top:${W.y}px;width:${W.w}px${v ? ';animation:none' : ''}">`
     + `<div class="top"><i></i><i></i><i></i><span class="tab">${esc(m.title || m.host)}</span></div>`
     + `<div class="addr"><span class="lock"></span>${esc(addr)}</div>`
     + `<div class="view" style="height:${W.view}px"><div class="shot" style="${anim}"><img src="${pathToFileURL(path.resolve(`${base}.png`)).href}" style="width:${(m.width * z.s).toFixed(1)}px;margin-left:${(-z.x0 * z.s).toFixed(1)}px">${marks}</div></div></div>`
@@ -251,13 +270,17 @@ const MEME_CODE = crypto.createHash('sha1').update(JSON.stringify(MEME_BOX)).upd
 const CARDS_LIB = crypto.createHash('sha1').update(fs.readFileSync(new URL('./cards_lib.mjs', import.meta.url))).digest('hex').slice(0, 12);
 const specStamp = sp => crypto.createHash('sha1').update(JSON.stringify({ ...sp, behind: undefined, ...(sp.type === 'scene' ? { _lib: SCENE_LIB, ...(sp.motion === 'tokens' ? { _tok: TOKENS } : {}) } : {}),
   ...(usesCardsLib(sp) ? { _cards: CARDS_LIB } : {}) })).digest('hex');
+// web()'s own code, the window boxes, webshot_lib (vZoom, motion, markTimes) and the template in a web card's key: a change to
+// how the card is drawn re-renders it (K106: the key had only the spec and the capture, so a fixed web card stayed in its old .mov)
+const WEB_CODE = crypto.createHash('sha1').update(web.toString()).update(JSON.stringify([WIN, WIN_V, CHROME]))
+  .update(fs.readFileSync(new URL('./webshot_lib.mjs', import.meta.url))).update(fs.readFileSync(new URL('./template.html', import.meta.url))).digest('hex').slice(0, 12);
 function webStamp(sp) {
   const meta = `${outDir}/web/${keyOf(specFile, sp)}.json`;
   const captured = fs.existsSync(meta) ? JSON.parse(fs.readFileSync(meta, 'utf8')).captured : '';
-  return crypto.createHash('sha1').update(JSON.stringify([sp, keyOf(specFile, sp), captured])).digest('hex');
+  return crypto.createHash('sha1').update(JSON.stringify([sp, keyOf(specFile, sp), captured, WEB_CODE])).digest('hex');
 }
 // a new-feature card with a bad field stops the run by name before any page opens (cards_lib checkCard)
-const badCards = specs.flatMap(sp => { try { checkCard(sp); return []; } catch (e) { return [`FAILED gfx ${sp.id}: ${e.message}`]; } });
+const badCards = specs.flatMap(sp => { try { checkCard(sp); const h = sp.type === 'web' && safeHProblem(sp); if (h) throw new Error(h); return []; } catch (e) { return [`FAILED gfx ${sp.id}: ${e.message}`]; } });
 if (badCards.length) { badCards.forEach(m => console.error(m)); process.exit(1); }
 // "web" cards need their capture first (network): webshot.mjs skips the ones already captured, fails loudly otherwise
 if (specs.some(s => s.type === 'web')) {
@@ -265,7 +288,8 @@ if (specs.some(s => s.type === 'web')) {
   try { execFileSync('node', [new URL('./webshot.mjs', import.meta.url).pathname, specFile, outDir], { stdio: 'inherit', timeout: limit, killSignal: 'SIGKILL' }); }
   catch { console.error('FAILED gfx: page capture for "web" cards (lines FAILED webshot above)'); process.exit(1); }
 }
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] });
+const LAUNCH = { executablePath: '/usr/bin/google-chrome', chromiumSandbox: true, args: ['--disable-gpu'] };
+const browser = await chromium.launch(LAUNCH);
 // pieces attached to ids get their numbers before any key, still or frame (anchor_lib.mjs, visual upgrade item 2)
 try { await resolveAnchors(specs, opener(browser), esc, icon); } catch (e) { console.error(`FAILED gfx ${e.message}`); await browser.close(); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
@@ -273,9 +297,13 @@ function keyFor(sp) {
   const base = sp.type === 'web' ? webStamp(sp) : sp.type === 'sticker' && sp.toon !== undefined ? toonStamp(sp) : (sp.type === 'meme' || sp.type === 'sticker') ? memeStamp(sp) : sp.logo ? logoStamp(sp) : specStamp(sp);
   return THEME ? `${base ?? ''}|${THEME.key}` : base;
 }
-const fresh = (sp, key) => {  // its .mov exists and was made from this key
+// GFX_DRAFT=1 (run_v4.sh DRY=1): half-size, coarser cards for the dry film (640x360 out; assemble scales them up to the
+// frame first); their .mov key carries DRAFT_TAG, so the full render draws them again (pace_lib freshCard / movKey)
+const DRAFT = process.env.GFX_DRAFT === '1';
+const behindCard = sp => !!sp.behind;
+const fresh = (sp, key) => {  // its .mov exists and its .key says it is done for this run
   const out = `${outDir}/${sp.id}.mov`, stamp = `${out}.key`;
-  return fs.existsSync(out) && (key ? fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === key : !fs.existsSync(stamp));
+  return fs.existsSync(out) && freshCard(fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8') : null, key, DRAFT, behindCard(sp));
 };
 // stills gate before any page opens: every card that would render without its accepted still is named, nothing is half done
 if (accepted && process.env.STILLS !== 'off') {
@@ -283,7 +311,7 @@ if (accepted && process.env.STILLS !== 'off') {
   for (const sp of refused) console.error(`FAILED gfx ${sp.id}: no accepted still for this version of the card (python3 stills.py <plan.json> --only ${sp.id}, then stills.py accept <plan.json> ${sp.id})`);
   if (refused.length) { await browser.close(); process.exit(1); }
 }
-async function one(sp) {
+async function one(sp, br = browser) {
   // a "web" card's .mov belongs to its spec and to one capture (a new capture of the same page included): either changes
   // -> rendered again. Every other card belongs to its spec: a changed scene, text or timing renders it again (until
   // 2026-11-04 only the theme was in the key, so a retimed scene kept its old .mov unless someone moved it aside).
@@ -293,7 +321,7 @@ async function one(sp) {
   if (!STILLS && fresh(sp, key)) return;
   // canvas "v" = 9:16 graphic for shorts (1080x1920, own layout in template.html under html.v); default 16:9
   const v = sp.canvas === 'v';
-  const page = await browser.newPage({ viewport: v ? { width: 1080, height: 1920 } : { width: 2560, height: 1440 } });
+  const page = await br.newPage({ viewport: v ? { width: 1080, height: 1920 } : { width: 2560, height: 1440 } });
   await page.goto(new URL('./template.html', import.meta.url).href);  // next to this file: a worktree renders with its own template
   if (v) await page.evaluate(() => document.documentElement.classList.add('v'));
   if (THEME) await page.evaluate(css => { for (const [k, val] of Object.entries(css)) document.documentElement.style.setProperty(k, val); }, THEME.css);
@@ -346,20 +374,40 @@ async function one(sp) {
   await page.close();
   // -threads 8: prores_ks defaults to one frame thread per core (32 here) -> ~2.1G RSS per 1080p encode vs ~0.85G;
   // the parallel gfx suite hit its 16G cap on 2026-11-15 (OOM kill). Encode slows ~1.6x, still ~1-2 s per card.
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', `${dir}/%04d.png`, '-threads', '8', '-c:v', 'prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuva444p10le', out]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', `${dir}/%04d.png`, ...movArgs(DRAFT, behindCard(sp)), out]);
   fs.rmSync(dir, { recursive: true });
-  if (key) fs.writeFileSync(stamp, key); else fs.rmSync(stamp, { force: true });
+  const mk = movKey(key, DRAFT, behindCard(sp));
+  if (mk) fs.writeFileSync(stamp, mk); else fs.rmSync(stamp, { force: true });
   console.log('gfx', sp.id);
+}
+// disk gate before any frame: the cards still to draw must leave DISK_KEEP_GB free on the gfx folder's disk
+if (!STILLS) {
+  const todo = specs.filter(sp => !fresh(sp, keyFor(sp))), st = fs.statfsSync(outDir);
+  const d = diskCheck(cardSeconds(todo), DRAFT, st.bavail * st.bsize);
+  console.log(`gfx disk: ${todo.length} cards to draw, ~${d.need} GB${DRAFT ? ' (draft)' : ''}, ${d.free} GB free`);
+  if (!d.ok) {
+    // another disk with room (GFX_DISKS, ':'-separated; default the home cache): named with the move, never moved silently
+    const cands = (process.env.GFX_DISKS ?? path.join(os.homedir(), '.cache', 'vp-gfx')).split(':').filter(Boolean).flatMap(dir => {
+      try { fs.mkdirSync(dir, { recursive: true }); const s = fs.statfsSync(dir); return [{ dir, freeBytes: s.bavail * s.bsize }]; } catch { return []; }
+    });
+    const alt = diskWithRoom(cardSeconds(todo), DRAFT, cands);
+    const hint = alt ? `${alt.dir} has ${Math.round(alt.freeBytes / 1024 ** 3)} GB: mv ${outDir} ${alt.dir}/ && ln -s ${alt.dir}/${path.basename(outDir)} ${outDir}` : 'free space or DRY=1 drafts';
+    console.error(`FAILED gfx disk: ${todo.length} cards need ~${d.need} GB, ${d.free} GB free leaves under the 15 GB kept free (${hint})`); await browser.close(); process.exit(1);
+  }
 }
 // pages from the free cores (gfx/pace_lib.mjs): another job's load means fewer pages, not 30 s timeouts on all of them
 const PAGES = pageCount(os.cpus().length, os.loadavg()[0], process.env.GFX_PAGES ?? '');
 console.log(`gfx pages ${PAGES} (cpus ${os.cpus().length}, load ${os.loadavg()[0].toFixed(1)})`);
-const q = [...specs]; await Promise.all(Array.from({ length: PAGES }, async () => { while (q.length) await one(q.shift()); }));
-await browser.close();
+// one browser per two pages (2026-12-06 dry long: 10 pages in one browser drew ~1 card a minute, its one software-GL
+// process at 75 % was the limit, not the cores)
+const pool = [browser, ...await Promise.all(Array.from({ length: browsersFor(PAGES, STILLS) - 1 }, () => chromium.launch(LAUNCH)))];
+const q = [...specs]; await Promise.all(Array.from({ length: PAGES }, async (_, w) => { while (q.length) await one(q.shift(), pool[w % pool.length]); }));
+await Promise.all(pool.map(b => b.close()));
 // "behind" cards: behind.py cuts the speaker out of each one's alpha (text behind the head); skipped when nothing changed
 if (!STILLS && specs.some(sp => sp.behind)) {
   const PY = path.join(VP, 'matte', '.venv', 'bin', 'python');
   if (!fs.existsSync(PY)) { console.error('FAILED gfx: "behind" cards need matte/.venv (README: text behind the speaker)'); process.exit(1); }
-  try { execFileSync(PY, [path.join(VP, 'behind.py'), specFile, outDir], { stdio: 'inherit', timeout: 1800000 }); }
-  catch (e) { console.error(`FAILED gfx: behind.py ${e.status ?? e.message}`); process.exit(1); }
+  const tmo = behindTimeoutMs(specs, process.env);  // 1800 s fixed was under the 2026-12-08 long's 2386 s
+  try { execFileSync(PY, [path.join(VP, 'behind.py'), specFile, outDir], { stdio: 'inherit', timeout: tmo }); }
+  catch (e) { console.error(`FAILED gfx: behind.py ${e.status ?? e.message} (limit ${tmo / 1000} s, BEHIND_TIMEOUT_S)`); process.exit(1); }
 }

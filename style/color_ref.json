@@ -1,0 +1,16 @@
+{
+  "_doc": "color_ref.py: the wall behind the people holds the colour still while the phone changes exposure and white balance (Kamil 2026-11-22). box = [x0, y0, x1, y1] fractions of the recording's frame where nobody stands (Dworak podcast: the wall above both heads); sample = reads per second; smooth_s = how long a change must last to count; max_gain = the largest exposure correction (1 +- it, one factor for all channels); max_wb = the largest white-balance correction per channel after it; ref_s = the window the wall is held to its own median (slow daylight drift stays, jumps of the phone go: dry5 2:02). expo = \"faces\": the exposure factor from the middle of both faces (podcast_spk.json boxes), the white balance from the wall (Kamil 2026-11-23 2:01: the face jumped +16.8 grey, the wall less; by the wall +9.7 stayed, by the faces +4.8); no face boxes: the wall. face_w = how far the exposure follows the faces (1) or the wall (0), in between both (Kamil 2026-11-23 1:40-2:30: faces alone let the wall pump +-4 %).",
+  "box": [
+    0.05,
+    0.0,
+    0.95,
+    0.12
+  ],
+  "sample": 5,
+  "smooth_s": 1.0,
+  "max_gain": 0.12,
+  "max_wb": 0.04,
+  "ref_s": 60,
+  "expo": "faces",
+  "face_w": 0.5
+}

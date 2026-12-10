@@ -7,7 +7,7 @@ Checks (thresholds from research, see SKILL.md):
   C3 hook: long - first visual event within 15 s; short - visual change within 1.5 s
   C4 shot length: shots <1.0 s in a row (>=3) = choppy
   C5 captions: SRT line <=42 chars, display >=0.83 s; ASS (shorts) words/group <=3, MarginV in safe band
-  C6 end screen: long tail >=5 s (YouTube end screen needs 5-20 s)
+  C6 end screen: a long needs >= 5 s for YouTube end screen elements: tail + an end card over the last live words to the end
   C7 loudness (needs --video): integrated -14 +-1 LUFS, true peak <= -1 dBTP
   C8 text integrity (needs --video): re-transcribe and diff vs kept transcript (missing >=2 words = clipped speech)
   C9 claims: every overlay text containing digits/% must be listed in plan["verified_claims"] (quote cards: info if the numbers were said)
@@ -15,7 +15,7 @@ Checks (thresholds from research, see SKILL.md):
   C11 stock b-roll (only with plan["broll"], see broll.py): clips that could not be placed
   C12 dead air at a cut edge > 0.6 s (only with plan["edge_fix"] or --edges, see edges.py)
   C13 cut in loud speech, 10 ms RMS > -32 dBFS at the edge (same switch; needs the recording's wav)
---fix applies safe automatic fixes to plan.json (adds emphasis zooms in static stretches, extends tail) and reports the rest.
+--fix applies safe automatic fixes to plan.json (adds emphasis zooms in static stretches; no tail: long.tail_live) and reports the rest.
 With plan["beats"] the static-stretch fix forces the strongest detected moment in the stretch instead of a random word."""
 import json
 import os
@@ -26,6 +26,7 @@ from itertools import pairwise
 from pathlib import Path
 
 import edges
+import loudness_check
 import timeline
 from gfx_types import SIDE_BOX, beside
 
@@ -112,10 +113,14 @@ if short and P.get("ass_out") and os.path.exists(P["ass_out"]):
     a = Path(P["ass_out"]).read_text()
     m = re.search(r"Style: Cap,[^\n]*,(\d+),1\n", a); mv = int(m.group(1)) if m else None
     if mv is not None and not (480 <= 1920 - mv - 90 <= 1380 and mv >= 300): add("C5", "warn", f"napisy poza bezpieczną strefą (MarginV={mv})")
-# C6
-if not short and E.get("tail", 0) < 5:
-    add("C6", "warn", "brak min. 5 s ekranu końcowego")
-    if FIX and ("C6", "brak min. 5 s ekranu końcowego") not in accepted: P["tail"] = 8; fixes.append("tail=8")
+# C6: a long needs >= 5 s for YouTube end screen elements: the frozen tail or an end card lying over his last live words to
+# the film's end (Kamil 2026-12-06 "freeze na koncu": film_check long.tail_live wants tail <= 0.6 s, so --fix no longer pads)
+def end_live_s() -> float:
+    ends = [min(o["at"] + o["dur"], total) - o["at"] for o in E.get("overlays", [])
+            if specs.get(o["id"], {}).get("type") == "end" and o["at"] + o["dur"] >= total - 1.0]
+    return max(ends, default=0.0)
+if not short and E.get("tail", 0) + end_live_s() < 5:
+    add("C6", "warn", "brak min. 5 s ekranu końcowego: karta end na ostatnich słowach do końca filmu (>= 5 s), nie zamrożony ogon")
 # C9
 def out_t(ts):  # source time -> finished-video time (-1 when cut)
     if not any(s["in"] <= ts <= s["out"] for s in segs): return -1.0
@@ -141,10 +146,9 @@ for o in ov:
         else: add("C9", "error", f"grafika {o['id']} zawiera liczby, brak w verified_claims")
 # C7/C8
 if video:
-    out = subprocess.run(["ffmpeg", "-i", video, "-af", "ebur128=peak=true:framelog=quiet", "-f", "null", "-"], check=False, capture_output=True, text=True).stderr
-    I = re.findall(r"I:\s+(-?[\d.]+) LUFS", out); Pk = re.findall(r"Peak:\s+(-?[\d.]+) dBFS", out)
-    if I and abs(float(I[-1]) + 14) > 1: add("C7", "warn", f"głośność {I[-1]} LUFS (cel -14±1)")
-    if Pk and float(Pk[-1]) > -1: add("C7", "error", f"szczyt {Pk[-1]} dBFS (> -1)")
+    m = loudness_check.measure(video)  # the same measure as the shorts loop's loudness_check step
+    if m and abs(m[0] - loudness_check.TARGET) > loudness_check.TOL: add("C7", "warn", f"głośność {m[0]} LUFS (cel -14±1)")
+    if m and m[1] > loudness_check.PEAK_MAX: add("C7", "error", f"szczyt {m[1]} dBFS (> -1)")
     exp = P["edl_out"].replace(".json", ".txt")
     r = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "verify_cut.py"), exp, video], check=False, capture_output=True, text=True).stdout
     for line in r.splitlines():

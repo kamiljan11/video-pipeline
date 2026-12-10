@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import edl_guard  # after the path insert: the scripts are not a package
+import ingest_check
 
 W, H, DUR = 320, 180, 2.0
 
@@ -96,6 +97,51 @@ class AssembleMixTest(unittest.TestCase):
         default = self.sfx_db_under_voice()  # 0.015 / 6, as the music
         self.assertGreater(none - default, 6, (none, default))
 
+    def test_music_dips_lower_the_music_in_their_window_only(self):
+        """a dip rides the music down inside [t0, t1] (dB measured at the 440 Hz music), not outside it"""
+        def level(t0: float, dips) -> float:
+            v = self.render(music=str(self.tmp / "music.wav"), sfx=str(self.tmp / "sfx.wav"), music_db=-12,
+                            music_duck={"ratio": 1}, **({"music_dips": dips} if dips else {}))
+            r = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-ss", f"{t0}", "-t", "0.4", "-i", str(v), "-af",
+                                "bandpass=f=440:width_type=q:w=8,bandpass=f=440:width_type=q:w=8,astats=measure_overall=RMS_level:measure_perchannel=none",
+                                "-f", "null", "-"], capture_output=True, text=True, check=True)
+            return float(r.stderr.rsplit("RMS level dB:", 1)[1].split()[0])
+        dips = [[0.5, 1.5, -10]]
+        self.assertAlmostEqual(level(0.8, None) - level(0.8, dips), 10, delta=1.5)  # inside, past both ramps
+        self.assertAlmostEqual(level(1.7, None), level(1.7, dips), delta=0.5)       # outside: untouched
+
+    def test_guard_checks_music_dips(self):
+        base = {"sources": {"A": "a.mp4"}, "segments": [{"src": "A", "in": 0.0, "out": 1.0}]}
+        for bad in ([[1, 1.2, -8]], [[1, 2, 3]], [[1, 2]], "x", [[-1, 2, -8]]):
+            self.assertTrue(any("music_dips" in p for p in edl_guard.problems({**base, "music_dips": bad})), bad)
+        self.assertFalse(any("music_dips" in p for p in edl_guard.problems({**base, "music_dips": [[1, 2, -8]]})))
+        # overlapping windows multiply in the chained volume filters, touching ones pump the music up between them
+        for bad in ([[1, 2, -8], [1.5, 2.5, -8]], [[1, 2, -8], [1, 2, -8]], [[3, 4, -8], [1, 2, -8]], [[1, 2, -8], [2.1, 3, -8]]):
+            self.assertTrue(any("music_dips" in p for p in edl_guard.problems({**base, "music_dips": bad})), bad)
+        self.assertFalse(any("music_dips" in p for p in edl_guard.problems({**base, "music_dips": [[1, 2, -8], [2.2, 3, -4]]})))
+
+    def test_merge_dips_joins_overlapping_and_touching_windows_with_the_deeper_db(self):
+        m = edl_guard.merge_dips
+        self.assertEqual(m([[0.01, 0.64, -16]] * 10), [[0.01, 0.64, -16]])               # duplicates: one window, not -160 dB
+        self.assertEqual(m([[1.5, 2.5, -4], [1, 2, -8]]), [[1, 2.5, -8]])                # overlap: union, deepest dip
+        self.assertEqual(m([[1, 2, -6], [2.15, 3, -9]]), [[1, 3, -9]])                    # 0.15 s apart < 2 ramps: joined
+        self.assertEqual(m([[1, 2, -6], [2.2, 3, -9]]), [[1, 2, -6], [2.2, 3, -9]])     # 2 ramps apart: kept apart
+        self.assertEqual(m("x"), "x")                                                      # bad input left for dips_ok
+        merged = m([[0.01, 0.64, -16]] * 3 + [[70.47, 71.15, -6], [71.08, 71.81, -8], [183.66, 184.27, -4], [182.72, 183.65, -6]])
+        self.assertTrue(edl_guard.dips_ok(merged), merged)
+
+    def test_music_dips_follow_music_offset_of_a_preview_slice(self):
+        """a slice reads the bed with -ss music_offset: a dip at film 1.5-2.5 s lands at 0.5-1.5 s of the slice"""
+        def level(t0: float, dips) -> float:
+            v = self.render(music=str(self.tmp / "music.wav"), sfx=str(self.tmp / "sfx.wav"), music_db=-12, music_offset=1.0,
+                            music_duck={"ratio": 1}, **({"music_dips": dips} if dips else {}))
+            r = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-ss", f"{t0}", "-t", "0.4", "-i", str(v), "-af",
+                                "bandpass=f=440:width_type=q:w=8,bandpass=f=440:width_type=q:w=8,astats=measure_overall=RMS_level:measure_perchannel=none",
+                                "-f", "null", "-"], capture_output=True, text=True, check=True)
+            return float(r.stderr.rsplit("RMS level dB:", 1)[1].split()[0])
+        dips = [[1.5, 2.5, -10]]
+        self.assertAlmostEqual(level(0.8, None) - level(0.8, dips), 10, delta=1.5)
+
     def test_guard_refuses_bad_sfx_duck(self):
         base = {"sources": {"A": "a.mp4"}, "segments": [{"src": "A", "in": 0.0, "out": 1.0}]}
         self.assertTrue(any("sfx_duck" in p for p in edl_guard.problems({**base, "sfx_duck": {"ratio": 0.5}})))
@@ -119,8 +165,35 @@ class AssembleMixTest(unittest.TestCase):
         self.assertEqual(len(list((out / "segs").glob("*.mkv"))), 2)
 
     def test_without_face_target_y_segment_names_stay_as_before(self):  # old EDLs keep their cached segments
+        # deliberate breaks: "_sx" (2026-12-06, timeline.exact_sound: exact pieces cut before it lost sound samples) and
+        # "_s<key>" (2026-12-09: the recording's content; a changed recording under the same path kept its old pieces)
         names = [p.name for p in (self.render().parent / "segs").glob("*.mkv")]
-        self.assertEqual(names, ["0000_0.000_2.000_1.0__x.mkv"])
+        key = ingest_check.content_key(self.src)[:8]
+        self.assertEqual(names, [f"0000_0.000_2.000_1.0__x_sx_s{key}.mkv"])
+
+    def test_a_changed_recording_is_cut_again_and_dry_pieces_serve_the_full_render(self):
+        """B 2026-12-09: pieces keyed by the recording's content; a dry run cuts them at full quality for the full render"""
+        out = Path(tempfile.mkdtemp(dir=self.tmp))
+        rec = out / "rec.mp4"; rec.write_bytes(self.src.read_bytes())
+        edl = {"sources": {"A": str(rec)}, "segments": [{"src": "A", "in": 0.0, "out": DUR}], "w": W, "h": H,
+               "src_w": W, "src_h": H, "out_name": "final.mp4", "seg_exact": True}
+        (out / "edl.json").write_text(json.dumps(edl))
+
+        def run(*flags):
+            r = subprocess.run([sys.executable, str(ROOT / "assemble.py"), str(out / "edl.json"), str(out), *flags],
+                               capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            return sorted(p.name for p in (out / "segs").glob("*.mkv"))
+        dry = run("--dry")
+        self.assertEqual(run(), dry)                       # the full render joins the dry run's pieces, cuts nothing
+        self.assertEqual(run("--proxy"), dry)             # a panel preview takes the full-quality piece there is
+        # the recording repaired in place (ingest_check.py repair, same path): its own pieces, not the old one
+        ffmpeg("-f", "lavfi", "-i", f"testsrc2=s={W}x{H}:r=30:d={DUR}", "-f", "lavfi", "-i", f"sine=f=330:d={DUR}",
+               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(rec))
+        prev = run("--proxy")
+        self.assertEqual(len(prev), 2)                    # no full piece of this recording yet: a quick "_pv" one
+        self.assertTrue(any(n.endswith("_pv.mkv") for n in prev))
+        self.assertEqual(len(run()), 3)                   # the full render never joins the "_pv" piece: it cuts its own
 
     def test_cards_are_read_with_few_threads_and_a_short_queue(self):
         """every card input carries CARD_IN (the defaults buffered a frame per core per card: 66 GB on a 21-min long)"""
@@ -163,7 +236,7 @@ class AssembleMixTest(unittest.TestCase):
                                 "-f", "null", "-"], capture_output=True, text=True, check=True)
             return float(r.stderr.rsplit("RMS level dB:", 1)[1].split()[0])
         os.environ["VP_DEEP_FILTER"] = str(exe); self.addCleanup(os.environ.pop, "VP_DEEP_FILTER", None)
-        self.assertAlmostEqual(voice_db() - voice_db(voice_clean="dfn"), 20, delta=1.5)
+        self.assertAlmostEqual(voice_db() - voice_db(voice_clean="dfn", mic_raw="raw test tone, cleaner under test"), 20, delta=1.5)
 
     def test_guard_refuses_bad_music_duck(self):
         base = {"sources": {"A": "a.mp4"}, "segments": [{"src": "A", "in": 0.0, "out": 1.0}]}

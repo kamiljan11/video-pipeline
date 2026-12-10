@@ -29,7 +29,9 @@ class KillerTest(unittest.TestCase):
                 self.assertEqual(H.problems(hook), [])
 
     def test_length_and_the_first_frame(self):
-        self.assertIn("14 words (max 12)", H.problems("Jak przez rok traciłem czas na pisanie kodu, który AI pisze za mnie dziś"))
+        self.assertIn("14 words (max 8)", H.problems("Jak przez rok traciłem czas na pisanie kodu, który AI pisze za mnie dziś"))
+        # NOTES_LOG 56 (Kamil 2026-11-15, K60): <= 8 words; a 10-word lite hook ("Szlaban, nie tabliczka...") was weaker
+        self.assertIn("10 words (max 8)", H.problems("Szlaban, nie tabliczka: tak trzymam AI w ryzach 3 razy"))
         self.assertTrue(any(b.startswith("no text") for b in H.problems(GOOD[0], on_screen=False)))
         self.assertEqual(H.problems("   "), ["empty hook"])
 
@@ -45,6 +47,15 @@ class KillerTest(unittest.TestCase):
         for hook in ("Psuło mi się wszystko w AI", "Tracą na tym wszyscy w AI", "Tracą wszystko", "Nikomu tego nie pokazałem", "Stracisz wszystko w AI", "Stracona kasa na AI"):
             with self.subTest(hook):
                 self.assertFalse(any(b.startswith("no stake") for b in H.problems(hook)), H.problems(hook))
+
+    def test_k60_flat_hook_without_conflict_fails(self):  # Kamil NOTES_LOG 56: a hook is a conflict/paradox, not a topic
+        for hook in ("5 lat programowania z AI", "Więcej klientów dzięki AI w 2026", "Szybciej piszę kod z Claude",
+                     "5 lat programowania a AI", "Szybciej piszę kod tylko z Claude", "Więcej klientów nawet w 2026"):  # pg-review code-2: filler words
+            with self.subTest(hook):
+                self.assertTrue(any(b.startswith("flat") for b in H.problems(hook)), H.problems(hook))
+        for hook in ("5 lat z AI. A kod gorszy?", "Szybciej piszę, ale więcej poprawiam", "Kod 2x szybciej -> 3x więcej błędów"):
+            with self.subTest(hook):
+                self.assertFalse(any(b.startswith("flat") for b in H.problems(hook)), H.problems(hook))
 
     def test_a_weak_stake_word_or_the_list_noun_does_not_save_a_list_opener(self):  # review 2026-11-07: "3 błędy w kodzie" passed
         for hook in ("3 błędy w kodzie", "5 błędów w agentach", "5 porad bez nudy", "3 sposoby tylko dla AI"):
