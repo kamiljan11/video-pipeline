@@ -257,6 +257,10 @@ const only = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
 const changedOnly = process.env.CHANGED === '1';
 const RECORDER = fs.readFileSync(new URL(import.meta.url), 'utf8');
 const metaPath = `${videoDir}/meta.json`;
+function saveMeta() {  // temp file + rename: build.sh never reads half a file
+  fs.writeFileSync(metaPath + '.tmp', JSON.stringify(meta, null, 1));
+  fs.renameSync(metaPath + '.tmp', metaPath);
+}
 const meta = (only || changedOnly) && fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : {};
 for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
   const total = segSeconds(seg) + (seg.id.endsWith('koniec') ? 20 : 0.6);
@@ -412,7 +416,8 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
   const target = `${videoDir}/${seg.id}.webm`;
   fs.renameSync(await video.path(), target);
   meta[seg.id] = { trim: ready, seconds: total, blocked, vhash, ...(liveCues ? { cues: liveCues } : {}) };
+  saveMeta();  // after every segment: a crash in segment N keeps the meta of 1..N-1 (their videos are on disk)
   console.log('REC', seg.id, 'trim', ready.toFixed(1), 'len', total.toFixed(1));
 }
 await browser.close();
-fs.writeFileSync(`${videoDir}/meta.json`, JSON.stringify(meta, null, 1));
+saveMeta();

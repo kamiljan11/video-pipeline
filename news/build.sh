@@ -11,7 +11,9 @@ if [ -s intro/intro.mp4 ]; then
   cp intro/intro.mp4 out/parts/00-intro.mp4
   echo "file 'parts/00-intro.mp4'" >> out/list.txt
 fi
-for id in $(python3 -c "import json;[print(s['id']) for s in json.load(open('script.json'))['segments']]"); do
+ids=$(python3 -c "import json;[print(s['id']) for s in json.load(open('script.json'))['segments']]") \
+  || { echo "script.json unreadable" >&2; exit 1; }  # a failing substitution inside 'for' would not stop set -e
+for id in $ids; do
   # script.json is written from news pages: an id is a plain slug, never code, quotes or a path (it lands in python and the concat list)
   [[ "$id" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "BAD SEGMENT ID '$id': only a-z 0-9 -" >&2; exit 1; }
   meta(){ python3 -c "import json,sys;print(float(json.load(open('video/meta.json'))[sys.argv[1]][sys.argv[2]]))" "$id" "$1"; }
