@@ -10,6 +10,9 @@ M=${1:?month YYYY-MM}
 C="$(cd "$CODE" && python3 -c "import paths; print(paths.COLLECT)")"  # one source of path truth: paths.py
 log(){ echo "[$(date +%H:%M:%S)] $*"; }
 stop(){ log "GATE FAILED: $*"; exit 1; }
+# segment ids become file names in every later step: check them all before anything runs (script.json comes from news pages)
+PYTHONPATH="$CODE" python3 -c "import json, paths; [paths.segment_id(s['id']) for s in json.load(open('script.json'))['segments']]" \
+  || stop "segment ids: only a-z 0-9 -"
 python3 "$CODE/collect_gate.py" "$C/candidates-$M.json" "$C/candidates-pl-$M.json" || stop "B1 collection"
 python3 "$CODE/blocks.py" gate "$C/candidates-$M.json" "$C/candidates-pl-$M.json" --month "$M" --top 30 || stop "B2 unplaced story without a decision"
 python3 "$CODE/month_gate.py" check || stop "month gate"

@@ -40,7 +40,8 @@ def speakable(text: str) -> str:
 
 
 def main() -> None:
-    json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))  # fail fast on a broken script before loading the model
+    for seg in json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["segments"]:  # fail fast before the model loads
+        paths.segment_id(seg["id"])
     out_dir = Path(sys.argv[2])
     out_dir.mkdir(parents=True, exist_ok=True)
     from voxcpm import VoxCPM
@@ -51,13 +52,13 @@ def main() -> None:
     def todo():
         script = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
         for seg in script["segments"]:
-            out = out_dir / f"{seg['id']}.wav"
+            out = out_dir / f"{paths.segment_id(seg['id'])}.wav"
             side = out.with_suffix(".txt")
             if not (out.exists() and side.exists() and side.read_text(encoding="utf-8") == seg["text"]):
                 return seg
         return None
     while (seg := todo()) is not None:
-        out = out_dir / f"{seg['id']}.wav"
+        out = out_dir / f"{paths.segment_id(seg['id'])}.wav"
         if out.exists():
             print("STALE", seg["id"], "-> regenerate", flush=True)
         texts = sentences(seg["text"])

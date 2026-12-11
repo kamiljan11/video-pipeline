@@ -7,6 +7,7 @@ DATA     ~/Dane/nowosci-ai, or NEWS_DATA: registry, notes and history shared by 
 """
 import json
 import os
+import re
 from pathlib import Path
 
 CODE = Path(__file__).resolve().parent
@@ -35,3 +36,11 @@ def write_json(path: Path, obj, indent=1) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=indent) + "\n", encoding="utf-8")
     tmp.replace(path)
+
+
+def segment_id(seg_id) -> str:
+    """A segment id becomes file names (audio/<id>.wav, video/<id>.webm); script.json is written from news pages,
+    so only a plain slug passes (same rule as news/targets.mjs and build.sh)."""
+    if not isinstance(seg_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", seg_id):
+        raise SystemExit(f"bad segment id {seg_id!r}: only a-z 0-9 -")
+    return seg_id

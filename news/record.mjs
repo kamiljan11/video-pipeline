@@ -7,10 +7,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { looksBlocked } from './blocked.mjs';
-import { webUrl, episodeFile, guardContext } from './targets.mjs';
+import { webUrl, episodeFile, guardContext, segmentId } from './targets.mjs';
 
 const [scriptPath, audioDir, videoDir] = process.argv.slice(2);
 const script = JSON.parse(fs.readFileSync(scriptPath, 'utf8'));
+script.segments.forEach(s => segmentId(s.id));  // ids become file names below
 fs.mkdirSync(videoDir, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

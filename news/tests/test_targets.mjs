@@ -22,3 +22,14 @@ test('loopback, LAN and local names are not public web pages', async () => {
   for (const h of ['example.com', '8.8.8.8', '172.32.0.1', 'www.gov.pl']) assert.ok(!privateHost(h), h);
   assert.throws(() => webUrl('http://127.0.0.1:5678/'), /not a public web page/);
 });
+
+test('names are judged by what they resolve to; trailing dots and odd IPv6 forms do not slip through', async () => {
+  const { privateHost, privateIp, publicHost, segmentId } = await import('../targets.mjs');
+  for (const h of ['localhost.', 'foo.localhost.', '[::7f00:1]', '[fec0::1]', '[::ffff:127.0.0.1]', '[ff02::1]'])
+    assert.ok(privateHost(h), h);
+  assert.ok(privateIp('127.0.0.1') && privateIp('::1') && !privateIp('1.1.1.1'));
+  assert.equal(await publicHost('localhost.'), false);
+  assert.equal(await publicHost('name-that-does-not-exist.invalid'), false);
+  assert.throws(() => segmentId('../../x'), /bad segment id/);
+  assert.equal(segmentId('12b-kalifornia'), '12b-kalifornia');
+});
