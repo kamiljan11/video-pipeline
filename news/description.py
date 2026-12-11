@@ -59,6 +59,8 @@ def sources(segs, every=True):
             lines += [f"  {u}" for u in s["sources"]]
         else:
             lines.append(f"{story_title(s)}: {s['sources'][0]}")
+            if s.get("url") and s["url"] != s["sources"][0]:  # the page on screen, so the viewer can find it
+                lines.append(f"  na ekranie: {s['url']}")
     return lines
 
 
