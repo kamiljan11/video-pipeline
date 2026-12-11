@@ -1,6 +1,6 @@
 # ADR-0050 — Monthly AI news as a separate path in `news/`
 
-Data: 2026-12-11 | Status: proposed (Kamil: "całość logiki jako osobną ścieżkę w video-pipeline, uważaj żeby nie mieszało się z tamtymi systemami") | Doors: two-way | Review: after the January 2027 episode made by the scheduled task
+Data: 2026-12-11 | Status: accepted 2026-12-11, the November 2026 episode is made on this path (Kamil: "całość logiki jako osobną ścieżkę w video-pipeline, uważaj żeby nie mieszało się z tamtymi systemami") | Doors: two-way | Review: after the January 2027 episode made by the scheduled task
 
 **Context:** the November 2026 episode of "Nowości ze świata AI" was built outside the repo (a session folder plus
 `~/Dane/nowosci-ai`). It has nothing a camera film has: no recording of Kamil, a cloned voice, browser screen recordings,
@@ -30,3 +30,9 @@ paths mixing.
 **Consequences:** + no news change can reach a camera film; + one place to look for the path; − two copies of a few
 helpers (YouTube description limits live in `news/description.py`, not `desc_check.py`); − the CI job installs pytest
 for `news/tests` (the root suite uses unittest).
+
+**Recurring cost:** one run a month on the laptop on Kamil's subscription (no paid API): about 1 h of GPU through
+`gpu-job` (voice and voice check), about 20 min of screen recording, Kamil's review of the contact sheets.
+**Success metric:** each month's episode reaches READY from the scheduled task without code changes; the January 2027
+episode is the first check (Review above). **Assumptions:** sources stay readable without signing in; when a gate
+stops the chain, the task reports and waits for Kamil instead of retrying.

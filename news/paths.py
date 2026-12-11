@@ -5,6 +5,7 @@ REPO     that repo (never another checkout: the root tools below must be the one
 EPISODE  the episode folder = the working directory, or NEWS_EPISODE
 DATA     ~/Dane/nowosci-ai, or NEWS_DATA: registry, notes and history shared by every episode
 """
+import json
 import os
 from pathlib import Path
 
@@ -26,3 +27,11 @@ MAKE_BEDS = REPO / "music/make_beds.py"
 # outside the repo
 AVATAR = Path(os.environ.get("NEWS_AVATAR") or Path.home() / "Dane/avatar-test").expanduser()  # VoxCPM voice clone
 HUMANIZER = Path.home() / ".claude/skills/humanizer/scripts/humanizer_check.py"
+
+
+def write_json(path: Path, obj, indent=1) -> None:
+    """Write JSON so a reader or a crash never sees half a file (temp file + rename in the same folder)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=indent) + "\n", encoding="utf-8")
+    tmp.replace(path)

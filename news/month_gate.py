@@ -84,8 +84,7 @@ def record(script, path=HISTORY):
             continue
         hist.append({"month": month, "id": s["id"], "title": (s.get("card") or {}).get("title", ""),
                      "event_date": s.get("event_date", ""), "urls": sorted(segment_urls(s))})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(hist, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    paths.write_json(path, hist)
     return len(hist)
 
 

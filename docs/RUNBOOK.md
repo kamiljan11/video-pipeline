@@ -145,3 +145,17 @@ Film z `"music_source": "ace"` w `edl.json` (albo `"source": "ace"` w `render/mu
 | enkoder obrazu | domyślnie `VP_ENCODER=auto`: h264_vaapi CQP 16 na GPU, gdy `/dev/dri/renderD128` jest dostępny (plik 1,6-2x większy: 1,6x long, 2x short), inaczej libx264 z powodem na stderr; `VP_ENCODER=x264` = sam CPU. Co liczyło: linia `assemble: video encoder ...` w logu; błąd VAAPI = `assemble: the VAAPI encode failed ...` i cały obraz jeszcze raz na libx264 (`... (fallback)`). Skrypty spoza Pythona: `python3 video_enc.py` = wybór jako JSON |
 | render szybciej / mniej RAM | `VP_WINDOW_JOBS=N` okien etapu 2 naraz (domyślnie 2 = ~20 GB, ~10 GB na okno; 1 = po kolei, ~9-10 GB, jedyny wariant pod `MemoryMax=16G`; 4 = ~50 GB; limit pamięci daje tylko unit systemd `vp-*` w heavy.slice, `run_v4.sh` wprost nie ma limitu). Szybciej: `powerprofilesctl launch -p performance -r render -- bash run_v4.sh ...` (+15-72 %, profil wraca sam) |
 | inny węzeł GPU | `VP_VAAPI_DEVICE=/dev/dri/renderD129` (enkoder); whisper używa urządzenia Vulkan 0 |
+
+## Nowości AI co miesiąc: ścieżka 4 (`news/`, ADR-0050)
+- **Kto uruchamia:** zadanie zaplanowane na koncie głównym laptopa, 1. dnia miesiąca, odcinek za poprzedni miesiąc.
+  Kod z własnego czystego checkoutu `~/Dane/vp-news-run` (`git pull --ff-only`), nie z checkoutu, w którym pracują
+  inne sesje. Kroki: `news/AUTOMAT.md`.
+- **Start:** `news/new_episode.sh YYYY-MM` -> folder `~/Dane/nowosci-ai/episodes/YYYY-MM` z `CODE_VERSION`; potem z tego
+  folderu `pre_gates.sh YYYY-MM` (B1-B3) i `gates.sh` (G1-G6).
+- **Logi:** `gates.log` i pliki `*.log` w folderze odcinka; znaczniki `AWAITING_REVIEW` (czeka na obejrzenie arkuszy) i
+  `READY` (film skopiowany do `~/Videos/Nowosci-AI-YYYY-MM.mp4`; poprzednia wersja dostaje dopisek `.prev-<czas>`).
+- **Bramka zatrzymała łańcuch (`GATE FAILED` w `gates.log`):** zadanie nie powtarza w kółko; zostawia raport dla Kamila
+  (która bramka, ostatnie linie logu) i kończy. Po poprawce: ten sam folder, `gates.sh` od bramki, która padła.
+- **Odtworzenie miesiąca:** `git checkout $(cat CODE_VERSION)` w osobnym worktree, potem bramki z folderu odcinka.
+- **Dane:** `~/Dane/nowosci-ai` jest poza repo i poza gitem; kopia zapasowa tylko taka jak reszty `~/Dane` na laptopie
+  (brak osobnej kopii poza laptopem).

@@ -207,3 +207,8 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **okno (window)** — odcinek stage 2 renderowany osobno i sklejany (`chunks.py`); ile naraz = `fit_memory` wg `MemoryMax` jednostki (ADR-0046)
 - **klucz treści** — `ingest_check.content_key`: rozmiar + 3 próbki po 8 MB; kopia pliku = ten sam klucz, naprawione nagranie = nowy
 - **preflight dipów** — `words_check.py mix`: każde wypowiedziane słowo ≥ 10 dB nad muzyką+sfx, z grafu audio przed obrazem
+| ścieżka (path) | jeden sposób produkcji filmu w repo, z własnym wejściem i bramkami; lista i granice: `docs/PATHS.md` |
+| B1-B3 (Nowości) | bramki przed nagraniem odcinka Nowości (`news/pre_gates.sh`): miesiąc, notatki, siła tematów. Tylko ścieżka 4 |
+| G1-G6 (Nowości) | bramki odcinka Nowości (`news/gates.sh`): głos, nagrania, opis, notatki, kompletność, obejrzenie filmu. Nie mylić z bramkami `film_check` |
+| `NEWS_DATA` / `NEWS_EPISODE` / `NEWS_AVATAR` | zmienne ścieżki 4: dane poza repo, folder odcinka, klon głosu (`news/paths.py`) |
+| `CODE_VERSION` | plik w folderze odcinka Nowości: commit, z którego odcinek powstał |

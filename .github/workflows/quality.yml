@@ -28,7 +28,7 @@ jobs:
         run: ffmpeg -version | head -1 | tee /dev/stderr | grep -q '^ffmpeg version n8\.'
       - name: Installers as a stranger meets them (shellcheck; ffmpeg.sh rerun skips, repairs a missing ffprobe; model URLs answer)
         run: |
-          shellcheck -S warning install/*.sh run_v4.sh run_whisper.sh
+          shellcheck -S warning install/*.sh run_v4.sh run_whisper.sh news/*.sh
           o=$(bash install/ffmpeg.sh "$HOME/.local/bin"); echo "$o"; grep -q 'already in' <<<"$o"
           rm "$HOME/.local/bin/ffprobe"
           o=$(bash install/ffmpeg.sh "$HOME/.local/bin"); echo "$o"; if grep -q 'already in' <<<"$o"; then echo 'FAILED: a missing ffprobe was not reinstalled'; exit 1; fi
@@ -55,7 +55,7 @@ jobs:
         run: |
           .venv/bin/pip install pytest==9.0.2
           .venv/bin/python -m pytest -q news/tests
-          node --test news/tests/test_blocked.mjs
+          node --test news/tests/test_blocked.mjs news/tests/test_targets.mjs
           node news/tests/test_mark.mjs
       - name: "Text-behind tests (matte/, fake matting, no model needed)"
         run: .venv/bin/python -m unittest matte/test_behind.py -v

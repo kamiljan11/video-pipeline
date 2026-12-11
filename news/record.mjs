@@ -3,9 +3,11 @@
 import { launch } from './browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { looksBlocked } from './blocked.mjs';
+import { webUrl, episodeFile } from './targets.mjs';
 
 const [scriptPath, audioDir, videoDir] = process.argv.slice(2);
 const script = JSON.parse(fs.readFileSync(scriptPath, 'utf8'));
@@ -100,7 +102,7 @@ const DECLUTTER = `(() => {
   for (const f of document.querySelectorAll('iframe')) { if (getComputedStyle(f).display !== 'none') { f.style.setProperty('display', 'none', 'important'); n++; } }
   const host = location.hostname.replace(/^www\./, '');
   for (const a of document.querySelectorAll('a[href^="http"]')) {
-    let h = ''; try { h = new URL(a.href).hostname.replace(/^www\./, ''); } catch (e) {}
+    let h = ''; try { h = new URL(a.href).hostname.replace(/^www\./, ''); } catch { h = ''; /* unparsable href: not an outside ad link */ }
     if (h && !h.endsWith(host) && !host.endsWith(h) && a.querySelector('img') && (a.innerText || '').trim().length < 30) {
       const im = a.querySelector('img').getBoundingClientRect();
       if (im.width > 120 && im.height > 80) { a.style.setProperty('display', 'none', 'important'); n++; }
@@ -274,7 +276,7 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
   if (seg.hold && seg.hold.cues) {
     // seg.hold = {file, cues: [[cueName, phrase], ...]}: the page shows nothing until the voice reaches each phrase
     blocked = true;
-    await page.goto('file://' + path.resolve(seg.hold.file));
+    await page.goto(episodeFile(seg.hold.file));
     liveCues = seg.hold.cues.map(([name, phrase]) => {
       const pos = seg.text.indexOf(phrase);
       if (pos < 0) console.error('nocue', seg.id, name, phrase);
@@ -283,7 +285,7 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
   } else if (seg.hold) {
     // seg.hold = {file, marks: [[chipIndex, firstWord], ...]}: a chip lights up when the voice reaches its word
     blocked = true;
-    await page.goto('file://' + path.resolve(seg.hold.file));
+    await page.goto(episodeFile(seg.hold.file));
     const w = seg.text.split(/\s+/);
     const at = seg.hold.marks.map(([chip, word]) => [chip, Math.max(0, w.findIndex(x => x.startsWith(word))) / w.length * (total - 0.6)]);
     await page.evaluate(([marks]) => {
@@ -301,7 +303,7 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
     blocked = true;
     await page.setContent(plateHtml(seg.plate));
   } else {
-    await page.goto(seg.url, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(e => console.error('goto', seg.id, e.message));
+    await page.goto(webUrl(seg.url), { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(e => console.error('goto', seg.id, e.message));
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
   }
   const pageText = () => page.evaluate(() => [document.title, document.body ? document.body.innerText.slice(0, 6000) : '']).catch(() => ['', '']);
@@ -310,7 +312,7 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
     // walls are often momentary (v1: The Record, Spidersweb, Cuatrecasas walled, a minute later fine): one more try
     console.error('WALL', seg.id, '-> retry');
     await page.waitForTimeout(5000);
-    await page.goto(seg.url, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(e => console.error('goto', seg.id, e.message));
+    await page.goto(webUrl(seg.url), { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(e => console.error('goto', seg.id, e.message));
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
     [title, bodyText] = await pageText();
   }
@@ -362,7 +364,7 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
       }
     }
     if (a.goto && !blocked) {
-      await page.goto(a.goto, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(e => console.error('goto', seg.id, e.message));
+      await page.goto(webUrl(a.goto), { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(e => console.error('goto', seg.id, e.message));
       await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
       const [gt, bt] = await pageText();
       if (looksBlocked(gt, bt)) console.error('BLOCKED-goto', seg.id, a.goto);

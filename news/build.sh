@@ -12,10 +12,13 @@ if [ -s intro/intro.mp4 ]; then
   echo "file 'parts/00-intro.mp4'" >> out/list.txt
 fi
 for id in $(python3 -c "import json;[print(s['id']) for s in json.load(open('script.json'))['segments']]"); do
-  trim=$(python3 -c "import json;print(json.load(open('video/meta.json'))['$id']['trim'])")
-  len=$(python3 -c "import json;print(json.load(open('video/meta.json'))['$id']['seconds'])")
+  # script.json is written from news pages: an id is a plain slug, never code, quotes or a path (it lands in python and the concat list)
+  [[ "$id" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "BAD SEGMENT ID '$id': only a-z 0-9 -" >&2; exit 1; }
+  meta(){ python3 -c "import json,sys;print(float(json.load(open('video/meta.json'))[sys.argv[1]][sys.argv[2]]))" "$id" "$1"; }
+  trim=$(meta trim)
+  len=$(meta seconds)
   if [ -z "${AUDIO_OFF:-}" ] && [ -f "audio/$id.wav" ]; then AIN=(-i "audio/$id.wav"); else AIN=(-f lavfi -t "$len" -i anullsrc=r=48000:cl=stereo); fi
-  len=$(python3 -c "print($len + ${GAP_S:-0.5})")   # gap between segments
+  len=$(python3 -c "import sys;print(float(sys.argv[1]) + float(sys.argv[2]))" "$len" "${GAP_S:-0.5}")   # gap between segments
   ffmpeg -y -v error -ss "$trim" -i "video/$id.webm" "${AIN[@]}" -t "$len" \
     -filter_complex "[0:v]fps=30,scale=1920:1080:flags=lanczos,format=yuv420p,tpad=stop_mode=clone:stop_duration=${len}[v];[1:a]aresample=48000,apad[a]" -map "[v]" -map "[a]" \
     -c:v libx264 -crf 20 -preset veryfast -c:a aac -ar 48000 -ac 2 "out/parts/$id.mp4"

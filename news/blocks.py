@@ -47,8 +47,7 @@ def load(path=REGISTRY):
 
 
 def save(reg, path=REGISTRY):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(reg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    paths.write_json(path, reg)
 
 
 # Wire agencies and papers of record carry more weight: their story was checked by an editor before it ran.

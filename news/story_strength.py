@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import blocks
+import paths
 
 WORLD = {"Reuters", "Bloomberg", "Associated Press", "AP News", "Financial Times", "The Verge", "TechCrunch", "Ars Technica",
          "WIRED", "CNBC", "The Wall Street Journal", "The New York Times", "Axios", "Fortune", "Business Insider", "Engadget",
@@ -111,9 +112,7 @@ def main():
     path, month = Path(sys.argv[1]), sys.argv[2]
     script = json.loads(path.read_text(encoding="utf-8"))
     measure(script["segments"], month)
-    tmp = path.with_suffix(".tmp")  # the voice job reads script.json between segments: never let it see half a file
-    tmp.write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    paths.write_json(path, script)  # the voice job reads script.json between segments: never let it see half a file
     for seg in script["segments"]:
         st = seg["strength"]
         if st["tier"] == "redakcja":

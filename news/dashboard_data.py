@@ -83,7 +83,7 @@ def main():
     reg = bl.load()
     pool = pool_rows(load_candidates(a.month), reg, a.month, a.top)
     episode = episode_rows(json.loads((Path(a.episode) / "script.json").read_text(encoding="utf-8")), a.month)
-    notes = [json.loads(x) for x in NOTES.read_text(encoding="utf-8").splitlines()] if NOTES.exists() else []
+    notes = bl.read_notes(NOTES)
     OUT.mkdir(exist_ok=True)
     for name, rows in (("blocks", block_rows(reg, pool, episode)), ("pool", pool), ("episode", episode), ("notes", notes)):
         (OUT / f"{name}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=0), encoding="utf-8")

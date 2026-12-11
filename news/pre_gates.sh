@@ -7,7 +7,7 @@ set -uo pipefail
 CODE="$(cd "$(dirname "$0")" && pwd)"  # news/ in the repo; the episode folder is the working directory (ADR-0050)
 cd "${NEWS_EPISODE:-$PWD}" || exit 1
 M=${1:?month YYYY-MM}
-C="${NEWS_DATA:-$HOME/Dane/nowosci-ai}/collect"
+C="$(cd "$CODE" && python3 -c "import paths; print(paths.COLLECT)")"  # one source of path truth: paths.py
 log(){ echo "[$(date +%H:%M:%S)] $*"; }
 stop(){ log "GATE FAILED: $*"; exit 1; }
 python3 "$CODE/collect_gate.py" "$C/candidates-$M.json" "$C/candidates-pl-$M.json" || stop "B1 collection"
