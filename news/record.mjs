@@ -255,6 +255,7 @@ const browser = await launch();
 // ONLY=id1,id2 re-records just those segments and keeps the rest of meta.json
 const only = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
 const changedOnly = process.env.CHANGED === '1';
+const DRIFT_PX = 70, DRIFT_EVERY_MS = 6000;  // reading drift in long gaps (G6 item 2)
 const RECORDER = fs.readFileSync(new URL(import.meta.url), 'utf8');
 const metaPath = `${videoDir}/meta.json`;
 function saveMeta() {  // temp file + rename: build.sh never reads half a file
@@ -362,13 +363,28 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
     .catch(e => console.error('cues', seg.id, e.message));
   const actions = blocked ? (seg.card ? seg.card.facts.map(f => ({ hover_text: f.slice(0, 25) })).flatMap(a => [a, { wait: 2 }]) : []) : (seg.actions || []);
   const speech = total - (seg.id.endsWith('koniec') ? 20 : 0.6);
+  // G6 (v2 2026-12-11): no long stretch of one frame. In a long gap the page drifts down slowly, like a reader,
+  // but only as far as keeps the last marked fact on screen (the 'like Phil' look stays).
+  let budget = 300, mouse = [760, 420];
+  const drift = async (sec) => {
+    const end = Date.now() + sec * 1000;
+    while (!blocked && end - Date.now() > 7000 && budget >= DRIFT_PX) {
+      await page.evaluate((px) => window.scrollBy({ top: px, behavior: 'smooth' }), DRIFT_PX).catch(() => {});
+      mouse = [mouse[0], Math.max(20, mouse[1] - DRIFT_PX)];
+      await page.mouse.move(mouse[0], mouse[1], { steps: 20 }).catch(() => {});
+      budget -= DRIFT_PX;
+      await sleep(DRIFT_EVERY_MS);
+    }
+    const rest = end - Date.now();
+    if (rest > 0) await sleep(rest);
+  };
   for (const a of actions) {
     if (a.at) {
       const pos = seg.text.indexOf(a.at);
       if (pos < 0) console.error('noat', seg.id, a.at);
       else {
         const due = textTime(seg, pos, speech) - 1.6 - (Date.now() - tStart) / 1000;  // scroll + settle take ~1.5 s
-        if (due > 0) await sleep(due * 1000);
+        if (due > 0) await drift(due);
       }
     }
     if (a.goto && !blocked) {
@@ -390,7 +406,11 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
       if (loc && !blocked && a.mark !== false) {
         const at = await markText(page, a.scroll_text);
         if (!at) console.error('nomark', seg.id, a.scroll_text);
-        else await page.mouse.move(Math.min(at.x, 1500), Math.max(20, Math.min(at.y, 780)), { steps: 24 }).catch(() => {});
+        else {
+          mouse = [Math.min(at.x, 1500), Math.max(20, Math.min(at.y, 780))];
+          await page.mouse.move(mouse[0], mouse[1], { steps: 24 }).catch(() => {});
+          budget = Math.max(0, at.y - 160);  // the mark may rise to 160 px from the top, not past it
+        }
       }
     }
     if (a.hover_text) {
@@ -409,6 +429,7 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
     await page.evaluate(() => window.scrollBy({ top: 110, behavior: 'smooth' })).catch(() => {});
     await sleep(5500);
   }
+  if (synced) await drift(total - 1.6 - (Date.now() - tStart) / 1000);
   const toFade = total - 1.6 - (Date.now() - tStart) / 1000;
   if (toFade > 0) await sleep(toFade * 1000);
   await page.evaluate(() => { const h = document.getElementById('__ov'); const r = h && h.shadowRoot && h.shadowRoot.querySelector('.run'); if (r) { r.style.transition = 'opacity 1.1s ease'; r.style.opacity = '0'; } }).catch(() => {});
