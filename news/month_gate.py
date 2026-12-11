@@ -29,6 +29,16 @@ def load_history(path=HISTORY):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
 
 
+def history_gap(month, history, registry_path=paths.REGISTRY):
+    """Months the block registry says were made before `month` but that history.json does not hold.
+    An empty or missing history would let every repeat through, so a gap stops the gate."""
+    if not registry_path.exists():
+        return []
+    reg = json.loads(registry_path.read_text(encoding="utf-8"))
+    made = {m for b in reg.get("blocks", []) for m in b.get("months", []) if m < month}
+    return sorted(made - {h["month"] for h in history})
+
+
 def norm_url(u):
     return re.sub(r"^https?://(www\.)?", "", u or "").split("#")[0].split("?")[0].rstrip("/").lower()
 
@@ -93,7 +103,12 @@ def main():
     if sys.argv[1:] == ["record"]:
         print(f"history.json: {record(script)} stories")
         return
-    ok, msg, det = check(script, load_history())
+    history = load_history()
+    gap = history_gap(script.get("month", ""), history)
+    if gap:
+        print(f"[FAIL] month: history.json lacks {', '.join(gap)}; run `month_gate.py record` in each of those episode folders")
+        sys.exit(1)
+    ok, msg, det = check(script, history)
     print(f"[{'PASS' if ok else 'FAIL'}] month: {msg}")
     for d in det:
         print("  -", d)

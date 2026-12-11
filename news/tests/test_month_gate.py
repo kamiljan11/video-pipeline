@@ -66,3 +66,12 @@ def test_same_month_history_is_not_a_repeat_and_record_replaces_it(tmp_path):
 def test_goto_urls_count_for_repeats():
     s = seg("a", "2026-11-02", actions=[{"at": "x", "goto": "https://gov.pl/page"}])
     assert month_gate.segment_urls(s) == {"example.com/a", "gov.pl/page"}
+
+
+def test_history_gap_stops_when_registry_knows_an_unrecorded_month(tmp_path):
+    reg = tmp_path / "blocks.json"
+    reg.write_text('{"blocks": [{"id": "a", "months": ["2026-11"]}]}', encoding="utf-8")
+    assert month_gate.history_gap("2026-12", [], reg) == ["2026-11"]
+    assert month_gate.history_gap("2026-12", [{"month": "2026-11"}], reg) == []
+    assert month_gate.history_gap("2026-11", [], reg) == []  # the month being made is not a gap
+    assert month_gate.history_gap("2026-12", [], tmp_path / "none.json") == []

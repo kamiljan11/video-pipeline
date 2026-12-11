@@ -148,6 +148,8 @@ Film z `"music_source": "ace"` w `edl.json` (albo `"source": "ace"` w `render/mu
 
 ## Nowości AI co miesiąc: ścieżka 4 (`news/`, ADR-0050)
 - **Kto uruchamia:** zadanie zaplanowane na koncie głównym laptopa, 1. dnia miesiąca, odcinek za poprzedni miesiąc.
+  Stan na 2026-12-11: zadanie powstaje po scaleniu tej ścieżki; nazwa `nowosci-ai-monthly`, prompt w katalogu zadań
+  zaplanowanych konta głównego (wyłączenie: ta sama lista zadań).
   Kod z własnego czystego checkoutu `~/Dane/vp-news-run` (raz: `git clone <repo> ~/Dane/vp-news-run`; potem przed każdym
   odcinkiem `git pull --ff-only`), nie z checkoutu, w którym pracują
   inne sesje. Kroki: `news/AUTOMAT.md`.
@@ -158,5 +160,7 @@ Film z `"music_source": "ace"` w `edl.json` (albo `"source": "ace"` w `render/mu
 - **Bramka zatrzymała łańcuch (`GATE FAILED` w `gates.log`):** zadanie nie powtarza w kółko; zostawia raport dla Kamila
   (która bramka, ostatnie linie logu) i kończy. Po poprawce: ten sam folder, `gates.sh` od bramki, która padła.
 - **Odtworzenie miesiąca:** `git checkout $(cat CODE_VERSION)` w osobnym worktree, potem bramki z folderu odcinka.
+- **Historia powtórek:** po publikacji odcinka `month_gate.py record` w jego folderze; bramka miesiąca zatrzymuje
+  następny odcinek, gdy rejestr bloków zna miesiąc, którego nie ma w `history.json`.
 - **Dane:** `~/Dane/nowosci-ai` jest poza repo i poza gitem; kopia zapasowa tylko taka jak reszty `~/Dane` na laptopie
   (brak osobnej kopii poza laptopem).

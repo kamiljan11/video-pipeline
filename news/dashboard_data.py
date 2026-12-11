@@ -26,6 +26,7 @@ def note(kind, text, month=None, ref=None):
     row = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "month": month, "kind": kind, "text": text}
     if ref:
         row["ref"] = ref
+    NOTES.parent.mkdir(parents=True, exist_ok=True)
     with open(NOTES, "a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
@@ -84,7 +85,7 @@ def main():
     pool = pool_rows(load_candidates(a.month), reg, a.month, a.top)
     episode = episode_rows(json.loads((Path(a.episode) / "script.json").read_text(encoding="utf-8")), a.month)
     notes = bl.read_notes(NOTES)
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     for name, rows in (("blocks", block_rows(reg, pool, episode)), ("pool", pool), ("episode", episode), ("notes", notes)):
         paths.write_json(OUT / f"{name}.json", rows, indent=0)
         print(f"dash/{name}.json: {len(rows)} rows")
