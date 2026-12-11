@@ -10,6 +10,8 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | element (piece, `k`) | jedna rzecz w scenie: okno, terminal, węzeł, napis `say` … (lista: README › Scena) |
 | przystanek kamery (`cam`) | `{t, on}`: co kamera kadruje w chwili `t` |
 | rozdział / `chap` | część filmu z `story.json`; karta `chap` otwiera ją na ekranie (do 3 s od pierwszego słowa części) |
+| okno źródła (`source_windows`, `srcwin`) | cytowana strona nagrana na żywo w okienku obok kółka PiP z mówcą, fakt zaznaczony markerem (`source_window.py`, ADR-0051) |
+| znacznik (`marks[]`) | tekst ze strony, który okno źródła zaznacza w chwili słowa `word`; nie znaleziony = nagranie nieudane |
 | bramka | sprawdzenie, które zatrzymuje render z nazwą: `edl_guard`, `scene_check`, `film_check` |
 | gotowość (readiness) | `readiness.py`: każda uwaga Kamila i lekcja z refów to pozycja; **done** = bramka w kodzie, uzbrojona i uruchamiana przez `run_short.sh`; **deferred** = bramka przyjdzie z formą fazy B/C; **skipped** = odrzucona z powodem (ADR-0040, `docs/PRODUCTION-READINESS.md`) |
 | fazy A-D | dyrektywa Kamila 2026-12-05 (`docs/DIRECTION.md`): A gotowość bramek, B porównanie z refami, C paleta form, D pełna produkcja shortów |

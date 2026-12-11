@@ -159,11 +159,11 @@ export async function recordJob(job) {
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
     // the page at CSS zoom (job.view.zoom): bigger text in the same video pixels
     // on <body>: the cursor hangs on <html>, outside the zoom, so it moves in viewport pixels like the mouse
-    await page.evaluate((z) => { document.body.style.zoom = String(z); }, v.zoom || 1).catch(() => {});
+    await page.evaluate((z) => { document.body.style.zoom = String(z); }, v.zoom || 1).catch((e) => console.error('warn', 'zoom not set, text drawn at 1x:', e.message));
     await sleep(1200);
     await page.evaluate(HIDE).catch(() => 0);
-    await page.evaluate(`setInterval(() => ${HIDE}, 1000)`).catch(() => {});
-    await page.evaluate(CURSOR).catch(() => {});
+    await page.evaluate(`setInterval(() => ${HIDE}, 1000)`).catch((e) => console.error('warn', 'consent layers not hidden:', e.message));
+    await page.evaluate(CURSOR).catch((e) => console.error('warn', 'no cursor:', e.message));
     let mouse = [Math.round(v.width * 0.62), Math.round(v.height * 0.62)];  // not on the menu bar: a hover opens menus
     await page.mouse.move(...mouse);
     await sleep(400);

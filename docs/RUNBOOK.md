@@ -85,7 +85,8 @@ Wartości `http`/`pairs` wpisuje rola, która publikuje: bramka sprawdza pliki (
 | Film cytuje stronę | w planie longa `"source_windows": [{"id", "url", "word", "end_word", "label", "marks": [{"text", "word"}]}]`; `python3 source_window.py check plan_long.json` |
 | `source_windows: <id>: a card is on screen in its time` | przesuń kartę albo okno (okno nigdy pod kartą ani b-rollem) |
 | `FAILED source_window <film>` | strona nie wstała w Chrome (HTTP, timeout 300 s, blokada botów): log w `render/render.log`; inny adres albo zrzut ręczny |
-| `WARN source_window <id>: nomark <tekst>` | tekstu nie ma na stronie w tym brzmieniu: popraw `marks[].text` (dokładnie jak na stronie) |
+| `FAILED source_window <id> (...): fact not found on the page: <tekst>` | tekstu nie ma na stronie w tym brzmieniu; klip bez zaznaczonego faktu nie idzie do filmu. Popraw `marks[].text` (dokładnie jak na stronie) i nagraj ponownie |
+| `source_window <id>: warn zoom not set / consent layers not hidden / no cursor` | strona nagrana, ale bez powiększenia, z banerem albo bez kursora: obejrzyj `sources/<id>.webm`, w razie potrzeby usuń go i nagraj ponownie |
 | nagranie strony od nowa | usuń `<work>/sources/<id>.json` (klucz zadania); zmiana słów, tekstu, motywu albo rejestratora robi to sama |
 | `assemble: source window <id>: no recording` | `python3 source_window.py record edl_<n>.json` |
 

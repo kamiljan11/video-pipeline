@@ -26,7 +26,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -163,9 +165,15 @@ def clip_ok(entry: dict, geom: dict, theme: dict | None = None) -> bool:
     if not (Path(entry["file"]).is_file() and meta.is_file() and Path(frame_of(entry)).is_file()):
         return False
     try:
-        return json.loads(meta.read_text()).get("key") == job_key(job(entry, geom, theme))
+        m = json.loads(meta.read_text())
     except (OSError, ValueError):
         return False
+    return isinstance(m, dict) and m.get("key") == job_key(job(entry, geom, theme)) and not not_marked(m)
+
+
+def not_marked(meta: dict) -> list[str]:
+    """the marks the recorder did not find on the page: a window without its fact is not a finished clip"""
+    return [m.get("text", "?") for m in meta.get("marks", []) if not (isinstance(m, dict) and m.get("found") is True)]
 
 
 def trim_of(entry: dict) -> float:
@@ -182,7 +190,7 @@ def inputs(entries: list[dict]) -> list[str]:
     args = []
     for e in entries:
         args += ["-loop", "1", "-i", frame_of(e)]
-        args += ["-protocol_whitelist", "file", "-t", f"{e['ss'] + e['dur'] + 0.5:.3f}", "-i", e["file"]]
+        args += ["-f", "matroska", "-protocol_whitelist", "file", "-t", f"{e['ss'] + e['dur'] + 0.5:.3f}", "-i", e["file"]]
     return args
 
 
@@ -214,14 +222,62 @@ def edl_problems(entries) -> list[str]:
               and check_item({"id": e["id"], "url": e.get("url"), "word": 0, "end_word": 0, "label": e.get("label", "")}) is None
               and num(e.get("at")) and num(e.get("dur")) and DUR[0] <= e["dur"] <= DUR[1]
               and isinstance(e.get("file"), str) and e["file"].startswith("/") and e["file"].endswith(".webm") and "'" not in e["file"]
-              and Path(e["file"]).parent.name == "sources"
+              and Path(e["file"]).parent.name == "sources" and Path(e["file"]).stem == e.get("id")
+              and os.path.normpath(e["file"]) == e["file"]
               and isinstance(e.get("marks"), list) and len(e["marks"]) <= MAX_MARKS
               and all(isinstance(m, dict) and isinstance(m.get("text"), str) and 1 <= len(m["text"].strip()) <= 120
                       and num(m.get("t")) and m["t"] <= e["dur"] for m in e["marks"]))
         if not ok:
             out.append(f"srcwin {e.get('id') if isinstance(e, dict) else e!r}: id, https url, label, numeric at / dur "
-                       f"({DUR[0]:g}..{DUR[1]:g} s), an absolute .webm file in a sources/ folder and marks [{{text 1..120, t <= dur}}]")
+                       f"({DUR[0]:g}..{DUR[1]:g} s), an absolute, normalised sources/<id>.webm file and marks [{{text 1..120, t <= dur}}]")
     return out
+
+
+def for_plan(P: dict, words, segments, busy: list[dict], work: str | Path, src2out, total: float) -> list[dict] | None:
+    """build_edl.py: the plan's source_windows as EDL entries (None = the plan has none); a film that cannot carry
+    them, or an entry that cannot be placed, stops here by name (a source the film cites must not vanish)"""
+    if "source_windows" not in P:
+        return None
+    if P.get("vertical"):
+        sys.exit("source_windows: 16:9 films only (no PiP circle beside a window in 9:16)")
+    if P.get("head_track") is False:
+        sys.exit("source_windows: needs head_track (the PiP circle is cut from the recording)")
+    entries, skipped = place(P["source_windows"], words, segments, busy, work, src2out, total)
+    if skipped:
+        sys.exit("source_windows: " + "; ".join(f"{x['id']}: {x['reason']}" for x in skipped))
+    return entries
+
+
+def for_assemble(edl: dict, W: int, H: int) -> list[dict]:
+    """assemble.py: the EDL's windows with their trim (ss), each with a clip recorded for this very job, or a stop"""
+    entries = [dict(e) for e in edl.get("srcwin", [])]
+    if not entries:
+        return entries
+    if edl.get("head_track") is not True:  # the old PiP path crops the circle from the picture, here the window
+        sys.exit("assemble: source windows need \"head_track\": true (edl_guard refuses it too)")
+    geom = layout(W, H, edl.get("pip_size", 600))
+    for e in entries:  # a clip recorded for another job (other marks, length, theme) is not used silently
+        if not clip_ok(e, geom, edl.get("theme")):
+            sys.exit(f"assemble: source window {e['id']}: no recording for this job {e['file']} (python3 source_window.py record <edl>)")
+        e["ss"] = trim_of(e)
+    return entries
+
+
+def run_recorder(job_file: Path, timeout: float | None = None) -> tuple[int | None, str]:
+    """node RECORDER job_file in its own process group: on a timeout the whole group (node, Chrome, the proxy) is
+    killed, not node alone, so no browser is left behind on the render laptop. (None, text) = timed out"""
+    p = subprocess.Popen(["node", str(RECORDER), str(job_file)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=REC_TIMEOUT if timeout is None else timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:  # the group ended between the timeout and the kill
+            pass
+        p.communicate()
+        return None, ""
+    return p.returncode, (err or out)
 
 
 def pip_spans(entries: list[dict]) -> list[dict]:
@@ -243,16 +299,21 @@ def record(edl_path: str) -> int:
         j = job(e, geom, theme)
         jf = Path(e["file"]).with_suffix(".job.json")
         jf.write_text(json.dumps({**j, "key": job_key(j)}, ensure_ascii=False, indent=1))
-        try:
-            r = subprocess.run(["node", str(RECORDER), str(jf)], capture_output=True, text=True, timeout=REC_TIMEOUT, check=False)
-        except subprocess.TimeoutExpired:
+        rc, text = run_recorder(jf)
+        if rc is None:
             print(f"FAILED source_window {e['id']}: recording took over {REC_TIMEOUT} s ({e['url']})", file=sys.stderr); bad += 1; continue
-        if r.returncode or not clip_ok(e, geom, theme):
-            print(f"FAILED source_window {e['id']} ({e['url']}): exit {r.returncode}: {(r.stderr or r.stdout).strip()[-400:]}", file=sys.stderr)
+        for line in text.splitlines():  # what the recorder could not do on the page, named
+            if line.startswith(("nomark", "missing", "warn")):
+                print(f"source_window {e['id']}: {line}", file=sys.stderr)
+        if rc or not clip_ok(e, geom, theme):
+            try:
+                lost = not_marked(json.loads(Path(e["file"]).with_suffix(".json").read_text()))
+            except (OSError, ValueError):
+                lost = []
+            why = f"fact not found on the page: {', '.join(lost)} (fix the mark text in the plan)" if lost and not rc \
+                else f"exit {rc}: {text.strip()[-400:]}"
+            print(f"FAILED source_window {e['id']} ({e['url']}): {why}", file=sys.stderr)
             bad += 1; continue
-        for line in r.stderr.splitlines():  # a mark that was not found is named, not silent
-            if line.startswith(("nomark", "missing")):
-                print(f"WARN source_window {e['id']}: {line}", file=sys.stderr)
         print(f"source_window: {e['id']} recorded ({e['dur']:.1f} s, {len(e['marks'])} marks)")
     return 1 if bad else 0
 

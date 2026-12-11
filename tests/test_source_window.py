@@ -1,10 +1,12 @@
 """source_window.py (Kamil 2026-12-11): a cited page in a window beside the PiP circle, never a small snippet. Geometry,
 plan checks, placement on the cut, the EDL guard, the ffmpeg graph (run for real on a synthetic clip) and the clip cache."""
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -134,7 +136,8 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(sw.edl_problems([self.entry()]), [])
         for bad in (self.entry(file="rel.webm"), self.entry(file="/w/x.mp4"), self.entry(url="file:///etc/passwd"),
                     self.entry(dur=200), self.entry(at="1"), self.entry(marks=[{"text": 1, "t": 0}]),
-                    self.entry(file="/w/other/cennik.webm"), self.entry(marks=[{"text": "", "t": 1.0}]),
+                    self.entry(file="/w/other/cennik.webm"), self.entry(file="/w/sources/other.webm"),
+                    self.entry(file="/w/x/../sources/cennik.webm"), self.entry(marks=[{"text": "", "t": 1.0}]),
                     self.entry(marks=[{"text": "x" * 121, "t": 1.0}]), self.entry(marks=[{"text": "$20", "t": 11.0}])):
             self.assertEqual(len(sw.edl_problems([bad])), 1, bad)
         self.assertEqual(sw.edl_problems("x"), ["srcwin: a list"])
@@ -157,6 +160,7 @@ class GraphTest(unittest.TestCase):
         args = sw.inputs(es)
         self.assertEqual(args.count("-i"), 4)
         self.assertEqual(args[args.index("-i") + 1], "/w/sources/a.frame.png")
+        self.assertEqual(args[4:6], ["-f", "matroska"])  # the clip is read as matroska/webm, whatever its bytes say
         fc, last = sw.filters(es, 7, sw.layout(), "v0")
         self.assertEqual(last, "swv1")
         self.assertTrue(fc[0].startswith("[8:v]setpts=PTS-STARTPTS,trim=start=1.500:duration=5.000"))
@@ -203,9 +207,110 @@ class CacheTest(unittest.TestCase):
             self.assertEqual(sw.trim_of(e), 3.2)
             self.assertFalse(sw.clip_ok({**e, "marks": [{"text": "$20", "t": 2.5}]}, g))  # the word moved: record again
             self.assertFalse(sw.clip_ok(e, g, {"acc": "#EF8F76", "ink": "#102A43"}))  # another theme: another layer
+            Path(d, "a.json").write_text(json.dumps({"key": key, "trim": 3.2, "marks": [{"text": "$20", "found": False}]}))
+            self.assertFalse(sw.clip_ok(e, g))  # the fact was not found on the page: not a finished clip
+            self.assertEqual(sw.not_marked({"marks": [{"text": "$20", "found": False}, {"text": "x", "found": True}]}), ["$20"])
+            Path(d, "a.json").write_text("[]")
+            self.assertFalse(sw.clip_ok(e, g))  # valid JSON, not an object: not a clip of this job
             Path(d, "a.json").write_text(json.dumps({"key": key, "trim": 99}))
             with self.assertRaises(ValueError):
                 sw.trim_of(e)
+
+
+# a stand-in for gfx/source_rec.mjs: what record() does with each way a recording can end (FAKE_REC: ok | nomark |
+# crash | hang); hang starts a child (as Chrome would) and writes its pid, so the test sees the whole group killed
+FAKE = r"""
+import fs from 'node:fs'; import { spawn } from 'node:child_process';
+const job = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')); const mode = process.env.FAKE_REC;
+if (mode === 'crash') { console.error('HTTP 503'); process.exit(1); }
+if (mode === 'hang') { const c = spawn('sleep', ['30'], { stdio: 'ignore' }); fs.writeFileSync(process.env.FAKE_PID, String(c.pid)); setInterval(() => {}, 1000); }
+else {
+  fs.writeFileSync(job.out, 'x'); fs.writeFileSync(job.frame.out, 'x');
+  const marks = job.marks.map(m => ({ text: m.text, found: mode !== 'nomark' }));
+  if (mode === 'nomark') console.error('nomark', job.marks[0].text);
+  fs.writeFileSync(job.out.replace(/\.webm$/, '.json'), JSON.stringify({ key: job.key, trim: 1.5, url: job.url, marks }));
+}
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node")
+class RecordTest(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        d = Path(self.d.name)
+        self.fake = d / "fake_rec.mjs"; self.fake.write_text(FAKE)
+        self.entry = {"id": "cennik", "url": "https://claude.com/pricing", "label": "Cennik", "at": 1.0, "dur": 9.0,
+                      "marks": [{"text": "$20", "t": 2.0}], "file": str(d / "sources" / "cennik.webm")}
+        self.edl = d / "edl_1.json"
+        self.edl.write_text(json.dumps({"head_track": True, "srcwin": [self.entry]}))
+        self.old = sw.RECORDER, sw.REC_TIMEOUT
+        sw.RECORDER = self.fake
+
+    def tearDown(self):
+        sw.RECORDER, sw.REC_TIMEOUT = self.old
+        os.environ.pop("FAKE_REC", None)
+        self.d.cleanup()
+
+    def run_mode(self, mode):
+        os.environ["FAKE_REC"] = mode
+        return sw.record(str(self.edl))
+
+    def test_a_good_recording_is_kept_and_not_recorded_twice(self):
+        self.assertEqual(self.run_mode("ok"), 0)
+        self.assertEqual(self.run_mode("crash"), 0)  # cached by job key: the recorder is not called again
+
+    def test_a_fact_not_found_on_the_page_fails_the_film(self):
+        self.assertEqual(self.run_mode("nomark"), 1)
+        self.assertEqual(sw.not_marked(json.loads(Path(self.entry["file"]).with_suffix(".json").read_text())), ["$20"])
+
+    def test_a_page_that_does_not_load_fails_the_film(self):
+        self.assertEqual(self.run_mode("crash"), 1)
+
+    def test_a_hung_recording_is_killed_with_its_browser(self):
+        pid_file = Path(self.d.name, "child.pid")
+        os.environ["FAKE_PID"] = str(pid_file)
+        sw.REC_TIMEOUT = 2
+        try:
+            self.assertEqual(self.run_mode("hang"), 1)
+        finally:
+            os.environ.pop("FAKE_PID", None)
+        stat = Path(f"/proc/{int(pid_file.read_text())}/stat")
+        for _ in range(50):  # killed: gone, or a zombie until the reaper collects it
+            if not stat.exists() or stat.read_text().split(") ")[1][0] == "Z":
+                break
+            time.sleep(0.05)
+        else:
+            self.fail("the child of the recorder (Chrome) outlived the timeout")
+
+
+class WiringTest(unittest.TestCase):
+    """the two calls build_edl.py and assemble.py make (for_plan, for_assemble)"""
+    def for_plan(self, P):
+        return sw.for_plan(P, WORDS, SEGS, [], "/w", src2out, TOTAL)
+
+    def test_plan_side(self):
+        self.assertIsNone(self.for_plan({}))
+        self.assertEqual([e["id"] for e in self.for_plan({"source_windows": [item()]}) or []], ["cennik"])
+        for P in ({"source_windows": [item()], "vertical": True}, {"source_windows": [item()], "head_track": False},
+                  {"source_windows": [item(word=21, end_word=23)]}):  # 21 is cut: the film stops by name
+            with self.subTest(P=P), self.assertRaises(SystemExit):
+                self.for_plan(P)
+
+    def test_assemble_side(self):
+        self.assertEqual(sw.for_assemble({}, 2560, 1440), [])
+        with tempfile.TemporaryDirectory() as d:
+            e = {"id": "a", "url": "https://claude.com/pricing", "label": "Cennik", "at": 1.0, "dur": 9.0,
+                 "marks": [{"text": "$20", "t": 2.0}], "file": str(Path(d, "sources", "a.webm"))}
+            edl = {"srcwin": [e], "head_track": True}
+            with self.assertRaises(SystemExit):
+                sw.for_assemble(edl, 2560, 1440)  # no recording yet
+            Path(e["file"]).parent.mkdir(); Path(e["file"]).write_bytes(b"x"); Path(sw.frame_of(e)).write_bytes(b"x")
+            key = sw.job_key(sw.job(e, sw.layout(2560, 1440, 600)))
+            Path(e["file"]).with_suffix(".json").write_text(json.dumps({"key": key, "trim": 2.5,
+                                                                         "marks": [{"text": "$20", "found": True}]}))
+            self.assertEqual(sw.for_assemble(edl, 2560, 1440)[0]["ss"], 2.5)
+            with self.assertRaises(SystemExit):
+                sw.for_assemble({"srcwin": [e]}, 2560, 1440)  # no head_track: the circle would be cut from the window
 
 
 class CheckCliTest(unittest.TestCase):
