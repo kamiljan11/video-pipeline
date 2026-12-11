@@ -9,6 +9,7 @@ and its style are pasted inside quotes, so their text has no quote, backslash or
 import itertools
 import re
 
+import source_window  # what a source window may carry (srcwin)
 from voice_clean import ENHANCE
 
 AUDIO = frozenset({"highpass", "lowpass", "bandpass", "equalizer", "afftdn", "anlmdn", "acompressor", "agate", "alimiter",
@@ -190,6 +191,7 @@ def problems(edl) -> list[str]:
     for b in edl.get("broll", []) if isinstance(edl.get("broll", []), list) else [None]:
         if not (isinstance(b, dict) and local_file(b.get("file")) and all(num(b.get(k, 0)) for k in ("at", "dur", "ss"))):
             out.append("broll: each clip needs a local file and numeric at / dur / ss")
+    out += source_window.edl_problems(edl.get("srcwin", []))
     out += [f"sources {k}: a local path" for k, v in edl["sources"].items() if not local_file(v)]
     out += [f"{k}: a local path" for k in ("music", "sfx") if edl.get(k) and not local_file(edl[k])]
     if edl.get("subs") and not (local_file(edl["subs"]) and QUOTED_TEXT.fullmatch(edl["subs"])):

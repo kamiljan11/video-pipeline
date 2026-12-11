@@ -78,6 +78,17 @@ Wartości `http`/`pairs` wpisuje rola, która publikuje: bramka sprawdza pliki (
 - Nie obejmuje `render/<film>/pipsegs` ani `chunks` (2026-11-23: 0,3 i 0,8 GB). Przebieg dry ma inne segmenty niż pełny
   render, więc po dwóch dry-runach pełny render tnie swoje od nowa.
 
+## Źródło w okienku obok kółka z Kamilem (`source_window.py`, ADR-0051, 2026-12-11)
+
+| sytuacja | co zrobić |
+|---|---|
+| Film cytuje stronę | w planie longa `"source_windows": [{"id", "url", "word", "end_word", "label", "marks": [{"text", "word"}]}]`; `python3 source_window.py check plan_long.json` |
+| `source_windows: <id>: a card is on screen in its time` | przesuń kartę albo okno (okno nigdy pod kartą ani b-rollem) |
+| `FAILED source_window <film>` | strona nie wstała w Chrome (HTTP, timeout 300 s, blokada botów): log w `render/render.log`; inny adres albo zrzut ręczny |
+| `WARN source_window <id>: nomark <tekst>` | tekstu nie ma na stronie w tym brzmieniu: popraw `marks[].text` (dokładnie jak na stronie) |
+| nagranie strony od nowa | usuń `<work>/sources/<id>.json` (klucz zadania); zmiana słów, tekstu, motywu albo rejestratora robi to sama |
+| `assemble: source window <id>: no recording` | `python3 source_window.py record edl_<n>.json` |
+
 ## Rekwizyty 3D z Blendera (`gfx/blender_prop.py`, ADR-0037)
 - Instalacja: `sudo apt-get install -y blender` (repo Ubuntu, 5.0.1).
 - Jedna ikona -> PNG z alfą (~2 s, EEVEE, bez okna): `blender -b -P gfx/blender_prop.py -- node_modules/@phosphor-icons/core/assets/fill/<nazwa>-fill.svg <work>/props/<nazwa>.png "#ff5f57" 700`.

@@ -167,6 +167,10 @@ for n in "$@"; do
   done
   # the final EDL against edl_guard.py (ADR-0006) before the heavy steps: a refused value fails now, named, not after behind.py
   python3 $VP/edl_guard.py edl_$n.json >> "$R/render.log" 2>&1 || { echo "FAILED edl_guard $n" >> "$R/render.log"; failed="$failed $n"; continue; }
+  # source windows (source_window.py): each cited page recorded live with its marks; a clip of the same job is kept
+  if grep -q '"srcwin"' "edl_$n.json"; then
+    python3 $VP/source_window.py record "edl_$n.json" >> "$R/render.log" 2>&1 || { echo "FAILED source_window $n" >> "$R/render.log"; failed="$failed $n"; continue; }
+  fi
   # the checklist (style/checklist.json): every feature used or skipped in the plan with a reason; FILM_CHECK=off only for old
   # projects made before the checklist (logged), never to get a film out faster
   if [ "${FILM_CHECK:-on}" = off ]; then echo "WARN film_check off $n" >> "$R/render.log"
