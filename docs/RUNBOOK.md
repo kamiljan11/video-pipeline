@@ -148,7 +148,8 @@ Film z `"music_source": "ace"` w `edl.json` (albo `"source": "ace"` w `render/mu
 
 ## Nowości AI co miesiąc: ścieżka 4 (`news/`, ADR-0050)
 - **Kto uruchamia:** zadanie zaplanowane na koncie głównym laptopa, 1. dnia miesiąca, odcinek za poprzedni miesiąc.
-  Kod z własnego czystego checkoutu `~/Dane/vp-news-run` (`git pull --ff-only`), nie z checkoutu, w którym pracują
+  Kod z własnego czystego checkoutu `~/Dane/vp-news-run` (raz: `git clone <repo> ~/Dane/vp-news-run`; potem przed każdym
+  odcinkiem `git pull --ff-only`), nie z checkoutu, w którym pracują
   inne sesje. Kroki: `news/AUTOMAT.md`.
 - **Start:** `news/new_episode.sh YYYY-MM` -> folder `~/Dane/nowosci-ai/episodes/YYYY-MM` z `CODE_VERSION`; potem z tego
   folderu `pre_gates.sh YYYY-MM` (B1-B3) i `gates.sh` (G1-G6).
