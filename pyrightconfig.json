@@ -1,5 +1,24 @@
 {
   "venvPath": ".",
   "venv": ".venv",
-  "exclude": ["panel", "render", "node_modules", "whisper.cpp", ".venv"]
+  "exclude": [
+    "panel",
+    "render",
+    "node_modules",
+    "whisper.cpp",
+    ".venv"
+  ],
+  "executionEnvironments": [
+    {
+      "root": "news",
+      "extraPaths": [
+        "news",
+        "../avatar-test/voice",
+        "../avatar-test/venv-voxcpm/lib/python3.12/site-packages"
+      ]
+    },
+    {
+      "root": "."
+    }
+  ]
 }

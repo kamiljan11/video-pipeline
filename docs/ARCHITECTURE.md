@@ -1,5 +1,8 @@
 # Architecture: the shorts loop
 
+This file covers the camera paths. The monthly AI news (path 4) is a separate path in `news/` with its own gates
+(ADR-0050); the map of all paths and what each never takes from another: `docs/PATHS.md`.
+
 One recording -> shorts first (ADR-0038), each short one work dir (`~/Dane/work_short*_<date>/`) with its own `gen.py`.
 Everything a short goes through runs from `run_short.sh <work dir> [dry]`; a step that fails stops the short by name.
 
