@@ -75,8 +75,9 @@ def check_item(it, n_words: int | None = None) -> str | None:
     if not isinstance(it.get("id"), str) or not ID.fullmatch(it["id"]):
         return f"id {it.get('id')!r}: lowercase letters, digits, _ or -, at most 40"
     url = it.get("url")
-    if not isinstance(url, str) or not url.startswith("https://") or len(url) > 400 or any(c in url for c in " '\"\\\n"):
-        return f"{it['id']}: url must be a plain https:// address"
+    if (not isinstance(url, str) or not url.startswith("https://") or len(url) > 400 or any(c in url for c in " '\"\\\n")
+            or "@" in url.split("/")[2]):
+        return f"{it['id']}: url must be a plain https:// address (no user:password@)"
     for k in ("word", "end_word"):
         v = it.get(k)
         if type(v) is not int or v < 0 or (n_words is not None and v >= n_words):
@@ -84,8 +85,8 @@ def check_item(it, n_words: int | None = None) -> str | None:
     if it["end_word"] < it["word"]:
         return f"{it['id']}: end_word before word"
     label = it.get("label", "")
-    if not isinstance(label, str) or len(label) > 40 or any(c in label for c in "'\\:%\n"):
-        return f"{it['id']}: label: plain text up to 40 characters, no ' \\ : %"
+    if not isinstance(label, str) or len(label) > 40 or "\n" in label:
+        return f"{it['id']}: label: one line, up to 40 characters (drawn escaped in HTML)"
     marks = it.get("marks", [])
     if not isinstance(marks, list) or len(marks) > MAX_MARKS:
         return f"{it['id']}: marks: a list of at most {MAX_MARKS}"
@@ -193,7 +194,7 @@ def filters(entries: list[dict], first_input: int, geom: dict, last: str, E: str
         i_fr, i_clip = first_input + 2 * k, first_input + 2 * k + 1
         a, b = e["at"], e["at"] + e["dur"]
         en = f"between(t{E},{a:.3f}{E},{b:.3f})"
-        fc.append(f"[{i_clip}:v]trim=start={e['ss']:.3f}:duration={e['dur']:.3f},setpts=PTS-STARTPTS+{a:.3f}/TB,"
+        fc.append(f"[{i_clip}:v]setpts=PTS-STARTPTS,trim=start={e['ss']:.3f}:duration={e['dur']:.3f},setpts=PTS-STARTPTS+{a:.3f}/TB,"
                   f"scale={c['w']}:{c['h']}:force_original_aspect_ratio=increase:flags=lanczos,crop={c['w']}:{c['h']}:0:0,"
                   f"setsar=1,fps=30,format=yuv420p[sw{k}]")
         fc.append(f"[{last}][{i_fr}:v]overlay=enable={en}:shortest=1[swf{k}]")
@@ -213,11 +214,13 @@ def edl_problems(entries) -> list[str]:
               and check_item({"id": e["id"], "url": e.get("url"), "word": 0, "end_word": 0, "label": e.get("label", "")}) is None
               and num(e.get("at")) and num(e.get("dur")) and DUR[0] <= e["dur"] <= DUR[1]
               and isinstance(e.get("file"), str) and e["file"].startswith("/") and e["file"].endswith(".webm") and "'" not in e["file"]
+              and Path(e["file"]).parent.name == "sources"
               and isinstance(e.get("marks"), list) and len(e["marks"]) <= MAX_MARKS
-              and all(isinstance(m, dict) and isinstance(m.get("text"), str) and num(m.get("t")) for m in e["marks"]))
+              and all(isinstance(m, dict) and isinstance(m.get("text"), str) and 1 <= len(m["text"].strip()) <= 120
+                      and num(m.get("t")) and m["t"] <= e["dur"] for m in e["marks"]))
         if not ok:
             out.append(f"srcwin {e.get('id') if isinstance(e, dict) else e!r}: id, https url, label, numeric at / dur "
-                       f"({DUR[0]:g}..{DUR[1]:g} s), an absolute .webm file and marks [{{text, t}}]")
+                       f"({DUR[0]:g}..{DUR[1]:g} s), an absolute .webm file in a sources/ folder and marks [{{text 1..120, t <= dur}}]")
     return out
 
 

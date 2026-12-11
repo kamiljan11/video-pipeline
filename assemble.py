@@ -280,9 +280,11 @@ def rough_check(wait: bool = False) -> None:
 HT = edl.get("head_track") is True
 # source windows (source_window.py): a cited page in a window; the speaker's PiP circle is drawn over each one
 SRCWIN = [dict(e) for e in edl.get("srcwin", [])]
-for _e in SRCWIN:
-    if not (os.path.isfile(_e["file"]) and os.path.isfile(source_window.frame_of(_e))):
-        sys.exit(f"assemble: source window {_e['id']}: no recording {_e['file']} (python3 source_window.py record <edl>)")
+if SRCWIN and edl.get("head_track") is not True:  # the old PiP path crops the circle from the picture, here the window
+    sys.exit("assemble: source windows need \"head_track\": true (edl_guard refuses it too)")
+for _e in SRCWIN:  # a clip recorded for another job (other marks, length, theme) is not used silently
+    if not source_window.clip_ok(_e, source_window.layout(W, H, edl.get("pip_size", 600)), edl.get("theme")):
+        sys.exit(f"assemble: source window {_e['id']}: no recording for this job {_e['file']} (python3 source_window.py record <edl>)")
     _e["ss"] = source_window.trim_of(_e)
 pips = [o for o in edl.get("overlays", []) if o.get("pip")] + source_window.pip_spans(SRCWIN)
 PIP_INPUTS = 3 if HT else 2  # stage 2 inputs after the cards when the film has a window: mask, frame (+ pip.mkv); b-roll numbers count on it

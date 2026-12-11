@@ -467,6 +467,7 @@ if "broll" in P:  # stock b-roll (broll.py): full-frame cutaways from their anch
 SRCWIN = None
 if "source_windows" in P:
     if P.get("vertical"): sys.exit("source_windows: 16:9 films only (no PiP circle beside a window in 9:16)")
+    if P.get("head_track") is False: sys.exit("source_windows: needs head_track (the PiP circle is cut from the recording)")
     import source_window
     _busy = ovs + [{"at": b["at"], "dur": b["dur"]} for b in (BROLL[0] if BROLL else [])]
     SRCWIN = source_window.place(P["source_windows"], W, out, _busy, Path(sys.argv[1]).resolve().parent,

@@ -58,6 +58,7 @@ class LayoutTest(unittest.TestCase):
 class CheckItemTest(unittest.TestCase):
     def test_good_entry(self):
         self.assertIsNone(sw.check_item(item(), 60))
+        self.assertIsNone(sw.check_item(item(label="Cennik: Pro i Max"), 60))  # drawn escaped in HTML, ':' is fine
 
     def test_bad_entries_are_named(self):
         cases = [
@@ -66,7 +67,9 @@ class CheckItemTest(unittest.TestCase):
             (item(id="Cennik!"), "id"),
             (item(word=70), "word"),
             (item(end_word=1), "end_word before"),
-            (item(label="a: b"), "label"),
+            (item(label="a\nb"), "label"),
+            (item(label="x" * 41), "label"),
+            (item(url="https://user:pw@claude.com/pricing"), "url"),
             (item(marks=[{"text": "x", "word": 40}]), "between"),
             (item(marks=[{"text": "", "word": 6}]), "page text"),
             (item(marks=[{"text": "a", "word": 6}] * 5), "at most"),
@@ -130,13 +133,21 @@ class GuardTest(unittest.TestCase):
     def test_good_entry_passes_and_bad_ones_are_refused(self):
         self.assertEqual(sw.edl_problems([self.entry()]), [])
         for bad in (self.entry(file="rel.webm"), self.entry(file="/w/x.mp4"), self.entry(url="file:///etc/passwd"),
-                    self.entry(dur=200), self.entry(at="1"), self.entry(marks=[{"text": 1, "t": 0}]), self.entry(label="a:b")):
+                    self.entry(dur=200), self.entry(at="1"), self.entry(marks=[{"text": 1, "t": 0}]),
+                    self.entry(file="/w/other/cennik.webm"), self.entry(marks=[{"text": "", "t": 1.0}]),
+                    self.entry(marks=[{"text": "x" * 121, "t": 1.0}]), self.entry(marks=[{"text": "$20", "t": 11.0}])):
             self.assertEqual(len(sw.edl_problems([bad])), 1, bad)
         self.assertEqual(sw.edl_problems("x"), ["srcwin: a list"])
 
     def test_edl_guard_uses_it(self):
         edl = {"sources": {"A": "/w/rec.mp4"}, "segments": [], "overlays": [], "srcwin": [self.entry(file="x")]}
         self.assertTrue(any(p.startswith("srcwin") for p in edl_guard.problems(edl)))
+
+    def test_edl_guard_refuses_windows_without_head_track(self):
+        edl = {"sources": {"A": "/w/rec.mp4"}, "segments": [], "overlays": [], "srcwin": [self.entry()]}
+        self.assertIn("head_track", " ".join(edl_guard.problems(edl)))
+        edl["head_track"] = True
+        self.assertNotIn("head_track", " ".join(p for p in edl_guard.problems(edl) if p.startswith("srcwin")))
 
 
 class GraphTest(unittest.TestCase):
@@ -148,7 +159,7 @@ class GraphTest(unittest.TestCase):
         self.assertEqual(args[args.index("-i") + 1], "/w/sources/a.frame.png")
         fc, last = sw.filters(es, 7, sw.layout(), "v0")
         self.assertEqual(last, "swv1")
-        self.assertTrue(fc[0].startswith("[8:v]trim=start=1.500:duration=5.000"))
+        self.assertTrue(fc[0].startswith("[8:v]setpts=PTS-STARTPTS,trim=start=1.500:duration=5.000"))
         self.assertIn("[v0][7:v]overlay=enable=between(t\\,2.000\\,7.000)", fc[1])
         self.assertTrue(fc[3].startswith("[10:v]"))
         spans = sw.pip_spans(es)
