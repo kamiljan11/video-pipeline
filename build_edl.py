@@ -462,6 +462,13 @@ BROLL = None
 if "broll" in P:  # stock b-roll (broll.py): full-frame cutaways from their anchor words, never under a graphic
     from broll import place
     BROLL = place(P["broll"], W, out, ovs, exact=EXACT)
+# the cited pages as live windows with the speaker in the corner circle (source_window.py, Kamil 2026-12-11): never under a
+# card or a b-roll clip; an entry that cannot be placed stops the film by name (a source the film cites must not vanish)
+import source_window
+
+_busy = ovs + [{"at": b["at"], "dur": b["dur"]} for b in (BROLL[0] if BROLL else [])]
+SRCWIN = source_window.for_plan(P, W, out, _busy, Path(sys.argv[1]).resolve().parent,
+                                lambda t: timeline.src2out(t, out, EXACT), timeline.total(out, EXACT))
 # plan values assemble.py turns into ffmpeg filters: refused here, at plan time, not minutes later in the render
 if P.get("progress", False) not in (True, False, "fill"): sys.exit(f"progress: true, false or \"fill\", got {P['progress']!r}")
 if "music_duck" in P and not edl_guard.duck_ok(P["music_duck"]):
@@ -493,6 +500,9 @@ if THEME is not None:
 if BEAT_FX is not None:
     from beatfx import grammar_stamp
     edl["beat_fx"] = BEAT_FX; edl["beat_grammar"] = grammar_stamp()
+if SRCWIN is not None:
+    edl["srcwin"] = SRCWIN
+    for x in SRCWIN: print("source window", x["id"], x["at"], x["dur"])
 if BROLL is not None:
     edl["broll"], edl["broll_skipped"] = BROLL
     rej = P.get("broll_rejected")  # ADR-0003 metric (beatfx.py): clips the editor took out; plans arrive via Syncthing

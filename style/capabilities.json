@@ -548,6 +548,18 @@
    }
   },
   {
+   "id": "plan.source_windows",
+   "kind": "plan",
+   "name": "source_windows",
+   "owner": "montazysta",
+   "check": "long.graphics",
+   "use": {
+    "long": "required",
+    "short": "never"
+   },
+   "why": "source_window.py: a cited page as a live window beside the 16:9 PiP circle (Kamil 2026-12-11); 9:16 has no circle beside a window"
+  },
+  {
    "id": "plan.broll_rejected",
    "kind": "plan",
    "name": "broll_rejected",

@@ -23,6 +23,7 @@ import edl_guard  # next to this script: what an EDL may carry into an ffmpeg co
 import framing  # next to this script: the speaker tile's tall crop (breakout)
 import gfx_types  # next to this script: where a 9:16 split card puts the face box
 import ingest_check  # next to this script: the recording's content key (segment names)
+import source_window  # next to this script: a cited page in a window beside the PiP circle
 import themes  # next to this script (sys.path[0])
 import timeline  # next to this script: film length of each piece (seg_exact = whole frames)
 import video_enc  # next to this script: the stage-2 video encoder (VAAPI when the GPU is usable, libx264 fallback)
@@ -277,7 +278,9 @@ def rough_check(wait: bool = False) -> None:
 # Only with "head_track": true (plan key, build_edl.py copies it): an EDL without it renders as before, the crop of the
 # picture at the film face point (video-pipeline-panel tests/test_pipeline_compat.py, panel CLAUDE.md)
 HT = edl.get("head_track") is True
-pips = [o for o in edl.get("overlays", []) if o.get("pip")]
+# source windows (source_window.py): a cited page in a window; the speaker's PiP circle is drawn over each one
+SRCWIN = source_window.for_assemble(edl, W, H)
+pips = [o for o in edl.get("overlays", []) if o.get("pip")] + source_window.pip_spans(SRCWIN)
 PIP_INPUTS = 3 if HT else 2  # stage 2 inputs after the cards when the film has a window: mask, frame (+ pip.mkv); b-roll numbers count on it
 PS = edl.get("pip_size", 600)
 # 9:16 corner circle (layout "corner", build_edl.py): cut from the recording around the head the same way, head and shoulders
@@ -412,6 +415,10 @@ for k, b in enumerate(BROLL):
     fc.append(f"[{i_broll + k}:v]trim=start={ss:.3f}:duration={b['dur']:.3f},setpts=PTS-STARTPTS+{b['at']:.3f}/TB,"
               f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},setsar=1,fps=30,format=yuv420p[br{k}]")
     fc.append(f"[{last}][br{k}]overlay=eof_action=pass:format=auto[vb{k}]"); last = f"vb{k}"
+# the source windows over the face (their inputs come right after the b-roll ones), under the cards and the PiP circle
+if SRCWIN:  # layout() refuses 9:16: only a film with windows asks for it
+    _swfc, last = source_window.filters(SRCWIN, i_broll + len(BROLL), source_window.layout(W, H, PS), last, E)
+    fc += _swfc
 # 9:16 "web" card with layout "split" (build_edl.py): the face goes in a box under the card, over the card's own background.
 # The box is cut from the picture before the cards (the same frame, zooms included). In that picture the face is at its
 # recorded height fy in unzoomed shots and at TY in zoomed ones, so the box aims between the two and puts that point at 58 %
@@ -517,6 +524,7 @@ if pips:
 for b in BROLL:
     # a downloaded file: only the MP4 demuxer and local reads (an HLS playlist named .mp4 could open other files/URLs)
     inputs += ["-protocol_whitelist", "file", "-f", "mov", "-t", f"{b.get('ss', 0.0) + b['dur']:.3f}", "-i", b["file"]]
+inputs += source_window.inputs(SRCWIN)  # numbered right after the b-roll (source_window.filters above counts on it)
 # the card fades out over its last 0.35 s (gfx/count_lib.mjs FADE_OUT); the box goes half-way through, when the card is half
 # transparent, so neither a bare box on the full-frame face nor a box over a gone card shows for more than ~5 frames
 SPLIT_OUT = 0.18
