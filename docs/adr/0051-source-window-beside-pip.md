@@ -24,6 +24,11 @@ assemble draws. A window is never under a card or b-roll; an entry that cannot b
 `'paper'` = `paperSvg` byte for byte and the only look with `picked: true`. `gfx/look_board.mjs` draws the comparison boards.
 No renderer imports `look_style.mjs` until Kamil picks a look.
 
+**Kamil's pick (2026-12-11, after the boards `gfx/look_board.mjs`):** "wycinanka raczej działa najlepiej dla mnie": the paper
+cut-out stays the one look for every long, short, post and carousel, at full quality ("a nie szedł na jakąś ubogą
+wersję wycinanki"). The other looks stay as data on the board only; a film never uses them, and no form may draw a
+reduced paper look (fewer drawings, plain shapes) to save time.
+
 **Consequences:** + the source is the real page, marked on the word, the speaker stays on screen; + no change to films
 without the key (tests: vertical EDLs, assemble_mix); − a live page can change or block a headless browser: the clip is
 cached by job key, a failed recording stops the film by name (`FAILED source_window`), the mark not found is a WARN line;

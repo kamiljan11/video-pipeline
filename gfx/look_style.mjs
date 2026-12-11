@@ -3,6 +3,7 @@
 // only restyles it. 'paper' = paper_style.paperSvg, byte for byte: the look every film uses until Kamil picks another one.
 // Candidates (research 2026-12-11, gfx/look_board.mjs draws the comparison boards): flat vector, risograph, linocut,
 // blueprint, chalk, ink line. NOT wired into any render: a film may only name a look Kamil picked (LOOKS[x].picked).
+// Kamil 2026-12-11 after the boards: the paper cut-out stays for every long, short, post and carousel, full quality (ADR-0051).
 import { INK, paperSvg } from './paper_style.mjs';
 
 const split = (svg) => {
@@ -43,7 +44,7 @@ const dropStroke = (body) => body.replace(/<(path|circle|ellipse|rect|polygon)\b
 const widen = (body, k) => body.replace(/stroke-width="([\d.]+)"/g, (m, w) => `stroke-width="${(+w * k).toFixed(1)}"`);
 
 export const LOOKS = {
-  paper: { name: 'Wycinanka (obecny)', board: 'paper', picked: true, why: 'Kamil 2026-12-05: styl B z czterech' },
+  paper: { name: 'Wycinanka (obecny)', board: 'paper', picked: true, why: 'Kamil 2026-12-05: styl B z czterech; 2026-12-11 potwierdzony dla wszystkich form' },
   flat: { name: 'Płaski wektor', board: 'paper', why: 'bez konturu i cienia, czyste plamy koloru; najczytelniejszy na małym ekranie' },
   riso: { name: 'Risograf', board: 'paper', why: '2-3 farby spot, ziarno, przesunięte pasowanie, nadruk: druk z charakterem' },
   lino: { name: 'Linoryt', board: 'paper', why: 'czerń i papier, gruba rzeźbiona kreska, ślady dłuta' },
