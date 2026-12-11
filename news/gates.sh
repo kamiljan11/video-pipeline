@@ -10,7 +10,7 @@ CODE="$(cd "$(dirname "$0")" && pwd)"  # news/ in the repo; the episode folder i
 cd "${NEWS_EPISODE:-$PWD}" || exit 1
 log(){ echo "[$(date +%H:%M:%S)] $*"; }
 stop(){ log "GATE FAILED: $*"; rm -f READY; exit 1; }
-V=~/Dane/avatar-test/venv-voxcpm/bin/python
+V="${NEWS_AVATAR:-$HOME/Dane/avatar-test}/venv-voxcpm/bin/python"
 rm -f READY
 finish(){
   python3 "$CODE/watch.py" gate > watch_gate.log 2>&1 || stop "G6 watch: $(grep -E '^FAIL' watch_gate.log | head -20)"

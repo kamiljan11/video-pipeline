@@ -5,6 +5,7 @@
 - no news module has the name of a root module (a plain `import x` must never resolve to the other side)
 """
 import ast
+import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -13,7 +14,8 @@ SKIP = {".git", ".venv", "node_modules", "render", "matte", "panel", "news", "wh
 
 
 def py_files(top: Path, skip: set[str]) -> list[Path]:
-    return [p for p in top.rglob("*.py") if not set(p.relative_to(top).parts[:-1]) & skip]
+    """skip only TOP-level dirs (a nested dir that happens to be named like one is still scanned)"""
+    return [p for p in top.rglob("*.py") if p.relative_to(top).parts[0] not in skip]
 
 
 def imported(path: Path) -> set[str]:
@@ -25,8 +27,14 @@ def imported(path: Path) -> set[str]:
     return names
 
 
-ROOT_MODS = {p.stem for p in REPO.glob("*.py")}
+# root modules AND root packages/dirs with Python (music/, matte/, tests/, ...): `import music.make_beds` counts too
+ROOT_MODS = {p.stem for p in REPO.glob("*.py")} | {d.name for d in REPO.iterdir()
+                                                   if d.is_dir() and d.name != "news" and not d.name.startswith(".")
+                                                   and any(d.rglob("*.py"))}
 NEWS_MODS = {p.stem for p in NEWS.rglob("*.py") if "tests" not in p.parts}
+
+# static import, export-from, dynamic import() and require(): every way a .mjs can load another file
+JS_SPEC = re.compile(r"""(?:\bimport\b[^'"`;]*?\bfrom\s*|\bexport\b[^'"`;]*?\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)['"`]([^'"`]+)['"`]""", re.MULTILINE)
 
 
 def test_root_never_imports_news():
@@ -47,12 +55,35 @@ def test_no_shared_module_names():
 
 def test_news_scripts_import_only_news_and_the_browser():
     """the .mjs of news/ import only each other, node: built-ins and playwright-core (news/browser.mjs), never gfx/
-    or another project's node_modules"""
-    import re
+    or another project's node_modules; static import, export-from, dynamic import() and require() all count"""
     bad = []
     for p in NEWS.rglob("*.mjs"):
-        for spec in re.findall(r"""^\s*import\b[^'"]*['"]([^'"]+)['"]""", p.read_text(encoding="utf-8"), re.MULTILINE):
+        text = p.read_text(encoding="utf-8")
+        if "createRequire" in text: bad.append(f"{p.relative_to(REPO)}: createRequire")
+        for spec in JS_SPEC.findall(text):
             inside = spec.startswith(".") and (p.parent / spec).resolve().is_relative_to(NEWS)
             if not (inside or spec.startswith("node:") or spec == "playwright-core"):
                 bad.append(f"{p.relative_to(REPO)}: {spec}")
     assert not bad, bad
+
+
+def test_nothing_outside_news_calls_it():
+    """no root script, shell entry, card or workflow outside news/ names news/ (the CI step that tests it is the one exception)"""
+    allowed = {Path(".github/workflows/quality.yml")}  # code only: docs may name the path
+    bad = []
+    for p in REPO.rglob("*"):
+        rel = p.relative_to(REPO)
+        if (not p.is_file() or rel.parts[0] in SKIP or rel.parts[0].startswith(".") and rel.parts[0] != ".github"
+                or p.suffix not in {".py", ".mjs", ".js", ".sh", ".yml", ".json"} or rel in allowed):
+            continue
+        if re.search(r"(?<![\w-])news/", p.read_text(encoding="utf-8", errors="replace")): bad.append(str(rel))
+    assert not bad, bad
+
+
+def test_the_detector_catches_violations(tmp_path):
+    """the rules above are not blind: a planted root import and a planted gfx import are found"""
+    bad_py = tmp_path / "x.py"
+    bad_py.write_text("import music.make_beds\nfrom build_edl import main\n", encoding="utf-8")
+    assert imported(bad_py) & ROOT_MODS == {"music", "build_edl"}
+    js = "import { a } from './x.mjs';\nexport * from '../gfx/theme_lib.mjs';\nconst m = await import('../../stills.mjs');\nrequire('fs');"
+    assert JS_SPEC.findall(js) == ["./x.mjs", "../gfx/theme_lib.mjs", "../../stills.mjs", "fs"]

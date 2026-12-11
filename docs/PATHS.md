@@ -51,3 +51,9 @@ A film picks its theme with `<work>/theme.json` `{"theme": "<name>"}`. YouTube c
 - Teleprompter: the scripts Kamil reads for paths 2-3. The news path never writes to it.
 - `~/Dane/avatar-test`: voice clone (path 4 voice) and the future avatar (path 6).
 - `~/Dane/nowosci-ai`: data of path 4 (block registry, notes, history, collected candidates, episode folders).
+
+## Machine paths of path 4 (the owner's laptop, not the repo)
+`~/Dane/nowosci-ai` (data, `NEWS_DATA`), `~/Dane/avatar-test` (voice clone and its venv, `NEWS_AVATAR`), `~/Videos`
+(finished episode `Nowosci-AI-YYYY-MM.mp4`), `~/.local/share/fonts` (fonts of the intro page copied into each episode),
+`/usr/bin/google-chrome` (`NEWS_CHROME`), `~/.local/bin/gpu-job` (the GPU queue). The series thumbnail takes its font from
+the repo (`fonts/Montserrat-VF.ttf`, OFL).
