@@ -35,10 +35,10 @@ if [ -z "${NO_BEDS:-}" ]; then
   read -r IE WE < <(python3 -c "import json;l=json.load(open('out/beds/levels.json'));print(l['intro_end'],l['words_end'])")
   # music: 0.32 under the intro and after the last words, 0.11 under the voice, and ducked further while the voice speaks
   ffmpeg -y -v error -i out/concat.mp4 -i out/beds/music.wav -i out/beds/sfx.wav -filter_complex \
-    "[0:a]aresample=48000,asplit[v][key];[1:a]aresample=48000,volume='if(lt(t,$IE),0.32,if(gt(t,$WE),0.32,0.11))':eval=frame[m];[m][key]sidechaincompress=threshold=0.02:ratio=5:attack=15:release=450[md];[2:a]aresample=48000,volume=0.55[s];[v][md][s]amix=inputs=3:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]" \
+    "[0:a]aresample=48000,asplit[v][key];[1:a]aresample=48000,volume='if(lt(t,$IE),0.32,if(gt(t,$WE),0.32,0.11))':eval=frame[m];[m][key]sidechaincompress=threshold=0.02:ratio=5:attack=15:release=450[md];[2:a]aresample=48000,volume=0.55[s];[v][md][s]amix=inputs=3:duration=first:normalize=0,loudnorm=I=-13.5:TP=-1.5:LRA=11,aresample=48000,alimiter=limit=0.79:level=false[a]" \
     -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k -ar 48000 -movflags +faststart out/odcinek.mp4
 else
-  # loudness to the YouTube target (-14 LUFS, true peak -1.5 dB); video is copied untouched
-  ffmpeg -y -v error -i out/concat.mp4 -c:v copy -af loudnorm=I=-14:TP=-1.5:LRA=11 -c:a aac -b:a 192k -ar 48000 -movflags +faststart out/odcinek.mp4
+  # loudness to the YouTube target (-14 LUFS); the limiter at -2 dBFS keeps the true peak under -1 dBTP after AAC (v2: loudnorm alone gave -0.9); video is copied untouched
+  ffmpeg -y -v error -i out/concat.mp4 -c:v copy -af loudnorm=I=-13.5:TP=-1.5:LRA=11,aresample=48000,alimiter=limit=0.79:level=false -c:a aac -b:a 192k -ar 48000 -movflags +faststart out/odcinek.mp4
 fi
 ffprobe -v error -show_entries format=duration -of csv=p=0 out/odcinek.mp4

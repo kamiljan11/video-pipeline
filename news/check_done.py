@@ -22,11 +22,15 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import wave
+from pathlib import Path
 from urllib.parse import urlparse
 
 import month_gate
+import numpy as np
 import paths
+import voice_joins as vj
 
 ROOT = paths.EPISODE  # episode folder (ADR-0050)
 OUT = ROOT / "out/odcinek.mp4"
@@ -65,23 +69,44 @@ def check_voice_text(segs):
     return not bad, f"{len(segs) - len(bad)}/{len(segs)} current" + (f"; stale: {', '.join(bad)}" if bad else "")
 
 
+def sentence_clips(wav, out_dir):
+    """audio/<id>.wav -> 16 kHz WAV per sentence (tts.py joins sentences with exact-zero gaps)."""
+    with wave.open(str(wav)) as w:
+        sr, x = w.getframerate(), np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+    clips = []
+    for i, part in enumerate(vj.split_joined(x.astype(np.float32) / 32768, sr)):
+        raw = out_dir / f"{i:04d}.raw.wav"
+        with wave.open(str(raw), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sr)
+            w.writeframes((part * 32768).clip(-32768, 32767).astype("<i2").tobytes())
+        q = out_dir / f"{i:04d}.wav"
+        r = sh(["ffmpeg", "-y", "-v", "error", "-i", str(raw), "-ar", "16000", "-ac", "1", str(q)])
+        if r.returncode:
+            raise RuntimeError(f"ffmpeg 16k for {wav.name} #{i}: {r.stderr.strip()}")
+        raw.unlink()
+        clips.append(q)
+    return clips
+
+
 def transcribe(seg_id, text):
-    """whisper transcript of audio/<id>.wav, cached per text hash so unchanged segments are not sent again."""
+    """whisper transcript of audio/<id>.wav, sentence by sentence (whisper on a whole long WAV skips sentences:
+    v2 2026-12-11, six segments reported "dropped text" that each sentence clip had in full).
+    Cached per text hash so unchanged segments are not sent again."""
     key = hashlib.sha1(text.encode()).hexdigest()[:10]
-    cache = CHECK / "asr" / f"{seg_id}.{key}.txt"
+    cache = CHECK / "asr" / f"{seg_id}.{key}.sent.txt"
     if cache.exists():
         return cache.read_text(encoding="utf-8")
     cache.parent.mkdir(parents=True, exist_ok=True)
-    wav16 = cache.with_suffix(".16k.wav")
-    r = sh(["ffmpeg", "-y", "-v", "error", "-i", str(ROOT / f"audio/{seg_id}.wav"), "-ar", "16000", "-ac", "1", str(wav16)])
-    if r.returncode:
-        raise RuntimeError(f"ffmpeg 16k for {seg_id}: {r.stderr.strip()}")
-    r = sh([sys.executable, str(WHISPER), "-nt", "-np", str(wav16)], cwd=WHISPER.parent)
-    wav16.unlink(missing_ok=True)
-    if r.returncode:
-        raise RuntimeError(f"whisper for {seg_id} exit {r.returncode}: {r.stderr.strip()[-300:]}")
-    cache.write_text(r.stdout, encoding="utf-8")
-    return r.stdout
+    with tempfile.TemporaryDirectory() as td:
+        clips = sentence_clips(ROOT / f"audio/{seg_id}.wav", Path(td))
+        r = sh([sys.executable, str(WHISPER), "-np", "-otxt", *map(str, clips)], cwd=WHISPER.parent)
+        if r.returncode:
+            raise RuntimeError(f"whisper for {seg_id} exit {r.returncode}: {r.stderr.strip()[-300:]}")
+        heard = " ".join(Path(f"{c}.txt").read_text(encoding="utf-8").strip() for c in clips if Path(f"{c}.txt").exists())
+    cache.write_text(heard, encoding="utf-8")
+    return heard
 
 
 def missing_runs(script_text, heard_text):
@@ -109,7 +134,12 @@ def check_speech(segs):
     return not fails, (f"dropped text in: {', '.join(fails)}" if fails else "no dropped text"), lines
 
 
-def check_picture():
+def quoted_text(segs):
+    """article sentences the script highlights on screen (scroll_text), lowercased"""
+    return " ".join(a.get("scroll_text", "") for s in segs for a in s.get("actions", [])).lower()
+
+
+def check_picture(segs):
     fr = CHECK / "frames"
     fr.mkdir(parents=True, exist_ok=True)
     for f in fr.glob("*.png"):
@@ -120,13 +150,14 @@ def check_picture():
     sh(["ffmpeg", "-y", "-v", "error", "-i", str(OUT), "-vf", "fps=1/30,scale=384:-1,tile=6x7:padding=3",
         "-frames:v", "1", str(CHECK / "frames.png")])
     hits = []
+    quoted = quoted_text(segs)  # v2 12-wallet: the article itself says "a security check such as Face ID"
     frames = sorted(fr.glob("*.png"))
     for f in frames:
         t = (int(f.stem[1:]) - 1) * 10
         txt = sh(["tesseract", str(f), "-", "-l", "pol+eng", "--psm", "3"]).stdout
         for name, rx in (("block page", BLOCK_RE), ("consent/cookies", CONSENT_RE)):
             m = rx.search(txt)
-            if m:
+            if m and m.group(0).lower() not in quoted:
                 hits.append(f"{t // 60}:{t % 60:02d} {name}: \"{m.group(0)}\"")
     return not hits, f"{len(frames)} frames OCR'd, {len(hits)} problems", hits
 
@@ -213,7 +244,7 @@ def main():
             add(2, "speech", check_speech(segs))
         except RuntimeError as e:
             add(2, "speech", (False, f"could not run: {e}"))
-    add(3, "picture", check_picture())
+    add(3, "picture", check_picture(segs))
     add(4, "loudness", check_loudness())
     add(5, "sources", check_sources(segs))
     add(6, "file", check_file(segs))
