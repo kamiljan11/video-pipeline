@@ -373,6 +373,8 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
     }
     if (a.goto && !blocked) {
       await page.goto(webUrl(a.goto), { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(e => console.error('goto', seg.id, e.message));
+      // sweep consent layers at once: a CMP can draw before networkidle and prep() (v2 15b: TrustArc on opb.org for ~2 s)
+      await page.evaluate(`setInterval(() => ${DECLUTTER}, 250)`).catch(() => {});
       await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
       const [gt, bt] = await pageText();
       if (looksBlocked(gt, bt)) console.error('BLOCKED-goto', seg.id, a.goto);
