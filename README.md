@@ -30,6 +30,8 @@ flowchart LR
 
 ## What it does
 
+**Which path a film follows** (podcast, Kamil's shorts, Kamil's longs, monthly AI news in `news/`, style clone, future AI-clone shorts), its palette and what it must never borrow from another path: [docs/PATHS.md](docs/PATHS.md). Read it before touching a film.
+
 | Stage | Script | Notes |
 |---|---|---|
 | Transcript | `chunked_whisper.py` | whisper.cpp large-v3 (q5), word timings; `transcribe.py` = faster-whisper fallback |

@@ -51,6 +51,12 @@ jobs:
         run: npm test
       - name: Python tests (no models, no recordings needed)
         run: .venv/bin/python -m unittest discover -s tests -v
+      - name: News path tests (news/, isolation from the rest of the repo, ADR-0050)
+        run: |
+          .venv/bin/pip install pytest==9.0.2
+          .venv/bin/python -m pytest -q news/tests
+          node --test news/tests/test_blocked.mjs
+          node news/tests/test_mark.mjs
       - name: "Text-behind tests (matte/, fake matting, no model needed)"
         run: .venv/bin/python -m unittest matte/test_behind.py -v
   secrets:

@@ -1,0 +1,28 @@
+"""Every place the news path reads or writes outside its own code (ADR-0050). One module, so a move is one edit.
+
+CODE     news/ in the repo this file runs from
+REPO     that repo (never another checkout: the root tools below must be the ones of this commit)
+EPISODE  the episode folder = the working directory, or NEWS_EPISODE
+DATA     ~/Dane/nowosci-ai, or NEWS_DATA: registry, notes and history shared by every episode
+"""
+import os
+from pathlib import Path
+
+CODE = Path(__file__).resolve().parent
+REPO = CODE.parent
+EPISODE = Path(os.environ.get("NEWS_EPISODE") or Path.cwd()).resolve()
+DATA = Path(os.environ.get("NEWS_DATA") or Path.home() / "Dane/nowosci-ai").expanduser()
+
+REGISTRY = DATA / "blocks.json"     # which blocks were used each month
+NOTES = DATA / "notes.jsonl"        # one notebook for every episode
+HISTORY = DATA / "history.json"     # stories already told (month_gate)
+COLLECT = DATA / "collect"          # candidates-YYYY-MM.json, candidates-pl-YYYY-MM.json
+EPISODES = DATA / "episodes"        # one folder per month (new_episode.sh)
+
+# root tools of THIS repo, run as separate programs only (never imported: test_isolation.py)
+WHISPER = REPO / "whisper_bin.py"
+MAKE_BEDS = REPO / "music/make_beds.py"
+
+# outside the repo
+AVATAR = Path(os.environ.get("NEWS_AVATAR") or Path.home() / "Dane/avatar-test").expanduser()  # VoxCPM voice clone
+HUMANIZER = Path.home() / ".claude/skills/humanizer/scripts/humanizer_check.py"

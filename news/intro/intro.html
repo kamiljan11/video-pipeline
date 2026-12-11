@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Intro</title>
+<!-- Live intro: nothing is on screen until the voice names it. record.mjs calls window.cue(name) at the moment
+     the narration reaches each element (hold.cues in script.json), so the plate is drawn once, while it is spoken. -->
+<style>
+  /* kamiljan theme (video-pipeline style/themes/kamiljan.json, from kamiljan.com) */
+  :root { --bg: #06101A; --surface: #0E1E2A; --acc: #22D3EE; --acc-dim: #0891B2; --rust: #E2735D; --paper: #FAFAF8; --mute: #B7C4CC; --line: #2A4757; }
+  @font-face { font-family: P; src: url("file:///home/kamil-jan/.local/share/fonts/poppins/Poppins-ExtraBold.ttf"); font-weight: 800; }
+  @font-face { font-family: M; src: url("file:///home/kamil-jan/.local/share/fonts/Montserrat-VF.ttf"); font-weight: 100 900; }
+  * { margin: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); font-family: M, sans-serif; color: var(--paper); }
+  .grid { position: absolute; inset: -200px; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+          background-size: 80px 80px; opacity: 0; transform: perspective(900px) rotateX(58deg) translateY(120px); transition: opacity 1.2s; }
+  .on .grid { opacity: .4; animation: drift 30s linear infinite; }
+  @keyframes drift { to { background-position: 0 1600px; } }
+  .glow { position: absolute; width: 1100px; height: 1100px; left: 50%; top: 34%; translate: -50% -50%; border-radius: 50%; opacity: 0; transition: opacity 1.2s;
+          background: radial-gradient(circle, rgba(34,211,238,.26), rgba(8,145,178,.08) 45%, transparent 70%); animation: pulse 4s ease-in-out infinite alternate; }
+  .on .glow { opacity: 1; }
+  @keyframes pulse { from { scale: .85; } to { scale: 1.08; } }
+  .scan { position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--acc), transparent); top: -10px; box-shadow: 0 0 24px var(--acc); }
+  .on .scan { animation: scan 1.6s ease-in-out forwards; }
+  @keyframes scan { to { top: 1090px; } }
+  .brand { position: absolute; top: 56px; left: 70px; font-weight: 700; font-size: 26px; letter-spacing: .08em; }
+  .brand i { display: inline-block; width: 14px; height: 14px; background: var(--acc); border-radius: 3px; margin-right: 14px; box-shadow: 0 0 18px var(--acc); }
+  .head { position: absolute; top: 150px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; transition: transform .8s cubic-bezier(.2,.8,.2,1); }
+  .kicker { font-weight: 600; letter-spacing: .5em; font-size: 24px; color: var(--acc); }
+  .title { font-family: P; font-size: 118px; line-height: 1; margin-top: 22px; display: flex; gap: 4px; height: 118px; }
+  .title span { opacity: 0; transform: translateY(40px); display: inline-block; }
+  .title.in span { animation: up .42s ease-out forwards; }
+  .title .ai { color: var(--acc); text-shadow: 0 0 40px rgba(34,211,238,.6); }
+  .month { margin-top: 26px; padding: 12px 32px; border: 2px solid var(--acc); border-radius: 999px; font-weight: 700; font-size: 32px; letter-spacing: .25em; background: rgba(34,211,238,.08); }
+  .rows { position: absolute; top: 560px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 26px; }
+  .row { display: flex; align-items: center; gap: 16px; }
+  .label { font-weight: 800; font-size: 22px; letter-spacing: .3em; color: var(--acc); width: 170px; text-align: right; margin-right: 8px; }
+  .label.pl { color: var(--rust); }
+  .chip { font-weight: 700; font-size: 24px; padding: 15px 24px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); white-space: nowrap; transition: background .3s, color .3s, box-shadow .3s, opacity .3s, transform .3s; }
+  .chip b { color: var(--acc); margin-right: 10px; } .chip.r b { color: var(--rust); }
+  .chip.more { border-style: dashed; color: var(--mute); }
+  .chip.now { background: var(--acc); color: var(--bg); box-shadow: 0 0 34px rgba(34,211,238,.55); transform: scale(1.07); }
+  .chip.now b { color: var(--bg); }
+  .chip.was { opacity: .55; }
+  .go .chip { opacity: 1; }
+  .go .rows { animation: punch .5s ease-out; }
+  @keyframes punch { 40% { scale: 1.04; } 100% { scale: 1; } }
+  /* everything waits for its cue */
+  .cue { opacity: 0; transform: translateY(26px); }
+  .cue.in { animation: up .45s ease-out forwards; }
+  .month.cue.in { animation: pop .5s cubic-bezier(.2,1.6,.4,1) forwards; }
+  @keyframes up { to { opacity: 1; transform: none; } }
+  @keyframes pop { from { opacity: 0; scale: .6; transform: none; } to { opacity: 1; scale: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="grid"></div><div class="glow"></div><div class="scan"></div>
+<div class="brand cue" data-cue="hello"><i></i>KAMIL JAN</div>
+<div class="head">
+  <div class="kicker cue" data-cue="title">PODSUMOWANIE MIESIĄCA</div>
+  <div class="title" id="title"></div>
+  <div class="month cue" data-cue="month">LISTOPAD 2026</div>
+</div>
+<div class="rows">
+  <div class="row">
+    <div class="label pl cue" data-cue="pl">POLSKA</div>
+    <div class="chip r cue" data-cue="c0"><b>§</b>Sąd: głos z AI to deepfake</div>
+    <div class="chip r cue" data-cue="c1"><b>⛨</b>Wojsko kupuje AI od Palantira</div>
+  </div>
+  <div class="row">
+    <div class="label cue" data-cue="world">ŚWIAT</div>
+    <div class="chip cue" data-cue="c2"><b>$</b>Anthropic: największe IPO w historii</div>
+    <div class="chip cue" data-cue="c3"><b>↯</b>Nvidia: szef odchodzi i wraca</div>
+  </div>
+  <div class="row">
+    <div class="chip cue" data-cue="c4"><b>!</b>FBI: agenci AI włamują się sami</div>
+    <div class="chip cue" data-cue="c5"><b>∑</b>Claude i hipoteza Riemanna</div>
+    <div class="chip more cue" data-cue="more"><b>+</b>nowe modele i dużo więcej</div>
+  </div>
+</div>
+<script>
+  // title letters (shown on cue "title"); "AI" in accent colour
+  const words = [['N','o','w','o','ś','c','i'], [' '], ['z','e'], [' '], ['ś','w','i','a','t','a'], [' '], ['AI']];
+  const t = document.getElementById('title'); let i = 0;
+  for (const w of words) for (const ch of w) {
+    const s = document.createElement('span'); s.textContent = ch === ' ' ? ' ' : ch;
+    if (ch === 'AI') s.className = 'ai';
+    s.style.animationDelay = (i++ * 0.035) + 's'; t.appendChild(s);
+  }
+  // cue(name): show the element(s) for this cue; a chip becomes the one being spoken about, earlier chips step back
+  window.cue = (name) => {
+    if (name === 'hello') document.body.classList.add('on');
+    if (name === 'title') t.classList.add('in');
+    if (name === 'go') {
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('now', 'was'));
+      document.body.classList.add('go');
+    }
+    const els = document.querySelectorAll(`[data-cue="${name}"]`);
+    if (els.length && els[0].classList.contains('chip')) {
+      document.querySelectorAll('.chip.now').forEach(c => { c.classList.remove('now'); c.classList.add('was'); });
+      els.forEach(e => e.classList.add('now'));
+    }
+    els.forEach(e => e.classList.add('in'));
+  };
+</script>
+</body>
+</html>

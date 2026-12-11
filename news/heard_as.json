@@ -1,0 +1,77 @@
+{
+ "_why": "How whisper writes a correct Polish pronunciation of foreign names. Written form (lowercase) -> transcripts that count as said right. Add a form only after the clip's length and rate check out; never for a real misreading.",
+ "claude": [
+  "clod",
+  "cloda",
+  "klod",
+  "kloda",
+  "klode",
+  "cloud",
+  "klot",
+  "klota"
+ ],
+ "anthropic": [
+  "antropic",
+  "antropik",
+  "anthropik"
+ ],
+ "openrouter": [
+  "open router",
+  "openrouter"
+ ],
+ "deepseek": [
+  "deepseek",
+  "deep seek",
+  "dipsik"
+ ],
+ "hydrogen": [
+  "hidrogen",
+  "hydrogen",
+  "hajdrogen"
+ ],
+ "carbon": [
+  "karbon"
+ ],
+ "carbona": [
+  "karbona"
+ ],
+ "fable": [
+  "fibel",
+  "fejbel",
+  "fable"
+ ],
+ "lean": [
+  "lin",
+  "lean"
+ ],
+ "gif": [
+  "gif",
+  "gifa"
+ ],
+ "youtube": [
+  "youtubie",
+  "youtube",
+  "jutub",
+  "jutubie"
+ ],
+ "alpöge": [
+  "alpege",
+  "alpoge",
+  "alpöge",
+  "alpege"
+ ],
+ "chatgpt": [
+  "chat gpt",
+  "czat gpt",
+  "chatgpt"
+ ],
+ "pko": [
+  "pkobp",
+  "pko bp"
+ ],
+ "speakleash": [
+  "spiklish",
+  "spiklisz",
+  "speakleash"
+ ]
+}
