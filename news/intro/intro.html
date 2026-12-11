@@ -83,7 +83,7 @@
   const words = [['N','o','w','o','ś','c','i'], [' '], ['z','e'], [' '], ['ś','w','i','a','t','a'], [' '], ['AI']];
   const t = document.getElementById('title'); let i = 0;
   for (const w of words) for (const ch of w) {
-    const s = document.createElement('span'); s.textContent = ch === ' ' ? ' ' : ch;
+    const s = document.createElement('span'); s.textContent = ch === ' ' ? '\u00a0' : ch;  // a plain space collapses to 0 px in an inline-block flex item
     if (ch === 'AI') s.className = 'ai';
     s.style.animationDelay = (i++ * 0.035) + 's'; t.appendChild(s);
   }
