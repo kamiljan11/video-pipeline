@@ -19,6 +19,18 @@ MAKE_BEDS = paths.MAKE_BEDS
 GAP_S = 0.5             # = build.sh GAP_S (pause between segments)
 OUTRO_TAIL_S = 20       # = record.mjs: the end plate stays 20 s after the last words
 PALETTE = {"name": "tech", "key": -2}   # a different one from the last films (video-pipeline music_ledger.json)
+# Kamil 2026-12-11: the bed sounded "duchowa" (the numpy synth, PALETTE above); a news show wants news music from the
+# strong engine. ACE-Step 1.5 (music/ace_bed.py, CPU, ~2.5x the bed length) with one news caption; the seed follows the
+# month, so every episode gets its own piece in the same style. The synth stays only as make_beds' ACE_FALLBACK.
+NEWS_MUSIC = {"name": "ace", "bpm": 112, "key": "A minor",
+              "caption": "modern TV news broadcast background music, driving electronic pulse, punchy synth bass, tight "
+                         "drums, ticking hi-hats, short brass stabs, confident and energetic, instrumental, no vocals"}
+
+
+def news_music(month):
+    """music_engine for the episode of month "YYYY-MM": the news caption, a seed of its own per month."""
+    y, m = (int(x) for x in month.split("-"))
+    return {**NEWS_MUSIC, "seed": y * 100 + m}
 CUE_SFX = {"hello": "swoosh", "title": "type", "month": "pop", "pl": "whoosh", "world": "whoosh",
            "more": "pop", "go": "impact"}  # chips c0..c5: "pop"
 GO_RISER_S = 0.9
@@ -57,6 +69,7 @@ def edl_for(script, meta, work):
     (work / "specs.json").write_text(json.dumps(specs, ensure_ascii=False, indent=1))
     edl = {"name": script.get("title", "nowosci-ai"), "segments": [{"id": "all", "in": 0, "out": total}],
            "overlays": overlays, "gfx_specs": str(work / "specs.json"), "sfx_style": "v2", "music_palette": PALETTE,
+           "music_engine": news_music(script["month"]),
            "music_seed": 11, "music_moods": [[0, "upbeat"], [round(intro_end, 2), "story"], [round(words_end, 2), "resolve"]]}
     levels = {"intro_end": round(intro_end, 3), "words_end": round(words_end, 3), "total": round(total, 3)}
     return edl, levels
