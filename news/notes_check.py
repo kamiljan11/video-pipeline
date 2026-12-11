@@ -116,7 +116,8 @@ def video_pass():
         if n is None or float(n) + 3 < need:
             short.append((s["id"], n, need))
     check("każdy segment ma obraz na całą długość (biały koniec v1)", not short, f"webm shorter than voice: {short}")
-    blocked = [k for k, v in meta.items() if v.get("blocked") and k not in ("00-haczyk", "17-koniec")]
+    ids = {s["id"] for s in sc["segments"]}  # meta.json may keep segments since dropped from the script
+    blocked = [k for k, v in meta.items() if k in ids and v.get("blocked") and k not in ("00-haczyk", "17-koniec")]
     check("pokazujemy ekrany, nie planszę (po nagraniu)", not blocked, f"segments shown as card: {blocked}")
     nocue = [k for k, v in meta.items() if k == "00-haczyk" and len(v.get("cues", [])) < 13]
     check("intro: wszystkie elementy dostały swój moment", not nocue, "meta 00-haczyk cues")
