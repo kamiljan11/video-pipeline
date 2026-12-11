@@ -269,7 +269,7 @@ class RecordTest(unittest.TestCase):
     def test_a_hung_recording_is_killed_with_its_browser(self):
         pid_file = Path(self.d.name, "child.pid")
         os.environ["FAKE_PID"] = str(pid_file)
-        sw.REC_TIMEOUT = 2
+        sw.REC_TIMEOUT = 8  # room for node to start and write the pid under load (2 s flaked once in pg-review)
         try:
             self.assertEqual(self.run_mode("hang"), 1)
         finally:
