@@ -1,7 +1,6 @@
 """Monthly news collector: aggregator feeds -> candidates -> Google News cross-check.
 A candidate counts as CONFIRMED when >=2 distinct reputable publishers cover it."""
 import html
-import json
 import re
 import sys
 import time
@@ -77,7 +76,7 @@ for c in cands:
     if rep:
         c["status"] = f"REPEAT {rep['month']} {rep['id']}"
 paths.COLLECT.mkdir(parents=True, exist_ok=True)
-(paths.COLLECT / f"candidates-{MONTH}.json").write_text(json.dumps(cands, ensure_ascii=False, indent=1), encoding="utf-8")
+paths.write_json(paths.COLLECT / f"candidates-{MONTH}.json", cands)
 for c in sorted(cands, key=lambda c: -len(c["publishers"])):
     print(f'{c["status"]:11} {len(c["publishers"])} | {c["aggregator"][:10]} | {c["title"][:80]} | {", ".join(list(c["publishers"])[:4])}')
 print(len(cands), "candidates;", sum(c["status"] == "CONFIRMED" for c in cands), "confirmed", file=sys.stderr)

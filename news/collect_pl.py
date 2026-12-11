@@ -2,7 +2,6 @@
 A candidate is CONFIRMED when >=2 distinct reputable Polish publishers cover the same story in the month."""
 import collections
 import html
-import json
 import re
 import sys
 import time
@@ -63,7 +62,7 @@ for c in cands:
     if rep:
         c["status"] = f"REPEAT {rep['month']} {rep['id']}"
 paths.COLLECT.mkdir(parents=True, exist_ok=True)
-(paths.COLLECT / f"candidates-pl-{MONTH}.json").write_text(json.dumps(cands, ensure_ascii=False, indent=1), encoding="utf-8")
+paths.write_json(paths.COLLECT / f"candidates-pl-{MONTH}.json", cands)
 for c in sorted(cands, key=lambda c: -len(c["publishers"])):
     print(f'{c["status"]:11} {len(c["publishers"])} | {c["date"]} | {c["source"][:16]:16} | {c["title"][:85]} | {", ".join(list(c["publishers"])[:3])}')
 print(len(cands), "candidates;", sum(c["status"] == "CONFIRMED" for c in cands), "confirmed", file=sys.stderr)

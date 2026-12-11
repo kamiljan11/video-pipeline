@@ -344,7 +344,8 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
       await page.evaluate(`setInterval(() => ${DECLUTTER}, 1000)`).catch(() => {});
     }
     if (!seg.plate && !seg.hold) await page.evaluate(CURSOR).catch(() => {});
-    await page.evaluate(overlayJs(seg, total, !blocked, tickStart)).catch(() => {});
+    // G2 reads record.err for 'missing': a segment without its card overlay must not pass the gates
+    await page.evaluate(overlayJs(seg, total, !blocked, tickStart)).catch(e => console.error('missing overlay', seg.id, e.message));
   };
   await prep();
   await page.mouse.move(760, 420);

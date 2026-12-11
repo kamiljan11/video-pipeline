@@ -181,7 +181,15 @@ def undecided(unplaced, notes, month):
 def read_notes(path=NOTES):
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    out = []
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            out.append(json.loads(line))
+        except json.JSONDecodeError as e:  # a torn append: name the line so it can be fixed by hand
+            raise SystemExit(f"{path}:{n}: not JSON ({e.msg}); fix or remove that line") from e
+    return out
 
 
 def _months_between(a, b):

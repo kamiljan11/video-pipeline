@@ -86,7 +86,7 @@ def main():
     notes = bl.read_notes(NOTES)
     OUT.mkdir(exist_ok=True)
     for name, rows in (("blocks", block_rows(reg, pool, episode)), ("pool", pool), ("episode", episode), ("notes", notes)):
-        (OUT / f"{name}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=0), encoding="utf-8")
+        paths.write_json(OUT / f"{name}.json", rows, indent=0)
         print(f"dash/{name}.json: {len(rows)} rows")
 
 

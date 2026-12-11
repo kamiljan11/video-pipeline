@@ -16,7 +16,8 @@ finish(){
   python3 "$CODE/watch.py" gate > watch_gate.log 2>&1 || stop "G6 watch: $(grep -E '^FAIL' watch_gate.log | head -20)"
   dest=~/Videos/Nowosci-AI-$(python3 -c "import json; print(json.load(open('script.json'))['month'])").mp4
   [ -f "$dest" ] && mv "$dest" "${dest%.mp4}.prev-$(date +%Y%m%d-%H%M%S).mp4"  # a second finish keeps the older cut
-  cp out/odcinek.mp4 "$dest" && touch READY
+  cp out/odcinek.mp4 "$dest" || stop "finish: copy to $dest failed (disk full? folder missing?)"
+  touch READY
   log "READY $dest (G6: film looked at, review.json matches this film)"
   exit 0
 }
