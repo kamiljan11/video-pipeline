@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { looksBlocked } from './blocked.mjs';
-import { webUrl, episodeFile } from './targets.mjs';
+import { webUrl, episodeFile, guardContext } from './targets.mjs';
 
 const [scriptPath, audioDir, videoDir] = process.argv.slice(2);
 const script = JSON.parse(fs.readFileSync(scriptPath, 'utf8'));
@@ -269,6 +269,7 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
     recordVideo: { dir: videoDir, size: { width: 1536, height: 864 } },
   });
   await ctx.route(/doubleclick\.net|googlesyndication\.com|adservice\.google|amazon-adsystem\.com|taboola\.com|outbrain\.com|adnxs\.com|criteo\.(com|net)|pubmatic\.com|rubiconproject\.com/, route => route.abort()).catch(() => {});
+  await guardContext(ctx);
   const t0 = Date.now();
   const page = await ctx.newPage();
   let blocked = false;
