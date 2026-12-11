@@ -93,6 +93,15 @@ export async function guardContext(ctx) {
     }
     return route.fallback();  // on to the ad filter registered before
   });
+  // WebSockets do not pass through ctx.route: same rule, own handler
+  await ctx.routeWebSocket(() => true, async (ws) => {
+    const u = new URL(ws.url());
+    if (!(await publicHost(u.hostname))) {
+      console.error('missing public host, blocked websocket', u.hostname);
+      return ws.close();
+    }
+    ws.connectToServer();
+  });
 }
 
 // a segment id becomes file names (audio/<id>.wav, video/<id>.webm): a plain slug only

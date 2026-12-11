@@ -13,7 +13,7 @@ const [outDir, ...urls] = process.argv.slice(2);
 fs.mkdirSync(outDir, { recursive: true });
 const browser = await launch();
 for (const [i, url] of urls.entries()) {
-  const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, locale: 'pl-PL' });
+  const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, locale: 'pl-PL', serviceWorkers: 'block' });
   await guardContext(ctx);
   const page = await ctx.newPage();
   let status = 0;

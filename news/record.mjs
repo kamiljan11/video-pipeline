@@ -270,6 +270,7 @@ for (const seg of script.segments.filter(s => !only || only.has(s.id))) {
     + (fs.existsSync(`${audioDir}/${seg.id}.timeline.json`) ? fs.readFileSync(`${audioDir}/${seg.id}.timeline.json`, 'utf8') : '')).digest('hex').slice(0, 12);
   if (changedOnly && meta[seg.id] && meta[seg.id].vhash === vhash && fs.existsSync(`${videoDir}/${seg.id}.webm`)) continue;
   const ctx = await browser.newContext({
+    serviceWorkers: 'block',  // a service worker's requests would bypass the host guard
     viewport: { width: 1536, height: 864 }, locale: 'pl-PL',
     recordVideo: { dir: videoDir, size: { width: 1536, height: 864 } },
   });
