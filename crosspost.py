@@ -62,11 +62,22 @@ def norm_url(u: str) -> str:
     return f"{p.scheme}://{p.netloc.lower()}{p.path.rstrip('/')}"
 
 
-def linkedin_items(queue: Path | None = None) -> list[dict]:
+def dead_reason(item: dict, now: datetime.datetime, attempts: dict) -> str | None:
+    """why a queued item will not go out by itself (it then does not count as the short's post); None = done, waiting or due.
+    The same states as linkedin.py run-due skips: stuck mid-publish, late past MAX_LATE_H, out of attempts."""
+    state = linkedin.item_state(item, now)
+    if state.startswith("stuck") or state == "late": return state
+    if state != "done" and attempts.get(item["spec"], 0) >= linkedin.MAX_ATTEMPTS: return "out of publish attempts"
+    return None
+
+
+def linkedin_items(queue: Path | None = None, now: datetime.datetime | None = None) -> list[dict]:
     """every LinkedIn queue item (waiting or done) with what the matrix needs; a spec that cannot be read is an item with
-    "error", so the check names it instead of calling the short missing"""
+    "error", so the check names it instead of calling the short missing; "dead" = the item will not publish by itself"""
     q = queue or linkedin.QUEUE
     if not q.is_file(): return []
+    now = now or datetime.datetime.now(datetime.UTC)
+    attempts = linkedin._attempts() if queue is None else {}  # a test queue has no attempts file
     out = []
     for n, line in enumerate(q.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip(): continue
@@ -83,6 +94,7 @@ def linkedin_items(queue: Path | None = None) -> list[dict]:
         if not isinstance(art, dict): art = {}
         text = f"{spec.get('first_comment', '')}\n{spec.get('text', '')}"
         out.append({"spec": str(p), "at": at, "kind": linkedin.kind(spec), "yt_ids": set(YT_ID.findall(text)),
+                    "dead": dead_reason(it, now, attempts),
                     "article_url": norm_url(art["url"]) if isinstance(art.get("url"), str) else None,
                     "thumbnail": (p.parent / linkedin.IMAGE).is_file()})
     return out
@@ -104,7 +116,9 @@ def short_problem(video_id: str, publish_at: datetime.datetime, items: list[dict
     why = []
     for i in vids:
         at = i["at"].astimezone(tz)
-        if r["linkedin_not_before_yt"] and i["at"] < publish_at:
+        if i.get("dead"):
+            why.append(f"{i['spec']} will not go out ({i['dead']}), see docs/RUNBOOK.md (LinkedIn queue)")
+        elif r["linkedin_not_before_yt"] and i["at"] < publish_at:
             why.append(f"{i['spec']} at {at:%Y-%m-%d %H:%M} is before YouTube (its link would not work yet)")
         elif at.date() != day.date():
             why.append(f"{i['spec']} at {at:%Y-%m-%d %H:%M} is not on {day:%Y-%m-%d}")
@@ -131,9 +145,9 @@ def _get(url: str, access: str | None = None, data: bytes | None = None) -> dict
         return json.load(r)
 
 
-def _access(token: Path = YT_TOKEN) -> str:
+def _access(token: Path | None = None) -> str:
     """a fresh access token from the upload token's refresh token; the file is never rewritten or printed"""
-    t = json.loads(token.read_text(encoding="utf-8"))
+    t = json.loads((token or YT_TOKEN).read_text(encoding="utf-8"))
     form = urllib.parse.urlencode({"client_id": t["client_id"], "client_secret": t["client_secret"],
                                    "refresh_token": t["refresh_token"], "grant_type": "refresh_token"}).encode()
     return _get(TOKEN_URI, data=form)["access_token"]

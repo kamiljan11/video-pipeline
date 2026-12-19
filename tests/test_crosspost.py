@@ -62,6 +62,18 @@ class Short(unittest.TestCase):
                 self.queued(self.spec(want.replace(" ", "_"), first_comment=f"https://youtu.be/{S01}", **extra), when)
                 self.assertIn(want, self.problem())
 
+    def test_a_stuck_or_late_post_does_not_count(self):
+        s = self.spec("s01", video="short.mp4", first_comment=f"https://youtu.be/{S01}")
+        self.queued(s, "2026-12-19 19:30")
+        (s.parent / "linkedin.published.json").write_text(json.dumps({"state": "unknown"}))
+        self.assertIn("will not go out (stuck unknown)", self.problem())
+        (s.parent / "linkedin.published.json").unlink()
+        late = cp.short_problem(S01, AT, cp.linkedin_items(self.queue, now=cp.instant("2026-12-20T12:00:00Z")))
+        self.assertIn("will not go out (late)", late or "")
+        (s.parent / "linkedin.published.json").write_text(json.dumps({"state": "published"}))
+        done = cp.short_problem(S01, AT, cp.linkedin_items(self.queue, now=cp.instant("2026-12-20T12:00:00Z")))
+        self.assertIsNone(done)  # published long ago is fine
+
     def test_an_unreadable_spec_is_named_not_hidden(self):
         self.queued(self.d / "gone" / "linkedin.json", "2026-12-19 19:30")
         self.assertIn("unreadable queue specs", self.problem())
@@ -107,6 +119,28 @@ class Channel(unittest.TestCase):
         self.assertEqual(n, 1); self.assertIn(S01, bad[0])
 
 
+class Failures(unittest.TestCase):
+    """the channel check at 08:00 with no network, a revoked token or no token file: exit 1 with a named error"""
+    def run_channel(self, **patch):
+        with mock.patch.object(cp, "linkedin_items", return_value=[]), mock.patch.multiple(cp, **patch), \
+                mock.patch("sys.stderr") as err:
+            code = cp.main(["channel"])
+        return code, "".join(c.args[0] for c in err.write.call_args_list)
+
+    def test_http_errors_and_a_missing_token_exit_1(self):
+        import email.message
+        import urllib.error
+        cases = {"HTTPError": urllib.error.HTTPError(cp.TOKEN_URI, 400, "invalid_grant", email.message.Message(), None),  # revoked refresh token
+                 "URLError": urllib.error.URLError("timed out"),
+                 "TimeoutError": TimeoutError("read timed out")}
+        for name, ex in cases.items():
+            with self.subTest(name):
+                code, err = self.run_channel(_get=mock.Mock(side_effect=ex))
+                self.assertEqual(code, 1); self.assertIn(f"FAILED crosspost channel: {name}", err)
+        code, err = self.run_channel(YT_TOKEN=Path("/nonexistent/token.json"))
+        self.assertEqual(code, 1); self.assertIn("FileNotFoundError", err)
+
+
 class Wiring(unittest.TestCase):
     def test_the_rule_is_data_and_matches_kamils_words(self):
         r = cp.rules()
@@ -116,7 +150,7 @@ class Wiring(unittest.TestCase):
     def test_the_timer_runs_the_channel_check(self):
         svc = (ROOT / "deploy" / "vp-crosspost-check.service").read_text()
         self.assertIn("crosspost.py channel", svc)
-        self.assertIn("OnFailure=vp-linkedin-failed.service", svc)
+        self.assertIn("OnFailure=vp-crosspost-failed.service", svc)
 
 
 if __name__ == "__main__":

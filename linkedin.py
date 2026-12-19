@@ -459,7 +459,8 @@ def media(spec_path: Path, spec: dict, rules: dict) -> Media:
 
 def _content(m: Media, urn: str, spec: dict | None = None) -> dict:
     if m.kind == "article":  # Posts API: no URL scraping; title, description and thumbnail (an image URN) are set here
-        a = (spec or {})["article"]
+        if not spec or not isinstance(spec.get("article"), dict): raise ValueError("an article post needs its spec with \"article\"")
+        a = spec["article"]
         return {"article": {"source": a["url"], "thumbnail": urn, "title": a["title"], **({"description": a["description"]} if a.get("description") else {})}}
     if m.kind == "image": return {"media": {"id": urn, **({"altText": m.title} if m.title else {})}}
     return {"media": {"id": urn, **({"title": m.title} if m.title else {})}}

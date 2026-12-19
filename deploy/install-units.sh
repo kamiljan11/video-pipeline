@@ -14,7 +14,7 @@ set -u
 D="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 U="${VP_UNIT_DIR:-$HOME/.config/systemd/user}"
 SC="${VP_SYSTEMCTL:-systemctl}"
-UNITS=(vp-linkedin-run-due.service vp-linkedin-run-due.timer vp-linkedin-failed.service vp-crosspost-check.service vp-crosspost-check.timer)
+UNITS=(vp-linkedin-run-due.service vp-linkedin-run-due.timer vp-linkedin-failed.service vp-crosspost-check.service vp-crosspost-check.timer vp-crosspost-failed.service)
 DROPINS=("vp-.service.d/10-heavy-slice.conf" "vp-.service.d/20-oom-victim.conf" "app-com.anthropic.Claude-.scope.d/95-oom-avoid.conf")
 
 check() {
