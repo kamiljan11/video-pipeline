@@ -819,8 +819,10 @@ python3 publish_check.py <out>                               # strona longa: pub
 
 - Short ↔ post: po identyfikatorze filmu w `first_comment` albo w tekście (`youtube.com/shorts/<id>`, `youtu.be/<id>`). Post musi
   być wideo, w tym samym dniu (Europe/Warsaw) i nie przed publikacją na YT (wcześniej link pokazuje „film niedostępny”).
-- Timer `deploy/vp-crosspost-check.{service,timer}` (8:00 i 13:00 Warszawa, przed slotem shortów 17:00): exit 1 = powiadomienie
-  (`vp-linkedin-failed`). Instaluje i włącza go `bash deploy/install-units.sh` (tylko czyta, nic nie publikuje).
+- Timer `deploy/vp-crosspost-check.{service,timer}` (8:00 i 13:00 Warszawa, przed slotem shortów 17:00): exit 1 (short bez posta albo
+  wyłączony timer kolejki `vp-linkedin-run-due`) lub exit 2 (sieć, token) = powiadomienie (`vp-crosspost-failed`). Instaluje i włącza go `bash deploy/install-units.sh` (tylko czyta, nic nie publikuje).
+- Kod egzekwuje z macierzy shorty (`crosspost.py`) i kartę artykułu (`publish_check.py`); posty i karuzele sprawdza
+  `publish_check.py` po swojemu (lista w `publish.json`), wiersze `youtube`/`linkedin` dla nich to opis, nie przełącznik.
 - Post-artykuł: spec z `"article": {"url", "title", "description"}` + `grafika.png` obok (miniatura, Images API); Posts API nie
   pobiera podglądu strony sam (`content.article`, docs 2026-12). Kod akceptacji obejmuje url, tytuł i opis karty.
 - Unikalny tekst: `queue add` odmawia, gdy >= 10 % 5-wyrazowych fraz posta (bez ostatniego akapitu, stałej stopki o pierwszym

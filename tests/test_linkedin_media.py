@@ -334,6 +334,16 @@ class QueueTest(Base):
         s08.write_text(json.dumps({**VID_SPEC, "text": own}), encoding="utf-8")
         self.add(s08, "2026-11-16 19:30")
 
+    def test_a_queued_spec_that_cannot_be_read_is_named_not_skipped(self):
+        rule_similar = {"ngram": 5, "max_share": 0.1}  # the shape of style/linkedin.json › similar
+        p2 = self.image_post("p2")
+        self.add(p2, "2026-11-16 17:30")
+        p2.write_text("{not json", encoding="utf-8")
+        got = linkedin.similar_posts(Path("/x/other.json"), TEXT + " inny", rule_similar)
+        self.assertTrue(any("cannot be read to compare" in g for g in got), got)
+        p2.unlink()  # gone = nothing to compare, not a problem
+        self.assertEqual(linkedin.similar_posts(Path("/x/other.json"), TEXT + " inny", rule_similar), [])
+
     def test_add_refuses_a_wrong_code_a_past_time_a_duplicate_and_a_bad_time(self):
         spec_path = self.image_post()
         with self.assertRaisesRegex(ValueError, "--approve"): self.add(spec_path, "2026-11-16 17:00", code="000000000000")

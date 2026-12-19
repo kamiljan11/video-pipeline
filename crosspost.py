@@ -4,8 +4,9 @@
     python3 crosspost.py short <video_id> <publishAt>   right after a short's YouTube upload: exit 1 until its LinkedIn
                                                         video post is in the queue (the same day, not before YouTube)
     python3 crosspost.py channel                        every short of the channel going public in the next days (or just
-                                                        gone public): exit 1 for each one without its LinkedIn post
-                                                        (systemd timer vp-crosspost-check, deploy/)
+                                                        gone public): exit 1 for each one without its LinkedIn post,
+                                                        or when the queue timer is off (systemd timer vp-crosspost-check)
+    exit 2 = the check could not run (no network, YouTube token, unreadable queue), not a verdict about a short
     python3 crosspost.py matrix                         the rule (style/crosspost.json)
 
 The rule (style/crosspost.json): YouTube gets the long, the shorts and the Posts tab (posts and carousels); LinkedIn gets
@@ -25,6 +26,7 @@ import datetime
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -39,6 +41,7 @@ RULES = ROOT / "style" / "crosspost.json"
 YT_ID = re.compile(r"(?:youtu\.be/|youtube\.com/(?:shorts/|watch\?v=|live/))([A-Za-z0-9_-]{11})")
 TOKEN_URI = "https://oauth2.googleapis.com/token"  # fixed: the refresh token and client secret go nowhere else
 YT_API = "https://www.googleapis.com/youtube/v3"
+QUEUE_TIMER = "vp-linkedin-run-due.timer"  # publishes the queue; off = queued posts stay unposted
 YT_TOKEN = Path(os.environ.get("VP_YT_TOKEN", "~/.config/youtube-upload/token.json")).expanduser()
 FIX = ("write <dir>/linkedin.json with \"video\": \"short.mp4\" (a copy of the uploaded file) and the short's link in "
        "\"first_comment\", then linkedin.py publish <spec> (dry run, code) and linkedin.py queue add <spec> --at "
@@ -71,13 +74,35 @@ def dead_reason(item: dict, now: datetime.datetime, attempts: dict) -> str | Non
     return None
 
 
+def queue_attempts(queue: Path) -> dict:
+    """{spec: publish attempts} from attempts.json next to this queue (the file linkedin.py run-due counts in)"""
+    f = queue.with_name("attempts.json")
+    try: return json.loads(f.read_text(encoding="utf-8"))
+    except FileNotFoundError: return {}
+    except ValueError as ex: raise ValueError(f"{f}: not JSON ({ex})") from ex
+
+
+def queue_timer_off(items: list[dict], now: datetime.datetime) -> str | None:
+    """posts that still wait need vp-linkedin-run-due.timer; off = they never go out, so the check names it (pg-review
+    2026-12-19 ops). None = running, or nothing waits"""
+    if not any(i.get("at") and i["at"] > now - datetime.timedelta(hours=linkedin.MAX_LATE_H) and not i.get("dead") for i in items):
+        return None
+    try:
+        up = subprocess.run([os.environ.get("VP_SYSTEMCTL", "systemctl"), "--user", "is-active", "--quiet", QUEUE_TIMER],
+                            timeout=30, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired) as ex:
+        return f"cannot ask systemd about {QUEUE_TIMER} ({type(ex).__name__}: {ex})"
+    return None if up else (f"{QUEUE_TIMER} is not active: queued LinkedIn posts will not go out. Fix: Kamil decides, "
+                            f"then bash deploy/install-units.sh --enable-timer")
+
+
 def linkedin_items(queue: Path | None = None, now: datetime.datetime | None = None) -> list[dict]:
     """every LinkedIn queue item (waiting or done) with what the matrix needs; a spec that cannot be read is an item with
     "error", so the check names it instead of calling the short missing; "dead" = the item will not publish by itself"""
     q = queue or linkedin.QUEUE
     if not q.is_file(): return []
     now = now or datetime.datetime.now(datetime.UTC)
-    attempts = linkedin._attempts() if queue is None else {}  # a test queue has no attempts file
+    attempts = queue_attempts(q)
     out = []
     for n, line in enumerate(q.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip(): continue
@@ -213,10 +238,11 @@ def main(argv: list[str]) -> int:
             return 1 if p else 0
         if "shorts" not in rule["linkedin"]: print("crosspost channel: shorts are not in the LinkedIn rule, nothing to check"); return 0
         bad, n = channel_problems(channel_videos(_access()), items, datetime.datetime.now(datetime.UTC), rule)
-    except (OSError, ValueError, KeyError, IndexError, urllib.error.URLError) as ex:  # no network, token, queue: named, exit 1
-        print(f"FAILED crosspost {argv[0]}: {type(ex).__name__}: {ex}", file=sys.stderr); return 1
+    except (OSError, ValueError, KeyError, IndexError, urllib.error.URLError) as ex:  # no network, token, queue: named, exit 2 (the check could not run)
+        print(f"FAILED crosspost {argv[0]}: {type(ex).__name__}: {ex}", file=sys.stderr); return 2
+    if off := queue_timer_off(items, datetime.datetime.now(datetime.UTC)): bad.append(off)
     for b in bad: print(f"FAIL crosspost: {b}")
-    print(f"crosspost channel: {n} short(s) in the window, {len(bad)} without a LinkedIn post: {'FAIL' if bad else 'OK'}")
+    print(f"crosspost channel: {n} short(s) in the window, {len(bad)} problem(s): {'FAIL' if bad else 'OK'}")
     return 1 if bad else 0
 
 

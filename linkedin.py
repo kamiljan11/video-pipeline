@@ -671,7 +671,9 @@ def similar_posts(spec_path: Path, text: str, rule: dict) -> list[str]:
         other = Path(it["spec"])
         if other == spec_path: continue
         try: theirs = json.loads(other.read_text(encoding="utf-8")).get("text", "")
-        except (OSError, ValueError, AttributeError): continue  # a missing old spec says nothing about this text
+        except FileNotFoundError: continue  # a missing old spec says nothing about this text
+        except (OSError, ValueError, AttributeError) as ex:  # unreadable: not compared = not proven unique, so named
+            out.append(f"{other} cannot be read to compare ({type(ex).__name__}: {ex}): fix or queue remove it"); continue
         shared = mine & shingles(story(theirs) if isinstance(theirs, str) else "", n)
         if len(shared) / len(mine) >= rule["max_share"]:
             out.append(f"{len(shared) / len(mine):.0%} of its {n}-word phrases are in {other} "

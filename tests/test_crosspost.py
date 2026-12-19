@@ -74,6 +74,23 @@ class Short(unittest.TestCase):
         done = cp.short_problem(S01, AT, cp.linkedin_items(self.queue, now=cp.instant("2026-12-20T12:00:00Z")))
         self.assertIsNone(done)  # published long ago is fine
 
+    def test_out_of_attempts_counts_on_every_path_to_the_queue(self):
+        s = self.spec("s01", video="short.mp4", first_comment=f"https://youtu.be/{S01}")
+        self.queued(s, "2026-12-19 19:30")
+        (self.d / "attempts.json").write_text(json.dumps({str(s): cp.linkedin.MAX_ATTEMPTS}))
+        self.assertIn("will not go out (out of publish attempts)", self.problem())  # explicit queue, like publish_check
+
+    def test_a_queue_timer_that_is_off_is_named(self):
+        s = self.spec("s01", video="short.mp4", first_comment=f"https://youtu.be/{S01}")
+        self.queued(s, "2026-12-19 19:30")
+        items = cp.linkedin_items(self.queue, now=NOW)
+        for code, want in ((0, None), (3, "is not active")):
+            with self.subTest(code=code), mock.patch.object(cp.subprocess, "run", return_value=mock.Mock(returncode=code)):
+                got = cp.queue_timer_off(items, NOW)
+                self.assertEqual(got, None) if want is None else self.assertIn(want, got or "")
+        with mock.patch.object(cp.subprocess, "run") as run:
+            self.assertIsNone(cp.queue_timer_off([], NOW)); run.assert_not_called()  # nothing waits: no question
+
     def test_an_unreadable_spec_is_named_not_hidden(self):
         self.queued(self.d / "gone" / "linkedin.json", "2026-12-19 19:30")
         self.assertIn("unreadable queue specs", self.problem())
@@ -120,14 +137,14 @@ class Channel(unittest.TestCase):
 
 
 class Failures(unittest.TestCase):
-    """the channel check at 08:00 with no network, a revoked token or no token file: exit 1 with a named error"""
+    """the channel check at 08:00 with no network, a revoked token or no token file: exit 2 (not a verdict) with a named error"""
     def run_channel(self, **patch):
         with mock.patch.object(cp, "linkedin_items", return_value=[]), mock.patch.multiple(cp, **patch), \
                 mock.patch("sys.stderr") as err:
             code = cp.main(["channel"])
         return code, "".join(c.args[0] for c in err.write.call_args_list)
 
-    def test_http_errors_and_a_missing_token_exit_1(self):
+    def test_http_errors_and_a_missing_token_exit_2(self):
         import email.message
         import urllib.error
         cases = {"HTTPError": urllib.error.HTTPError(cp.TOKEN_URI, 400, "invalid_grant", email.message.Message(), None),  # revoked refresh token
@@ -136,9 +153,9 @@ class Failures(unittest.TestCase):
         for name, ex in cases.items():
             with self.subTest(name):
                 code, err = self.run_channel(_get=mock.Mock(side_effect=ex))
-                self.assertEqual(code, 1); self.assertIn(f"FAILED crosspost channel: {name}", err)
+                self.assertEqual(code, 2); self.assertIn(f"FAILED crosspost channel: {name}", err)
         code, err = self.run_channel(YT_TOKEN=Path("/nonexistent/token.json"))
-        self.assertEqual(code, 1); self.assertIn("FileNotFoundError", err)
+        self.assertEqual(code, 2); self.assertIn("FileNotFoundError", err)
 
 
 class Wiring(unittest.TestCase):

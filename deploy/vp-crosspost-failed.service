@@ -5,4 +5,4 @@ Description=Crosspost: notify that a short has no LinkedIn post or the check fai
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/notify-send -u critical "Short bez posta na LinkedIn" "crosspost-check: exit 1. journalctl --user -u vp-crosspost-check -n 50 ; python3 crosspost.py channel"
+ExecStart=/usr/bin/notify-send -u critical "Crosspost: short bez posta albo kontrola nie ruszyła" "exit 1 = brak posta lub kolejka wyłączona, exit 2 = sieć/token. journalctl --user -u vp-crosspost-check -n 50 ; python3 crosspost.py channel"
