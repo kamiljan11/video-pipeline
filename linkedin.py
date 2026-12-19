@@ -4,7 +4,8 @@
 The media decides the kind of post:
   document  "carousel" in the spec        -> <dir>/linkedin.pdf (render) through the Documents API
   video     "video": "<path>.mp4"          -> that MP4 (relative to <dir>) through the Videos API (a short)
-  image     neither                        -> <dir>/grafika.png through the Images API (alt text: "alt_text" or grafika.txt)
+  article   "article": {"url", "title", ...} -> a link card (e.g. the film's blog post) with <dir>/grafika.png as its thumbnail
+  image     none of these                  -> <dir>/grafika.png through the Images API (alt text: "alt_text" or grafika.txt)
 
   python3 linkedin.py check   <dir>/linkedin.json            rules of style/linkedin.json, every problem named
   python3 linkedin.py render  <dir>/linkedin.json            -> <dir>/linkedin.pdf (document posts; gfx/carousel.mjs, Chrome)
@@ -82,13 +83,14 @@ def _lines(text: str) -> list[str]:
 
 
 CTA_VARIANTS = ("question", "ps")
-SPEC_KEYS = {"text", "hashtags", "first_comment", "carousel", "cta_variant", "video", "video_title", "alt_text"}
+SPEC_KEYS = {"text", "hashtags", "first_comment", "carousel", "cta_variant", "video", "video_title", "alt_text", "article"}
+ARTICLE_KEYS = {"url", "title", "description"}
 SLIDE_KEYS = {"type", "title", "sub", "body", "photo"}
 
 
 def kind(spec: dict) -> str:
-    """document (carousel PDF), video (an MP4, e.g. a short) or image (grafika.png next to the spec)"""
-    return "document" if "carousel" in spec else "video" if "video" in spec else "image"
+    """document (carousel PDF), video (an MP4, e.g. a short), article (link card with grafika.png as thumbnail) or image"""
+    return "document" if "carousel" in spec else "video" if "video" in spec else "article" if "article" in spec else "image"
 
 
 def _rules_for(spec: dict, rules: dict) -> tuple[dict, set[str]]:
@@ -117,16 +119,31 @@ def warnings(spec: dict, rules: dict) -> list[str]:
 
 def _check_media_keys(spec: dict, k: str, rules: dict) -> list[str]:
     out = []
-    if k == "document" and "video" in spec: out.append('"carousel" and "video" together: one post has one media')
+    if len(both := [f'"{x}"' for x in ("carousel", "video", "article") if x in spec]) > 1: out.append(f"{' and '.join(both)} together: one post has one media")
     if k != "video" and "video_title" in spec: out.append('"video_title" only goes with "video"')
     if k != "image" and "alt_text" in spec: out.append('"alt_text" only goes with an image post (no "carousel", no "video")')
     if k == "video":
         v, t = spec["video"], spec.get("video_title", "")
         if not isinstance(v, str) or not v.lower().endswith(".mp4"): out.append('"video": the path of an .mp4 file (relative to the spec folder)')
         if not isinstance(t, str) or len(t) > rules["video"]["title_max"]: out.append(f'"video_title": a text of at most {rules["video"]["title_max"]} characters')
+    if k == "article": out += _check_article(spec["article"], rules["article"])
     if k == "image" and "alt_text" in spec:
         a = spec["alt_text"]
         if not isinstance(a, str) or not 0 < len(a) <= rules["image"]["alt_max"]: out.append(f'"alt_text": a text of 1-{rules["image"]["alt_max"]} characters')
+    return out
+
+
+def _check_article(a: object, lim: dict) -> list[str]:
+    """the link card: an https url, a title, an optional description; the thumbnail is grafika.png (checked in media())"""
+    if not isinstance(a, dict): return ['"article" must be an object with "url", "title" and optionally "description"']
+    out = [f'"article": unknown key "{k}" (known: {", ".join(sorted(ARTICLE_KEYS))})' for k in sorted(set(a) - ARTICLE_KEYS)]
+    if not isinstance(a.get("url"), str) or not a["url"].startswith("https://"): out.append('"article.url": the https address of the article')
+    t = a.get("title")
+    if not isinstance(t, str) or not 0 < len(t.strip()) <= lim["title_max"]: out.append(f'"article.title": a text of 1-{lim["title_max"]} characters')
+    d = a.get("description", "")
+    if not isinstance(d, str) or len(d) > lim["description_max"]: out.append(f'"article.description": a text of at most {lim["description_max"]} characters')
+    for name, v in (("title", t), ("description", d)):
+        if isinstance(v, str) and DASH.search(v): out.append(f'"article.{name}" has an en/em dash: use a comma, a colon or a full stop')
     return out
 
 
@@ -387,8 +404,8 @@ def _upload_video(access: str, person: str, blob: bytes, wait_s: float, step_s: 
     return video
 
 
-UPLOAD = {"document": _upload_document, "image": _upload_image, "video": _upload_video}
-WAIT_S = {"document": 120, "image": 0, "video": 900}  # how long LinkedIn may take to process the upload
+UPLOAD = {"document": _upload_document, "image": _upload_image, "video": _upload_video, "article": _upload_image}
+WAIT_S = {"document": 120, "image": 0, "video": 900, "article": 0}  # how long LinkedIn may take to process the upload
 BLIND_S = 180  # video status not readable with this token: wait this long before the post (a 30-90 s short transcodes in about a minute)
 
 
@@ -415,13 +432,16 @@ def media(spec_path: Path, spec: dict, rules: dict) -> Media:
         blob = pdf.read_bytes()
         if (n := _pdf_pages(blob)) != len(spec["carousel"]["slides"]): raise ValueError(f"{pdf}: {n} pages, the spec has {len(spec['carousel']['slides'])} slides")
         return Media(k, pdf, blob, spec["carousel"]["title"], f"PDF {pdf.name} {n} pages")
-    if k == "image":
+    if k in ("image", "article"):
         img = folder / IMAGE
-        if not img.is_file(): raise ValueError(f"{img} missing: an image post needs {IMAGE} next to the spec")
+        if not img.is_file(): raise ValueError(f"{img} missing: an {k} post needs {IMAGE} next to the spec" + (" (the thumbnail)" if k == "article" else ""))
         blob = img.read_bytes()
         if not (blob[:8] == b"\x89PNG\r\n\x1a\n" or blob[:3] == b"\xff\xd8\xff" or blob[:4] == b"GIF8"): raise ValueError(f"{img}: not a PNG, JPEG or GIF")
         size = _image_size(blob)
         if size and size[0] * size[1] >= rules["image"]["max_pixels"]: raise ValueError(f"{img}: {size[0]}x{size[1]} pixels, LinkedIn takes fewer than {rules['image']['max_pixels']}")
+        if k == "article":
+            a = spec["article"]
+            return Media(k, img, blob, a["title"], f"article {a['url']}, thumbnail {img.name}" + (f" {size[0]}x{size[1]}" if size else "") + f", {len(blob) // 1024} KB")
         alt = spec.get("alt_text") or ((folder / ALT).read_text(encoding="utf-8").strip() if (folder / ALT).is_file() else "")
         if len(alt) > rules["image"]["alt_max"]: raise ValueError(f"{folder / ALT}: alt text {len(alt)} characters, at most {rules['image']['alt_max']}")
         return Media(k, img, blob, alt, f"image {img.name}" + (f" {size[0]}x{size[1]}" if size else "") + f", {len(blob) // 1024} KB")
@@ -437,9 +457,20 @@ def media(spec_path: Path, spec: dict, rules: dict) -> Media:
     return Media(k, vid, blob, spec.get("video_title", ""), f"video {vid}, {n / 1e6:.1f} MB")  # the full path: Kamil sees which file
 
 
-def _content(m: Media, urn: str) -> dict:
+def _content(m: Media, urn: str, spec: dict | None = None) -> dict:
+    if m.kind == "article":  # Posts API: no URL scraping; title, description and thumbnail (an image URN) are set here
+        if not spec or not isinstance(spec.get("article"), dict): raise ValueError("an article post needs its spec with \"article\"")
+        a = spec["article"]
+        return {"article": {"source": a["url"], "thumbnail": urn, "title": a["title"], **({"description": a["description"]} if a.get("description") else {})}}
     if m.kind == "image": return {"media": {"id": urn, **({"altText": m.title} if m.title else {})}}
     return {"media": {"id": urn, **({"title": m.title} if m.title else {})}}
+
+
+def media_title(spec: dict, m: Media) -> str:
+    """what the approval code covers besides text, comment and bytes: for an article the whole card (url, title, description)"""
+    if m.kind != "article": return m.title
+    a = spec["article"]
+    return "\n".join((a["url"], a["title"], a.get("description", "")))
 
 
 def approval(spec: dict, blob: bytes, title: str | None = None) -> str:
@@ -480,7 +511,7 @@ def prepare(spec_path: Path) -> tuple[dict, Media, str]:
     if done.exists(): raise ValueError(_taken(done))
     if (prev := _seen_by(commentary(spec))): raise ValueError(f"this post text was already published from {prev}; check {PROFILE}")
     m = media(spec_path, spec, rules)
-    return spec, m, approval(spec, m.blob, m.title)
+    return spec, m, approval(spec, m.blob, media_title(spec, m))
 
 
 def publish(spec_path: Path, really: bool, approve: str | None = None, wait_s: float | None = None, step_s: float = 3,
@@ -496,8 +527,9 @@ def publish(spec_path: Path, really: bool, approve: str | None = None, wait_s: f
     print(f"post ({m.kind}): {len(text)} characters, {m.about}")
     if not really:
         warn = warnings(spec, load(spec_path)[1])  # heuristics that do not stop this kind of post
-        label = {"document": "document title", "image": "image alt text", "video": "video title"}[m.kind]
-        print(f"DRY RUN, nothing sent.\n---\n{text}\n--- {label} ---\n{m.title}\n"
+        warn += [f"queue add will refuse it: {w}" for w in similar_posts(spec_path.resolve(), spec["text"], load(spec_path)[1]["similar"])]
+        label = {"document": "document title", "image": "image alt text", "video": "video title", "article": "article card (url, title, description)"}[m.kind]
+        print(f"DRY RUN, nothing sent.\n---\n{text}\n--- {label} ---\n{media_title(spec, m)}\n"
               f"--- first comment ---\n{spec['first_comment']}\n---\n"
               + "".join(f"WARNING (heuristic, Kamil decides): {w}\n" for w in warn)
               + f"approval code: {code}  (after Kamil's OK: linkedin.py publish {spec_path} --publish --approve {code})")
@@ -514,18 +546,18 @@ def publish(spec_path: Path, really: bool, approve: str | None = None, wait_s: f
     try:
         rec.update(media=media_urn, at=_now())
         if m.kind == "document": rec["document"] = media_urn  # the field name records written before ADR-0027 use
-        _post_and_record(access, done, rec, m, person, text, media_urn)
+        _post_and_record(access, done, rec, m, person, text, media_urn, spec)
     finally:
         _HOLD["on"] = False
         if _HOLD.pop("pending", None): raise SystemExit(128 + signal.SIGTERM)  # the stop that waited, now that the record is saved
     return _comment(access, person, done, rec)
 
 
-def _post_and_record(access: str, done: Path, rec: dict, m: Media, person: str, text: str, media_urn: str) -> None:
+def _post_and_record(access: str, done: Path, rec: dict, m: Media, person: str, text: str, media_urn: str, spec: dict | None = None) -> None:
     post_urn = _post(access, done, rec, {
         "author": person, "commentary": text, "visibility": "PUBLIC",
         "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [], "thirdPartyDistributionChannels": []},
-        "content": _content(m, media_urn), "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False})
+        "content": _content(m, media_urn, spec), "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False})
     rec.update(state="published", post=post_urn, url=f"https://www.linkedin.com/feed/update/{post_urn}/", comment=None)
     print(f"post: 201 {rec['url']}")  # before the save: if the disk write fails, the post id is still on screen
     try:
@@ -601,10 +633,11 @@ def queue_add(spec_path: Path, when: str, approve: str | None, now: datetime.dat
     spec_path = spec_path.resolve()
     at, now = parse_when(when), now or datetime.datetime.now(WARSAW)
     if at <= now: raise ValueError(f"{at.isoformat(timespec='minutes')} is not in the future: publish it now with linkedin.py publish")
-    _, _, code = prepare(spec_path)
+    spec, _, code = prepare(spec_path)
     if approve != code:
         raise ValueError("queue add needs --approve <code> from the dry run Kamil approved; the text, title, comment or media "
                          "changed since then, or no code was given")
+    if same := similar_posts(spec_path, spec["text"], load(spec_path)[1]["similar"]): raise ValueError("; ".join(same))
     item = {"when": at.isoformat(timespec="minutes"), "spec": str(spec_path), "approve": code, "added": _now()}
     with _Locked("queue.lock"):
         if any(it["spec"] == str(spec_path) for it in read_queue()):
@@ -612,6 +645,40 @@ def queue_add(spec_path: Path, when: str, approve: str | None, now: datetime.dat
         _write_queue([*read_queue(), item])
     print(f"queued {spec_path} at {at.astimezone(WARSAW):%Y-%m-%d %H:%M} Europe/Warsaw (approval {code})")
     return item
+
+
+def shingles(text: str, n: int) -> set[str]:
+    words = re.findall(r"\w+", text.lower())
+    return {" ".join(words[i:i + n]) for i in range(len(words) - n + 1)}
+
+
+def story(text: str) -> str:
+    """the text without its last paragraph: the closing line ("Cały film ... w pierwszym komentarzu") is the same in every
+    post by the style (style/LINKEDIN.md), so it says nothing about a retold story"""
+    paras = [x for x in re.split(r"\n\s*\n", text.strip()) if x.strip()]
+    return "\n\n".join(paras[:-1]) if len(paras) > 1 else text
+
+
+def similar_posts(spec_path: Path, text: str, rule: dict) -> list[str]:
+    """queued posts (waiting or done) that repeat this text: the share of its n-word phrases (closing line left out) found
+    in each, at or over rule["max_share"]. Kamil 2026-12-19: every post its own text; a short and a post of the same film
+    told the same story in the same words (video2 2026-12: 14-30 % of the phrases), the exact-text check (SEEN) did not see it"""
+    n = rule["ngram"]
+    mine = shingles(story(text), n)
+    if not mine: return []
+    out = []
+    for it in read_queue():
+        other = Path(it["spec"])
+        if other == spec_path: continue
+        try: theirs = json.loads(other.read_text(encoding="utf-8")).get("text", "")
+        except FileNotFoundError: continue  # a missing old spec says nothing about this text
+        except (OSError, ValueError, AttributeError) as ex:  # unreadable: not compared = not proven unique, so named
+            out.append(f"{other} cannot be read to compare ({type(ex).__name__}: {ex}): fix or queue remove it"); continue
+        shared = mine & shingles(story(theirs) if isinstance(theirs, str) else "", n)
+        if len(shared) / len(mine) >= rule["max_share"]:
+            out.append(f"{len(shared) / len(mine):.0%} of its {n}-word phrases are in {other} "
+                       f"(e.g. „{min(shared)}”), at most {rule['max_share']:.0%}: write it in other words")
+    return out
 
 
 def _write_queue(items: list[dict]) -> None:

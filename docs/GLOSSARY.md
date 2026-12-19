@@ -219,3 +219,7 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | G1-G6 (Nowości) | bramki odcinka Nowości (`news/gates.sh`): głos, nagrania, opis, notatki, kompletność, obejrzenie filmu. Nie mylić z bramkami `film_check` |
 | `NEWS_DATA` / `NEWS_EPISODE` / `NEWS_AVATAR` | zmienne ścieżki 4: dane poza repo, folder odcinka, klon głosu (`news/paths.py`) |
 | `CODE_VERSION` | plik w folderze odcinka Nowości: commit, z którego odcinek powstał |
+| crosspost | reguła: co idzie na YouTube, co na LinkedIn (`style/crosspost.json`); każdy short z YouTube ma post wideo na LinkedIn w tym samym dniu, po YouTube (`crosspost.py`, ADR-0027 aneks 2026-12-19) |
+| post wideo (LinkedIn) | post z plikiem shorta (`"video"` w `linkedin.json`), link do shorta i longa w pierwszym komentarzu |
+| karta artykułu (LinkedIn) | post `article`: link do artykułu na blogu z miniaturą (`grafika.png`), tytułem i opisem; inaczej niż „artykuł” na blogu |
+| podobieństwo postów | udział wspólnych 5-wyrazowych fraz z innym postem kolejki, bez ostatniego akapitu (stopki); od 10 % `queue add` odmawia (`style/linkedin.json` › `similar`) |

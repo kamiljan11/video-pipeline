@@ -1,0 +1,8 @@
+# OnFailure= of vp-crosspost-check.service: a desktop notification, so a YouTube short without its LinkedIn post (or a check
+# that could not run: network, YouTube token) is seen without reading the journal. What to do: docs/RUNBOOK.md (Crosspost).
+[Unit]
+Description=Crosspost: notify that a short has no LinkedIn post or the check failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/notify-send -u critical "Crosspost: short bez posta albo kontrola nie ruszyła" "exit 1 = brak posta lub kolejka wyłączona, exit 2 = sieć/token. journalctl --user -u vp-crosspost-check -n 50 ; python3 crosspost.py channel"

@@ -23,6 +23,22 @@ Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan 
 | Pierwszy komentarz nie wyszedł (exit 1, `FAILED`/`UNKNOWN`) | `python3 linkedin.py comment <spec>` (przy `UNKNOWN` najpierw sprawdź pod postem, potem `--checked`) |
 | Repo przeniesione / po merge | popraw ścieżkę w `deploy/vp-linkedin-run-due.service` (`WorkingDirectory`, `ExecStart`, `ConditionPathExists`), potem `bash deploy/install-units.sh` |
 
+## Crosspost: każdy short z YouTube ma post na LinkedIn (`crosspost.py`, ADR-0027 aneks 2026-12-19)
+
+Reguła jest danymi: `style/crosspost.json` (co idzie na YouTube, co na LinkedIn). Timer `vp-crosspost-check.timer` (08:00 i 13:00) tylko czyta: kanał przez YouTube Data API (token `~/.config/youtube-upload/token.json`) i kolejkę LinkedIn. Nic nie publikuje.
+
+| sytuacja | co zrobić |
+|---|---|
+| Powiadomienie „Crosspost: short bez posta albo kontrola nie ruszyła” | `journalctl --user -u vp-crosspost-check -n 50` albo od ręki `python3 crosspost.py channel`; każdy wiersz `FAIL crosspost: short <id> ...` mówi, czego brakuje |
+| `no LinkedIn post links it` | short nie ma posta: `<dir>/linkedin.json` z `"video": "short.mp4"`, tekst wg `style/LINKEDIN.md` (inny niż posty filmu, bramka podobieństwa), pierwszy komentarz z linkiem do longa i `youtube.com/shorts/<id>`; `linkedin.py publish <dir>/linkedin.json` (dry run), `queue add --at` w dniu publikacji na YouTube, po niej |
+| `is before YouTube` / `is not on <dzień>` | `queue remove <spec>`, potem `queue add` na ten sam dzień co YouTube, po godzinie publikacji |
+| `will not go out (stuck …/late/out of publish attempts)` | post jest w kolejce, ale sam nie wyjdzie: najpierw wiersz z tabeli LinkedIn wyżej dla tego stanu, potem `python3 crosspost.py channel` jeszcze raz |
+| `vp-linkedin-run-due.timer is not active` | posty z kolejki nie wyjdą: włączenie timera = decyzja Kamila, potem `bash deploy/install-units.sh --enable-timer` |
+| exit 2, `FAILED crosspost channel: HTTPError … invalid_grant` | token YouTube cofnięty lub wygasł: ponowna autoryzacja uploadu YouTube (ten sam token co upload), potem `python3 crosspost.py channel` |
+| `FAILED crosspost channel: URLError` / `TimeoutError` | brak sieci; następny przebieg (13:00 lub jutro 08:00) sprawdzi znowu, od ręki `python3 crosspost.py channel` |
+| Jeden short przed uploadem | `python3 crosspost.py short <id> <publishAt>` (exit 1 = brak posta); `publish_check.py` robi to dla `"shorts"` w `publish.json` |
+| Timer nie chodzi | `bash deploy/install-units.sh` (włącza go zawsze, bo tylko czyta); test: `bash deploy/install-units.sh --check` |
+
 ## Nagranie na wejściu: `ingest_check.py` (2026-12-09)
 
 Każdy film (run_v4.sh i run_short.sh) zaczyna od `ingest_check.py gate`: zdublowane klatki w ruchu < 20, jest dźwięk; skan raz na treść pliku (`~/.cache/vp-ingest/`).

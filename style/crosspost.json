@@ -1,0 +1,18 @@
+{
+  "_source": "Kamil 2026-12-19: 'na yt ida shorty longi i posty (karuzele i zwykle posty), na linkedin ida posty karuzele i shorty i artykuly z thumbnailami'. Kamil 2026-11-15 (ADR-0027): 'jak planujesz shorty na yt to planuj je na linkedin'. Read by crosspost.py and publish_check.py; a change of the rule is a change of this file, not of the code",
+  "youtube": ["long", "shorts", "posts", "carousels"],
+  "linkedin": ["posts", "carousels", "shorts", "article"],
+  "short": {
+    "max_s": 180,
+    "_max_s": "YouTube counts a vertical video up to 3 min as a short (2024-10); longer = a long, not checked here",
+    "linkedin_not_before_yt": true,
+    "_linkedin_not_before_yt": "the LinkedIn post links the short: before the YouTube publishAt the link shows 'video unavailable'",
+    "same_day_tz": "Europe/Warsaw",
+    "_same_day_tz": "the LinkedIn post goes out on the day the short goes public on YouTube, Kamil's wall clock"
+  },
+  "channel": {
+    "ahead_days": 21,
+    "back_days": 2,
+    "_window": "crosspost.py channel looks at shorts going public in the next 21 days and those that went public in the last 2"
+  }
+}

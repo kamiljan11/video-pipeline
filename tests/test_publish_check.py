@@ -18,12 +18,22 @@ class PublishCheck(unittest.TestCase):
         self.p1 = self.d / "posty" / "p1" / "linkedin.json"; self.p1.parent.mkdir(parents=True); self.p1.write_text("{}")
         self.p2 = self.d / "posty" / "p2" / "linkedin.json"; self.p2.parent.mkdir(parents=True); self.p2.write_text("{}")
         (self.p2.parent / "linkedin.published.json").write_text(json.dumps({"state": "published", "at": "2026-12-09T07:31Z"}))
+        # the crosspost rule (style/crosspost.json): a short on YouTube has its LinkedIn video post, the blog its article card
+        self.s1 = self.d / "shorts" / "s01" / "linkedin.json"; self.s1.parent.mkdir(parents=True)
+        self.s1.write_text(json.dumps({"text": "t", "video": "short.mp4", "first_comment": "Short: https://youtube.com/shorts/DRqKcY0JsOk"}))
+        self.art = self.d / "artykul" / "linkedin.json"; self.art.parent.mkdir(parents=True)
+        self.art.write_text(json.dumps({"text": "t", "article": {"url": "https://kamiljan.com/blog/x/", "title": "x"}}))
+        (self.art.parent / "grafika.png").write_bytes(b"png")
         self.queue = self.d / "queue.jsonl"
-        self.queue.write_text(json.dumps({"when": "2026-12-10T08:30+01:00", "spec": str(self.p1), "approve": "x"}) + "\n")
+        self.queue.write_text("".join(json.dumps(x) + "\n" for x in (
+            {"when": "2026-12-10T08:30+01:00", "spec": str(self.p1), "approve": "x"},
+            {"when": "2026-12-19T19:30+01:00", "spec": str(self.s1), "approve": "x"},
+            {"when": "2026-12-11T08:30+01:00", "spec": str(self.art), "approve": "x"})))
         self.pub = {"youtube": {"video_id": "Y9b6oxJnbE0"}, "ab_test": {"pairs": 3, "proof": "publish/ab.png"},
                     "yt_posts": [{"id": "p1", "at": "2026-12-10T07:30Z", "linkedin": str(self.p1)},
                                  {"id": "p2", "at": "2026-12-09T07:30Z", "linkedin": str(self.p2)}],
                     "linkedin": [str(self.p1), str(self.p2)],
+                    "shorts": [{"video_id": "DRqKcY0JsOk", "publish_at": "2026-12-19T16:00:00Z"}],
                     "blog": {"url": "https://kamiljan.com/blog/x", "http": 200, "checked_at": "2026-12-09T20:10Z"}}
 
     def check(self):
@@ -61,13 +71,24 @@ class PublishCheck(unittest.TestCase):
         self.pub["ab_test"]["pairs"] = 3
         with self.queue.open("a") as f: f.write("{broken\n")
         bad = self.check()
-        self.assertTrue(any("queue.jsonl:2 is not JSON" in b for b in bad), bad)
+        self.assertTrue(any("queue.jsonl:4 is not JSON" in b for b in bad), bad)
 
     def test_a_relative_or_linked_spec_path_is_the_same_post(self):
         link = self.d / "posty_link"; link.symlink_to(self.d / "posty")
         self.pub["linkedin"][0] = str(link / "p1" / "linkedin.json")
         self.pub["yt_posts"][0]["linkedin"] = str(link / "p1" / "linkedin.json")
         self.assertEqual(self.check(), [])
+
+    def test_a_short_or_the_article_missing_on_linkedin_is_named(self):
+        """2026-12-19: 11 shorts of "Ile kosztuje AI" on YouTube, none on LinkedIn; the blog had no article card either"""
+        self.pub["shorts"].append({"video_id": "uUNguA8vjIc", "publish_at": "2026-12-20T16:00:00Z"})
+        self.pub["blog"]["url"] = "https://kamiljan.com/blog/y"
+        bad = "\n".join(self.check())
+        self.assertIn("short uUNguA8vjIc", bad)
+        self.assertNotIn("DRqKcY0JsOk", bad)
+        self.assertIn("article https://kamiljan.com/blog/y: no LinkedIn article post", bad)
+        self.pub["shorts"] = []
+        self.assertTrue(any("shorts: none listed" in b for b in self.check()))
 
     def test_a_post_without_its_linkedin_pair(self):
         self.pub["yt_posts"][0]["linkedin"] = ""

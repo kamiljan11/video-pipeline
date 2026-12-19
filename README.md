@@ -806,6 +806,30 @@ python3 linkedin.py run-due --publish                                         # 
   odblokowanie `late`/`stuck`: [docs/RUNBOOK.md](docs/RUNBOOK.md); terminy: [docs/GLOSSARY.md](docs/GLOSSARY.md). Pozycja z
   `MAX_ATTEMPTS` (3) nieudanymi próbami nie jest ponawiana. Ścieżka checkoutu w `.service` (`%h/Dane/video-pipeline`) zmienia się, gdy repo się przeniesie.
 
+### Co gdzie idzie: YouTube i LinkedIn (`crosspost.py`, `style/crosspost.json`)
+
+Kamil 2026-12-19: na YouTube long, shorty i zakładka Posty (posty i karuzele); na LinkedIn posty, karuzele, shorty (post wideo)
+i artykuł z miniaturą (blog jako karta linku). Reguła to dane w `style/crosspost.json`; sprawdzają ją dwa miejsca:
+
+```bash
+python3 crosspost.py short <video_id> 2026-12-19T16:00:00Z   # zaraz po uploadzie shorta: exit 1, dopóki jego post wideo nie stoi w kolejce
+python3 crosspost.py channel                                 # kanał YT (Data API, tylko odczyt): shorty publiczne za <= 21 dni / sprzed <= 2 dni
+python3 publish_check.py <out>                               # strona longa: publish.json › shorts + karta artykułu bloga
+```
+
+- Short ↔ post: po identyfikatorze filmu w `first_comment` albo w tekście (`youtube.com/shorts/<id>`, `youtu.be/<id>`). Post musi
+  być wideo, w tym samym dniu (Europe/Warsaw) i nie przed publikacją na YT (wcześniej link pokazuje „film niedostępny”).
+- Timer `deploy/vp-crosspost-check.{service,timer}` (8:00 i 13:00 Warszawa, przed slotem shortów 17:00): exit 1 (short bez posta albo
+  wyłączony timer kolejki `vp-linkedin-run-due`) lub exit 2 (sieć, token) = powiadomienie (`vp-crosspost-failed`). Instaluje i włącza go `bash deploy/install-units.sh` (tylko czyta, nic nie publikuje).
+- Kod egzekwuje z macierzy shorty (`crosspost.py`) i kartę artykułu (`publish_check.py`); posty i karuzele sprawdza
+  `publish_check.py` po swojemu (lista w `publish.json`), wiersze `youtube`/`linkedin` dla nich to opis, nie przełącznik.
+- Post-artykuł: spec z `"article": {"url", "title", "description"}` + `grafika.png` obok (miniatura, Images API); Posts API nie
+  pobiera podglądu strony sam (`content.article`, docs 2026-12). Kod akceptacji obejmuje url, tytuł i opis karty.
+- Unikalny tekst: `queue add` odmawia, gdy >= 10 % 5-wyrazowych fraz posta (bez ostatniego akapitu, stałej stopki o pierwszym
+  komentarzu) stoi w innym poście kolejki; dry run ostrzega wcześniej. Pomiar 2026-12-19: shorty i posty video2 14-30 %.
+- Test: `tests/test_crosspost.py` (przypadek 19.12: 11 shortów „Ile kosztuje AI” bez postów), `tests/test_publish_check.py`,
+  `tests/test_linkedin_media.py` (artykuł, podobieństwo).
+
 ## Gdzie są shorty w longu (`shorts.py`)
 `python3 shorts.py plan_long.json [--n 5] [--min 25] [--max 60] [--json kandydaci.json]` (w katalogu `work`): ranking ciągów
 całych zdań longa trwających min–max s, które nie nachodzą na siebie, z powodem przy każdym wyniku. Plusy: hak w 1. zdaniu
