@@ -37,7 +37,7 @@ NESTED = (("rows", "function row(", "\n}", "o"), ("msgs", "  chat: (e", "\n  }),
 SPEC_NESTED = (("cam", "    sp.cam.forEach((s, i) => {", "\n    });", "s"), ("cam", "export function camKeyframes(", "\n}\n", "s"),
                ("cam", "export function frameStops(", "\n}\n", "s"), ("cam", "export function soloKeys(", "\n}\n", "s"),
                ("canvas_zoom", "    else sp.canvas_zoom.forEach((z, i) => {", "\n    });", "z"))
-NOT_CARD_SPEC = {"linkedin.py", "gfx/carousel.mjs", "gfx/carousel_lib.mjs"}  # the LinkedIn post spec (linkedin.json): its own schema and checks (`linkedin.py check`, ADR-0027), not a card
+NOT_CARD_SPEC = {"linkedin.py", "crosspost.py", "gfx/carousel.mjs", "gfx/carousel_lib.mjs"}  # the LinkedIn post spec (linkedin.json): its own schema and checks (`linkedin.py check`, ADR-0027), not a card; crosspost.py reads the same spec
 THUMBS_SPEC = {"long", "shorts"}  # `spec` also names thumbs.json ({long: [...], shorts: [...]}), outside the map (ADR-0023)
 SKIP_MIN = 10  # = film_check.SKIP_MIN: a reason, not "ok" (round 3 critic: a 1-character cap skip passed)
 

@@ -150,9 +150,12 @@ class Failures(unittest.TestCase):
         cases = {"HTTPError": urllib.error.HTTPError(cp.TOKEN_URI, 400, "invalid_grant", email.message.Message(), None),  # revoked refresh token
                  "URLError": urllib.error.URLError("timed out"),
                  "TimeoutError": TimeoutError("read timed out")}
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        tok = Path(d.name) / "token.json"  # CI has no real token: _access reads this one, then _get fails
+        tok.write_text(json.dumps({"client_id": "c", "client_secret": "s", "refresh_token": "r"}))
         for name, ex in cases.items():
             with self.subTest(name):
-                code, err = self.run_channel(_get=mock.Mock(side_effect=ex))
+                code, err = self.run_channel(_get=mock.Mock(side_effect=ex), YT_TOKEN=tok)
                 self.assertEqual(code, 2); self.assertIn(f"FAILED crosspost channel: {name}", err)
         code, err = self.run_channel(YT_TOKEN=Path("/nonexistent/token.json"))
         self.assertEqual(code, 2); self.assertIn("FileNotFoundError", err)
