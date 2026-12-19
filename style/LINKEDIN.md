@@ -22,6 +22,12 @@ ten plik mówi, co w nich napisać. Pisze sesja Claude Code z transkrypcji filmu
 ## Pierwszy komentarz (`first_comment`, wymagany)
 - Link do filmu na YouTube + jedno zdanie, co tam jest więcej. Do 1250 znaków. Tekst posta odsyła do niego, więc bez niego `check` stoi.
 
+## Short (post wideo) i artykuł
+- Short: własny tekst, krótki (300-500 znaków), inny kąt niż post z tego samego filmu: pytanie do czytelnika, jedno zdanie o
+  tym, co jest w shorcie, bez opowiadania historii od nowa (wideo ją opowiada). `queue add` odmawia przy >= 10 % wspólnych fraz
+  z innym postem w kolejce. `first_comment`: link do longa i link do shorta, każdy w osobnej linii.
+- Artykuł: `"article": {"url": adres bloga, "title", "description"}` + `grafika.png` jako miniatura; kolejka jak każdy post.
+
 ## Karuzela (`carousel`)
 - `title`: nazwa dokumentu widoczna na LinkedIn (≤ 100 znaków), zwykle tytuł filmu.
 - 5–12 slajdów: `cover` -> `point` × N -> `end`. Jeden slajd = jedna myśl, którą da się przeczytać w 3 sekundy.

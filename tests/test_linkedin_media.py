@@ -30,6 +30,11 @@ TEXT = ("Najtrudniej było mi się nauczyć, kiedy przestać pilnować AI.\n\nZ 
         + "Blokada, która częściej przeszkadza niż łapie błędy, jest jak alarm samochodowy. " * 5
         + "\n\nCały system: https://kamiljan.com/claude")
 IMG_SPEC = {"text": TEXT, "hashtags": [], "cta_variant": "question", "first_comment": "Cały film: https://youtu.be/VeM1WTRy8nA"}
+def unique(tag: str) -> str:
+    """another post's own text: queue add refuses a post that repeats a queued one (style/linkedin.json similar)"""
+    return f"Post {tag} o czymś innym.\n\n" + " ".join(f"{tag}{i} słowo{i}." for i in range(60))
+
+
 VID_SPEC = {"text": "Trzy słowa, które zmieniły moją pracę z AI. Cały film jest w pierwszym komentarzu, a ten short poniżej.",
             "hashtags": ["AI"], "first_comment": "Cały film: https://youtu.be/VeM1WTRy8nA", "video": "../s01.mp4",
             "video_title": "Trzy słowa"}
@@ -148,6 +153,28 @@ class ImagePostTest(Base):
         saved = json.loads((spec_path.parent / "linkedin.published.json").read_text())
         self.assertEqual((saved["state"], saved["kind"], saved["media"], saved["comment"]), ("published", "image", "urn:li:image:I1", 201))
         self.assertEqual(rec["url"], "https://www.linkedin.com/feed/update/urn:li:share:42/")
+
+    def test_article_posts_a_link_card_with_the_thumbnail_and_its_code_covers_the_card(self):
+        """Kamil 2026-12-19: LinkedIn gets the film's article with a thumbnail (Posts API content.article, no URL scraping)"""
+        card = {"url": "https://kamiljan.com/blog/ile-naprawde-kosztuje-ai-w-firmie", "title": "Ile naprawdę kosztuje AI", "description": "Rachunek"}
+        spec = {k: v for k, v in IMG_SPEC.items() if k != "alt_text"} | {"article": card}
+        spec_path = self.image_post("art", spec=spec, alt=None)
+        self.assertEqual(linkedin.kind(spec), "article")
+        self.assertEqual(linkedin.check(spec, RULES), [])
+        code = self.code(spec_path)
+        for change in ({"url": card["url"] + "-2"}, {"title": "Inny"}, {"description": "Inny"}):
+            self.assertNotEqual(linkedin.approval(spec | {"article": card | change}, PNG, linkedin.media_title(spec | {"article": card | change}, linkedin.prepare(spec_path)[1])), code)
+        fake = Fake(ME, IMG_INIT, UP, POST, COMMENT)
+        self.run_with(spec_path, fake)
+        self.assertEqual(fake.calls[2].data, PNG)
+        self.assertEqual(json.loads(fake.calls[3].data)["content"], {"article": {
+            "source": card["url"], "thumbnail": "urn:li:image:I1", "title": card["title"], "description": "Rachunek"}})
+        bad = {**spec, "article": {"url": "http://x", "title": "", "extra": 1}}
+        got = "\n".join(linkedin.check(bad, RULES))
+        for want in ('unknown key "extra"', '"article.url"', '"article.title"'): self.assertIn(want, got)
+        self.assertIn('"video" and "article" together', "\n".join(linkedin.check({**spec, "video": "s.mp4"}, RULES)))
+        (spec_path.parent / "grafika.png").unlink()
+        with self.assertRaisesRegex(ValueError, "the thumbnail"): linkedin.media(spec_path, spec, RULES)
 
     def test_no_alt_text_file_posts_without_alt_text(self):
         spec_path, fake = self.image_post(alt=None), Fake(ME, IMG_INIT, UP, POST, COMMENT)
@@ -292,6 +319,21 @@ class QueueTest(Base):
         self.assertEqual((item["when"], item["approve"]), ("2026-11-16T17:00+01:00", self.code(spec_path)))
         self.assertEqual([json.loads(x)["spec"] for x in self.queue.read_text().splitlines()], [str(spec_path.resolve())])
 
+    def test_add_refuses_a_post_that_retells_a_queued_one(self):
+        """Kamil 2026-12-19 ('czy opisy ... nie maja byc unikatowe?'): the short's text retold the film post of the same day"""
+        post = ("Za tę samą cenę możesz z dnia na dzień dostać mniej AI. W cenniku tego nie widać.\n\nKiedy limit się kończy, "
+                "zostają dwa wyjścia i oba kosztują. Tylko że im dłużej pracujesz na jednym, tym trudniej się przesiąść.\n\n" + TEXT)
+        self.add(self.image_post("p2", spec={**IMG_SPEC, "text": post}), "2026-11-16 17:30")
+        retold = ("Za tę samą cenę możesz z dnia na dzień dostać mniej AI.\nKiedy limit się kończy, zostają dwa wyjścia i oba "
+                  "kosztują. Tylko że im dłużej pracujesz na jednym, tym trudniej się przesiąść.")
+        s08 = self.video_post("s08", spec={**VID_SPEC, "text": retold})
+        with self.assertRaisesRegex(ValueError, "5-word phrases are in .*p2.*write it in other words"): self.add(s08, "2026-11-16 19:30")
+        with mock.patch.object(linkedin, "_open", Fake(ME)): self.run_with(s08, Fake(ME), really=False)
+        self.assertIn("queue add will refuse it", self.out)  # the dry run says it early
+        own = "Co zrobisz, kiedy narzędzie AI zmieni limity, a cena zostanie ta sama?\nKrótko o tym, czemu nie opieram firmy na jednym dostawcy."
+        s08.write_text(json.dumps({**VID_SPEC, "text": own}), encoding="utf-8")
+        self.add(s08, "2026-11-16 19:30")
+
     def test_add_refuses_a_wrong_code_a_past_time_a_duplicate_and_a_bad_time(self):
         spec_path = self.image_post()
         with self.assertRaisesRegex(ValueError, "--approve"): self.add(spec_path, "2026-11-16 17:00", code="000000000000")
@@ -301,8 +343,8 @@ class QueueTest(Base):
         with self.assertRaisesRegex(ValueError, "already queued"): self.add(spec_path, "2026-11-17 17:00")
 
     def test_run_due_publishes_only_what_is_due_and_one_post_per_run(self):
-        a, b, c = self.image_post("a"), self.image_post("b", spec={**IMG_SPEC, "text": TEXT + " B"}), \
-            self.image_post("c", spec={**IMG_SPEC, "text": TEXT + " C"})
+        a, b, c = self.image_post("a"), self.image_post("b", spec={**IMG_SPEC, "text": unique("b")}), \
+            self.image_post("c", spec={**IMG_SPEC, "text": unique("c")})
         self.add(a, "2026-11-16 17:00"); self.add(b, "2026-11-16 17:00"); self.add(c, "2026-11-17 17:00")
         fake = Fake()
         self.assertEqual(self.run_due(fake, at("2026-11-16 16:59")), 0)
@@ -318,7 +360,7 @@ class QueueTest(Base):
         self.assertFalse((c.parent / "linkedin.published.json").exists())
 
     def test_an_item_stopped_by_its_checks_does_not_take_the_runs_post(self):
-        a, b = self.image_post("a"), self.image_post("b", spec={**IMG_SPEC, "text": TEXT + " B"})
+        a, b = self.image_post("a"), self.image_post("b", spec={**IMG_SPEC, "text": unique("b")})
         self.add(a, "2026-11-16 17:00"); self.add(b, "2026-11-16 17:00")
         (a.parent / "grafika.png").write_bytes(PNG + b"!")  # a changed after Kamil's OK: refused every tick
         fake = Fake(ME, IMG_INIT, UP, POST, COMMENT)
@@ -369,7 +411,7 @@ class QueueTest(Base):
         self.assertEqual(fake.calls, []); self.assertIn("another linkedin.py run-due", self.out)
 
     def test_a_post_that_may_be_live_still_uses_the_runs_one_post(self):
-        a, b = self.image_post("a"), self.image_post("b", spec={**IMG_SPEC, "text": TEXT + " B"})
+        a, b = self.image_post("a"), self.image_post("b", spec={**IMG_SPEC, "text": unique("b")})
         self.add(a, "2026-11-16 17:00"); self.add(b, "2026-11-16 17:00")
         fake = Fake(ME, IMG_INIT, UP, http(502))  # the post call of a: outcome unknown
         self.assertEqual(self.run_due(fake, at("2026-11-16 17:01")), 1)
@@ -447,7 +489,7 @@ class QueueTest(Base):
         self.assertIs(signal.getsignal(signal.SIGTERM), linkedin._terminate)
 
     def test_list_and_remove(self):
-        a, b = self.image_post("a"), self.image_post("b", spec={**IMG_SPEC, "text": TEXT + " B"})
+        a, b = self.image_post("a"), self.image_post("b", spec={**IMG_SPEC, "text": unique("b")})
         self.add(b, "2026-11-17 17:00"); self.add(a, "2026-11-16 17:00")
         with mock.patch("sys.stdout", io.StringIO()):
             rows = linkedin.queue_list(now=at("2026-11-16 18:00"))

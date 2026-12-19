@@ -14,6 +14,12 @@
     "_comment_max": "LinkedIn comment limit as of 2026-11 (not checked against an official page)",
     "_min_chars": "heuristic: below this a document post reads as a bare upload"
   },
+  "similar": {
+    "_source": "Kamil 2026-12-19: 'czy opisy ktore na linkedin dajemy pod shortami itp nie maja byc unikatowe?' Measured on the queue: video2 shorts vs posts of the same film shared 14-30 % of their 5-word phrases without the closing line (one story told twice); the new short captions vs the film posts 0-11 % before the closing line was left out. queue add refuses at max_share, the dry run warns",
+    "ngram": 5,
+    "max_share": 0.1,
+    "_closing": "the last paragraph (the closing line about the first comment, the same in every post by style/LINKEDIN.md) is left out of the comparison: 2026-12-19 it was 13 % of a 330-character short caption"
+  },
   "carousel": {
     "slides": [5, 12],
     "title_max": 70,
@@ -42,5 +48,16 @@
     "min_bytes": 76800,
     "max_bytes": 524288000,
     "_bytes": "Videos API: 75 KB to 500 MB, MP4, 3 s to 30 min"
+  },
+  "article": {
+    "_source": "2026-12-19 Kamil: LinkedIn gets the film's articles with thumbnails. Posts API article content (docs 2026-12): source, thumbnail (an image URN from the Images API), title, description; LinkedIn does not scrape the URL. Text rules as for an image post",
+    "soft": ["fold", "link"],
+    "text": {
+      "min_chars": 300
+    },
+    "title_max": 200,
+    "_title_max": "heuristic: a card shows about two lines of title",
+    "description_max": 300,
+    "_description_max": "heuristic, not a documented LinkedIn limit"
   }
 }

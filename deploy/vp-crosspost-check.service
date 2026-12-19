@@ -1,0 +1,17 @@
+# The crosspost rule (style/crosspost.json, Kamil 2026-12-19): every short of the channel going public on YouTube has its
+# LinkedIn video post in the queue (linkedin.py). Read only: YouTube Data API with the upload token, the queue file; it posts
+# nothing, so the install turns its timer on. A short without its post = exit 1 = desktop notification (vp-linkedin-failed).
+# Logs: journalctl --user -u vp-crosspost-check.service ; run by hand: python3 crosspost.py channel
+[Unit]
+Description=Crosspost: every YouTube short has its LinkedIn post (video-pipeline crosspost.py channel)
+OnFailure=vp-linkedin-failed.service
+# ~/Dane not mounted yet (LUKS): skip quietly, the next run checks
+ConditionPathExists=%h/Dane/video-pipeline/crosspost.py
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Dane/video-pipeline
+ExecStart=/usr/bin/python3 %h/Dane/video-pipeline/crosspost.py channel
+TimeoutStartSec=5min
+Nice=10
+MemoryMax=512M

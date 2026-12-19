@@ -9,10 +9,13 @@
    "yt_posts": [{"id": "p1", "at": "2026-12-10T08:30+01:00",              # YouTube Posts tab, scheduled, with the
                  "linkedin": "/abs/path/posty/p1/linkedin.json"}, ...],  #   LinkedIn post it goes out with
    "linkedin": ["/abs/path/posty/p1/linkedin.json", ...],                # specs in the LinkedIn queue (or published)
+   "shorts":   [{"video_id": "DRqKcY0JsOk", "publish_at": "2026-12-19T16:00:00Z"}, ...],  # the film's shorts on YouTube
    "blog":     {"url": "https://kamiljan.com/blog/...", "http": 200, "checked_at": "2026-12-09T20:10Z"}}
 Rules: >= 3 A/B pairs with a proof file; every YouTube post at the time of its queued LinkedIn post (same instant; one
 already published counts as gone out); every
-LinkedIn spec queued or published (linkedin.published.json next to it); the blog seen live (HTTP 200) with the time.
+LinkedIn spec queued or published (linkedin.published.json next to it); the blog seen live (HTTP 200) with the time;
+what goes where (style/crosspost.json, Kamil 2026-12-19): every listed short has its LinkedIn video post on its YouTube day
+and the blog post has a LinkedIn article card with a thumbnail (crosspost.py owns both rules).
 Why: on 2026-12-08 the A/B test was "zapisany" in one report and "not set" in a later one; the k1 carousel never reached
 the LinkedIn queue and nobody saw it. A file with proof is checked; a memory is not.
 """
@@ -21,6 +24,8 @@ import json
 import os
 import sys
 from pathlib import Path
+
+import crosspost
 
 AB_PAIRS = 3
 QUEUE = Path(os.environ.get("VP_LINKEDIN_QUEUE", "~/.local/state/vp-linkedin/queue.jsonl")).expanduser()
@@ -62,9 +67,10 @@ def problems(out: Path, queue: Path = QUEUE) -> list[str]:
     except ValueError as e:
         return [f"{p.name} is not JSON ({e})"]
     if not isinstance(pub, dict): return [f"{p.name} is not an object: see the shape in publish_check.py"]
-    want = {"youtube": dict, "ab_test": dict, "blog": dict, "yt_posts": list, "linkedin": list}
+    want = {"youtube": dict, "ab_test": dict, "blog": dict, "yt_posts": list, "linkedin": list, "shorts": list}
     shape = [f"{k} is {type(pub[k]).__name__}, want {w.__name__}" for k, w in want.items() if pub.get(k) is not None and not isinstance(pub[k], w)]
-    shape += [f"yt_posts[{i}] is not an object" for i, y in enumerate(pub.get("yt_posts") or []) if isinstance(pub.get("yt_posts"), list) and not isinstance(y, dict)]
+    shape += [f"{k}[{i}] is not an object" for k in ("yt_posts", "shorts") if isinstance(pub.get(k), list)
+              for i, y in enumerate(pub[k]) if not isinstance(y, dict)]
     if shape: return [f"{p.name}: {s} (shape in publish_check.py)" for s in shape]
     bad = []
     if not (pub.get("youtube") or {}).get("video_id"): bad.append("youtube.video_id missing: the long is not uploaded")
@@ -91,6 +97,25 @@ def problems(out: Path, queue: Path = QUEUE) -> list[str]:
     blog = pub.get("blog") or {}
     if not blog.get("url"): bad.append("blog.url missing")
     elif blog.get("http") != 200 or not blog.get("checked_at"): bad.append(f"blog {blog['url']}: not seen live (want http 200 + checked_at)")
+    return bad + crosspost_problems(pub, queue)
+
+
+def crosspost_problems(pub: dict, queue: Path) -> list[str]:
+    """style/crosspost.json on the long's side: the listed shorts and the blog's article card are on LinkedIn"""
+    rule, bad = crosspost.rules(), []
+    try:
+        items = crosspost.linkedin_items(queue)
+    except ValueError as e:  # a queue line with a bad time: named, like a broken line
+        return [f"linkedin queue: {e}"]
+    if "shorts" in rule["linkedin"]:
+        shorts = pub.get("shorts") or []
+        if not shorts: bad.append("shorts: none listed (every short on YouTube goes to LinkedIn too: crosspost.py short <id> <publishAt>)")
+        for sh in shorts:
+            vid, at = sh.get("video_id"), instant(str(sh.get("publish_at", "")))
+            if not vid or at is None: bad.append(f"shorts: {sh} needs video_id and publish_at with a zone"); continue
+            if p := crosspost.short_problem(str(vid), at, items, rule): bad.append(p)
+    url = (pub.get("blog") or {}).get("url")
+    if "article" in rule["linkedin"] and url and (p := crosspost.article_problem(url, items)): bad.append(p)
     return bad
 
 

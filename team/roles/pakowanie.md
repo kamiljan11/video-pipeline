@@ -37,6 +37,12 @@ po publikacji. Potem posty YT (zakładka Posty, ten sam dzień i godzina co Link
 Dowód w raporcie: zrzut raportu testu A/B + lista zaplanowanych postów z datami.
 Każdy krok zapisuj od razu do `<out>/publish.json` (format: `publish_check.py`), zrzut testu A/B do `<out>/publish/`.
 Koniec pakowania = `python3 film_check.py <work> --out <out> --phase publish` z exit 0 (pozycja `out.published`):
-test A/B >= 3 pary, posty YT o godzinach ich postów LinkedIn, kolejka LinkedIn wypełniona, blog na żywo (HTTP 200).
+test A/B >= 3 pary, posty YT o godzinach ich postów LinkedIn, kolejka LinkedIn wypełniona, blog na żywo (HTTP 200),
+co gdzie idzie wg `style/crosspost.json` (Kamil 2026-12-19): każdy short z `publish.json` › `shorts` ma post wideo w kolejce
+LinkedIn w dniu publikacji na YT (nie wcześniej), a blog ma na LinkedIn post-artykuł (karta linku z miniaturą `grafika.png`).
+**Każdy short wgrany na YT** (też pojedynczo, skryptem spoza repo): zaraz po uploadzie spec wideo + `queue add`, potem
+`python3 crosspost.py short <video_id> <publishAt>` z exit 0. Timer `vp-crosspost-check` (8:00 i 13:00) sprawdza cały kanał.
+Tekst pod shortem na LinkedIn = własny, krótki, inny kąt niż post z filmu (nie opowiadaj tej samej historii tymi samymi
+słowami): `queue add` odmawia przy >= 10 % wspólnych fraz z postem w kolejce (`style/linkedin.json` › `similar`).
 
 **Gotowe gdy:** `film_check --out` out.youtube (`desc_check.py`), out.titles (`title_check.py`), out.thumbs i out.thumbs_read (`thumb_check.py`) OK.

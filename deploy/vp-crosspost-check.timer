@@ -1,0 +1,12 @@
+# Twice a day, well before the shorts' slot (16:00 UTC): a missing LinkedIn post is seen while there is time to queue it.
+# Installed and turned on by deploy/install-units.sh (read only, posts nothing).
+[Unit]
+Description=Crosspost check twice a day (video-pipeline crosspost.py channel)
+
+[Timer]
+OnCalendar=*-*-* 08:00,13:00 Europe/Warsaw
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

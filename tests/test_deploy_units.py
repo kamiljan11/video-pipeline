@@ -35,7 +35,8 @@ class InstallUnits(unittest.TestCase):
         self.assertTrue((self.units / "app-com.anthropic.Claude-.scope.d" / "95-oom-avoid.conf").is_file())
         log = (self.tmp / "sc.log").read_text()
         self.assertIn("daemon-reload", log)
-        self.assertNotIn("enable --now", log)  # an install alone never turns the queue on (pg-review 2026-12-09 security-1)
+        self.assertNotIn("enable --now vp-linkedin-run-due", log)  # an install alone never turns the queue on (pg-review 2026-12-09 security-1)
+        self.assertIn("enable --now vp-crosspost-check.timer", log)  # the read-only crosspost check always runs (2026-12-19)
         self.assertEqual(self.run_sh("--enable-timer").returncode, 0)
         self.assertIn("enable --now vp-linkedin-run-due.timer", (self.tmp / "sc.log").read_text())
 
@@ -43,7 +44,7 @@ class InstallUnits(unittest.TestCase):
         r = self.run_sh(TIMER_OFF="1")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("timer OFF", r.stdout)
-        self.assertNotIn("enable", (self.tmp / "sc.log").read_text().replace("is-enabled", ""))
+        self.assertNotIn("enable --now vp-linkedin-run-due", (self.tmp / "sc.log").read_text())
 
     def test_a_failed_copy_keeps_the_working_unit(self):
         self.assertEqual(self.run_sh().returncode, 0)
