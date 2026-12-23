@@ -43,8 +43,10 @@ def tts_device(choice: str | None) -> str | None:
 def load_model():
     """The one place that loads the voice, so tts.py and voice_check.py always use the same device."""
     from voxcpm import VoxCPM
-    return VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False,
-                                  device=tts_device(os.environ.get("NEWS_TTS_DEVICE")))
+    device = tts_device(os.environ.get("NEWS_TTS_DEVICE"))
+    # optimize = torch.compile plus a warm-up generation: on the CPU the load did not finish in 25 min (2026-12-23),
+    # without it 45 s
+    return VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, optimize=device is None, device=device)
 
 
 def speakable(text: str) -> str:

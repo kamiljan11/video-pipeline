@@ -28,10 +28,10 @@ def test_voice_runs_on_cpu_unless_gpu_is_asked_for():
 
 def test_loaded_model_gets_the_chosen_device(monkeypatch):
     seen = []
-    fake = types.SimpleNamespace(VoxCPM=types.SimpleNamespace(from_pretrained=lambda *a, **kw: seen.append(kw["device"])))
+    fake = types.SimpleNamespace(VoxCPM=types.SimpleNamespace(from_pretrained=lambda *a, **kw: seen.append((kw["device"], kw["optimize"]))))
     monkeypatch.setitem(sys.modules, "voxcpm", fake)
     monkeypatch.delenv("NEWS_TTS_DEVICE", raising=False)
     tts.load_model()
     monkeypatch.setenv("NEWS_TTS_DEVICE", "gpu")
     tts.load_model()
-    assert seen == ["cpu", None]
+    assert seen == [("cpu", False), (None, True)]
