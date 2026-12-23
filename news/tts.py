@@ -40,6 +40,13 @@ def tts_device(choice: str | None) -> str | None:
     return None if choice == "gpu" else "cpu"
 
 
+def load_model():
+    """The one place that loads the voice, so tts.py and voice_check.py always use the same device."""
+    from voxcpm import VoxCPM
+    return VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False,
+                                  device=tts_device(os.environ.get("NEWS_TTS_DEVICE")))
+
+
 def speakable(text: str) -> str:
     text = re.sub(r"\b(" + "|".join(SPELLED) + r")\b", lambda m: SPELLED[m.group(1)], text)
     text = re.sub(r"(\d)\.(\d)", r"\1 kropka \2", text)   # model versions: 6.2 -> 6 kropka 2
@@ -52,9 +59,7 @@ def main() -> None:
         paths.segment_id(seg["id"])
     out_dir = Path(sys.argv[2])
     out_dir.mkdir(parents=True, exist_ok=True)
-    from voxcpm import VoxCPM
-    model = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False,
-                                   device=tts_device(os.environ.get("NEWS_TTS_DEVICE")))
+    model = load_model()
     sr = model.tts_model.sample_rate
     # Re-read the script before every segment, so edits made while TTS runs are picked up.
     # A WAV counts as done only when its .txt sidecar holds exactly the current text.

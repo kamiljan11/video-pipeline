@@ -194,8 +194,7 @@ def main():
     if dry or not bad:
         return
     import tts  # loads nothing heavy at import; the model is loaded below
-    from voxcpm import VoxCPM
-    model = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False)
+    model = tts.load_model()
     with tempfile.TemporaryDirectory() as td:
         for k, idxs in bad.items():
             seg, p, parts, texts, sr = todo[k]
