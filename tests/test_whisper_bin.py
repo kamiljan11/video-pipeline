@@ -107,3 +107,10 @@ class CallSitesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_threads_follow_the_load():
+    """2026-12-23: 24 threads at load 73 stalled for 37 min on 57 s of audio"""
+    import whisper_bin
+    assert whisper_bin.threads(whisper_bin.BUSY_LOAD + 1) == min(whisper_bin.BUSY_THREADS, whisper_bin.heavy_threads())
+    assert whisper_bin.threads(0.5) == whisper_bin.heavy_threads()

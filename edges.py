@@ -9,6 +9,7 @@ One place for the edge rules of plan key "edge_fix" (build_edl.py) and the criti
 Energy = 10 ms RMS frames in dBFS; the level "at" a time is the loudest of the 3 frames around it (as heard at a cut).
 """
 import array
+import hashlib
 import math
 import re
 import sys
@@ -211,28 +212,96 @@ def _same(x, y):
     return x == y or (min(len(x), len(y)) >= 4 and x[:4] == y[:4])
 
 
-def two_goes(before, go1, go2):
+def two_goes(before, go1, go2, own=(), after=()):
     """what the two halves of a stretched word hold, heard each alone: None = clean speech (whisper's word edge slipped over
     a pause: the first half is the words before it), else why it is a false start. before = the plan's words just before
-    the word; go1 / go2 = whisper of each half alone, None = it could not be heard"""
-    if go1 is None or go2 is None: return "nie dało się odsłuchać"
-    odd = [x for x in go1 if not any(_same(x, y) for y in before)]
-    if odd: return f"pierwszy kawałek brzmi „{' '.join(go1)}”, tego nie ma w słowach przed nim (urwane podejście)"
+    the word; go1 / go2 = whisper of each half alone, None = it could not be heard; own = the word's own tokens: the first half
+    may hold the whole word itself (said, then a pause whisper's word edge slipped over) and the next word (its DTW start
+    slipped past the pause), never a piece of a word ("wyb" stays a false start). A word of own the second half says again is a
+    repetition, unless the plan has it that often itself: after = the plan's words that the second half may hold after own"""
+    if go1 is None or go2 is None: return "it could not be heard"
+    odd = [x for x in go1 if not any(_same(x, y) for y in before) and x not in own]
+    if odd: return f"its first half says „{' '.join(go1)}”, which the words before it do not hold (a false start)"
     for i in range(len(go2) - 1):
         for j in range(len(before) - 1):
             if _same(go2[i], before[j]) and _same(go2[i + 1], before[j + 1]):
-                return f"drugi kawałek zaczyna od nowa słowa sprzed niego: „{' '.join(go2[:6])}” (powtórzenie)"
+                return f"its second half starts the words before it again: „{' '.join(go2[:6])}” (said twice)"
+    for x in own:
+        if x not in go1 or any(_same(x, y) for y in before): continue  # not said in the first half, or it may be the word before
+        planned = sum(_same(x, y) for y in [*own, *after]) - 1  # the times the plan still says it after the first half
+        if sum(_same(x, y) for y in go2) > planned: return f"both halves say „{x}” (said twice)"
     return None
 
 
-def broken_words(segments, sil, words, hear=None):
+HEARD_PAD = (0.9, 1.6)  # s of the source before / after a C15 word in its c15_heard window (the halves' windows together)
+
+
+def heard_window(f, t):
+    """(t0, d): the source window of a C15 word f..t that a c15_heard entry proves: both halves' windows together"""
+    return f - HEARD_PAD[0], t - f + HEARD_PAD[0] + HEARD_PAD[1]
+
+
+def kept_sha(wav, segments, t0, t1):
+    """sha256 of the audio the film keeps of the source between t0 and t1: each kept span's place and its samples. Another
+    recording, another cut or another edge inside the window = another sha (a c15_heard entry no longer holds)."""
+    h = hashlib.sha256()
+    with wave.open(str(wav)) as w:
+        sr = w.getframerate()
+        for s in segments:
+            a, b = max(t0, s["in"]), min(t1, s["out"])
+            if b <= a: continue
+            h.update(f"{a:.3f}-{b:.3f}|".encode())
+            w.setpos(round(a * sr)); h.update(w.readframes(round((b - a) * sr)))
+    return h.hexdigest()
+
+
+def once(text, heard, said):
+    """True when whisper of the word's whole window heard each token of the word as many times as the plan's words of that
+    window say it (said once, not again: a word the plan has twice there is heard twice; "no właśnie" heard 3 times for 1 = no)"""
+    toks = _tok(text)
+    return bool(toks) and all(0 < sum(_same(x, y) for y in said) == sum(_same(x, y) for y in heard) for x in toks)
+
+
+def heard_holds(entry, text, sha, said, live=None):
+    """None when a c15_heard entry proves the word clean: its sha = the window's kept audio now, the window heard the word
+    as often as the plan's words there (said = their tokens), a reason is given; else why the entry does not hold.
+    live = whisper of the window now: the stored hearing must be that one, not a hand-written list; None (no recording,
+    whisper down) = the entry cannot be checked, so it does not hold (fails closed)"""
+    if entry is None: return "no c15_heard entry"
+    if not str(entry.get("why", "")).strip(): return "the c15_heard entry gives no reason"
+    if entry.get("sha") != sha: return "the c15_heard entry no longer holds: the window's audio changed (the cut or the recording)"
+    if live is None: return "the c15_heard entry cannot be checked: the window cannot be heard now"
+    if entry.get("heard") != live: return f"the c15_heard entry no longer holds: the window now says „{' '.join(live)}”"
+    if not once(text, [x for x in entry.get("heard") or [] if isinstance(x, str)], said):
+        return f"the c15_heard entry: the window says „{' '.join(entry.get('heard') or [])}”, the word more often than the plan"
+    return None
+
+
+def heard_draft(segments, sil, words, hear, sha):
+    """c15_heard entries without "why" for the words that FAIL C15 now: {"<source s>": {"word", "sha", "heard", "why": ""}};
+    copy into the plan only those whose hearing says the word as often as the plan, and write why (RUNBOOK)"""
+    out = {}
+    for _code, msg, _at in broken_words(segments, sil, words, hear):
+        m = re.search(r"speech ([0-9.]+)-", msg)  # the word's source start, as broken_words names it
+        if m is None: continue
+        f = float(m.group(1))
+        i = min(range(len(words)), key=lambda j: abs(words[j][0] - f))
+        w0, d = heard_window(words[i][0], words[i][1])
+        out[f"{words[i][0]:.2f}"] = {"word": words[i][2].strip(), "sha": sha(w0, w0 + d), "heard": hear(w0, d), "why": ""}
+    return out
+
+
+def broken_words(segments, sil, words, hear=None, heard=None, sha=None):
     """C15: a kept transcript word said in two goes. Whisper writes a false start into the word that follows ("Przy wyb...
     [1 s] Przy wyborze" = one word "wyborze" 174.50-176.56 s; "no ale AI zna ty... no ale AI zna tylko to, co" = one word
     "co" 2.1 s long: Kamil 2026-12-14 at 2:51 and 6:12 of the koszt AI long, NOTES_LOG 195), so the plan's words read clean
     and the cut keeps both goes. words = [(start, end, text)] of the recording. A candidate = a word longer than
     word_room() with BROKEN_GAP of silence inside and BROKEN_SIDE of it kept on both sides; whisper's word edges slip over
     pauses (7 of 9 candidates of that long were clean speech), so hear(t0, d) -> tokens | None hears each half alone and
-    two_goes() decides. Without hear every candidate is named."""
+    two_goes() decides. Without hear every candidate is named. heard = the plan's "c15_heard" {"<source s of the word, 2
+    decimals>": {"word", "sha", "heard", "why"}}: a word whisper mishears in the halves (names, inflection) but heard once in
+    its whole window; sha(t0, t1) -> kept_sha() of the film now. An entry that holds turns the FAIL into a note "C15h"
+    (listed, to be listened to after the render); any change of the window's kept audio makes it FAIL again."""
     def kept(a, b):
         return sum(max(0.0, min(b, s["out"]) - max(a, s["in"])) for s in segments)
 
@@ -250,14 +319,28 @@ def broken_words(segments, sil, words, hear=None):
             if se <= f or ss >= t: continue
             a, b = max(ss, f), min(se, t)
             if b - a >= BROKEN_GAP and kept(f, a) >= BROKEN_SIDE and kept(b, t) >= BROKEN_SIDE:
-                why = "nieodsłuchane"
+                why = "not heard"
                 if hear is not None:
                     before = [x for w in words[max(0, i - 6):i] for x in _tok(w[2])]
-                    why = two_goes(before, hear(f - 0.9, a - f + 1.0), hear(b - 0.15, t - b + 1.6))
+                    own = _tok(text) + (_tok(words[i + 1][2]) if i + 1 < len(words) else [])  # the next word too: its DTW start
+                    after = [x for w in words[i + 2:i + 12] if w[0] < t + 1.6 for x in _tok(w[2])]  # the second half is heard to t + 1.45 s
+                    why = two_goes(before, hear(f - 0.9, a - f + 1.0), hear(b - 0.15, t - b + 1.6), own=own, after=after)  # may slip past the pause
                     if why is None: break
-                msg = (f"{mmss(film(f))} słowo „{text.strip()}” powiedziane na dwa razy: mowa {f:.2f}-{a:.2f} s, cisza "
-                       f"{b - a:.2f} s, mowa {b:.2f}-{t:.2f} s (źródło); {why}; w transkrypcie jedno słowo, w cięciu "
-                       f"zostają oba podejścia: zacznij ujęcie od drugiego (keep \"t0\")")
+                entry_why = ""
+                if heard is not None and sha is not None:
+                    w0, d = heard_window(f, t)
+                    said = [x for w in words if w0 <= w[0] < w0 + d for x in _tok(w[2])]
+                    live = hear(w0, d) if hear is not None else None
+                    entry_why = heard_holds(heard.get(f"{f:.2f}"), text, sha(w0, w0 + d), said, live)
+                    if entry_why is None:
+                        note = (f"{mmss(film(f))} word „{text.strip()}” ({f:.2f} s of the recording): c15_heard: "
+                                f"{heard[f'{f:.2f}']['why']}; listen to it after the render")
+                        out.append(("C15h", note, film(f)))
+                        break
+                msg = (f"{mmss(film(f))} word „{text.strip()}” said in two goes: speech {f:.2f}-{a:.2f} s, silence "
+                       f"{b - a:.2f} s, speech {b:.2f}-{t:.2f} s (of the recording); {why}; one word in the transcript, the cut "
+                       f"keeps both goes: start the shot from the second one (keep \"t0\")"
+                       + (f"; {entry_why}" if entry_why and f"{f:.2f}" in (heard or {}) else ""))
                 out.append(("C15", msg, film(f)))
                 break
     return out
@@ -268,8 +351,10 @@ def hearer(src, cache_file):
     change between runs: keyed by its size and mtime)"""
     import json
 
+    import whisper_bin
     import words_check
-    st = Path(src).stat(); key = f"{src}|{st.st_size}|{int(st.st_mtime)}"
+    st = Path(src).stat()  # the recording by its absolute path, and the model that hears it: another model = heard again
+    key = f"{Path(src).resolve()}|{st.st_size}|{int(st.st_mtime)}|{whisper_bin.MODEL.name}"
     try: store = json.loads(Path(cache_file).read_text())
     except (OSError, ValueError): store = {}
     if store.get("src") != key: store = {"src": key, "heard": {}}
@@ -280,18 +365,22 @@ def hearer(src, cache_file):
             r = words_check._whisper_window(src, max(0.0, t0), d)
             if r is None: return None
             store["heard"][k] = r[0]
-            Path(cache_file).write_text(json.dumps(store, ensure_ascii=False, indent=1))
+            tmp = Path(f"{cache_file}.tmp")  # whole or not at all: a killed run leaves the old answers
+            tmp.write_text(json.dumps(store, ensure_ascii=False, indent=1)); tmp.replace(cache_file)
         return store["heard"][k]
     return hear
 
 
 def main(argv):
-    """python3 edges.py <plan.json> <edl.json>: the cut edges of a built EDL; exit 1 on a cut in speech (C13) or a word kept
-    in two goes (C15; "--words" first = only those), 2 = cannot
-    measure (no wav / no silence file). The shorts loop's gate (run_short.sh); critic.py runs the same check for a long."""
+    """python3 edges.py [--words | --heard-draft] <plan.json> <edl.json>: the cut edges of a built EDL; exit 1 on a cut in
+    speech (C13) or a word kept in two goes (C15; "--words" = only those and the C15h notes of the plan's "c15_heard"),
+    2 = cannot measure (no wav / no silence file). "--heard-draft" prints c15_heard entries (sha + hearing, no why) for the
+    words that FAIL C15 now. The shorts loop's gate (run_short.sh); critic.py runs the same check for a long."""
     import json
     only_words = argv[:1] == ["--words"]  # the long's loop: its cut edges go through critic.py, the words kept twice here
     if only_words: argv = argv[1:]
+    draft = argv[:1] == ["--heard-draft"]  # c15_heard entries (no "why") for the words that FAIL C15 now, as JSON on stdout
+    if draft: argv = argv[1:]
     if len(argv) != 2:
         print(main.__doc__); return 2
     plan, edl = (json.loads(Path(a).read_text()) for a in argv)
@@ -307,10 +396,15 @@ def main(argv):
         return 2
     found = findings(edl["segments"], list(zip(sv[::2], sv[1::2])), energy, words=words)
     sils = list(zip(sv[::2], sv[1::2]))
-    found += broken_words(edl["segments"], sils, [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000, x["text"])
-                                                  for x in json.loads(Path(plan["words"]).read_text())["transcription"]],
-                          hearer(plan["src"], "broken_words.json") if Path(str(plan.get("src", ""))).is_file() else None)
-    if only_words: found = [x for x in found if x[0] == "C15"]
+    tw = [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000, x["text"]) for x in json.loads(Path(plan["words"]).read_text())["transcription"]]
+    hear = hearer(plan["src"], Path(argv[1]).resolve().parent / "broken_words.json") if Path(str(plan.get("src", ""))).is_file() else None
+    sha = lambda a, b: kept_sha(wav, edl["segments"], a, b)
+    if draft:
+        if hear is None:
+            print(f"edges: --heard-draft needs the recording to hear (src {plan.get('src')!r})", file=sys.stderr); return 2
+        print(json.dumps(heard_draft(edl["segments"], sils, tw, hear, sha), ensure_ascii=False, indent=1)); return 0
+    found += broken_words(edl["segments"], sils, tw, hear, plan.get("c15_heard"), sha)
+    if only_words: found = [x for x in found if x[0] in ("C15", "C15h")]
     cuts = [msg for code, msg, _at in found if code in FAIL_CODES]
     for code, msg, _at in found: print(f"  {'FAIL' if code in FAIL_CODES else 'note'} {code} {msg}")
     print(f"edges: {len(edl['segments'])} segments, {len(cuts)} cut(s) in speech or word(s) kept in two goes")

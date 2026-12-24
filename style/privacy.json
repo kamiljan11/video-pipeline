@@ -1,0 +1,7 @@
+{
+ "_doc": "privacy.py: what counts as a client's data on an app capture. ocr_langs = tesseract languages (tesseract --list-langs); kinds = the built-in patterns that are on (email, phone_pl, phone_is, nip, pesel, kennitala, plate_pl, plate_is); extra = your own, name -> regular expression, read on one line of text; first_names = the list in style/ that tells a person's name",
+ "ocr_langs": "pol+eng",
+ "kinds": ["email", "phone_pl", "phone_is", "nip", "pesel", "kennitala", "plate_pl", "plate_is"],
+ "extra": {},
+ "first_names": "first_names_pl.txt"
+}

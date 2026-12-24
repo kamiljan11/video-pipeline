@@ -18,6 +18,14 @@ check; the file named in the second column has to exist (`tests/test_scars.py`).
 | Sound effects were in the mix and nobody heard them | `tests/test_sfx_audible.py` (each minute needs sounds that are really heard) | 2026-12-14 |
 | One swoosh for everything: paper, a stamp and a phone all sounded the same | `tests/test_sfx_audible.py` (a drawn thing sounds of what it is made of, one sound may not repeat) | 2026-12-14 |
 | Music described as "soft pads, no rhythm" came out as a drone that swells and distracts | `tests/test_bed_scale.py`, `tests/test_music_brief.py` (a style card with a beat, only styles somebody heard and accepted) | 2026-12-13 |
+| The music of a long was gone for minutes and loud in others, while its average looked fine | `tests/test_music_check.py` (one level under the voice, 30 s by 30 s) | 2026-12-14 |
+| A 20 minute film carried 345 sound effects, and in no minute could two of them be heard | `tests/test_sfx_audible.py` (two heard sounds in every minute of a long) | 2026-12-14 |
+| The music model wrote its own ending: 30 s of music and 6 s of silence under a 36 s film | `tests/test_ace_bed.py` (a bed is asked for longer than the film and cut to it) | 2026-12-18 |
+| The fade at the end of a bed was judged as a swell and good music was refused | `tests/test_bed_scale.py` | 2026-12-18 |
+| The music model was started beside other heavy work and took the machine's memory, twice in a row | `tests/test_ace_bed.py` (its peak is declared to the queue) | 2026-12-18 |
+| The limits set for one voice and one microphone were constants of five programs, so nobody else could use them. Found in review | `tests/test_limits.py` (one file of limits, your own beside it) | 2026-12-24 |
+| A film with a date was compared with nobody's music when no other film had one, and passed. Found in review | `tests/test_film_check.py` (then with the last film made) | 2026-12-24 |
+| Music in shorts was too loud at the very level the rule allowed | `tests/test_accepted.py`, `tests/test_music_check.py` (24-31 dB under the voice) | 2026-12-24 |
 
 ## Cuts
 
@@ -25,6 +33,42 @@ check; the file named in the second column has to exist (`tests/test_scars.py`).
 |---|---|---|
 | A cut left one letter of a word although a pause was right beside it | `tests/test_edges_running_speech.py` | 2026-12-14 |
 | A cut kept a word in two halves, so it was heard twice | `tests/test_edges_floor.py` | 2026-12-14 |
+| Made milder for clean words, the same check let a whole word said twice through. Found in review | `tests/test_edges_floor.py` (a word heard in both halves more often than the plan says it) | 2026-12-24 |
+| A moved cut edge could eat the only copy of a sentence, and nothing looked at moved edges. Found while checking a cut | `tests/test_transcript_check.py` (what is skipped must be said again next to it) | 2026-12-14 |
+| A second take said the same thing in other words, so the viewer heard both | `tests/test_transcript_check.py` (each cut sentence mapped to kept words) | 2026-12-15 |
+| The end of a cut word ran over the second take: the shot started 1.9 s late and a sentence was gone | `tests/test_build_edl_prev_word.py` | 2026-12-16 |
+| Every automatic repair added zooms that a still stretch could not use, so the film changed after each dry run and the full render was refused | `tests/test_critic_timing.py` | 2026-12-17 |
+
+## Words and captions
+
+| what happened | caught by | date |
+|---|---|---|
+| A third of the words of a film ended after 50 ms: pauses looked longer than they were and captions flashed | `tests/test_word_tools.py` (a word ends at the next one or at the silence) | 2026-12-15 |
+| A brand's name stood in the captions in a dozen wrong ways | `tests/test_terms.py` (repaired in its place, a list of banned forms) | 2026-12-15 |
+| Whisper went round in circles on a film of more than two hours and named 128 words as lost that were there | `tests/test_words_windows.py` (heard minute by minute, settled by the sound) | 2026-12-17 |
+| On a busy machine whisper took 37 minutes for 57 seconds of sound | `tests/test_whisper_bin.py` (fewer threads when the cores are taken) | 2026-12-23 |
+| The build and the word check each repaired a misheard name in an order of its own, so no repair could satisfy both. Found in review | `tests/test_word_tools.py`, `tests/test_terms.py` (one function for both) | 2026-12-24 |
+| A caption went out for 7 frames where a card left, and came back | `tests/test_captions_continuity.py` | 2026-12-24 |
+
+## Recording
+
+| what happened | caught by | date |
+|---|---|---|
+| Pops in the microphone went into the film | `tests/test_mic_repair.py`, `tests/test_voice_clean.py` | 2026-12-16 |
+| The microphone check ran for long films and never for shorts. Found in review | `tests/test_run_short_gates.py` | 2026-12-24 |
+| The repair of doubled frames repaired the frame beside each of them: 11,058 became 2,627 instead of 0 | `tests/test_ingest_check.py` (both decode the recording the same way) | 2026-12-16 |
+
+## Private data
+
+| what happened | caught by | date |
+|---|---|---|
+| Captures of an app were blurred by hand and nothing read them. Found before the film went out | `tests/test_privacy.py` (every capture is read before the render) | 2026-12-14 |
+| One frame a second was read from a recording, so an address shown for a third of a second passed. Found in review | `tests/test_privacy.py` (a frame each 0.25 s and at every change) | 2026-12-14 |
+| Three kinds of picture were read; a screenshot in a browser window, a logo and b-roll went past the check, and it said OK. Found in review | `tests/test_privacy.py` (one list of the keys that carry a picture, held against the code) | 2026-12-24 |
+| A blurred screenshot saved under its old name never reached the film: the card kept the readable one, the check read the new file and said OK. Found in review | `gfx/test/cache.test.mjs` (the bytes of every picture are in the key of its card) | 2026-12-24 |
+| The check knew one of the many ways to write a picture in html, and found 0 words in a screenshot saved as svg. Found in review | `tests/test_privacy.py` (a real parser with Chrome as the referee; an svg is an icon or a prop, a capture is a PNG) | 2026-12-24 |
+| A list of first names without a name in it switched the check for names off. Found in review | `tests/test_privacy.py` | 2026-12-24 |
+| A phone number glued to its label or written in brackets was not seen, and one whose 1 was read as a bracket. Found in review | `tests/test_privacy.py` (43 ways people write numbers, 29 lines that hold none) | 2026-12-24 |
 
 ## Drawings and screens
 

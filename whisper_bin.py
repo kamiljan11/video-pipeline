@@ -47,9 +47,20 @@ def choice(env: dict[str, str] | None = None, gpu_bin: Path | None = None, node:
     return "gpu" if usable else "cpu"
 
 
+BUSY_LOAD = float(os.cpu_count() or 8)  # a 1-min load above the number of cores = the machine is shared: whisper gets BUSY_THREADS
+BUSY_THREADS = 6  # 2026-12-23: 24 threads at load 73 on 32 cores ran 37 min on 57 s of audio (they wait for each other)
+
+
+def threads(load: float | None = None) -> int:
+    """whisper's -t: the heavy budget on a quiet machine, BUSY_THREADS when the load says the cores are taken"""
+    if load is None:
+        load = os.getloadavg()[0]
+    return min(BUSY_THREADS, heavy_threads()) if load > BUSY_LOAD else heavy_threads()
+
+
 def command(backend: str, args: list[str]) -> list[str]:
     exe = GPU_BIN if backend == "gpu" else CPU_BIN
-    return [str(exe), "-m", str(MODEL), "-l", "pl", "-t", str(heavy_threads()), *args]
+    return [str(exe), "-m", str(MODEL), "-l", "pl", "-t", str(threads()), *args]
 
 
 def run(args: list[str], *, backend: str | None = None, check: bool = False, **kw) -> tuple[subprocess.CompletedProcess, str]:

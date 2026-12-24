@@ -48,3 +48,6 @@ style/kamil_inbox.jsonl
 # your register of decisions and its receipts (decisions/decisions.example.json is the example)
 decisions/*.json
 !decisions/decisions.example.json
+# a film's folder inside a checkout: the names of clients and the captures of an app before they are blurred (docs/PRIVACY.md)
+privacy_names.txt
+app_screens/

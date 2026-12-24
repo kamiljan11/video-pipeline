@@ -235,3 +235,9 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | element `phone` | narysowany telefon pokazujący prawdziwe zrzuty jego aplikacji (`shots`, `show`), nie rysowane ekrany |
 | miękkie przełączenie (switch) | jedno przejście na zmianę ekranu: wszystkie warstwy wchodzą i wychodzą razem (`switches.py`) |
 | „together” | słowa „jednocześnie / w tym samym czasie”: dwa ruchy myśli startują w tym samym momencie (`scene_map.py`) |
+| moved edge | a keep whose `t0` / `t1` lies inside speech, so it cuts words that no named cut covers; `transcript_check.py` wants them said again right beside it |
+| said in two goes (C15) | a word that was started, broken off and said again, with both kept by the cut (`edges.py`) |
+| proof of an exception | plan keys `retake_covered` and `c15_heard`: what a check verifies on every run instead of being switched off ([ADR-0055](adr/0055-exceptions-need-proof.md)) |
+| `person_name` | a person's name found on a capture without any list of clients: a capitalised first name (`style/first_names_pl.txt`) beside another capitalised word (`privacy.py`) |
+| pop | a burst of air in the microphone: 30-150 Hz, 20-60 ms, 12 dB over the voice's own low band (`mic_repair.py`) |
+| production of a bed | the balance of low and mid and the stereo width of generated music, measured against 40 references (`music/bed_quality.py`, [ADR-0054](adr/0054-music-bed-quality-against-reference-stems.md)); not its style |

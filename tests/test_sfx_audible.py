@@ -239,5 +239,49 @@ def test_synthetic_effects_only_when_the_plan_asks(tmp_path):
     r = beds(tmp_path, tmp_path / "gone", sfx_source="synth")
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "beds/sfx.wav").is_file() and "synthetic effects, as the plan asks" in r.stdout
+    r = beds(tmp_path, tmp_path / "gone", sfx_source="synth", overlays=[], sfx_style="v2")  # a film with nothing to sound
+    assert r.returncode == 0 and "Warning" not in r.stderr, r.stderr
     r = beds(tmp_path, tmp_path / "gone", sfx_source="sinth")
     assert r.returncode == 1 and 'sfx_source: "library" or "synth"' in r.stderr
+
+
+def test_k135_a_long_needs_heard_fx_in_every_minute():
+    """K135 (NOTES_LOG 181, Kamil 2026-12-07 "nie bylo realnych fx"): a 20 min dry run of 2026-12-14 put 345 sounds (16.6/min on
+    average) and in no minute were two of them heard; a film-wide average said nothing about that"""
+    rows = [row(i * 3.6, -8.0 if i % 34 == 0 else -45.0, i % 30) for i in range(345)]  # one heard in most minutes, 3 % in all
+    r = rep(rows, 1243.0)
+    assert sfx_audible.silent_minutes(r) == list(range(20))
+    assert any("minute(s) of the long with fewer than 2 heard SFX" in b for b in sfx_audible.problems(r, "long"))
+    assert not any("minute(s)" in b for b in sfx_audible.problems(r, "short"))  # a short is judged on its average
+
+
+def test_k135_two_heard_sounds_a_minute_pass():
+    rows = [row(m * 60 + s, -9.0, k) for m in range(3) for k, s in enumerate((10.0, 40.0))]
+    assert sfx_audible.silent_minutes(rep(rows, 180.0)) == []
+    rows = [x for x in rows if not 60 <= x["t"] < 120 or x["t"] < 100]
+    assert sfx_audible.silent_minutes(rep(rows, 180.0)) == [1]
+
+
+def test_lift_needed_counts_events_like_the_gate():
+    import sfx_audible as sa
+    measured = [-21.7, -16.8, -13.4, -12.4, -11.2, -10.1, -9.8, -8.0, -7.9, -7.8, -6.6]
+    lift = sa.lift_needed(measured)
+    assert lift is not None and lift == 1.8
+    heard = sum(x + lift >= sa.REL_MIN for x in measured) / len(measured)
+    assert heard >= sa.HEARD_MIN
+    another = [-29.1, -16.5, -14.0, -12.4, -12.2, -11.4, -11.4, -10.1, -7.8, -7.0]
+    assert sa.lift_needed(another) == 1.5
+    assert sa.lift_needed([-5.0, -6.0]) == 0.0
+    assert sa.lift_needed([]) is None
+
+
+def test_lift_needed_uses_the_gates_rounding_and_pause_events():
+    import sfx_audible as sa
+    # 13 events: 11 heard = 0.846 -> round 0.85 passes, so the 11th loudest is the one to lift (not the 12th)
+    rel = [-5.0] * 10 + [-17.0, -20.0, -30.0]
+    assert sa.lift_needed(rel) == 2.0
+    # two of 13 events sit in pauses and are heard: they count, fewer events under the voice need the lift
+    assert sa.lift_needed(rel[:8] + rel[10:], n=13, pause_heard=2) == 2.0
+    assert sa.lift_needed(rel[:10], n=13, pause_heard=1) == 0.0
+    # quiet events in pauses that no lift reaches: nothing to promise
+    assert sa.lift_needed([-5.0] * 5, n=13, pause_heard=0) is None

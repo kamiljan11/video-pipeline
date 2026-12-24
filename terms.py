@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from functools import cache
 from pathlib import Path
 
@@ -40,3 +41,44 @@ def fix(token: str, terms: dict[str, str] | None = None) -> str:
         return token
     new = (table() if terms is None else terms).get(m.group(2).lower())
     return token if new is None else f"{m.group(1)}{new}{m.group(3)}"
+
+
+def caption_texts(words: list[dict], fixes: Mapping[str, object] | None) -> list[str]:
+    """THE words of the captions, one for each word of the transcript: style/terms.json first, then the film's own plan "word_fix".
+    build_edl.py writes the captions from it and words_check.py counts their tokens, so both call this and nothing else (each
+    had its own order until 2026-12-24, and a row on a word the table rewrites could not pass both). A row may name its word as
+    whisper wrote it or as the table left it"""
+    raw = [w["text"] for w in words]
+    return word_fix([fix(t) for t in raw], fixes or {}, raw)
+
+
+def word_fix(texts: list[str], fixes: Mapping[str, object], heard: list[str] | None = None) -> list[str]:
+    """plan "word_fix" {"<word index>": ["<the token as heard>", "<the token as the captions show it>"]}: this film's
+    misheard words, each decided in its context (a brand name vs the same sound as an ordinary word, which a context-free
+    terms row cannot tell apart). The whole token is replaced, so quotes and dots round it are written as they should show.
+    The heard token must still be at that index (stripped), in `texts` or in `heard` (the same words before the table): words
+    heard again shift the indices, and a row must never overwrite another word. ValueError names a bad row"""
+    out = list(texts)
+    for k, v in fixes.items():
+        if k.startswith("_"):
+            continue
+        if not k.isdigit() or not 0 <= int(k) < len(out):
+            raise ValueError(f"word_fix row {k!r}: the key is a word index 0..{len(out) - 1}")
+        if not (isinstance(v, list) and len(v) == 2 and all(isinstance(x, str) and x.strip() for x in v)):
+            raise ValueError(f"word_fix row {k!r}: the value is [token as heard, token to show], got {v!r}")
+        if v[0].strip() not in (out[int(k)].strip(), heard[int(k)].strip() if heard else None):
+            raise ValueError(f"word_fix row {k!r}: expects {v[0].strip()!r} there, the words have {out[int(k)].strip()!r} "
+                             f"(words heard again? rebuild the rows)")
+        out[int(k)] = v[1]
+    return out
+
+
+def banned(texts: list[str], patterns: list[str]) -> list[tuple[int, str, str]]:
+    """plan "caption_ban": regexes (case-insensitive, matched on the word without punctuation) no caption word may match,
+    e.g. the misheard forms of a brand; returns (position, token, pattern) for each hit"""
+    rx = [(p, re.compile(p, re.IGNORECASE)) for p in patterns]
+    hits = []
+    for n, t in enumerate(texts):
+        w = re.sub(r"[^\w'-]", "", t)
+        hits += [(n, t, p) for p, r in rx if r.fullmatch(w)]
+    return hits

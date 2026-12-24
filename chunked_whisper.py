@@ -45,6 +45,7 @@ for f in files:
             dtw_n += d is not None
 if words:  # the start after a pause onto the voice onset (word_times.snap)
     cw = [{"offsets": {"from": int(w["s"] * 1000), "to": int(w["e"] * 1000)}, "text": w["w"]} for w in words]
+    word_times.voice_ends(cw, list(zip(vals[::2], vals[1::2])))  # the end where the voice stops, before snap reads the pauses
     snapped = word_times.snap(cw, word_times.onsets(b + ".wav"))
 else: cw, snapped = [], 0
 Path(b + ".cw.json").write_text(json.dumps({"transcription": cw}, ensure_ascii=False))

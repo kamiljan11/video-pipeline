@@ -602,7 +602,7 @@
  {
   "id": "R59",
   "source": "style/REF-shorts-proof-cards.md (Dzwiek, bed) / ZASADY",
-  "lesson": "Music is a quiet bed under the voice (refs ~6 dB under speech); Kamil: <= -12 dB and calm, no busy words.",
+  "lesson": "Music is a quiet bed under the voice (refs ~6 dB under speech); Kamil: calm, no busy words, <= -18 dB in shorts (-12 until 2026-12-24).",
   "gate": {
    "file": "accepted.py",
    "token": "MUSIC_DB_MAX",

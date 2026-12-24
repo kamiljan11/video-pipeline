@@ -30,7 +30,7 @@ _next: dict[str, int] = {}
 _cache: dict[str, np.ndarray] = {}
 _warned: set[str] = set()
 last: str | None = None  # the role:file of the latest sample (make_beds logs it per event)
-# level of a role against the others (2026-12-14-sfx-research.md: whooshes sit 3-9 dB under the speech peaks, hits up to 0 dB;
+# level of a role against the others (docs/research/sound-effects.md: whooshes sit 3-9 dB under the speech peaks, hits up to 0 dB;
 # S7: a whoosh at the same peak as a click read 6-14 dB over the voice): dB added after peak normalisation
 ROLE_DB = {"swoosh": -4.0, "drop": -3.0, "scatter": -3.0, "coins": -2.0, "metal": -4.0, "wood": -3.0, "lock": -2.0, "stack": -2.0}
 

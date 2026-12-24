@@ -12,9 +12,12 @@ lips_ok() {
   python3 $VP/lip_check.py "edl_$1.json" "$2" >> "$R/render.log" 2>&1 || { echo "FAILED lip_check $1" >> "$R/render.log"; return 1; }
 }
 # music_check (long): the music heard under the voice, from assemble's own audio graph (Kamil 2026-11-14 "muzyka tech
-# chyba w tle nie gra": the bed sat 48 dB under the voice). No off switch: WORDS_CHECK=off does not reach it
+# chyba w tle nie gra": the bed sat 48 dB under the voice). WORDS_CHECK=off does not reach it. MUSIC_CHECK=off = a film
+# with no beds at all (no music, no effects: the voice alone), only with a waiver in the plan (Kamil 2026-12-15: "jak mamy
+# tania muzyke robic to lepiej zeby jej nie bylo")
 music_ok() {
   [ "$2" = long ] || return 0
+  if [ "${MUSIC_CHECK:-on}" = off ]; then echo "MUSIC_CHECK=off: no beds, music_check + sfx_audible skipped for $1" >> "$R/render.log"; return 0; fi
   tl "check music $1"; python3 $VP/music_check.py "$R/$1/assemble.audio.args.json" >> "$R/render.log" 2>&1 || { echo "FAILED music_check $1" >> "$R/render.log"; return 1; }
   # the SFX heard in the long's mix (Kamil 2026-12-14 "na longu tez nie ma fx wogole": 3 % heard, median 51 dB under the voice)
   tl "check sfx $1"; $VP/.venv/bin/python $VP/sfx_audible.py "$R/$1" >> "$R/render.log" 2>&1 || { echo "FAILED sfx_audible $1" >> "$R/render.log"; return 1; }
@@ -108,7 +111,7 @@ for n in "$@"; do
 done
 # a gate switched off needs Kamil's words in every film's plan (waivers.py, ADR-0025): no off switch for this check.
 # 2026-11-04 v5: LIP_CHECK=off on 5 shorts left only a log line
-OFF=(); for g in LIP_CHECK WORDS_CHECK FILM_CHECK SCENE_CHECK RESEARCH_GATE; do [ "${!g:-on}" = off ] && OFF+=("${g,,}"); done
+OFF=(); for g in LIP_CHECK WORDS_CHECK FILM_CHECK SCENE_CHECK RESEARCH_GATE MUSIC_CHECK; do [ "${!g:-on}" = off ] && OFF+=("${g,,}"); done
 echo "SKIPPED_GATES: ${OFF[*]:-none}" >> "$R/render.log"
 if [ ${#OFF[@]} -gt 0 ]; then
   for n in "$@"; do
@@ -153,6 +156,11 @@ for n in "$@"; do
   tl "check ingest $n"; timeout -k 30 "${INGEST_TIMEOUT:-3600}" $PY $VP/ingest_check.py gate . "$n" >> "$R/render.log" 2>&1; irc=$?
   [ $irc -eq 0 ] || { [ $irc -eq 124 ] || [ $irc -eq 137 ] && echo "FAILED ingest_check $n: TIMEOUT after ${INGEST_TIMEOUT:-3600} s" >> "$R/render.log" \
                        || echo "FAILED ingest_check $n (ingest_check.py repair)" >> "$R/render.log"; failed="$failed $n"; continue; }
+  # mic pops (Kamil 2026-12-16 "czy jest bramka, co sprawdzi czy pluję do mikrofonu i to naprawi?"): a recording with more
+  # than mic_repair.GATE_PER_HOUR pops needs plan "voice_clean": "repair" (assemble repairs and checks it again after)
+  tl "check mic $n"; timeout -k 30 "${MIC_TIMEOUT:-3600}" $PY $VP/mic_repair.py --gate "plan_$n.json" >> "$R/render.log" 2>&1; mrc=$?
+  [ $mrc -eq 0 ] || { [ $mrc -eq 124 ] || [ $mrc -eq 137 ] && echo "FAILED mic $n: TIMEOUT after ${MIC_TIMEOUT:-3600} s" >> "$R/render.log" \
+                       || echo "FAILED mic $n (mic_repair.py --gate)" >> "$R/render.log"; failed="$failed $n"; continue; }
   # research_gate: research meant for this form must be in the film (done = a film_check item measures it) before a render.
   # Kamil 2026-11-08 "dlaczego nic nie weszlo!?" (0 of 24 Long items in the 2026-11-04 long). RESEARCH_GATE=off = logged
   form=$(python3 -c "import json,sys; print('shorts' if json.load(open(sys.argv[1])).get('vertical') else 'long')" "plan_$n.json" 2>/dev/null || echo long)
@@ -183,9 +191,19 @@ for n in "$@"; do
   python3 $VP/switches.py check "edl_$n.json" >> "$R/render.log" 2>&1 || { echo "FAILED switches $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   # a word the cut keeps in two goes (edges.py C15: a false start whisper wrote into one word; Kamil 2026-12-14 at 2:51, 6:12)
   python3 $VP/edges.py --words "plan_$n.json" "edl_$n.json" >> "$R/render.log" 2>&1 || { echo "FAILED broken_words $n" >> "$R/render.log"; failed="$failed $n"; continue; }
+  # no caption goes out and comes back inside its own words (a film without burned captions passes)
+  python3 $VP/captions_continuity.py "edl_$n.json" >> "$R/render.log" 2>&1 || { echo "FAILED captions_continuity $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   # source windows (source_window.py): each cited page recorded live with its marks; a clip of the same job is kept
   if grep -q '"srcwin"' "edl_$n.json"; then
     python3 $VP/source_window.py record "edl_$n.json" >> "$R/render.log" 2>&1 || { echo "FAILED source_window $n" >> "$R/render.log"; failed="$failed $n"; continue; }
+  fi
+  # privacy.ocr (privacy.py, NOTES_LOG 216): every picture and clip the film shows (captures on cards, pages, recordings, b-roll)
+  # read by local OCR; readable client data stops the film (what counts: style/privacy.json, docs/PRIVACY.md). No off switch
+  tl "check privacy $n"
+  _prc=0; timeout "${PRIVACY_TIMEOUT:-2400}" python3 $VP/privacy.py check "plan_$n.json" >> "$R/render.log" 2>&1 || _prc=$?
+  if [ "$_prc" != 0 ]; then
+    _why="FAIL privacy.ocr in render.log"; [ "$_prc" = 124 ] && _why="TIMEOUT after ${PRIVACY_TIMEOUT:-2400} s (PRIVACY_TIMEOUT gives it longer)"
+    echo "FAILED privacy_ocr $n rc=$_prc ($_why)" >> "$R/render.log"; failed="$failed $n"; continue
   fi
   # the checklist (style/checklist.json): every feature used or skipped in the plan with a reason; FILM_CHECK=off only for old
   # projects made before the checklist (logged), never to get a film out faster
@@ -204,8 +222,14 @@ for n in "$@"; do
   if [ "${DRY:-}" != 1 ]; then
     python3 $VP/dry_run.py need . "$n" >> "$R/render.log" 2>&1 || { echo "FAILED dry_run $n (run it with DRY=1 first)" >> "$R/render.log"; failed="$failed $n"; continue; }
   fi
-  tl beds "$n"
-  $PY $VP/music/make_beds.py edl_$n.json "$R/beds_$n" >> "$R/render.log" 2>&1 || { echo "FAILED make_beds $n" >> "$R/render.log"; failed="$failed $n"; continue; }
+  if [ "${MUSIC_CHECK:-on}" = off ]; then  # no beds: assemble mixes the voice alone (edl has no "music"); waiver checked above
+    # written whole, then moved into place: a step that fails here leaves the EDL as it was and stops the film
+    python3 -c "import json,os,sys; p=sys.argv[1]; e=json.load(open(p)); [e.pop(k, None) for k in ('music', 'sfx')]; json.dump(e, open(p + '.part', 'w'), ensure_ascii=False, indent=1); os.replace(p + '.part', p)" "edl_$n.json" >> "$R/render.log" 2>&1 \
+      || { echo "FAILED voice_only $n (music and effects could not be taken out of edl_$n.json)" >> "$R/render.log"; failed="$failed $n"; continue; }
+  else
+    tl beds "$n"
+    $PY $VP/music/make_beds.py edl_$n.json "$R/beds_$n" >> "$R/render.log" 2>&1 || { echo "FAILED make_beds $n" >> "$R/render.log"; failed="$failed $n"; continue; }
+  fi
   # "behind" cards of THIS film (behind.py --edl): the speaker cut out on its final EDL (the gfx render above ran before the
   # critic's fixes); a card whose window did not change is skipped
   if [ -f gfx_specs.json ] && grep -q '"behind"' gfx_specs.json; then

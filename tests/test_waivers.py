@@ -42,6 +42,15 @@ class WaiversTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout)
             self.assertIn("lip_check", r.stdout)
 
+    def test_music_off_needs_a_waiver_and_every_off_gate_in_run_v4_is_known(self):
+        # MUSIC_CHECK=off (a film with no beds) is a gate like the others: refused without the owner's dated words
+        self.assertEqual(waivers.missing({}, ["music_check"]), ["music_check is off and the plan has no waivers.music_check"])
+        self.assertEqual(waivers.missing({"waivers": {"music_check": OK}}, ["music_check"]), [])
+        sh = (ROOT / "run_v4.sh").read_text(encoding="utf-8")
+        loop = re.search(r"for g in ([A-Z_ ]+); do \[ \"\$\{!g:-on\}\" = off \]", sh)
+        assert loop is not None, "run_v4.sh: the loop over off gates"
+        self.assertEqual(sorted(g.lower() for g in loop.group(1).split()), sorted(waivers.GATES))
+
     def test_no_code_writes_a_waiver(self):  # the key is typed into a plan after Kamil said it, never produced by a tool
         key = re.compile(r"""["']waivers["']""")
         hits = [str(f.relative_to(ROOT)) for pat in ("*.py", "*.sh", "gfx/*.mjs", "music/*.py") for f in ROOT.glob(pat)

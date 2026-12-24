@@ -26,6 +26,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn
 
@@ -55,6 +56,68 @@ ROOT = Path(__file__).resolve().parent
 CHECKLIST = ROOT / "style" / "checklist.json"
 BRAND = ROOT / "style" / "brand.json"
 LEDGER = ROOT / "render" / "music_ledger.json"
+
+
+def utc_time(when: object, where: str) -> str:
+    """a publish time in the one form music_repeat can compare as text, "" for none; anything else is named and stops (exit 2):
+    a zone or a space in it sorted wrong without a word, a number was a TypeError"""
+    if when is None or when == "": return ""
+    try:
+        if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", str(when)): raise ValueError
+        datetime.datetime.strptime(str(when), "%Y-%m-%dT%H:%M:%S%z")
+    except ValueError:
+        bad_input(f"{where}: {when!r} is not a UTC time YYYY-MM-DDTHH:MM:SSZ")
+    return str(when)
+
+
+def _publish_at(entry: dict) -> str:
+    """the publish date of a film in the music ledger: the file "publish_at" in its work dir (one UTC time; for a schedule kept
+    outside the plan, which gen.py writes anew on every run), else "publish_at" in its plan; "" when none"""
+    work = Path(str(entry.get("work") or "/nowhere"))
+    try:
+        when = (work / "publish_at").read_text().strip()
+    except OSError:
+        when = ""
+    if when: return utc_time(when, str(work / "publish_at"))
+    for name in ("plan.json", "plan_short.json", "plan_long.json"):  # the first plan that names a date
+        try:
+            when = json.loads((work / name).read_text()).get("publish_at")
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError, AttributeError) as e:  # an old film's plan is no reason to stop this one, but nobody may miss it
+            print(f"film_check: {work / name} cannot be read ({e}): its publish time is not known", file=sys.stderr)
+            continue
+        if when: return utc_time(when, f"{work / name} \"publish_at\"")
+    return ""
+
+
+def music_repeat(eng, pal: dict, others: list[dict], publish_at: str | None, scheduled: Sequence[str] = ()) -> tuple[bool, str]:
+    """music_palette_new's comparison: (ok, why). A plan with "publish_at" is compared with its neighbours in the publish
+    schedule, the dated film right before it and right after it (2026-12-16: "the last ledger entry" was the last dry run,
+    and three shorts failed against a short published days apart). A plan without a date, or a ledger with no date at all, keeps
+    the old rule: the last film written to the ledger."""
+    if not others: return True, ""
+    no_dates = ""
+    dated = [v for v in others if v.get("publish_at")]
+    if publish_at and dated:
+        before = [v for v in dated if v["publish_at"] < publish_at]
+        after = [v for v in dated if v["publish_at"] > publish_at]
+        near = ([max(before, key=lambda v: v["publish_at"])] if before else []) + ([min(after, key=lambda v: v["publish_at"])] if after else [])
+        # a film with a day between it and ours is no neighbour, even when that day's short is not rendered yet and so not in
+        # the ledger; `scheduled` = every dated short of the series
+        near = [n for n in near if not any(min(n["publish_at"], publish_at) < d < max(n["publish_at"], publish_at) for d in scheduled)]
+        where = "its neighbour in the publish schedule"
+    else:
+        near, where = [max(others, key=lambda v: v.get("at", ""))], "the last film"
+        no_dates = ", no film of the ledger has a publish time" if publish_at else ""
+    for n in near:
+        if isinstance(eng, dict) and eng.get("name") == "ace" and n.get("caption"):
+            # an ACE bed is made from its caption; the synth palette under it is only the fallback (make_beds ledger "caption")
+            if str(eng.get("caption", "")).strip().lower() == str(n["caption"]).strip().lower():
+                return False, f"same ACE caption as {where} ({n.get('work')}, {n.get('film')}){no_dates}"
+        elif (n.get("name"), n.get("key", 0)) == (pal.get("name"), pal.get("key", 0)):
+            return False, f"same palette and key as {where} ({n.get('work')}, {n.get('film')}){no_dates}"
+    return True, "a new ACE caption" if isinstance(eng, dict) and eng.get("name") == "ace" else ""
 EXPLAINERS = ("scene", "float", "slide", "web")
 SKIP_MIN = 10  # a reason shorter than this is not a reason
 CHAP_LEAD, CHAP_LAG = 1.0, 3.0  # a chapter card counts for a part when it comes in this close to the part's first word
@@ -623,6 +686,8 @@ class Film:
         if str(ROOT / "music") not in sys.path: sys.path.insert(0, str(ROOT / "music"))
         ace = importlib.import_module("ace_bed")
         brief = importlib.import_module("brief")
+        why = brief.reason_problems(self.plan.get("music_brief"), eng.get("card"))  # Kamil 2026-12-13: the style is chosen for the film, and the reason is written
+        if why: return False, "; ".join(why)
         if eng.get("card"):  # a style card (music/brief.py) writes the caption, as make_beds does
             try: eng = brief.resolve(eng, self.len + 1, self.edl)  # the same call as make_beds
             except ValueError as e: return False, str(e)
@@ -835,14 +900,12 @@ class Film:
         # a fragment test folder is a piece of a film, not the last film (2026-11-14: the fragment of this long refused the long)
         others = [v for v in led.values() if isinstance(v, dict) and v.get("work") != str(self.work.resolve())
                   and not (Path(str(v.get("work") or "/nowhere")) / "FRAGMENT.json").exists()]
-        if not others: return True, ""
-        last = max(others, key=lambda v: v.get("at", ""))
-        if isinstance(eng, dict) and eng.get("name") == "ace" and last.get("caption"):
-            # an ACE bed is made from its caption; the synth palette under it is only the fallback (make_beds ledger "caption")
-            same = str(eng.get("caption", "")).strip().lower() == str(last["caption"]).strip().lower()
-            return not same, f"same ACE caption as the last film ({last.get('work')}, {last.get('film')})" if same else "a new ACE caption"
-        same = (last.get("name"), last.get("key", 0)) == (pal.get("name"), pal.get("key", 0))
-        return not same, f"same palette and key as the last film ({last.get('work')}, {last.get('film')})" if same else ""
+        others = [{**v, "publish_at": _publish_at(v)} for v in others]
+        # the other dated shorts of this film's series, rendered or not: sibling work dirs with a "publish_at" file, named
+        # work_<kind>NN_<date>_<film> with the same <film> (another naming finds none, and only the ledger is compared)
+        series = self.work.resolve().name.split("_", 3)[-1]
+        scheduled = [_publish_at({"work": str(pf.parent)}) for pf in self.work.resolve().parent.glob(f"work_*_{series}/publish_at")]
+        return music_repeat(eng, pal, others, _publish_at({"work": str(self.work)}) or utc_time(self.plan.get("publish_at"), "the plan's \"publish_at\""), scheduled)
 
     def meme_fresh(self):
         """no meme template twice in the film or in the last meme_ledger.RECENT other films (Kamil 2026-11-22: "te same memy ciagle")"""

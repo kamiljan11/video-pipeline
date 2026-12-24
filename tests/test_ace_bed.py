@@ -131,6 +131,7 @@ def test_a_gpu_bed_runs_in_the_rocm_venv_through_gpu_job(tmp_path, monkeypatch):
     assert ace_bed.bed_or_stop({**OK, "device": "gpu", "tier": "xl-sft"}, 47, str(tmp_path / "m.wav"), run=lambda c, **k: seen.update(cmd=c), environ={})
     c = seen["cmd"]
     assert c[0] == "gpu-job" and "ACE_DEVICE=cuda" in c and str(py) in c and '"device"' not in c[-1] and "-w" in c
+    assert c[c.index("-p") + 1] == ace_bed.ACE_PEAK_GB  # the peak is declared, or the queue starts it beside other heavy work
 
 
 def test_a_failed_gpu_bed_kills_its_scope_names_the_reason_and_stops(tmp_path, monkeypatch):  # pg-review 2026-12-13 ops
@@ -157,3 +158,18 @@ def test_a_failed_gpu_bed_kills_its_scope_names_the_reason_and_stops(tmp_path, m
         ace_bed.bed_or_stop(gpu, 47, str(tmp_path / "m.wav"), run=held, environ={})
     assert "HOLD" in str(stop.exception.code)
     assert ace_bed.bed_or_stop(gpu, 47, str(tmp_path / "m.wav"), run=held, environ={"ACE_FALLBACK": "synth"}) is False
+
+
+def test_a_one_run_bed_is_made_longer_than_the_film_and_a_made_bed_is_reused():  # 2026-12-18: 6 s of silence
+    part = ace_bed.request(OK, 36.0)
+    run, raw = ace_bed.to_generate(part, True, exists=lambda p: False)
+    assert run["seconds"] == 36.0 + ace_bed.TAIL_PAD_S and raw.name == f"{ace_bed.cache_key(run)}.flac"
+    run, raw = ace_bed.to_generate(part, True, exists=lambda p: True)  # the bed without the pad is there: reused as it was
+    assert run == part and raw.name == f"{ace_bed.cache_key(part)}.flac"
+    long_part = ace_bed.parts(ace_bed.request(OK, 1500.0))[0]
+    assert ace_bed.to_generate(long_part, False, exists=lambda p: False)[0] == long_part  # parts are stitched and cut already
+
+
+def test_the_pad_never_takes_a_one_run_bed_over_one_ace_run():
+    part = ace_bed.request(OK, ace_bed.ONE_RUN_S - 2)
+    assert ace_bed.to_generate(part, True, exists=lambda p: False)[0]["seconds"] == ace_bed.ONE_RUN_S

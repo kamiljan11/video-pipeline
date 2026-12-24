@@ -3,7 +3,7 @@
 
 Kamil 2026-12-13 (S1 koszt AI): "styl muzyki tez mega slaby ... pomysl jak generujesz wgl decyzje jaki styl muzyki ... jak
 to robia profesjonalnie ludzie". S1's own caption was "soft warm synth pads, slow, no rhythm, no melody up front": a drone.
-The research (side-session notes 2026-12-13-music-engines-research.md, -music-prompting-courses.md; ElevenLabs, Lyria and
+The research (docs/research/music-for-films.md; ElevenLabs, Lyria and
 ACE-Step's own prompt guides) agrees on one recipe:
   * decide the five basics: genre, era, instruments (2-4), texture/production, mood; what is left open comes out as "the
     most average choice" (the amateur sound);
@@ -58,6 +58,35 @@ def lint(caption: str) -> list[str]:
         out.append(f"names {len(n)} instrument(s) {n}: want >= 2 (genre + instruments + texture + mood, or the model picks the average)")
     if re.search(r"\b\d{2,3}\s*bpm\b|\b[a-g](#|b)?\s+(minor|major)\b", c):
         out.append("BPM/key in the caption: they go in their own fields (ACE-Step tutorial)")
+    return out
+
+
+def mood_words() -> set[str]:
+    """the closed list of mood tags (style_cards.json "mood_tags"): a card's "tags" and a film's brief "mood" use it"""
+    return set(cards_doc().get("mood_tags", {}).get("words", []))
+
+
+def reason_problems(music_brief: object, card_ids: object) -> list[str]:
+    """why the film's music brief does not justify its style card (empty = fine). Kamil 2026-12-13: "styl trzeba dobierac do
+    video zaleznie od tego co chcemy w tym video robic ... jaki klimat nadac": the plan carries
+    "music_brief": {"style_reason": text, "mood": [tags from the script]}; a card (one id or a list) must share >= 1 tag with it"""
+    if not isinstance(music_brief, dict):
+        return ['no "music_brief": {"style_reason", "mood"} in the plan: why this style for this film is not written down']
+    out: list[str] = []
+    reason = music_brief.get("style_reason")
+    if not (isinstance(reason, str) and len(reason.split()) >= 8):
+        out.append('music_brief.style_reason: the reason for the style, from the film\'s script (>= 8 words)')
+    vocab, mood = mood_words(), music_brief.get("mood")
+    if not (isinstance(mood, list) and mood and all(isinstance(m, str) for m in mood)):
+        return out + [f'music_brief.mood: a list of mood tags from the script, from {sorted(vocab)}']
+    unknown = sorted(set(mood) - vocab)
+    if unknown:
+        out.append(f"music_brief.mood: unknown tag(s) {unknown}, the list is {sorted(vocab)} (style_cards.json mood_tags)")
+    ids = [card_ids] if isinstance(card_ids, str) else card_ids if isinstance(card_ids, list) else []
+    cs = cards()
+    for i in ids:
+        if i in cs and not set(cs[i].get("tags", [])) & set(mood):  # an unknown id is build()'s error, not this one
+            out.append(f"card {i!r} (tags {cs[i].get('tags', [])}) shares no mood tag with the brief {sorted(set(mood))}: pick a card that fits the film")
     return out
 
 

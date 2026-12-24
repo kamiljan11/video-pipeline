@@ -255,11 +255,27 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual((st["K1"], st["K2"], st["K3"], st["K4"]), ("done", "open", "open", "open"))
         self.assertFalse(readiness.in_loop("tests/test_x.py", self.d))  # run_short.sh runs no test
 
+    def test_a_module_two_imports_deep_is_in_the_loop(self):  # assemble -> audio_mix -> voice_clean
+        (self.d / "deep.py").write_text("x = 1\n")
+        (self.d / "mid.py").write_text("import deep\n")
+        (self.d / "gate.py").write_text("import mid\n")
+        (self.d / "lone.py").write_text("import deep\n")
+        self.assertTrue(readiness.in_loop("deep.py", self.d))
+        self.assertTrue(readiness.in_loop("mid.py", self.d))
+        self.assertFalse(readiness.in_loop("lone.py", self.d))  # imports deep, but nothing of the loop imports it
+        self.assertFalse(readiness.in_loop("deep.py", self.d, depth=1))
+
 
 class RepoReadinessTest(unittest.TestCase):
     def test_the_repo_has_no_open_item(self):  # pg-review 2026-12-05: a renamed gate must turn pytest red, not only a report
         bad = [f"{i['id']}: {i['why']}" for i in readiness.items() if i["state"] in ("open", "missing")]
         self.assertEqual(bad, [])
+
+    def test_the_report_in_the_repo_is_the_one_its_data_make(self):
+        """the report said "open 2" beside data with nothing open: it had been written before the last change (review 2026-12-24)"""
+        its = [i for i in readiness.items() if i["state"] != "inbox"]  # the notes of a preview stay on this machine
+        made = readiness.report(its, readiness.notes_rows(readiness.ROOT)) + "\n"
+        self.assertTrue(made == (readiness.ROOT / "docs" / "PRODUCTION-READINESS.md").read_text(), "docs/PRODUCTION-READINESS.md is out of date: python3 readiness.py")
 
 
 if __name__ == "__main__":

@@ -38,6 +38,9 @@ if [ -f "$VP/node_modules/playwright-core/package.json" ]; then ok "node_modules
 if "$VP/.venv/bin/python" -c 'import cv2, numpy' 2>/dev/null; then ok ".venv ($("$VP/.venv/bin/python" -V))"
 elif command -v python3.12 >/dev/null; then no ".venv with requirements.txt" "cd '$VP' && python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt"
 else no "python3.12 for .venv" "sudo apt install python3.12-venv (CI tests on 3.12)"; fi
+for m in numpy:python3-numpy cv2:python3-opencv; do  # the run scripts start many programs with this python3, beside .venv
+  if python3 -c "import ${m%%:*}" 2>/dev/null; then ok "python3 with ${m%%:*}"; else no "${m%%:*} for the system's python3" "sudo apt install ${m##*:}"; fi
+done
 if [ -x "$VP/whisper.cpp/build/bin/whisper-cli" ]; then ok "whisper.cpp"; else no "whisper.cpp/build/bin/whisper-cli" "README: Postawienie od zera, step 4"; fi
 if [ -x "$VP/whisper.cpp/build-vulkan/bin/whisper-cli" ]; then ok "whisper.cpp GPU build (Vulkan)"; else opt "no whisper.cpp GPU build" "faster checks on a Vulkan GPU: bash '$VP/install/build_whisper_gpu.sh'"; fi
 while read -r sum name; do

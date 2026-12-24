@@ -48,3 +48,15 @@ def test_each_part_of_a_long_bed_is_judged(tmp_path, monkeypatch):
     bad = bed_scale.bed_problems("music.wav", [100.0])
     assert bad and all(b.startswith("part 2 of the bed (1:50)") for b in bad), bad
     assert bed_scale.bed_problems("music.wav") == []
+
+
+def test_the_beds_own_fade_out_is_no_swell(tmp_path, monkeypatch):  # 2026-12-18: 31.4 dB from the fade alone
+    ace_bed = importlib.import_module("ace_bed")
+    assert bed_scale.FADE_TAIL_S == ace_bed.FADE_S  # the tail left out is the fade ace_bed puts on
+    y = beat(35).copy()
+    n = int(ace_bed.FADE_S * SR); y[-n:] *= np.linspace(1.0, 0.0, n) ** 4  # the fade-out, down to silence
+    monkeypatch.setattr(bed_scale, "load", lambda path, seconds=bed_scale.WINDOW_S, skip=0.0: y)
+    assert bed_scale.bed_problems("music.wav") == []
+    early = beat(35).copy(); early[int(29 * SR):] = 1e-5  # the music stops 6 s before the end: still a swing
+    monkeypatch.setattr(bed_scale, "load", lambda path, seconds=bed_scale.WINDOW_S, skip=0.0: early)
+    assert any("swells" in b for b in bed_scale.bed_problems("music.wav"))

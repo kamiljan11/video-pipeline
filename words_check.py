@@ -25,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
+import terms
 import timeline
 import whisper_bin
 from cpu_budget import low_priority
@@ -134,10 +135,13 @@ def judge(mode: str, expected: list[str], heard: list[str]) -> tuple[list[str], 
 def token_times(plan: dict, words: list[dict]) -> list[tuple[float, float]]:
     """source (start, end) of every token of the plan text, in the order norm() reads edl_<n>.txt (build_edl joins the
     kept words' text); [] when the tokens do not line up one to one (then nothing is confirmed, the check stays as strict)"""
+    # the text build_edl writes, from the same function: a repaired word may be more tokens than the one heard ("Klod" ->
+    # "Claude Code"), so the tokens are counted on the caption's words (2026-12-16: 21510 tokens against 21465 timed)
+    texts = terms.caption_texts(words, plan.get("word_fix"))
     out = []
     for k in plan["keeps"]:  # [w0, w1] or [w0, w1, {"t0", "t1"}] (build_edl.py plan format)
         for i in range(k[0], k[1] + 1):
-            w = words[i]; out += [(w["offsets"]["from"] / 1000, w["offsets"]["to"] / 1000)] * len(norm(w["text"]))
+            w = words[i]; out += [(w["offsets"]["from"] / 1000, w["offsets"]["to"] / 1000)] * len(norm(texts[i]))
     return out
 
 
@@ -224,6 +228,19 @@ def stems(args_json: Path) -> tuple[np.ndarray, np.ndarray] | None:
         i = cmd.index("-filter_complex")
     except (OSError, ValueError, KeyError) as e:
         print(f"words_check: no audio graph in {args_json}: {e}", file=sys.stderr); return None
+    if no_bed(args_json):  # the voice alone (MUSIC_CHECK=off): the graph's output is the voice, nothing lies under it.
+        # sound mode then keeps a word whisper missed where the voice is there and fails one where it went silent
+        # (2026-12-17: 128 mishearings in a 2 h film stayed FAIL on 'unknown mix')
+        lab = cmd.index("-map", i) + 1
+        with tempfile.TemporaryDirectory() as tmp:
+            v = os.path.join(tmp, "v.raw")
+            try:
+                subprocess.run([*cmd[:i], "-filter_complex", cmd[i + 1], "-map", cmd[lab], "-ac", "1", "-ar", str(SR), "-f", "f32le", v],
+                               capture_output=True, check=True, preexec_fn=low_priority, timeout=1800)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+                print(f"words_check: voice of {args_json} failed: {e}", file=sys.stderr); return None
+            a = np.fromfile(v, np.float32)
+        return a, np.zeros_like(a)
     head, _, tail = cmd[i + 1].rpartition(";")
     if not tail.startswith("[vm][mud][sx]amix"):
         print(f"words_check: unknown mix in {args_json}: {tail[:60]}", file=sys.stderr); return None
@@ -407,6 +424,17 @@ def masked(voice: np.ndarray, bed: np.ndarray, loc: dict) -> tuple[list[tuple[fl
     return sorted(x for x in lows if x[0] < MASK_DB), len(lows)
 
 
+def no_bed(args_json: Path) -> bool:
+    """assemble's audio graph is the voice alone: one input and no amix (MUSIC_CHECK=off, run_v4 drops music and sfx from
+    the EDL; 2026-12-16: a dry run failed on it as 'unknown mix'). Any other shape is not this"""
+    try:
+        cmd = json.loads(args_json.read_text(encoding="utf-8"))["audio"]
+        graph = cmd[cmd.index("-filter_complex") + 1]
+    except (OSError, ValueError, KeyError, IndexError):
+        return False
+    return cmd.count("-i") == 1 and "amix" not in graph
+
+
 def mix(args_json: Path, edl_txt: Path) -> int:
     """dip preflight (2026-12-07: a dry run went on for 40 min with the voice 9.5 dB over the bed at 110.6 s, heard only by
     the words check after the render): every said word's voice >= MASK_DB over the bed, from assemble's own audio graph,
@@ -414,6 +442,8 @@ def mix(args_json: Path, edl_txt: Path) -> int:
     loc = plan_times(edl_txt)
     if loc is None:
         print(f"words mix: no plan next to {edl_txt}, not measured"); return 0  # a panel preview: the full checks still run
+    if no_bed(args_json):
+        print("words mix: the voice alone (no music, no sfx), nothing under it to mask a word OK"); return 0
     st = stems(args_json)
     if st is None:
         print(f"words mix: FAIL could not render the stems of {args_json}"); return 1

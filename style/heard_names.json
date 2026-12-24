@@ -1,0 +1,8 @@
+{
+ "_doc": "words_windows.py: names whisper spells many ways on the same sound, counted as one word when the cut and the film are compared. name -> a regular expression that must match the whole word (lower case), here with Polish endings. Add the names your films say often",
+ "names": {
+  "claude": "(claude|claud|klaud|kłaud|klod|kłod|klot|kłot|clod|clot)(a|e|em|owi|u|zie|ie|y)?",
+  "chatgpt": "(ch|cz)ata?gp[td]",
+  "anthropic": "(anthropic|antropic|antropik|anthropik)(a|u|iem|owi)?"
+ }
+}

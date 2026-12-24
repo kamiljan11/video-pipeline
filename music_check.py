@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""music_check.py <assemble.audio.args.json> — the music is heard: under the voice, not under the floor.
+"""music_check.py <assemble.audio.args.json> [--long] — the music is heard: under the voice, not under the floor.
 
 Kamil 2026-11-14 on the fragment test: "muzyka tech chyba w tle nie gra". Measured on the fragment's own audio graph
 (words_check.stems: the voice and the bed rendered apart): with music_duck threshold 0.004 / ratio 8 the bed sat at
@@ -18,9 +18,14 @@ from pathlib import Path
 
 import numpy as np
 
+import limits  # style/limits.json: this channel's values, or yours
 import words_check
 
-MIN_DB, MAX_DB = 14.0, 28.0  # voice over the bed while he speaks (median); dialogue mixes keep the bed roughly 15-25 dB under
+MIN_DB, MAX_DB = limits.get("music", "under_voice_db", "long")  # voice over the bed while he speaks (median); dialogue mixes keep the bed roughly 15-25 dB under
+# shorts (Kamil 2026-12-24: "zeby muzyka byla ciszej jako zasada na stale bo za glosno muzyke dajemy w shortach"): shorts made at
+# music_db -12 sat 19-21 dB under the voice; 6 dB less = 25-27 dB. Not past 31: 48 dB was "chyba nie gra" (2026-11-14). The long
+# keeps MIN_DB-MAX_DB.
+SHORT_MIN_DB, SHORT_MAX_DB = limits.get("music", "under_voice_db", "short")
 SPEECH_DB = -35.0            # a 0.3 s voice window louder than this holds speech (words_check.voice_over_bed uses the same)
 
 
@@ -60,11 +65,50 @@ def join_steps(voice: np.ndarray, bed: np.ndarray, sr: int, joins: list[float]) 
     return out
 
 
-def judge(m: dict) -> str:
-    """"" when the music sits in the range, else why"""
+LEVEL_BLOCK_S = 30.0  # the film in blocks this long; each block's bed under the voice is compared with the film's
+LEVEL_BAND_DB = limits.get("music", "block_off_db")  # a block's median may sit this far from the median of all blocks (1.5 x JOIN_STEP_DB: a part change)
+GAP_DB, GAP_MAX = 20.0, 0.10  # a speech window with the bed this far under the film's level has no music; at most this share
+
+
+def windows_db(voice: np.ndarray, bed: np.ndarray, sr: int) -> tuple[np.ndarray, np.ndarray]:
+    """voice and bed level (dBFS) of each 0.3 s window, as measure() reads them"""
+    w = int(0.3 * sr)
+    return (np.array([words_check._db(voice[s:s + w]) for s in range(0, len(voice) - w, w)]),
+            np.array([words_check._db(bed[s:s + w]) for s in range(0, len(voice) - w, w)]))
+
+
+def level_steps(vd: np.ndarray, bd: np.ndarray, win_s: float = 0.3) -> list[str]:
+    """one music level under the voice over the whole long (K136, Kamil 2026-12-07 on the long of 2026-12-06: "nie slysze
+    muzyki wcale ... staly poziom glosnosci muzyki", NOTES_LOG 182): the film median of voice minus
+    bed says nothing of a bed that is gone for minutes and loud for others. Per LEVEL_BLOCK_S block with speech: its median
+    bed level under speech within LEVEL_BAND_DB of the median of the blocks, and at most GAP_MAX of its speech windows with
+    the bed GAP_DB under that level (the music gone under him)"""
+    n = round(LEVEL_BLOCK_S / win_s)
+    sp = vd > SPEECH_DB
+    blocks = [(i, bd[i:i + n][sp[i:i + n]]) for i in range(0, len(vd), n)]
+    blocks = [(i, x) for i, x in blocks if len(x) >= n // 5]
+    if len(blocks) < 2: return []
+    ref = float(np.median([np.median(x) for _, x in blocks]))
+    off, gone = [], []
+    for i, x in blocks:
+        at = f"{int(i * win_s // 60)}:{i * win_s % 60:02.0f}"
+        if abs(float(np.median(x)) - ref) > LEVEL_BAND_DB: off.append(f"{at} {float(np.median(x)):.0f}")
+        if float(np.mean(x < ref - GAP_DB)) > GAP_MAX: gone.append(f"{at} {float(np.mean(x < ref - GAP_DB)):.0%}")
+    out = []
+    if off:
+        out.append(f"the music under the voice leaves its level ({ref:.1f} dBFS, +-{LEVEL_BAND_DB:g} dB) in {len(off)} of "
+                   f"{len(blocks)} blocks of {LEVEL_BLOCK_S:g} s: {', '.join(off[:8])} (one bed level: no dips, parts at one loudness)")
+    if gone:
+        out.append(f"the music is gone under his words (> {GAP_DB:g} dB under its level) for over {GAP_MAX:.0%} of the speech in "
+                   f"{len(gone)} blocks: {', '.join(gone[:8])} (a bed with gaps: another part or seed)")
+    return out
+
+
+def judge(m: dict, lo: float = MIN_DB, hi: float = MAX_DB) -> str:
+    """"" when the music sits in the range (lo-hi dB under the voice), else why"""
     if not m: return "no speech measured"
-    if m["over"] > MAX_DB: return f"music not heard: the voice is {m['over']:.1f} dB over it (max {MAX_DB:g}); raise music_db or ease music_duck"
-    if m["over"] < MIN_DB: return f"music too loud: the voice is only {m['over']:.1f} dB over it (min {MIN_DB:g}); lower music_db or duck deeper"
+    if m["over"] > hi: return f"music not heard: the voice is {m['over']:.1f} dB over it (max {hi:g}); raise music_db or ease music_duck"
+    if m["over"] < lo: return f"music too loud: the voice is only {m['over']:.1f} dB over it (min {lo:g}); lower music_db or duck deeper"
     return ""
 
 
@@ -77,11 +121,14 @@ def joins_file(args_json: Path) -> Path | None:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 1: print(__doc__, file=sys.stderr); return 2
+    if len(argv) not in (1, 2) or argv[1:] not in ([], ["--long"]): print(__doc__, file=sys.stderr); return 2
     st = words_check.stems(Path(argv[0]))
     if st is None: print(f"music_check: FAILED to measure (no stems from {argv[0]})"); return 2
     m = measure(*st, words_check.SR)
-    why = judge(m)
+    long = "--long" in argv[1:] or Path(argv[0]).parent.name == "long"
+    why = judge(m) if long else judge(m, SHORT_MIN_DB, SHORT_MAX_DB)
+    if long:  # run_v4's render dir of the long; a short's bed may breathe
+        why = "; ".join(x for x in (why, *level_steps(*windows_db(*st, words_check.SR))) if x)
     jf = joins_file(Path(argv[0]))
     if jf is None:
         print("music_check: no list of joins beside the bed (one piece, or not made by music/ace_bed.py): the level across joins is not checked")

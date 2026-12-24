@@ -83,8 +83,40 @@ class VoiceCleanTest(unittest.TestCase):
         self.assertEqual(mic(audio=voice_clean.CHAIN), []); self.assertEqual(mic(), [])
         self.assertEqual(mic(audio=123), []); self.assertTrue(edl_guard.problems({**base, "audio": ["afftdn"]}))  # r4: named, no crash
         self.assertFalse(set(voice_clean.ENHANCE) & set(voice_clean.CHAIN.replace("=", ",").split(",")))  # the default is loudness only
-        self.assertNotIn("afftdn", (ROOT / "assemble.py").read_text().split("audio = edl.get(\"audio\"")[1].split("\n")[0])
+        self.assertNotIn("afftdn", (ROOT / "audio_mix.py").read_text().split("audio = edl.get(\"audio\"")[1].split("\n")[0])
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VoiceRepairTest(unittest.TestCase):
+    """voice_clean "repair" (mic_repair.py, Kamil 2026-12-16 "czy jest bramka, co sprawdzi czy pluję do mikrofonu i to naprawi?")"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="voice-repair-test-"))
+        self.media = self.tmp / "rough.mkv"  # pink noise with a voice-like low body (from 90 Hz) and two 60 Hz thumps
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=12:c=pink:a=0.05:seed=3", "-f", "lavfi",
+                        "-i", "sine=f=60:d=12", "-filter_complex",
+                        "[0]highpass=f=90[v];[1]volume='if(between(t,3,3.05)+between(t,8,8.05),0.3,0)':eval=frame[p];[v][p]amix=inputs=2:normalize=0",
+                        "-c:a", "aac", "-b:a", "256k", str(self.media)], check=True)
+
+    def test_repair_writes_the_voice_and_lowers_the_pops(self):
+        dst = voice_clean.repair(str(self.media), str(self.tmp / "v.wav"))
+        self.assertTrue(Path(dst).stat().st_size > 1000)
+        import mic_repair
+        L, M, _ = mic_repair.frames_db(mic_repair.read(dst))
+        self.assertEqual(mic_repair.events(mic_repair.pops(L, M)), [])
+
+    def test_pops_left_after_the_repair_stop_the_render(self):
+        with mock.patch("mic_repair.repair", return_value={"pops_before": 20, "pops_after": 5, "tone_db": [0, 0], "level_db": [0, 0]}), \
+             self.assertRaises(SystemExit) as e:
+            voice_clean.repair(str(self.media), str(self.tmp / "v.wav"))
+        self.assertIn("5 pops left of 20", str(e.exception))
+        with mock.patch("mic_repair.repair", return_value={"pops_before": 20, "pops_after": 2, "tone_db": [0, 0], "level_db": [0, 0]}):
+            voice_clean.repair(str(self.media), str(self.tmp / "v.wav"))  # 2 of 20: within the gate
+
+    def test_the_guard_takes_repair_with_a_reason_only(self):
+        base = {"sources": {"A": "a.mp4"}, "segments": [{"src": "A", "in": 0.0, "out": 1.0}]}
+        self.assertEqual(edl_guard.problems({**base, "voice_clean": "repair", "mic_raw": "hand-held microphone: 59 pops, tone +10 dB (mic_repair --scan)"}), [])
+        self.assertTrue(any("NOTES_LOG 121" in p for p in edl_guard.problems({**base, "voice_clean": "repair"})))

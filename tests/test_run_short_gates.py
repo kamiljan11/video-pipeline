@@ -8,14 +8,15 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BEFORE = ["readiness.py", "ingest_check.py", "gfx/scene_check.mjs", "build_edl.py", "accepted.py", "film_check.py"]  # the plan and the cut, before any render
+BEFORE = ["readiness.py", "ingest_check.py", "mic_repair.py", "gfx/scene_check.mjs", "build_edl.py", "captions_continuity.py", "privacy.py",
+          "accepted.py", "film_check.py"]  # the plan and the cut, before any render
 AFTER = ["music_check.py", "loudness_check.py", "head_check.py", "retake_check.py", "style_diff.py"]                     # the render itself
 RENDER = "assemble.py"
 
 
 def steps(text: str) -> list[str]:
     """every `step <name> ...` line of the loop, comments dropped"""
-    return [ln.strip() for ln in (re.sub(r"#.*$", "", x) for x in text.splitlines()) if re.match(r"\s*step\s", ln)]
+    return [ln.strip() for ln in (re.sub(r"#.*$", "", x) for x in text.splitlines()) if re.match(r"\s*(?:if [^;]*; then )?step\s", ln)]
 
 
 class RunShortGatesTest(unittest.TestCase):
@@ -34,6 +35,9 @@ class RunShortGatesTest(unittest.TestCase):
             self.assertLess(self.at(g), r, f"{g} must stop the short before the render")
         for g in AFTER:
             self.assertGreater(self.at(g), r, f"{g} checks the render, so it runs after {RENDER}")
+
+    def test_the_pages_of_web_cards_are_taken_before_they_are_read_for_client_data(self):
+        self.assertLess(self.at("gfx/webshot.mjs"), self.at("privacy.py"))
 
     def test_a_gate_left_in_a_comment_does_not_count(self):
         self.assertEqual(steps("# step film_check python3 film_check.py . short\nstep gen python3 gen.py"), ["step gen python3 gen.py"])

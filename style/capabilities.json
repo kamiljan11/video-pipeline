@@ -560,6 +560,114 @@
    "why": "source_window.py: a cited page as a live window beside the 16:9 PiP circle (Kamil 2026-12-11); 9:16 has no circle beside a window"
   },
   {
+   "id": "plan.privacy_allow",
+   "kind": "plan",
+   "name": "privacy_allow",
+   "owner": "technik",
+   "check": "gate:privacy.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "who may be read on a capture besides style/privacy_allow.txt (the author of a cited article), each with a dated reason; the report names every one it let through"
+  },
+  {
+   "id": "plan.publish_at",
+   "kind": "plan",
+   "name": "publish_at",
+   "owner": "dzwiekowiec",
+   "check": "gate:film_check.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "when the film goes out (one UTC time): its music must differ from the films next to it in the schedule, not from the last one made"
+  },
+  {
+   "id": "plan.retake_covered",
+   "kind": "plan",
+   "name": "retake_covered",
+   "owner": "montazysta",
+   "check": "gate:transcript_check.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a retake said again in other words is cut only with each cut sentence mapped to kept words that say it (ADR-0055)"
+  },
+  {
+   "id": "plan.c15_heard",
+   "kind": "plan",
+   "name": "c15_heard",
+   "owner": "montazysta",
+   "check": "gate:edges.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a word whisper mishears in its halves passes only with a checksum of its kept sound and what whisper hears there (ADR-0055)"
+  },
+  {
+   "id": "plan.word_fix",
+   "kind": "plan",
+   "name": "word_fix",
+   "owner": "montazysta",
+   "check": "gate:terms.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a film's misheard words repaired at their place for the captions (NOTES_LOG 223)"
+  },
+  {
+   "id": "plan.caption_ban",
+   "kind": "plan",
+   "name": "caption_ban",
+   "owner": "montazysta",
+   "check": "gate:terms.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a form the captions must never show stops build_edl (NOTES_LOG 223): set it when a film names a brand"
+  },
+  {
+   "id": "plan.music_brief",
+   "kind": "plan",
+   "name": "music_brief",
+   "owner": "dzwiekowiec",
+   "check": "gate:music/brief.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "why this film's music has this style (NOTES_LOG 214); a plan with no reason fails"
+  },
+  {
+   "id": "plan.privacy_public",
+   "kind": "plan",
+   "name": "privacy_public",
+   "owner": "technik",
+   "check": "gate:privacy.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "a public page or a stock clip left out of the privacy OCR, with a dated reason, named in the report (NOTES_LOG 216)"
+  },
+  {
+   "id": "plan.privacy_people_public",
+   "kind": "plan",
+   "name": "privacy_people_public",
+   "owner": "technik",
+   "check": "gate:privacy.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "a cited page whose names are public (a byline, the authors of a study): names are not read there, everything else is; a dated reason, named in the report"
+  },
+  {
    "id": "plan.broll_rejected",
    "kind": "plan",
    "name": "broll_rejected",

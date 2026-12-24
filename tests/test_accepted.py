@@ -21,7 +21,7 @@ class AcceptedTest(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp())
         self.plan = {"edl_out": "edl.json", "gfx_specs": "s.json", "ass_out": "c.ass", "caption_level": 1090,
-                     "music_db": -12, "music_engine": {"name": "ace", "caption": "calm ambient, soft synth pads, slow, minimal, no drums, without percussion"}}
+                     "music_db": -18, "music_engine": {"name": "ace", "caption": "calm ambient, soft synth pads, slow, minimal, no drums, without percussion"}}
         self.edl = {"overlays": [{"id": "a", "at": 0, "dur": 2, **TILE}], "sources": {"A": self.wav([(1.5, True), (0.5, False), (4.5, True), (0.5, False)])},
                     "segments": [{"src": "A", "in": 0, "out": 2, "zoom": 1.0}, {"src": "A", "in": 5, "out": 7, "zoom": 1.15}]}  # both cuts end on silence
         self.specs = [{"id": "a", "type": "scene", "bg": "flow", "els": [{"k": "prop", "id": "p", "src": "file:pp/box.svg", "w": 300}]}, {"id": "e", "type": "end"}]
@@ -50,6 +50,7 @@ class AcceptedTest(unittest.TestCase):
             (lambda: self.edl["overlays"].append({"id": "e", "at": 4.0, "dur": 0.0}), "end card on screen under 1 s"),
             (lambda: self.specs[0].update(bg="grid"), "NOTES_LOG 111"),
             (lambda: self.plan.update(music_db=-9), "NOTES_LOG 114"),  # short "bramka" i5: "lekko za głośna"
+            (lambda: self.plan.update(music_db=-12), "NOTES_LOG 114"),  # Kamil 2026-12-24: -12 still "za glosno" in shorts
             (lambda: self.plan["music_engine"].update(caption="calm electronic, plucked arpeggio, light glitchy percussion"), "busy bed"),
             (lambda: setattr(self, "ass", cap(1090, "AI \u2014 MÓWI")), "NOTES_LOG 117"),  # ZASADY: no long dash anywhere
             (lambda: self.specs[0]["els"].append({"k": "chip", "id": "t", "text": "certyfikat tuv nord"}), "NOTES_LOG 118"),  # folded case
@@ -291,9 +292,9 @@ def test_a_stock_like_groove_from_a_style_card_is_not_busy():  # Kamil 2026-12-1
     sp.loader.exec_module(brief)
     for cid, c in brief.cards().items():
         if c.get("verdict") in ("rejected", "unheard"): continue  # not playable (brief.build stops on them)
-        plan = {"music_db": -14, "music_engine": {"name": "ace", "caption": brief.build(cid, 47)["caption"]}}
+        plan = {"music_db": -18, "music_engine": {"name": "ace", "caption": brief.build(cid, 47)["caption"]}}
         assert accepted.r_calm_music(plan, {}, [], "") == [], cid
-    plan = {"music_db": -14, "music_engine": {"name": "ace", "caption": "epic trailer, soaring lead melody, bass drop"}}
+    plan = {"music_db": -18, "music_engine": {"name": "ace", "caption": "epic trailer, soaring lead melody, bass drop"}}
     assert accepted.r_calm_music(plan, {}, [], "")
 
 

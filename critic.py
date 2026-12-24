@@ -206,9 +206,16 @@ if FIX and not BEATS:
             acc += d
         else: continue
         used = {e.get("word", e.get("near")) for e in P.get("emph", [])}
+        half = (it["end"] - it["at"]) / 2 - 1
+        # a stretch that already holds an auto emph and is still static: build_edl did not use it (a full step of the zoom
+        # grammar there), so one more would not either. Adding one per run changed the EDL after every dry run (a 2 h film,
+        # 2026-12-17: 2041 -> 2204 -> 2367 of them) and dry_run.py refused the full render
+        if any(e.get("auto") and isinstance(e.get("word"), int) and e["word"] < len(W)
+               and abs(W[e["word"]]["offsets"]["from"] / 1000 - tsrc) < half for e in P.get("emph", [])):
+            continue
         kept_idx = {i for k in P["keeps"] for i in range(k[0], k[1] + 1)}
         # candidates: kept words inside this stretch, prefer sentence starts / longer content words, never reuse
-        cands = [k for k, w in enumerate(W) if k in kept_idx and k not in used and abs(w["offsets"]["from"] / 1000 - tsrc) < (it["end"] - it["at"]) / 2 - 1]
+        cands = [k for k, w in enumerate(W) if k in kept_idx and k not in used and abs(w["offsets"]["from"] / 1000 - tsrc) < half]
         def score(k, tsrc=tsrc):
             ss = 0 if (k and re.search(r"[.?!,]$", W[k - 1]["text"].strip())) else 1
             return (ss, -len(W[k]["text"].strip()), abs(W[k]["offsets"]["from"] / 1000 - tsrc))

@@ -18,15 +18,15 @@ from tests.test_ingest_check import (
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "no ffmpeg")
 class RoughCheck(unittest.TestCase):
-    def run_assemble(self, dup_every: int, **env: str) -> tuple[subprocess.CompletedProcess, Path]:
+    def run_assemble(self, dup_every: int, name: str = "edl", **env: str) -> tuple[subprocess.CompletedProcess, Path]:
         d = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, d)
         synthetic(d / "src.mp4", dup_every=dup_every)
         edl = {"sources": {"A": str(d / "src.mp4")}, "segments": [{"src": "A", "in": 0.0, "out": 5.9}], "w": 160, "h": 96,
                "src_w": 160, "src_h": 96, "out_name": "final.mp4", "seg_exact": True}
-        (d / "edl.json").write_text(json.dumps(edl)); o = d / "out"; o.mkdir()
+        (d / f"{name}.json").write_text(json.dumps(edl)); o = d / "out"; o.mkdir()
         if env.pop("EDL_TXT", None):
-            (d / "edl.txt").write_text("raz dwa trzy\n")
-        r = subprocess.run([sys.executable, str(ROOT / "assemble.py"), str(d / "edl.json"), str(o)], capture_output=True, text=True,
+            (d / f"{name}.txt").write_text("raz dwa trzy\n")
+        r = subprocess.run([sys.executable, str(ROOT / "assemble.py"), str(d / f"{name}.json"), str(o)], capture_output=True, text=True,
                            check=False, timeout=300, env={**os.environ, "VP_ENCODER": "x264", **env})
         return r, o
 
@@ -57,6 +57,21 @@ class RoughCheck(unittest.TestCase):
         r, o = self.run_assemble(5, VP_ROUGH_SMOOTH="off")
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         self.assertFalse((o / "rough_smooth.log").exists())
+
+    def test_a_long_has_its_music_and_effects_measured_before_the_picture(self):
+        """K136 (NOTES_LOG 182): music_check --long (one level) and sfx_audible --long run on the sound of a long while the picture is still
+        to come; a long whose mix cannot be measured (this one has no music) stops before the film is made"""
+        r, o = self.run_assemble(10**9, name="edl_long")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("RoughCheckFailed", r.stderr)
+        self.assertIn("music_check", (o / "music_level.log").read_text())
+        self.assertTrue((o / "sfx_heard.log").exists())
+        self.assertFalse((o / "final.mp4").exists())
+
+    def test_a_short_is_not_held_to_the_early_check_of_a_long(self):
+        r, o = self.run_assemble(10**9)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertFalse((o / "music_level.log").exists() or (o / "sfx_heard.log").exists())
 
 
 if __name__ == "__main__":
