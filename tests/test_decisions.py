@@ -3,6 +3,7 @@ import contextlib
 import importlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -50,7 +51,9 @@ class Status(Base):
     def test_python_comments_and_docstrings_do_not_count_either(self):
         script = self.dir / "s.py"
         for code, expected in (('"""robot_check runs here"""\nx = 1\n', "BROKEN"), ("x = 1  # robot_check later\n", "BROKEN"), ("def f():\n    'robot_check'\n", "BROKEN"),
-                               ("x = 'robot_check'\n", "wired"), ("robot_check()  # go\n", "wired"), ("x = (\n", "ERROR")):
+                               ("x = 'robot_check'\n", "wired"), ("robot_check()  # go\n", "wired"), ("x = (\n", "ERROR"),
+                               ("f(\n    'robot_check',\n)\n", "wired"), ("x = [\n    # first\n    'robot_check',\n]\n", "wired"), ("'''doc\nmore'''; robot_check()\n", "wired"),
+                               ("x = 1\n\x0c\ny = '\u2028'\n# robot_check\nz = 3\n", "BROKEN"), ("s = 'ąę'  # robot_check\n", "BROKEN")):
             script.write_text(code)
             self.assertEqual(self.status({"file": "s.py", "regex": "robot_check"}), expected, code)
 
@@ -90,6 +93,23 @@ class Check(Base):
         self.assertEqual(self.run_check(["not a row"], "--receipt", str(receipt))[0], 2)
         self.assertFalse(receipt.exists())
         self.assertEqual(self.run_check([row([{"cmd": "true"}])], "--receipt", str(self.dir / "none/out.json"))[0], 2)
+
+    def test_the_reason_quotes_what_the_command_said(self):
+        self.assertIn("music is 6 dB too loud", self.run_check([row([{"cmd": "echo music is 6 dB too loud; exit 1"}])])[1])
+
+    def test_the_receipt_never_replaces_the_register(self):
+        code, _ = self.run_check([row([{"cmd": "true"}])], "--receipt", str(self.dir / "r.json"))
+        self.assertEqual((code, (self.dir / "r.json").exists()), (2, True))
+
+    def test_stopping_the_check_stops_its_commands(self):
+        (self.dir / "r.json").write_text(json.dumps({"decisions": [row([{"cmd": "touch begun; sleep 1; touch late"}])]}))
+        with subprocess.Popen([sys.executable, str(ROOT / "decisions/register.py"), "--register", str(self.dir / "r.json"), "check", "a"]) as process:
+            for _ in range(100):
+                if (self.dir / "begun").exists(): break
+                time.sleep(0.05)
+            process.terminate()
+        time.sleep(1.2)
+        self.assertEqual([(self.dir / n).exists() for n in ("begun", "late")], [True, False])
 
     def test_nothing_checked_is_not_a_pass(self):
         self.assertEqual(self.run_check([row(from_stage="film")], "--before", "film")[0], 2)

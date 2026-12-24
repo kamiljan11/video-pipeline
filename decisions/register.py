@@ -19,15 +19,18 @@ Commands and paths in it are run and read from the register's folder. They run a
 from __future__ import annotations
 
 import argparse
+import ast
 import concurrent.futures
 import contextlib
 import datetime
+import io
 import json
 import os
 import re
 import signal
 import subprocess
 import sys
+import tempfile
 import tokenize
 from pathlib import Path
 
@@ -46,21 +49,20 @@ class WrongCall(ValueError):
 def code_lines(path: Path) -> str:
     """The script without its comments. Python: also comments after code, and docstrings. Other languages: only whole-line
     comments (# and //), so a comment after code or a /* block */ still counts there; use a command for those."""
-    lines = path.read_text(encoding="utf-8").splitlines()
+    source = path.read_text(encoding="utf-8")
     if path.suffix != ".py":
-        return "\n".join(line for line in lines if not line.lstrip().startswith(("#", "//")))
-    alone = (tokenize.NEWLINE, tokenize.NL, tokenize.INDENT, tokenize.DEDENT, tokenize.COMMENT)
-    before = tokenize.NEWLINE
-    with path.open("rb") as f:
-        for token in tokenize.tokenize(f.readline):
-            if token.type == tokenize.COMMENT:
-                row, column = token.start
-                lines[row - 1] = lines[row - 1][:column]
-            elif token.type == tokenize.STRING and before in (*alone, tokenize.ENCODING):    # a string that is a statement: a docstring
-                for row in range(token.start[0], token.end[0] + 1):
-                    lines[row - 1] = ""
-            before = token.type
-    return "\n".join(lines)
+        return "\n".join(line for line in source.splitlines() if not line.lstrip().startswith(("#", "//")))
+    lines = [line.encode() for line in source.split("\n")]          # the parser counts lines by \n and columns in bytes
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type == tokenize.COMMENT:
+            row, column = token.start
+            lines[row - 1] = lines[row - 1].decode()[:column].encode()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            first, last = node.lineno - 1, (node.end_lineno or node.lineno) - 1       # a string that is a whole statement
+            head, tail = lines[first][:node.col_offset], lines[last][node.end_col_offset:]
+            lines[first:last + 1] = [head + tail] + [b""] * (last - first)
+    return b"\n".join(lines).decode()
 
 
 def text(value: object) -> bool:
@@ -96,16 +98,33 @@ def load(path: Path) -> list[dict]:
     return rows
 
 
-def run(command: str, base: Path) -> int | None:
-    """exit code of a check, None when it was too slow; nothing it started keeps running"""
-    with subprocess.Popen(["bash", "-c", command], cwd=base, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True) as process:
+RUNNING: set[int] = set()       # process groups of the checks that run now
+
+
+def stop_all(*_: object) -> None:
+    """we are being stopped: so are the checks, which live in groups of their own"""
+    for group in list(RUNNING):
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(group, signal.SIGKILL)
+    raise SystemExit(143)
+
+
+def run(command: str, base: Path) -> tuple[int | None, str]:
+    """(exit code, the last line it printed); None = it was too slow. Nothing it started keeps running"""
+    with tempfile.TemporaryFile() as out, subprocess.Popen(["bash", "-c", command], cwd=base, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True) as process:
+        RUNNING.add(process.pid)
         try:
-            return process.wait(CHECK_TIMEOUT_S)
+            code = process.wait(CHECK_TIMEOUT_S)
         except subprocess.TimeoutExpired:
-            return None
+            code = None
         finally:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
+            RUNNING.discard(process.pid)
+        out.seek(0, os.SEEK_END)
+        out.seek(max(0, out.tell() - 4000))
+        said = [line.strip() for line in out.read().decode("utf-8", "replace").splitlines() if line.strip()]
+    return code, f" ({said[-1][:160]})" if said else ""
 
 
 def status(decision: dict, base: Path) -> tuple[str, str]:
@@ -116,13 +135,13 @@ def status(decision: dict, base: Path) -> tuple[str, str]:
     for check in decision["checks"]:
         if "cmd" in check:
             what = check["cmd"][:80]
-            code = run(check["cmd"], base)
+            code, said = run(check["cmd"], base)
             if code is None or code == 124:                    # 124 = its own `timeout`
                 return "ERROR", f"too slow: {what}"
             if code < 0 or code in (126, 127) or code > 128:   # killed, or no such command
-                return "ERROR", f"did not run to its end (exit {code}): {what}"
+                return "ERROR", f"did not run to its end (exit {code}): {what}{said}"
             if code:
-                return "BROKEN", f"exit {code}: {what}"
+                return "BROKEN", f"exit {code}: {what}{said}"
             continue
         level = "wired"
         path = base / Path(check["file"]).expanduser()
@@ -187,6 +206,8 @@ def main(argv: list[str]) -> int:
     before, receipt = getattr(a, "before", None), getattr(a, "receipt", None)
     register = Path(a.register or (LOCAL if LOCAL.is_file() or a.command == "check" else EXAMPLE)).expanduser()
     try:
+        if receipt and receipt.resolve() == register.resolve():
+            raise WrongCall("the receipt would overwrite the register")
         if receipt:
             receipt.unlink(missing_ok=True)      # an old "applied" must not outlive a check that fails to run
         if register == LOCAL and not LOCAL.is_file():
@@ -209,4 +230,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, stop_all)
     sys.exit(main(sys.argv[1:]))
