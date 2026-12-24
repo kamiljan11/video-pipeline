@@ -31,6 +31,8 @@ gfx_specs.json
 # LinkedIn post drafts and their publish records (style/linkedin.json is tracked and stays)
 linkedin.json
 !style/linkedin.json
+# your YouTube channels (style/youtube_channels.json is the example)
+style/youtube_channels.local.json
 linkedin.pdf
 linkedin.published.json
 linkedin.comment.lock
@@ -44,5 +46,3 @@ APPROVALS-*.md
 style/kamil_inbox.jsonl
 # ACE-Step runtime data (progress estimates), machine-local; no comment on a pattern line (git reads it as part of the name)
 .cache/
-# your YouTube channels (style/youtube_channels.json is the example)
-style/youtube_channels.local.json
