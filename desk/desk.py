@@ -127,6 +127,8 @@ def read_input(sources: list[str], as_pair: bool) -> list[dict]:
             r["publish"] = publishing(r["publish"], first.parent)
             if r.get("pair"):
                 raise Refused("A film to publish cannot be half of a pair.")
+            if r.get("start") is not None or r.get("end") is not None:
+                raise Refused("A film to publish is judged whole: without start and end.")
         if r.get("pair"):
             pairs[r["pair"]] = pairs.get(r["pair"], 0) + 1
     if wrong := [name for name, count in pairs.items() if count != 2]:
@@ -208,23 +210,29 @@ def make_set(sources: list[str], question: str, as_pair: bool = False) -> str:
     # another time or title is another question: an old consent must not count for it
     key = json.dumps([question, [[s[k] for k in ("file", "start", "end", "pair", "size", "mtime")] + ([s["publish"]] if "publish" in s else []) for s in samples]])
     sid = hashlib.sha256(key.encode()).hexdigest()[:8]
-    if "publish" in samples[0]:                            # a new question about a film takes the place of the older ones, with their agreement
-        for old in every():
-            if old["id"] != sid and old["results"]["state"] != WITHDRAWN and old["samples"][0]["file"] == samples[0]["file"] and "publish" in old["samples"][0]:
-                withdraw(old["id"])
     if not (STATE / sid / "set.json").exists():
         for s in samples:
             s["lufs"] = loudness(s)
         level(samples)
+    write_set(sid, question, samples)
+    if "publish" in samples[0]:                            # a new question about a film takes the place of the older ones, with their agreement
+        for old in every():
+            film = old["samples"][0]
+            same = "publish" in film and (film["file"] == samples[0]["file"] or film["publish"]["title"] == samples[0]["publish"]["title"])
+            if same and old["id"] != sid and old["results"]["state"] != WITHDRAWN:
+                withdraw(old["id"])
+    return sid
+
+
+def write_set(sid: str, question: str, samples: list[dict]) -> None:
     with alone(sid):
         if (STATE / sid / "set.json").exists():
             results = load(sid)["results"]
             if results["state"] == WITHDRAWN:              # asked again: an agreement from before the question was taken back does not count
                 save_results(sid, {**results, "state": WAITING, "rows": [r for r in results["rows"] if r["kind"] != "decision"]})
-            return sid
+            return
         save_results(sid, {"format": 1, "id": sid, "question": question, "state": WAITING, "rows": [], "skipped": []})
         write_json(STATE / sid / "set.json", {"format": 1, "id": sid, "question": question, "created": now(), "samples": samples})   # last: with it the set exists
-    return sid
 
 
 def load(sid: str) -> dict:
@@ -380,7 +388,14 @@ def mark_alone(sid: str, body: dict) -> dict:
     return load(sid)["results"]
 
 
-def agreed(data: dict) -> tuple[dict | None, str]:
+def agreed(sid: str) -> tuple[dict | None, str]:
+    """may this film go out now? The files are compared under the lock, so a withdrawal waits and is not overlooked"""
+    load(sid)
+    with alone(sid):
+        return agreement(load(sid))
+
+
+def agreement(data: dict) -> tuple[dict | None, str]:
     """(the film's sample, "") when it may go out now, else (None, why not). Reads the files again: they may have changed since."""
     sample = data["samples"][0]
     if "publish" not in sample:
@@ -502,6 +517,9 @@ class Page(BaseHTTPRequestHandler):
         port = self.connection.getsockname()[1]
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         origin = self.headers.get("Origin")
+        # a picture or a film that another page embeds comes without an Origin; a link somebody clicks is a "navigate"
+        if self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin") and self.headers.get("Sec-Fetch-Mode") != "navigate":
+            return False
         return self.headers.get("Host") in hosts and (origin is None or origin.removeprefix("http://") in hosts)
 
     def handle_safely(self, work) -> None:
@@ -686,7 +704,7 @@ def main(argv: list[str]) -> int:
             data = load(o.id)
             print(json.dumps({**data["results"], "changed": [s["file"] for s in data["samples"] if changed(s, True)]}, ensure_ascii=False, indent=1) if o.json else told(data))
         elif o.command == "agreed":
-            film, why = agreed(load(o.id))
+            film, why = agreed(o.id)
             print(json.dumps({"file": film["file"], **film["publish"]}, ensure_ascii=False) if film else f"desk: no: {why}", file=sys.stdout if film else sys.stderr)
             return 0 if film else 1
         elif o.command == "withdraw":
@@ -696,7 +714,7 @@ def main(argv: list[str]) -> int:
                 set_queue(o.file)
             print_queue()
         return 0
-    except (Refused, OSError, ValueError, LookupError, AttributeError, TypeError) as error:
+    except (Refused, OSError, ValueError, LookupError, AttributeError, TypeError, subprocess.SubprocessError) as error:
         print(f"desk: {error if isinstance(error, Refused) else repr(error)}", file=sys.stderr)
         return 2
 

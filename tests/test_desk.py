@@ -146,6 +146,46 @@ class Films(Base):
         self.assertEqual([od.load(x)["results"]["state"] for x in (old, new)], [od.WITHDRAWN, od.WAITING])
         self.assertEqual(self.agreed(old)[0], 1)
 
+    def test_a_new_question_that_cannot_be_made_leaves_the_older_one(self):
+        old = self.film()
+        with mock.patch.object(od, "loudness", side_effect=subprocess.TimeoutExpired("ffmpeg", 300)), contextlib.redirect_stderr(io.StringIO()):
+            plan = Path(self.state.name) / "film.json"
+            plan.write_text(plan.read_text().replace("Thu 24 Dec", "Fri 25 Dec"))
+            self.assertEqual(od.main(["ask", str(plan), "--question", "Film?"]), 2)
+        self.assertEqual(od.load(old)["results"]["state"], od.WAITING)
+
+    def test_a_version_under_another_name_ends_the_question_about_the_older_one(self):
+        old = self.film()
+        od.mark(old, {"sample": "01", "kind": "decision", "value": "publish"})
+        tone(self.dir.parent / "film-v2.wav", "-3dB")
+        plan = Path(self.state.name) / "v2.json"
+        plan.write_text(json.dumps({"samples": [{"file": str(self.dir.parent / "film-v2.wav"), "publish": {"when": "Thu 24 Dec, 12:00", "title": "Title"}}]}))
+        od.make_set([str(plan)], "Film?")
+        self.assertEqual(self.agreed(old)[0], 1)
+
+    def test_a_film_to_publish_is_shown_whole(self):
+        self.film()
+        plan = Path(self.state.name) / "part.json"
+        plan.write_text(json.dumps({"samples": [{"file": str(self.dir.parent / "film.wav"), "start": 0, "end": 1, "publish": {"when": "x", "title": "t"}}]}))
+        with self.assertRaises(od.Refused):
+            od.make_set([str(plan)], "?")
+
+    def test_a_withdrawal_during_the_comparison_waits_and_the_answer_is_true_when_given(self):
+        sid, real, seen = self.film(), od.sha256, []
+        od.mark(sid, {"sample": "01", "kind": "decision", "value": "publish"})
+
+        def slow(path):
+            if not seen:
+                seen.append(threading.Thread(target=od.withdraw, args=(sid,)))
+                seen[0].start()
+                time.sleep(0.3)
+                self.assertEqual(od.load(sid)["results"]["state"], od.WAITING)     # it waits for the lock
+            return real(path)
+        with mock.patch.object(od, "sha256", slow):
+            self.assertEqual(self.agreed(sid)[0], 0)
+        seen[0].join(5)
+        self.assertEqual(self.agreed(sid)[0], 1)
+
     def test_an_agreement_does_not_survive_a_withdrawn_question(self):
         sid = self.film()
         od.mark(sid, {"sample": "01", "kind": "decision", "value": "publish"})
@@ -302,6 +342,7 @@ class CommandLine(unittest.TestCase):
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         tone(self.tmp / "a.wav", "0dB")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -383,6 +424,8 @@ class Server(Base):
         body = json.dumps({"sample": "03", "kind": "score", "value": 1})
         self.assertEqual(self.ask("GET", f"/api/{self.sid}", Host="evil.example")[0], 403)
         self.assertEqual(self.ask("POST", f"/api/{self.sid}/mark", body, Origin="http://evil.example")[0], 403)
+        self.assertEqual(self.ask("GET", f"/media/{self.sid}/03", **{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors"})[0], 403)   # embedded elsewhere
+        self.assertEqual(self.ask("GET", "/", **{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"})[0], 200)                       # a clicked link
         self.assertEqual(self.ask("POST", f"/api/{self.sid}/mark", body)[0], 200)
         self.assertEqual(self.ask("POST", f"/api/{self.sid}/mark", "{")[0], 400)
 
@@ -465,7 +508,9 @@ class Server(Base):
                                                                                       "fixed": [{"second": 2.5, "remark": "too loud", "done": "lower"}]}}]}))
         sid = od.make_set([str(listing)], "Publish this film?")
         self.put_queue()
-        shots = Path(tempfile.mkdtemp())
+        shots = Path(os.environ.get("DESK_SHOTS") or tempfile.mkdtemp())      # DESK_SHOTS keeps the pictures
+        if "DESK_SHOTS" not in os.environ:
+            self.addCleanup(shutil.rmtree, shots, ignore_errors=True)
         for lang in ("en", "pl"):
             with mock.patch.object(od, "LANG", lang):
                 r = subprocess.run(["node", str(ROOT / "tests/desk_ui.mjs"), f"http://127.0.0.1:{self.port}", self.sid, sid, lang, str(shots)], capture_output=True, text=True, timeout=120, check=False)

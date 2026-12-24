@@ -29,10 +29,11 @@ every account on this computer can open it, and could also press "Go" in your pl
 - **Pairs:** two files whose names differ only in a final `_A` / `_B` are compared; arrows choose.
 - **A finished film:** give its sample a `publish` part (`when`, `title`, `description`, `cover`). You get the cover, the time and two
   buttons: *Go, publish* (G) and *Fix* (T). The desk publishes nothing. "Go" is an agreement to this file and this cover at this
-  time, kept with their checksums. Another file, cover or time is a new question and ends the older
-  one; a remark or `withdraw` ends the agreement. A script
+  time, kept with their checksums. Another file, cover or time is a new question. It ends the older
+  ones about the same file or the same title; a remark or `withdraw` ends the agreement. A script
   that publishes has to ask `desk.py agreed ID`, which compares the files again, and must not read the verdict files itself. `agreed` keeps
-  saying yes after the film went out, so the script has to remember what it sent.
+  saying yes after the film went out, so the script has to remember what it sent. It prints the
+  `sha256` too: compare it with the file you really send.
 - **A film that comes back:** `publish.fixed` lists what was asked for and what was done. Each line jumps to its second.
 
 ## The queue, the week, the plan

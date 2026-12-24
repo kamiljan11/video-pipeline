@@ -16,6 +16,10 @@ try {
   await page.goto(`${url}/s/${samples}`); await page.waitForSelector('.play, li');   // the second language finds it judged already
   if (lang === 'en') {
     ok(await page.locator('.play').count() === 2, 'a pair shows two recordings');
+    await page.route('**/mark', async route => { await new Promise(f => setTimeout(f, 300)); await route.continue(); });
+    await page.keyboard.press('r'); await page.keyboard.press('u'); await page.waitForFunction(() => document.querySelectorAll('.keys button.on').length === 2);
+    ok((await rows(samples)).filter(r => r.kind === 'tag').length === 2, 'two keys while the server is slow: neither is lost');
+    await page.unroute('**/mark');
     await page.keyboard.press('ArrowRight'); await page.waitForSelector(`nav small:has-text("${T('{0} of {1}', 2, 2)}")`);
     ok((await rows(samples)).some(r => r.kind === 'choice' && r.verdict === '02'), 'arrow right chooses B and goes on');
     await page.keyboard.press('4'); await page.waitForSelector(`h1:has-text("${T('Done, everything is judged')}")`);
@@ -30,6 +34,19 @@ try {
     const remark = (await rows(film)).find(r => r.kind === 'remark');
     ok(remark.remark === 'quieter 2' && Math.abs(remark.second - 2.5) < .05, 'digits typed in a remark are text, and it keeps its second');
     await page.screenshot({ path: `${shots}/film.png` });
+    // the guards of the agreement: an unsaved remark, a full screen that hides the time, and taking it back
+    const agreed = async () => (await rows(film)).some(r => r.kind === 'decision');
+    await page.keyboard.press('t'); await page.keyboard.type('not saved'); await page.click('button.go:has-text("Go, publish")'); await page.waitForSelector('#msg.bad');
+    ok(!(await agreed()) && (await page.inputValue('textarea')) === 'not saved', 'no agreement over an unsaved remark, and its text stays');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('f'); await page.waitForFunction(() => document.fullscreenElement);
+    await page.keyboard.press('g'); await page.waitForFunction(() => !document.fullscreenElement);
+    ok(!(await agreed()), 'G in full screen only leaves it: the time has to be in sight');
+    await page.keyboard.press('g'); await page.waitForSelector('h1:has-text("Done")');
+    ok(await agreed(), 'G = agreed');
+    await page.click('li button:has-text("Change")'); await page.waitForSelector('button.go:has-text("take it back")');
+    await page.keyboard.press('g'); await page.waitForSelector('button.go:has-text("Go, publish")');
+    ok(!(await agreed()), 'G again = taken back');
     await page.keyboard.press("g"); await page.waitForSelector(`h1:has-text("${T('Done, everything is judged')}")`);
     ok((await rows(film)).some(r => r.kind === 'decision' && r.verdict === 'publish'), 'G = agreed to publish');
   }

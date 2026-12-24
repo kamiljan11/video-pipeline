@@ -23,7 +23,9 @@ let speed = 1;
 try {
   const v = +localStorage.getItem('desk.speed');
   if (SPEEDS.includes(v)) speed = v;
-} catch {}
+} catch {
+  // a browser that keeps nothing: the speed starts at 1x
+}
 const ICON = { play: 'M8 5v14l11-7z', pause: 'M7 5h4v14H7zM13 5h4v14h-4z' };
 const TAGKEY = { robot: 'r', 'wrong accent': 'w', stutter: 'u', 'cut-off end': 'e', super: 's' };
 let set,
@@ -33,7 +35,6 @@ let set,
   msg,
   box = null,
   summary = false,
-  busy = false,
   fixing = false;
 
 async function call(url, body) {
@@ -48,9 +49,10 @@ function say(text, bad) {
   msg.className = bad ? 'bad' : '';
 }
 // nothing moves on before the server has the verdict: a lost one would look like a given one
-async function mark(body) {
-  if (busy) return false;
-  busy = true;
+let line = Promise.resolve();
+// one after the other: a key pressed while the last one is being saved waits, it is not lost
+const mark = body => (line = line.then(() => send(body)));
+async function send(body) {
   try {
     const r = await call('/api/' + sid + '/mark', body);
     set.rows = r.rows;
@@ -59,8 +61,6 @@ async function mark(body) {
   } catch (e) {
     say(T('NOT SAVED: {0}. Try again.', e.message), true);
     return false;
-  } finally {
-    busy = false;
   }
 }
 const rowsOf = id => set.rows.filter(r => r.sample === id),
@@ -76,6 +76,69 @@ function icon(name) {
   p.setAttribute('d', ICON[name]);
   s.append(p);
   return s;
+}
+
+// how far it is, and the marks of remarks and of what was fixed
+function drawBar(t, from) {
+  const { s, m } = t;
+  const len = Math.max(t.to() - from, 0.01);
+  t.fill.style.width = Math.min(100, Math.max(0, ((m.currentTime - from) / len) * 100)) + '%';
+  // a film standing still shows hundredths: remarks are about single frames
+  t.clock.textContent = mmss(Math.max(m.currentTime, from), s.video && m.paused ? 2 : 1) + ' / ' + mmss(t.to());
+  t.bar.querySelectorAll('u').forEach(u => u.remove());
+  (s.publish?.fixed || [])
+    .filter(f => f.second != null)
+    .forEach(f =>
+      t.bar.append(
+        $('u', {
+          className: 'fix',
+          title: T('Fixed: {0}', f.done),
+          style: 'left:' + Math.min(100, Math.max(0, ((f.second - from) / len) * 100)) + '%',
+        }),
+      ),
+    );
+  rowsOf(s.id)
+    .filter(r => r.second != null)
+    .forEach(r =>
+      t.bar.append($('u', { title: r.remark || T(r.verdict), style: 'left:' + ((r.second - from) / len) * 100 + '%' })),
+    );
+}
+
+// what the player does, told to the button and the bar; a part ends where it was cut
+function followPlayer(t, from) {
+  const { s, m } = t;
+  const step = () => {
+    if (s.end != null && m.currentTime >= s.end) {
+      m.pause();
+      t.over = true;
+    }
+    t.draw();
+    if (!m.paused) requestAnimationFrame(step);
+  };
+  m.addEventListener('play', () => {
+    t.face();
+    requestAnimationFrame(step);
+  });
+  m.addEventListener('pause', () => {
+    t.face();
+    t.draw();
+  });
+  m.addEventListener('ended', () => {
+    t.over = true;
+    t.face();
+    t.draw();
+  });
+  m.addEventListener('loadedmetadata', () => {
+    if (from && m.currentTime < from) m.currentTime = from;
+    t.draw();
+  });
+  m.addEventListener('seeked', t.draw);
+  m.addEventListener('error', () => say(T('Cannot play: {0}', nameOf(s)), true));
+  t.bar.onclick = e => {
+    const r = t.bar.getBoundingClientRect();
+    pick(t);
+    t.seek(from + ((e.clientX - r.left) / r.width) * (t.to() - from));
+  };
 }
 
 function Take(s) {
@@ -122,31 +185,7 @@ function Take(s) {
     t.btn.replaceChildren(icon(on ? 'pause' : 'play'));
     t.btn.setAttribute('aria-label', T(on ? 'Pause {0}' : 'Play {0}', nameOf(s)));
   };
-  t.draw = () => {
-    const len = Math.max(t.to() - from, 0.01);
-    t.fill.style.width = Math.min(100, Math.max(0, ((m.currentTime - from) / len) * 100)) + '%';
-    // a film standing still shows hundredths: remarks are about single frames
-    t.clock.textContent = mmss(Math.max(m.currentTime, from), s.video && m.paused ? 2 : 1) + ' / ' + mmss(t.to());
-    t.bar.querySelectorAll('u').forEach(u => u.remove());
-    (s.publish?.fixed || [])
-      .filter(f => f.second != null)
-      .forEach(f =>
-        t.bar.append(
-          $('u', {
-            className: 'fix',
-            title: T('Fixed: {0}', f.done),
-            style: 'left:' + Math.min(100, Math.max(0, ((f.second - from) / len) * 100)) + '%',
-          }),
-        ),
-      );
-    rowsOf(s.id)
-      .filter(r => r.second != null)
-      .forEach(r =>
-        t.bar.append(
-          $('u', { title: r.remark || T(r.verdict), style: 'left:' + ((r.second - from) / len) * 100 + '%' }),
-        ),
-      );
-  };
+  t.draw = () => drawBar(t, from);
   t.start = async again => {
     if (s.gone) return;
     if (again || t.over || m.currentTime < from || m.currentTime >= t.to() - 0.02) m.currentTime = from;
@@ -175,38 +214,7 @@ function Take(s) {
     };
   // the moment of a remark: where the recording stands; after the end it is about the whole recording
   t.second = () => (t.over || m.currentTime <= from ? null : m.currentTime);
-  const step = () => {
-    if (s.end != null && m.currentTime >= s.end) {
-      m.pause();
-      t.over = true;
-    }
-    t.draw();
-    if (!m.paused) requestAnimationFrame(step);
-  };
-  m.addEventListener('play', () => {
-    t.face();
-    requestAnimationFrame(step);
-  });
-  m.addEventListener('pause', () => {
-    t.face();
-    t.draw();
-  });
-  m.addEventListener('ended', () => {
-    t.over = true;
-    t.face();
-    t.draw();
-  });
-  m.addEventListener('loadedmetadata', () => {
-    if (from && m.currentTime < from) m.currentTime = from;
-    t.draw();
-  });
-  m.addEventListener('seeked', t.draw);
-  m.addEventListener('error', () => say(T('Cannot play: {0}', nameOf(s)), true));
-  t.bar.onclick = e => {
-    const r = t.bar.getBoundingClientRect();
-    pick(t);
-    t.seek(from + ((e.clientX - r.left) / r.width) * (t.to() - from));
-  };
+  followPlayer(t, from);
   t.box.addEventListener('pointerdown', () => pick(t));
   t.face();
   return t;
@@ -255,7 +263,9 @@ function setSpeed(v) {
   speed = v;
   try {
     localStorage.setItem('desk.speed', v);
-  } catch {}
+  } catch {
+    // a browser that keeps nothing: the speed holds until the page is closed
+  }
   takes.forEach(t => (t.m.defaultPlaybackRate = t.m.playbackRate = v));
   paint();
 }
@@ -375,7 +385,6 @@ function openRemark(remark) {
       const v = remark.value.trim();
       if (remark.readOnly) return false;
       remark.readOnly = true;
-      while (busy) await new Promise(r => setTimeout(r, 30)); // an Enter right after a mark must not be dropped
       const saved = !v || (await mark({ sample: whose, kind: 'remark', value: v, second }));
       remark.readOnly = false;
       if (!saved) return false;
@@ -554,39 +563,45 @@ async function decide() {
     }
     box.drop();
   }
+  const here = at;
   const had = rowsOf(t.s.id).some(r => r.kind === 'decision');
   // what is meant goes along, not "the other way round": in an old tab a bare toggle would agree when the button says take back
   if (await mark({ sample: t.s.id, kind: 'decision', value: had ? 'take back' : 'publish' })) {
     paint();
     const on = rowsOf(t.s.id).some(r => r.kind === 'decision');
     say(on ? T('Saved: to be published {0}', t.s.publish.when) : T('Taken back, nothing will be published'));
-    if (on) go(1);
+    if (on) onward(here);
   }
 }
 
 const single = () => takes.length === 1;
+// after a verdict to the next one, unless the person has gone there already
+const onward = from => at === from && !summary && go(1);
 async function score(n) {
-  const t = cur;
+  const t = cur,
+    here = at;
   if (await mark({ sample: t.s.id, kind: 'score', value: n })) {
     paint();
     say(T('{0}: {1} of 5', nameOf(t.s), n));
-    if (single()) go(1);
+    if (single()) onward(here);
   }
 }
 async function tag(v) {
   const t = cur,
+    here = at,
     second = v === 'super' ? null : t.second();
   if (await mark({ sample: t.s.id, kind: 'tag', value: v, second })) {
     paint();
     const on = rowsOf(t.s.id).some(r => r.kind === 'tag' && r.verdict === v);
     say(nameOf(t.s) + ': ' + (on ? T(v) + (second != null ? ' @ ' + mmss(second) : '') : T('taken back: {0}', T(v))));
-    if (on && v === 'super' && single()) go(1);
+    if (on && v === 'super' && single()) onward(here);
   }
 }
 async function choose(v) {
+  const here = at;
   if (await mark({ sample: set.items[at], kind: 'choice', value: v })) {
     paint();
-    go(1);
+    onward(here);
   }
 }
 async function go(step) {
@@ -680,7 +695,9 @@ function results() {
 // many short films in a row: the next waiting one is one Enter away, a film after a film
 async function offerNext(ready) {
   const film = !!set.samples[0].publish,
-    wait = (await call('/api/sets').catch(() => [])).filter(s => s.state === 'waiting' && s.id !== set.id);
+    wait = (await call('/api/sets').catch(error => (console.error(error), []))).filter(
+      s => s.state === 'waiting' && s.id !== set.id,
+    );
   const next = wait.find(s => !!s.film === film) || wait[0];
   if (!next || !summary || document.getElementById('next')) return;
   const a = $('a', { id: 'next', href: '/s/' + next.id, className: 'go' }, T('Next: {0}', next.question));
@@ -1028,7 +1045,7 @@ const keepFresh = () =>
     }
     call('/api/sets')
       .then(l => topBar(l.filter(x => x.state === 'waiting').length))
-      .catch(() => {});
+      .catch(console.error);
     set = await call('/api/' + sid);
     document.title = T('To judge') + ': ' + set.question;
     if (set.state === 'done') return results();
