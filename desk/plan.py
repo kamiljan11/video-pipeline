@@ -60,11 +60,11 @@ def read(data: dict) -> tuple[Rules, list[dict]]:
             seen.add(film["id"])
             if not film["title"] or not all(step["lane"] and step["what"] and (step["lane"] == YOU or step["hours"] > 0) for step in film["steps"]):
                 raise WrongList(f"{film['id']}: needs a title, and every step a lane, what, and hours above 0")
-    except (KeyError, TypeError, ValueError) as error:
+    except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise WrongList(f"the list of films: {error!r}" if not isinstance(error, WrongList) else str(error)) from None
     if not all(type(n) in (int, float) for n in (rules.day_from, rules.day_to, rules.days, rules.buffer, rules.answer_h)) or rules.days <= 0 or rules.answer_h < 0:
         raise WrongList('"day", "days", "buffer" and "answer_h" are numbers')
-    if not 0 <= rules.day_from < rules.day_to <= 23 or rules.buffer <= 0:
+    if not (type(rules.day_from) is type(rules.day_to) is int) or not 0 <= rules.day_from < rules.day_to <= 23 or rules.buffer <= 0:
         raise WrongList('"day" is [from, to] with 0 <= from < to <= 23, "buffer" is above 0')
     return rules, films
 

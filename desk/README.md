@@ -13,8 +13,8 @@ python3 desk/desk.py agreed ID && ./publish.sh                           # for a
 ```
 
 It needs Python 3.12 and ffmpeg, nothing else. It listens on 127.0.0.1 only and refuses requests that come from other web pages.
-Your recordings are read, never copied or changed. The page has no password: on a computer with several accounts the others can open
-it too, so use it on your own.
+Your recordings are read, never copied or changed. The page has no password: every program and
+every account on this computer can open it, and could also press "Go" in your place. Use it on a computer of your own.
 
 | setting | meaning |
 |---|---|
@@ -29,8 +29,10 @@ it too, so use it on your own.
 - **Pairs:** two files whose names differ only in a final `_A` / `_B` are compared; arrows choose.
 - **A finished film:** give its sample a `publish` part (`when`, `title`, `description`, `cover`). You get the cover, the time and two
   buttons: *Go, publish* (G) and *Fix* (T). The desk publishes nothing. "Go" is an agreement to this file and this cover at this
-  time, kept with their checksums. Another file, cover or time is a new question; a remark or `withdraw` ends the agreement. A script
-  that publishes has to ask `desk.py agreed ID`, which compares the files again, and must not read the verdict files itself.
+  time, kept with their checksums. Another file, cover or time is a new question and ends the older
+  one; a remark or `withdraw` ends the agreement. A script
+  that publishes has to ask `desk.py agreed ID`, which compares the files again, and must not read the verdict files itself. `agreed` keeps
+  saying yes after the film went out, so the script has to remember what it sent.
 - **A film that comes back:** `publish.fixed` lists what was asked for and what was done. Each line jumps to its second.
 
 ## The queue, the week, the plan

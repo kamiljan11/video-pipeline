@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from datetime import datetime, timezone
 from http.client import HTTPConnection
@@ -122,6 +123,28 @@ class Films(Base):
                 with self.assertRaises(od.Refused): od.mark(sid, body)
                 self.assertNotEqual(self.film(), sid)                          # asked again: a new question without the old agreement
             path.write_bytes(before)
+
+    def test_a_question_withdrawn_while_the_agreement_is_saved_stays_withdrawn(self):
+        """the page hashes a big film for seconds; `desk.py withdraw` is another process"""
+        sid, real, other = self.film(), od.sha256, []
+        env = {**os.environ, "DESK_STATE": str(od.STATE)}
+
+        def slow(path):
+            if not other:
+                other.append(subprocess.Popen([sys.executable, str(ROOT / "desk/desk.py"), "withdraw", sid], env=env))
+                time.sleep(1.5)
+            return real(path)
+        with mock.patch.object(od, "sha256", slow):
+            od.mark(sid, {"sample": "01", "kind": "decision", "value": "publish"})
+        self.assertEqual(other[0].wait(20), 0)
+        self.assertEqual((od.load(sid)["results"]["state"], self.agreed(sid)[0]), (od.WITHDRAWN, 1))
+
+    def test_a_new_question_about_a_film_ends_the_older_one(self):
+        old = self.film()
+        od.mark(old, {"sample": "01", "kind": "decision", "value": "publish"})
+        new = self.film(when="Fri 25 Dec, 12:00")
+        self.assertEqual([od.load(x)["results"]["state"] for x in (old, new)], [od.WITHDRAWN, od.WAITING])
+        self.assertEqual(self.agreed(old)[0], 1)
 
     def test_an_agreement_does_not_survive_a_withdrawn_question(self):
         sid = self.film()
@@ -320,7 +343,8 @@ class CommandLine(unittest.TestCase):
             threading.Thread(target=lambda: s.accept()[0].close(), daemon=True).start()
             taken = self.desk("ask", str(self.tmp / "a.wav"), "--question", "Good?")
         self.assertEqual((taken.returncode, "another program" in taken.stderr), (2, True), taken.stderr)
-        for argv in (("queue", str(self.tmp / "none.json")), ("queue", str(self.tmp / "a.wav")), ("results", "00000000")):
+        (self.tmp / "list.json").write_text("[1]")
+        for argv in (("ask", str(self.tmp / "list.json"), "--question", "?"), ("queue", str(self.tmp / "none.json")), ("queue", str(self.tmp / "a.wav")), ("results", "00000000")):
             got = self.desk(*argv)
             self.assertEqual((got.returncode, "Traceback" in got.stderr), (2, False), got.stderr)
 
@@ -350,7 +374,10 @@ class Server(Base):
     def test_only_listed_files_and_no_paths_in_the_answer(self):
         for path in (f"/media/{self.sid}/04", f"/media/{self.sid}/../set.json", "/state/x", "/api/00000000/x"):
             self.assertEqual(self.ask("GET", path)[0], 404, path)
-        self.assertNotIn(str(self.dir).encode(), self.ask("GET", f"/api/{self.sid}")[1])
+        judged = self.ask("POST", f"/api/{self.sid}/mark", json.dumps({"sample": "03", "kind": "score", "value": 3}))[1]
+        self.assertIn(b"score", judged)
+        for answer in (judged, self.ask("GET", f"/api/{self.sid}")[1], self.ask("GET", "/api/sets")[1]):
+            self.assertNotIn(str(self.dir).encode(), answer)
 
     def test_another_page_may_neither_read_nor_write(self):
         body = json.dumps({"sample": "03", "kind": "score", "value": 1})
@@ -475,10 +502,10 @@ class Week(unittest.TestCase):
 
     def test_a_wrong_list_is_named(self):
         good = self.film("a", ("editor", 1))
-        for films in ([good, good], [{**good, "after": "nobody"}], [self.film("a", ("editor", 0))], [{"id": "a"}]):
+        for films in (["a"], [good, good], [{**good, "after": "nobody"}], [self.film("a", ("editor", 0))], [{"id": "a"}]):
             with self.assertRaises(planner.WrongList, msg=films):
                 self.rows(films)
-        for key, wrong in (("day", [20, 8]), ("days", "8"), ("buffer", 0), ("zone", "Nowhere")):
+        for key, wrong in (("day", [20, 8]), ("day", [8.5, 20]), ("days", "8"), ("buffer", 0), ("zone", "Nowhere")):
             with self.assertRaises(planner.WrongList, msg=key):
                 planner.read({**RULES, key: wrong, "films": [good]})
         with self.assertRaises(planner.WrongList):

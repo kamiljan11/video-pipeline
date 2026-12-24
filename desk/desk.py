@@ -22,6 +22,8 @@ DESK_STATE = where sets and verdicts are kept, DESK_PORT, DESK_LANG = a file in 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import json
 import math
@@ -172,6 +174,22 @@ def fixes(rows: object) -> list[dict]:
     return out
 
 
+@contextlib.contextmanager
+def alone(sid: str):
+    """One writer per set, across processes too: the page saves an agreement while a command line withdraws the question."""
+    folder = STATE / sid
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / ".lock").open("a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def withdraw(sid: str) -> None:
+    load(sid)                                              # an unknown id is refused before a folder is made for it
+    with alone(sid):
+        save_results(sid, {**load(sid)["results"], "state": WITHDRAWN})
+
+
 def make_set(sources: list[str], question: str, as_pair: bool = False) -> str:
     """Write the set down and return its id. The same files with the same question give the same id, so asking twice is harmless."""
     rows = read_input(sources, as_pair)
@@ -190,16 +208,22 @@ def make_set(sources: list[str], question: str, as_pair: bool = False) -> str:
     # another time or title is another question: an old consent must not count for it
     key = json.dumps([question, [[s[k] for k in ("file", "start", "end", "pair", "size", "mtime")] + ([s["publish"]] if "publish" in s else []) for s in samples]])
     sid = hashlib.sha256(key.encode()).hexdigest()[:8]
-    if (STATE / sid / "set.json").exists():
-        old = load(sid)
-        if old["results"]["state"] == WITHDRAWN:           # asked again: an agreement from before the question was taken back does not count
-            save_results(sid, {**old["results"], "state": WAITING, "rows": [r for r in old["results"]["rows"] if r["kind"] != "decision"]})
-        return sid
-    for s in samples:
-        s["lufs"] = loudness(s)
-    level(samples)
-    save_results(sid, {"format": 1, "id": sid, "question": question, "state": WAITING, "rows": [], "skipped": []})
-    write_json(STATE / sid / "set.json", {"format": 1, "id": sid, "question": question, "created": now(), "samples": samples})   # last: with it the set exists
+    if "publish" in samples[0]:                            # a new question about a film takes the place of the older ones, with their agreement
+        for old in every():
+            if old["id"] != sid and old["results"]["state"] != WITHDRAWN and old["samples"][0]["file"] == samples[0]["file"] and "publish" in old["samples"][0]:
+                withdraw(old["id"])
+    if not (STATE / sid / "set.json").exists():
+        for s in samples:
+            s["lufs"] = loudness(s)
+        level(samples)
+    with alone(sid):
+        if (STATE / sid / "set.json").exists():
+            results = load(sid)["results"]
+            if results["state"] == WITHDRAWN:              # asked again: an agreement from before the question was taken back does not count
+                save_results(sid, {**results, "state": WAITING, "rows": [r for r in results["rows"] if r["kind"] != "decision"]})
+            return sid
+        save_results(sid, {"format": 1, "id": sid, "question": question, "state": WAITING, "rows": [], "skipped": []})
+        write_json(STATE / sid / "set.json", {"format": 1, "id": sid, "question": question, "created": now(), "samples": samples})   # last: with it the set exists
     return sid
 
 
@@ -313,6 +337,12 @@ def agree(data: dict, sample: dict, row: dict) -> dict | None:
 
 
 def mark(sid: str, body: dict) -> dict:
+    load(sid)
+    with alone(sid):
+        return mark_alone(sid, body)
+
+
+def mark_alone(sid: str, body: dict) -> dict:
     """One key or button. score and choice: the newest replaces the old one; tag: the second press removes it; remark: as many as you like."""
     if not isinstance(body, dict):
         raise Refused("Unknown verdict or recording")
@@ -427,13 +457,18 @@ def byte_range(header: str | None, size: int) -> tuple[int, int] | None:
     return (start, end) if start <= end else None
 
 
+def shown(results: dict) -> dict:
+    """verdicts for the page: without the paths of the recordings"""
+    return {"state": results["state"], "rows": [{k: v for k, v in row.items() if k != "file"} for row in results["rows"]]}
+
+
 def public(data: dict) -> dict:
     """The set as the page needs it: no paths, and which recordings are gone or were replaced."""
     samples = [{k: s[k] for k in ("id", "label", "note", "start", "end", "pair", "video", "volume")} | {"gone": not Path(s["file"]).is_file(), "changed": changed(s),
                 "publish": {k: s["publish"][k] for k in ("when", "title", "description")} | {"cover": bool(s["publish"]["cover"]), "fixed": s["publish"].get("fixed")} if "publish" in s else None}
                for s in data["samples"]]
     return {"id": data["id"], "question": data["question"], "samples": samples, "items": items(data), "tags": TAGS, "both": BOTH,
-            "state": data["results"]["state"], "rows": data["results"]["rows"]}
+            **shown(data["results"])}
 
 
 def page(lang: str) -> bytes:
@@ -540,7 +575,7 @@ class Page(BaseHTTPRequestHandler):
         with self.lock:
             if not found:
                 return self.answer(200, note_queue(body))
-            results = mark(found[1], body)
+            results = shown(mark(found[1], body))
         self.answer(200, results)
 
 
@@ -600,6 +635,8 @@ def ensure_running() -> None:
 # ---------------------------------------------------------------- command line
 
 def ask(o: argparse.Namespace) -> int:
+    if missing := [tool for tool in ("ffmpeg", "ffprobe") if not shutil.which(tool)]:
+        raise Refused(f"no {' and no '.join(missing)}, without it the samples cannot be made equally loud")
     sid = make_set(o.source, o.question, o.ab)
     ensure_running()
     print(f"{address(sid)}\nset: {sid}\nverdicts: desk.py results {sid}", flush=True)
@@ -609,6 +646,7 @@ def ask(o: argparse.Namespace) -> int:
             print("No answer yet. Later: desk.py results " + sid)
             return 4
         time.sleep(min(5, o.wait * 60))
+        ensure_running()                                   # a page that died meanwhile would look like a person who does not answer
     if o.wait:
         print(told(load(sid)))
     return 0
@@ -652,18 +690,16 @@ def main(argv: list[str]) -> int:
             print(json.dumps({"file": film["file"], **film["publish"]}, ensure_ascii=False) if film else f"desk: no: {why}", file=sys.stdout if film else sys.stderr)
             return 0 if film else 1
         elif o.command == "withdraw":
-            save_results(o.id, {**load(o.id)["results"], "state": WITHDRAWN})
+            withdraw(o.id)
         else:
             if o.file:
                 set_queue(o.file)
             print_queue()
         return 0
-    except (Refused, OSError, ValueError, LookupError) as error:
+    except (Refused, OSError, ValueError, LookupError, AttributeError, TypeError) as error:
         print(f"desk: {error if isinstance(error, Refused) else repr(error)}", file=sys.stderr)
         return 2
 
 
 if __name__ == "__main__":
-    if not shutil.which("ffmpeg"):
-        sys.exit("desk: no ffmpeg, without it the samples cannot be made equally loud")
     sys.exit(main(sys.argv[1:]))

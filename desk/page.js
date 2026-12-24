@@ -289,6 +289,115 @@ function place(s, second, text, ...more) {
 }
 const inTime = (a, b) => (a.second ?? -1) - (b.second ?? -1);
 
+function speedControls(withScreen) {
+  const speeds = SPEEDS.map(v => key(v + 'x', '', () => setSpeed(v))),
+    speedRow = $(
+      'div',
+      { className: 'speed' },
+      $('small', {}, T('Speed')),
+      ...speeds,
+      $('kbd', { title: T('slower') }, '['),
+      $('kbd', { title: T('faster') }, ']'),
+    );
+  speedRow.setAttribute('role', 'group');
+  speedRow.setAttribute('aria-label', T('Playback speed'));
+  if (withScreen) speedRow.append(key(T('Full screen'), 'F', fullscreen));
+  return { speeds, speedRow };
+}
+
+// what was asked for and what was done, in the order of the film
+function fixedList(s) {
+  return $(
+    'section',
+    { className: 'fixed' },
+    $('h3', {}, T('What was fixed since the last version')),
+    $(
+      'ul',
+      {},
+      ...[...s.publish.fixed]
+        .sort(inTime)
+        .map(f => $('li', {}, place(s, f.second, f.remark, $('small', {}, T('Done: {0}', f.done))))),
+    ),
+  );
+}
+
+function withdrawnNote() {
+  return $(
+    'p',
+    { className: 'warn' },
+    T('This question was withdrawn, nobody waits for the answer. '),
+    $('a', { href: '/' }, T('The current list')),
+  );
+}
+
+function remarkLines(list, pair) {
+  return list
+    .flatMap(s =>
+      rowsOf(s.id)
+        .filter(r => r.kind === 'remark')
+        .map(r => ({ s, ...r })),
+    )
+    .sort(inTime)
+    .map(r =>
+      $(
+        'li',
+        {},
+        pair ? letter(r.s) + ' · ' : '',
+        place(r.s, r.second, r.remark),
+        $(
+          'button',
+          {
+            onclick: async () => {
+              if (await mark({ sample: r.s.id, kind: 'remove', value: r.remark, time: r.time })) paint();
+            },
+          },
+          T('Remove'),
+        ),
+      ),
+    );
+}
+
+// leaving full screen drops the focus, so the box takes it again once the screen is back
+function openRemark(remark) {
+  if (document.fullscreenElement)
+    document.exitFullscreen().then(() => {
+      if (box) box.el.focus();
+    });
+  if (box && remark.value.trim()) return remark.focus(); // a started remark keeps its recording and its second
+  cur.m.pause();
+  const second = cur.second(),
+    whose = cur.s.id;
+  remark.hidden = false;
+  remark.focus();
+  box = {
+    el: remark,
+    save: async () => {
+      const v = remark.value.trim();
+      if (remark.readOnly) return false;
+      remark.readOnly = true;
+      while (busy) await new Promise(r => setTimeout(r, 30)); // an Enter right after a mark must not be dropped
+      const saved = !v || (await mark({ sample: whose, kind: 'remark', value: v, second }));
+      remark.readOnly = false;
+      if (!saved) return false;
+      remark.value = '';
+      remark.hidden = true;
+      remark.blur();
+      box = null;
+      if (v) say(T('Saved: {0}', (second != null ? mmss(second) + ' ' : '') + v));
+      paint();
+      return true;
+    },
+    drop: () => {
+      remark.value = '';
+      remark.hidden = true;
+      remark.blur();
+      box = null;
+    },
+  };
+  say(second != null ? T('Remark at {0}', mmss(second)) : T('Remark on the whole recording'));
+}
+
+// one question: a sample, a pair or a finished film
 function show(i, auto) {
   takes.forEach(t => {
     t.m.pause();
@@ -318,54 +427,16 @@ function show(i, auto) {
   remark.setAttribute('aria-label', T('Remark on the recording'));
   remark.maxLength = 2000;
   msg = $('div', { id: 'msg', role: 'status' });
+  const open_ = () => openRemark(remark);
   const next = key(T('Next'), 'Enter', () => go(1), 'go'),
     film = list[0].publish && !pair;
   if (film) next.className = '';
   const git = film && key(T('Go, publish: {0}', list[0].publish.when), 'G', () => decide(), 'go'),
-    fix = film && key(T('Fix'), 'T', () => open_());
-  const speeds = SPEEDS.map(v => key(v + 'x', '', () => setSpeed(v))),
-    speedRow = $(
-      'div',
-      { className: 'speed' },
-      $('small', {}, T('Speed')),
-      ...speeds,
-      $('kbd', { title: T('slower') }, '['),
-      $('kbd', { title: T('faster') }, ']'),
-    );
-  speedRow.setAttribute('role', 'group');
-  speedRow.setAttribute('aria-label', T('Playback speed'));
-  if (film) {
-    takes[0].box.append(speedRow);
-    speedRow.append(key(T('Full screen'), 'F', fullscreen));
-  }
-  const fixed = film && list[0].publish.fixed,
-    fixedCard =
-      fixed &&
-      $(
-        'section',
-        { className: 'fixed' },
-        $('h3', {}, T('What was fixed since the last version')),
-        $(
-          'ul',
-          {},
-          ...[...fixed]
-            .sort(inTime)
-            .map(f => $('li', {}, place(list[0], f.second, f.remark, $('small', {}, T('Done: {0}', f.done))))),
-        ),
-      );
-  const withdrawn =
-    set.state === 'withdrawn'
-      ? [
-          $(
-            'p',
-            { className: 'warn' },
-            T('This question was withdrawn, nobody waits for the answer. '),
-            $('a', { href: '/' }, T('The current list')),
-          ),
-        ]
-      : [];
+    fix = film && key(T('Fix'), 'T', open_);
+  const { speeds, speedRow } = speedControls(film);
+  if (film) takes[0].box.append(speedRow);
   main.replaceChildren(
-    ...withdrawn,
+    ...(set.state === 'withdrawn' ? [withdrawnNote()] : []),
     $(
       'nav',
       {},
@@ -396,7 +467,7 @@ function show(i, auto) {
             $(
               'div',
               {},
-              ...(fixedCard ? [fixedCard] : []),
+              ...(list[0].publish.fixed ? [fixedList(list[0])] : []),
               filmCard(list[0]),
               $('h3', {}, T('What about this film?')),
               $('div', { className: 'keys' }, git, fix, next),
@@ -410,12 +481,7 @@ function show(i, auto) {
           $('h3', {}, T(pair ? 'Mark for the highlighted one (if you like)' : 'Mark from 1 (bad) to 5 (great)')),
           $('div', { className: 'keys' }, ...scores),
           $('h3', {}, T('What you hear')),
-          $(
-            'div',
-            { className: 'keys' },
-            ...tags,
-            key(T('own remark'), 'T', () => open_()),
-          ),
+          $('div', { className: 'keys' }, ...tags, key(T('own remark'), 'T', open_)),
           remark,
           msg,
           notes,
@@ -444,73 +510,9 @@ function show(i, auto) {
       ),
     );
     choice.forEach((b, n) => press(b, !!picked && picked.verdict === [list[0]?.id, list[1]?.id, ...set.both][n]));
-    notes.replaceChildren(
-      ...list
-        .flatMap(s =>
-          rowsOf(s.id)
-            .filter(r => r.kind === 'remark')
-            .map(r => ({ s, ...r })),
-        )
-        .sort(inTime)
-        .map(r =>
-          $(
-            'li',
-            {},
-            pair ? letter(r.s) + ' · ' : '',
-            place(r.s, r.second, r.remark),
-            $(
-              'button',
-              {
-                onclick: async () => {
-                  if (await mark({ sample: r.s.id, kind: 'remove', value: r.remark, time: r.time })) paint();
-                },
-              },
-              T('Remove'),
-            ),
-          ),
-        ),
-    );
+    notes.replaceChildren(...remarkLines(list, pair));
     takes.forEach(t => t.draw());
   };
-  // leaving full screen drops the focus, so the box takes it again once the screen is back
-  function open_() {
-    if (document.fullscreenElement)
-      document.exitFullscreen().then(() => {
-        if (box) box.el.focus();
-      });
-    if (box && remark.value.trim()) return remark.focus(); // a started remark keeps its recording and its second
-    cur.m.pause();
-    const second = cur.second(),
-      whose = cur.s.id;
-    remark.hidden = false;
-    remark.focus();
-    box = {
-      el: remark,
-      save: async () => {
-        const v = remark.value.trim();
-        if (remark.readOnly) return false;
-        remark.readOnly = true;
-        while (busy) await new Promise(r => setTimeout(r, 30)); // an Enter right after a mark must not be dropped
-        const saved = !v || (await mark({ sample: whose, kind: 'remark', value: v, second }));
-        remark.readOnly = false;
-        if (!saved) return false;
-        remark.value = '';
-        remark.hidden = true;
-        remark.blur();
-        box = null;
-        if (v) say(T('Saved: {0}', (second != null ? mmss(second) + ' ' : '') + v));
-        paint();
-        return true;
-      },
-      drop: () => {
-        remark.value = '';
-        remark.hidden = true;
-        remark.blur();
-        box = null;
-      },
-    };
-    say(second != null ? T('Remark at {0}', mmss(second)) : T('Remark on the whole recording'));
-  }
   show.note = open_;
   pick(takes[0]);
   if (auto) cur.start(true);
@@ -751,150 +753,139 @@ const day = t =>
 let draft = {},
   only = '',
   where = '';
-function work(q, plan) {
-  const all = [...new Set((plan ? q.calendar : q.items).map(i => i.series).filter(Boolean))];
-  if (!all.includes(only)) only = '';
-  const chip = name => (name ? $('span', { className: 'chip' }, name) : ''),
-    mine = i => !only || i.series === only;
-  const pickSeries = ['', ...all].map(name => {
+const chip = name => (name ? $('span', { className: 'chip' }, name) : '');
+
+// one of the names, or all of them ('')
+function filterButtons(names, chosen, all, choose) {
+  return names.map(name => {
     const b = $(
       'button',
       {
         onclick: () => {
-          only = name;
+          choose(name);
           shown = '';
           home();
         },
       },
-      name || T('All series'),
+      name || all,
     );
-    press(b, only === name);
+    press(b, chosen === name);
     return b;
   });
-  const line = (i, n) => {
-    const more = [];
-    if (i.link)
-      more.push(
-        $(
-          'p',
-          {},
-          T('Reference: '),
-          $('a', { href: i.link, target: '_blank', rel: 'noopener noreferrer' }, i.link_title || i.link),
-        ),
-      );
-    if (i.text) {
-      const d = $(
-        'details',
-        { open: !!draft[i.id]?.open },
-        $('summary', {}, T('Text to read')),
-        $('p', { className: 'read' }, i.text),
-      );
-      d.ontoggle = () => {
-        (draft[i.id] ??= {}).open = d.open;
-      };
-      more.push(d);
-    }
-    i.remarks.forEach(r => more.push($('p', { className: 'mine' }, T('Your remark: {0}', r.remark))));
-    const field = $('textarea', {
-        placeholder: T('What to change before it is made?'),
-        value: draft[i.id]?.text || '',
-      }),
-      out = $('span', { className: 'dim' });
-    field.setAttribute('aria-label', T('Remark: {0}', i.title));
-    field.oninput = () => {
-      (draft[i.id] ??= {}).text = field.value;
-    };
-    const send = $(
-      'button',
-      {
-        onclick: async () => {
-          if (!field.value.trim()) return field.focus();
-          send.disabled = true;
-          try {
-            await call('/api/queue', { id: i.id, remark: field.value });
-            draft[i.id].text = '';
-            field.value = '';
-            shown = '';
-            await home();
-          } catch (e) {
-            out.textContent = T('Not saved: {0}', e.message);
-          }
-          send.disabled = false;
-        },
-      },
-      T('Send the remark'),
-    );
-    const w = $(
-      'details',
-      { open: !!draft[i.id]?.write },
-      $('summary', {}, T('Add a remark')),
-      field,
-      $('p', {}, send, ' ', out),
-    );
-    w.ontoggle = () => {
-      (draft[i.id] ??= {}).write = w.open;
-    };
-    more.push(w);
-    return $(
-      'li',
-      {},
-      chip(i.series),
-      $('strong', {}, n + 1 + '. ' + i.title),
-      $('small', {}, ' · ' + i.state + (i.eta ? ' · ' + i.eta : '')),
-      ...more,
-    );
-  };
-  const dates = q.calendar.filter(d => mine(d) && (!where || d.place === where)),
-    works = q.items.map((i, n) => [i, n]).filter(([i]) => mine(i));
-  if (plan)
-    return [
-      $('h1', {}, T('Planned: {0}', dates.length)),
-      $('div', { className: 'keys' }, ...pickSeries),
+}
+
+function workItem(i, n) {
+  const more = [];
+  if (i.link)
+    more.push(
       $(
-        'div',
-        { className: 'keys' },
-        ...['', ...new Set(q.calendar.map(d => d.place))].map(name => {
-          const b = $(
-            'button',
-            {
-              onclick: () => {
-                where = name;
-                shown = '';
-                home();
-              },
-            },
-            name || T('All places'),
-          );
-          press(b, where === name);
-          return b;
-        }),
+        'p',
+        {},
+        T('Reference: '),
+        $('a', { href: i.link, target: '_blank', rel: 'noopener noreferrer' }, i.link_title || i.link),
       ),
-      ...[...new Set(dates.map(d => d.when.slice(0, 10)))].flatMap(on => [
-        $(
-          'h3',
-          {},
-          new Date(on + 'T12:00').toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }),
-        ),
-        $(
-          'ul',
-          {},
-          ...dates
-            .filter(d => d.when.startsWith(on))
-            .map(d =>
-              $(
-                'li',
-                {},
-                $('span', { className: 'place ' + (d.place === 'LinkedIn' ? 'li' : 'yt') }, d.place),
-                $('small', {}, d.when.slice(11) + ' · ' + d.kind + ' '),
-                d.title,
-                ' ',
-                chip(d.series),
-              ),
+    );
+  if (i.text) {
+    const d = $(
+      'details',
+      { open: !!draft[i.id]?.open },
+      $('summary', {}, T('Text to read')),
+      $('p', { className: 'read' }, i.text),
+    );
+    d.ontoggle = () => {
+      (draft[i.id] ??= {}).open = d.open;
+    };
+    more.push(d);
+  }
+  i.remarks.forEach(r => more.push($('p', { className: 'mine' }, T('Your remark: {0}', r.remark))));
+  const field = $('textarea', {
+      placeholder: T('What to change before it is made?'),
+      value: draft[i.id]?.text || '',
+    }),
+    out = $('span', { className: 'dim' });
+  field.setAttribute('aria-label', T('Remark: {0}', i.title));
+  field.oninput = () => {
+    (draft[i.id] ??= {}).text = field.value;
+  };
+  const send = $(
+    'button',
+    {
+      onclick: async () => {
+        if (!field.value.trim()) return field.focus();
+        send.disabled = true;
+        try {
+          await call('/api/queue', { id: i.id, remark: field.value });
+          draft[i.id].text = '';
+          field.value = '';
+          shown = '';
+          await home();
+        } catch (e) {
+          out.textContent = T('Not saved: {0}', e.message);
+        }
+        send.disabled = false;
+      },
+    },
+    T('Send the remark'),
+  );
+  const w = $(
+    'details',
+    { open: !!draft[i.id]?.write },
+    $('summary', {}, T('Add a remark')),
+    field,
+    $('p', {}, send, ' ', out),
+  );
+  w.ontoggle = () => {
+    (draft[i.id] ??= {}).write = w.open;
+  };
+  more.push(w);
+  return $(
+    'li',
+    {},
+    chip(i.series),
+    $('strong', {}, n + 1 + '. ' + i.title),
+    $('small', {}, ' · ' + i.state + (i.eta ? ' · ' + i.eta : '')),
+    ...more,
+  );
+}
+
+function plannedView(q, dates, pickSeries) {
+  return [
+    $('h1', {}, T('Planned: {0}', dates.length)),
+    $('div', { className: 'keys' }, ...pickSeries),
+    $(
+      'div',
+      { className: 'keys' },
+      ...filterButtons(['', ...new Set(q.calendar.map(d => d.place))], where, T('All places'), name => (where = name)),
+    ),
+    ...[...new Set(dates.map(d => d.when.slice(0, 10)))].flatMap(on => [
+      $(
+        'h3',
+        {},
+        new Date(on + 'T12:00').toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }),
+      ),
+      $(
+        'ul',
+        {},
+        ...dates
+          .filter(d => d.when.startsWith(on))
+          .map(d =>
+            $(
+              'li',
+              {},
+              $('span', { className: 'place ' + (d.place === 'LinkedIn' ? 'li' : 'yt') }, d.place),
+              $('small', {}, d.when.slice(11) + ' · ' + d.kind + ' '),
+              d.title,
+              ' ',
+              chip(d.series),
             ),
-        ),
-      ]),
-      $('p', { className: 'dim' }, T('As of {0}', day(q.updated))),
-    ];
+          ),
+      ),
+    ]),
+    $('p', { className: 'dim' }, T('As of {0}', day(q.updated))),
+  ];
+}
+
+function queueView(q, works, pickSeries) {
   return [
     $('h1', {}, T('Queue of work')),
     $('p', { className: 'dim' }, T('In order: what is made now and what comes next. As of {0}', day(q.updated))),
@@ -908,11 +899,21 @@ function work(q, plan) {
       return part.length
         ? [
             $('h3', { className: 'stage ' + stage }, title + ': ' + part.length),
-            $('ul', { className: 'work ' + stage }, ...part.map(([i, n]) => line(i, n))),
+            $('ul', { className: 'work ' + stage }, ...part.map(([i, n]) => workItem(i, n))),
           ]
         : [];
     }),
   ];
+}
+
+function work(q, plan) {
+  const all = [...new Set((plan ? q.calendar : q.items).map(i => i.series).filter(Boolean))];
+  if (!all.includes(only)) only = '';
+  const mine = i => !only || i.series === only;
+  const pickSeries = filterButtons(['', ...all], only, T('All series'), name => (only = name));
+  const dates = q.calendar.filter(d => mine(d) && (!where || d.place === where)),
+    works = q.items.map((i, n) => [i, n]).filter(([i]) => mine(i));
+  return plan ? plannedView(q, dates, pickSeries) : queueView(q, works, pickSeries);
 }
 // the week: the moments that need a person stand out, the machines are quiet
 function week(q) {
@@ -1009,7 +1010,8 @@ async function home() {
 const keepFresh = () =>
   setInterval(
     () =>
-      home().catch(() => {
+      home().catch(error => {
+        console.error(error);
         shown = '';
         main.replaceChildren(
           $('h1', {}, T('The desk does not answer')),

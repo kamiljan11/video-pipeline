@@ -19,7 +19,8 @@ at the end". Seconds got lost, questions came twice, and nobody could say later 
 **Rejected:** more buttons in the preview hub (it would tie judging a voice to a render folder); a database (a folder per question can be
 read, copied and repaired by hand); a password (one person on their own computer; the limit is named in the README).
 
-**Consequences:** + a script cannot publish a film nobody saw; + any tool can ask; − two pages to know about; − checking a film of
+**Consequences:** + a swapped film or cover does not go out under an old agreement (a program on the same computer could still press
+"Go" itself: this guards against mistakes, not against an attacker); + any tool can ask; − two pages to know about; − checking a film of
 several GB takes seconds each time.
 
 **Rollback:** revert the commit; nothing else in the repository imports it.
