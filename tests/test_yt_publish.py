@@ -7,6 +7,7 @@ import hashlib
 import http.client
 import io
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -69,14 +70,15 @@ class Fake:
     """answers by (method, url fragment) in order; records every call"""
 
     def __init__(self, script):
-        self.script, self.calls = list(script), []
+        self.script: list[Any] = list(script)
+        self.calls: list[tuple] = []
 
-    def __call__(self, method, url, headers, body):
+    def __call__(self, method, url, headers, body) -> Y.Resp:
         self.calls.append((method, url, headers, body))
         for i, (m, frag, resp) in enumerate(self.script):
             if m == method and frag in url:
                 self.script.pop(i)
-                return resp
+                return resp if isinstance(resp, Y.Resp) else resp(self.calls)
         raise AssertionError(f"unscripted call {method} {url}")
 
 
@@ -99,6 +101,12 @@ def ok(obj, status=200, headers=None):
 
 def me(handle="thandle", cid="UC1"):
     return ok({"items": [{"id": cid, "snippet": {"title": "T", "customUrl": "@" + handle}}]})
+
+
+def as_asked(calls):
+    """the film is there, with the privacy and the hour that were asked for"""
+    asked = json.loads(next(c for c in calls if "uploadType=resumable" in c[1])[3])["status"]
+    return ok({"id": "V1", "status": asked})
 
 
 def session():
@@ -394,7 +402,7 @@ class Send(Base):
         self.assertEqual(fake.calls[-1][2]["Authorization"], "Bearer AT2")
 
     def test_a_server_that_does_not_advance_stops_the_upload(self):
-        stuck = [session()] + [("PUT", "up/s", Y.Resp(308, {}, b""))] * 10
+        stuck = [session()] + [("PUT", "up/s", Y.Resp(308, {}, b""))] * (2 * Y.PATIENT)
         with self.assertRaises(Y.YtError) as c: self.send(Fake(self.script(extra=stuck)))
         self.assertIn("does not advance", str(c.exception))
 
@@ -563,7 +571,7 @@ class Slots(Base):
             more = {"nextPageToken": f"p{n + 1}"} if n + 1 < len(times) else {}
             pages += [("GET", "playlistItems?", ok({"items": [{"contentDetails": {"videoId": f"v{n}"}}], **more})),
                       ("GET", "videos?part=status", ok({"items": [{"status": {"publishAt": at} if at else {}, "snippet": {"title": f"film {n}"}}]}))]
-        return self.script(extra=[head, *pages, session(), ("PUT", "up/s", ok({"id": "V1", "status": {"privacyStatus": "private"}}))])
+        return self.script(extra=[head, *pages, session(), ("PUT", "up/s", as_asked)])
 
     def test_a_day_inside_the_queue_is_refused_before_anything_is_sent_or_claimed(self):
         self.chan = RULED
@@ -595,7 +603,7 @@ class Slots(Base):
         self.chan = RULED
         head = ("GET", "channels?part=contentDetails", ok({"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "UU1"}}}]}))
         gone = ("GET", "playlistItems?", Y.Resp(404, {}, b'{"error": {"errors": [{"reason": "playlistNotFound"}]}}'))
-        self.assertEqual(self.send(Fake(self.script(extra=[head, gone, session(), ("PUT", "up/s", ok({"id": "V1"}))])), publish_at="2099-01-07T16:00:00Z"), 0)
+        self.assertEqual(self.send(Fake(self.script(extra=[head, gone, session(), ("PUT", "up/s", as_asked)])), publish_at="2099-01-07T16:00:00Z"), 0)
 
 
     def test_a_film_that_went_out_today_has_taken_today(self):
@@ -629,16 +637,26 @@ class LostAnswers(Base):
     def test_an_outage_of_minutes_does_not_end_the_upload_and_a_longer_one_says_what_to_do(self):
         down = ("PUT", "up/s", Y.Resp(0, {}, b"network down"))
         with self.assertLogs("yt_publish"):
-            self.assertEqual(self.send(Fake(self.script(extra=[session(), *[down] * 10, ("PUT", "up/s", ok({"id": "V1"}))]))), 0)
+            self.assertEqual(self.send(Fake(self.script(extra=[session(), *[down] * 10, ("PUT", "up/s", as_asked)]))), 0)
         self.video.write_bytes(b"w" * 1000)
-        with self.assertLogs("yt_publish"), self.assertRaises(Y.YtError) as c: self.send(Fake(self.script(extra=[session(), *[down] * 20])))
+        with self.assertLogs("yt_publish"), self.assertRaises(Y.YtError) as c: self.send(Fake(self.script(extra=[session(), *[down] * 40])))
         self.assertIn("--again", str(c.exception))
+
+    def test_minutes_of_server_errors_on_a_chunk_do_not_end_the_upload(self):
+        """the server answers the question what it holds, but refuses the chunk"""
+        busy = [("PUT", "up/s", Y.Resp(503, {}, b"busy")), ("PUT", "up/s", Y.Resp(308, {}, b""))]
+        waited = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = Y.run_upload(self.args(send=True, approve=self.code()), ENV, Fake(self.script(extra=[session(), *busy * 10, ("PUT", "up/s", as_asked)])),
+                              waited.append, ledger=self.ledger)
+        self.assertEqual(rc, 0)
+        self.assertGreater(sum(waited), 300)
 
     def test_the_address_of_the_film_is_printed_even_when_the_ledger_cannot_be_written(self):
         out = io.StringIO()
         code = self.code()
         with contextlib.redirect_stdout(out), self.assertLogs("yt_publish", "WARNING"), mock.patch.object(self.ledger, "append", side_effect=OSError("disk full")):
-            rc = Y.run_upload(self.args(send=True, approve=code), ENV, Fake(self.script(extra=[session(), ("PUT", "up/s", ok({"id": "V1"}))])), lambda s: None, ledger=self.ledger)
+            rc = Y.run_upload(self.args(send=True, approve=code), ENV, Fake(self.script(extra=[session(), ("PUT", "up/s", as_asked)])), lambda s: None, ledger=self.ledger)
         self.assertEqual(rc, 0)
         self.assertIn("https://youtu.be/V1", out.getvalue())
 
@@ -689,7 +707,7 @@ class Changes(Base):
         self.assertNotIn("PUT", [x[0] for x in fake.calls])
 
     def test_the_same_film_under_another_title_or_time_needs_again(self):
-        sent = lambda: Fake(self.script(extra=[session(), ("PUT", "up/s", ok({"id": "V1", "status": {"privacyStatus": "private"}}))]))
+        sent = lambda: Fake(self.script(extra=[session(), ("PUT", "up/s", as_asked)]))
         self.assertEqual(self.send(sent()), 0)
         with self.assertRaises(Y.YtError) as c: self.send(Fake([]), variant="B")
         self.assertIn("video V1", str(c.exception))
@@ -705,7 +723,8 @@ class Changes(Base):
             code = self.code(publish_at="2099-01-07T16:00:00Z")
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                Y.run_upload(self.args(send=True, approve=code, publish_at="2099-01-07T16:00:00Z", again=True), ENV, fake, lambda s: None, ledger=self.ledger)
+                rc = Y.run_upload(self.args(send=True, approve=code, publish_at="2099-01-07T16:00:00Z", again=True), ENV, fake, lambda s: None, ledger=self.ledger)
+            self.assertEqual(rc, Y.NOT_AS_ASKED)
             self.assertIn("WARN " + words, out.getvalue())
 
     def test_a_malformed_list_of_channels_is_named(self):
@@ -789,6 +808,12 @@ class FileStoreTest(unittest.TestCase):
         self.store.folder.chmod(0o777)
         with self.assertRaises(Y.YtError): self.store.get("RT")
         with self.assertRaises(Y.YtError): self.store.put("RT", "three")
+
+    def test_an_empty_setting_is_no_setting(self):
+        """an empty VP_YT_SECRETS once meant the current folder: the token would lie in the checkout"""
+        code = "import yt_publish as Y; print(Y.STORE_DIR.is_absolute(), Y.SEEN.is_absolute())"
+        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env={**os.environ, "VP_YT_SECRETS": "", "VP_YT_SEEN": ""}, capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out.split(), ["True", "True"])
 
     def test_the_environment_wins_over_the_store(self):
         self.store.put("RT", "stored")

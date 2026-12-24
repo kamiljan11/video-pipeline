@@ -22,7 +22,7 @@ human approval: the OK for a film is the channel owner's, given before --send. P
 forces private (the API accepts publishAt only on a private video). The API cannot pin a comment: the text of
 `## Przypięty komentarz` is printed for pasting in Studio. Secrets come from the environment, else from files only you can
 read (~/.config/vp-youtube, mode 600), or from an Infisical vault when VP_INFISICAL_DIR names its bridge. See docs/youtube-upload.md. Exit 0 = ok / clean dry
-run, 1 = refused, a problem found or failed.
+run, 1 = refused, a problem found or failed, 3 = the film is on the channel, but not with the privacy or the hour asked for.
 """
 from __future__ import annotations
 
@@ -58,9 +58,9 @@ import yt_slots
 ROOT = Path(__file__).resolve().parent
 EXAMPLE, LOCAL = ROOT / "style" / "youtube_channels.json", ROOT / "style" / "youtube_channels.local.json"
 PROFILES = LOCAL if LOCAL.is_file() else EXAMPLE
-SEEN = Path(os.environ.get("VP_YT_SEEN", "~/.local/state/vp-youtube/sent.jsonl")).expanduser()
+SEEN = Path(os.environ.get("VP_YT_SEEN") or "~/.local/state/vp-youtube/sent.jsonl").expanduser()
 VAULT_DIR = os.environ.get("VP_INFISICAL_DIR", "")  # the folder of infisical_bridge.py; empty = no vault, FileStore
-STORE_DIR = Path(os.environ.get("VP_YT_SECRETS", "~/.config/vp-youtube")).expanduser()
+STORE_DIR = Path(os.environ.get("VP_YT_SECRETS") or "~/.config/vp-youtube").expanduser()
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.force-ssl"]
 AUTH_URL, TOKEN_URL = "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token"
 API = "https://www.googleapis.com/youtube/v3"
@@ -75,10 +75,11 @@ TITLE_MAX, DESC_MAX_BYTES, TAGS_MAX = 100, 5000, 500  # videos resource: snippet
 SHORT_MAX_S = 180  # YouTube counts a vertical video up to 3 minutes as a Short
 CHUNK = 8 * 1024 * 1024  # a multiple of 256 KiB, as the resumable protocol asks
 MIN_LEAD = datetime.timedelta(minutes=5)  # a publishAt closer than this is a typo: a past time publishes at once
-RETRIES, BACKOFF_S, CHUNK_STALLS = 4, 2.0, 5
-PATIENT, BACKOFF_MAX_S = 14, 60.0  # the upload's offset query: about ten minutes without a network before several GB are given up
+RETRIES, BACKOFF_S = 4, 2.0
+PATIENT, BACKOFF_MAX_S = 14, 60.0  # inside an upload: about ten minutes without progress before several GB are given up
 AUTH_WAIT_S = 600
 PROCESSING_TRIES = 60
+NOT_AS_ASKED = 3  # exit code: a script must not take such a film for scheduled
 PRIVACY = ("private", "unlisted", "public")
 PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}|\[LINK:[^\]]*\]")  # {{LONG_URL}} (desc_check --fill-long) and [LINK: ...] gaps
 LANGUAGE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
@@ -181,7 +182,10 @@ class FileStore:
 
 
 class BridgeVault:
-    """an Infisical vault through the infisical_bridge.py in VP_INFISICAL_DIR; the value never reaches a log or the screen"""
+    """An Infisical vault through the infisical_bridge.py in VP_INFISICAL_DIR; the value never reaches a log or the screen.
+    That module is ours and not in this repository. Another one needs: DEFAULT_PROJECT, ua_login() -> token, find_workspace(token, name) ->
+    {"id"}, get_secret(token, id, env, name) -> str, _req(method, path, token=, body=); failures as SystemExit, a missing secret with
+    " 404:" in its text."""
 
     def __init__(self, env: str = "dev"):
         self.env = env
@@ -515,7 +519,7 @@ class Client:
 
     def upload(self, plan: Plan) -> tuple[str, dict]:
         """resumable upload (videos.insert, uploadType=resumable): session URL, 8 MiB chunks; after a failed chunk, and after every 308,
-        the server is asked what it holds (no blind resend); a server that does not advance for CHUNK_STALLS rounds stops the upload"""
+        the server is asked what it holds (no blind resend); a server that does not advance for PATIENT rounds stops the upload"""
         init = self.call("videos.insert (start)", "POST", f"{UPLOAD}?uploadType=resumable&part=snippet,status",
                          {"Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Length": str(plan.size), "X-Upload-Content-Type": "video/*"},
                          json.dumps(plan.body).encode())
@@ -537,8 +541,8 @@ class Client:
                 offset, done = self.offset_on_server(session, plan.size)  # the Range header is the truth, not what was sent
                 if done: return self.finished(done)
                 stalls = stalls + 1 if offset <= before else 0
-                if stalls >= CHUNK_STALLS: raise YtError(f"{where}: the server holds {offset} of {plan.size} bytes and does not advance (HTTP {r.status})")
-                if stalls: self.sleep(BACKOFF_S * min(stalls, 4))
+                if stalls >= PATIENT: raise YtError(f"{where}: the server holds {offset} of {plan.size} bytes and does not advance (HTTP {r.status})")
+                if stalls: self.sleep(min(BACKOFF_S * 2 ** (stalls - 1), BACKOFF_MAX_S))
                 log.info("film %s: upload %d%%", self.film, 100 * offset // plan.size)
 
     def finished(self, r: Resp) -> tuple[str, dict]:
@@ -801,12 +805,14 @@ def run_upload(a: argparse.Namespace, env: dict, http: Http = urllib_http, sleep
     try: ledger.append({"code": plan.code, "channel": plan.channel, "film": plan.film, "state": "done", "video": vid})
     except OSError as e: log.warning("%s: the film is on the channel (%s) but this was not written down: %s", ledger.path, vid, e)
     asked_at, set_at = plan.body["status"].get("publishAt"), status.get("publishAt")
-    if got != want:
+    warned = got != want
+    if warned:
         print(f"WARN requested privacy {want}, YouTube set {got or 'nothing it told us'}: look in Studio (docs/youtube-upload.md, 'Privacy')", flush=True)
     if asked_at and (not set_at or yt_time(set_at) != yt_time(asked_at)):
+        warned = True
         print(f"WARN asked for publishAt {asked_at}, YouTube says {set_at}: look in Studio whether the film is scheduled", flush=True)
     if plan.pinned: print("PINNED COMMENT to paste in Studio (the API cannot pin):\n" + "\n".join(f"  | {ln}" for ln in plan.pinned.splitlines()), flush=True)
-    return finish(cl, vid, plan.thumb, plan.playlist, plan.short, plan.thumb_bytes)
+    return finish(cl, vid, plan.thumb, plan.playlist, plan.short, plan.thumb_bytes) or (NOT_AS_ASKED if warned else 0)
 
 
 def finish(cl: Client, vid: str, thumb: Path | None, playlist: str | None, short: bool, thumb_bytes: bytes | None = None) -> int:

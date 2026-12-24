@@ -44,7 +44,7 @@ It needs Python and ffprobe, which comes with ffmpeg (`install/ffmpeg.sh`, READM
 error page at `127.0.0.1:8771` (expected), they send you that whole address and you paste it. Keep the terminal open meanwhile.
 
 **Other places for the secrets.** An environment variable of the same name wins over the folder. `VP_YT_SECRETS` moves the folder.
-What was sent is written down in `~/.local/state/vp-youtube/sent.jsonl` (`VP_YT_SEEN`). `VP_INFISICAL_DIR` names a folder with an `infisical_bridge.py` when you keep secrets in an Infisical vault, `INFISICAL_PROJECT` its
+What was sent is written down in `~/.local/state/vp-youtube/sent.jsonl` (`VP_YT_SEEN`). For anything else the environment is the easy way. `VP_INFISICAL_DIR` (our own set-up) names a folder with an `infisical_bridge.py` when you keep secrets in an Infisical vault, `INFISICAL_PROJECT` its
 project.
 
 ## Send a film
@@ -89,7 +89,8 @@ profile without `slots` have no rule.
 Films stay private unless you ask for something else, or until the time in `--publish-at`. Until 2026-11-02 YouTube kept every film
 from an unverified API project private for good; that rule is gone
 ([revision history](https://developers.google.com/youtube/v3/revision_history), read on 2026-12-24), but older guides still repeat
-it. After each upload the program compares what YouTube set with what you asked for and prints `WARN` when they differ.
+it. After each upload the program compares what YouTube set with what you asked for and prints `WARN` and
+ends with 3 when they differ.
 
 ## Limits (Google's documentation, read on 2026-11-29)
 
