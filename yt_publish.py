@@ -135,6 +135,7 @@ def profiles(path: Path = PROFILES) -> dict[str, dict]:
     out: dict[str, dict] = {}
     try: listed = json.loads(path.read_text())["channels"]
     except (ValueError, LookupError, TypeError) as e: raise YtError(f"{path}: not a list of channels ({e!r}); the example is {EXAMPLE.name}") from None
+    if not isinstance(listed, list) or not all(isinstance(c, dict) for c in listed): raise YtError(f"{path}: \"channels\" is a list of objects; the example is {EXAMPLE.name}")
     for c in listed:
         missing = [k for k in REQUIRED if not c.get(k)]
         if missing: raise YtError(f"{path.name}: profile {c.get('id', '?')!r} lacks {', '.join(missing)}")

@@ -88,7 +88,8 @@ def refusal(at: str, taken: list[str], now: dt.datetime, rule: Slots, news: bool
     free = next_free(taken, now, rule)
     if is_news(at, rule):  # news are known by their hour: another film there would not count as the film of that day
         return f"{rule.news_hour}:00 is the hour of news (--news); next free: {show(free, rule)}"
-    if want.date() >= free.date():
+    empty_today = want.date() == now.astimezone(ZoneInfo(rule.zone)).date() and not any(parse(t, rule).date() >= want.date() for t in taken if not is_news(t, rule))
+    if want.date() >= free.date() or empty_today:          # late today is fine when nothing else is there or waits
         if not clash(want, [t for t in taken if is_news(t, rule)], rule):
             return ""
         return f"less than {rule.news_gap_h:g} h from news on {want:%Y-%m-%d}; the hour of the queue is {rule.hour}:00"

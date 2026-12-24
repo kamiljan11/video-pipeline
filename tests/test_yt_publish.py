@@ -16,8 +16,10 @@ import threading
 import time
 import types
 import unittest
+import urllib.error
 import urllib.parse
 import urllib.request
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -729,7 +731,7 @@ class Changes(Base):
 
     def test_a_malformed_list_of_channels_is_named(self):
         path = self.tmp / "p.json"
-        for text in ("{}", "[]", "{"):
+        for text in ("{}", "[]", "{", '{"channels": ["x"]}', '{"channels": {"a": 1}}'):
             path.write_text(text)
             with self.assertRaises(Y.YtError): Y.profiles(path)
         with self.assertRaises(Y.YtError): Y.resolve_playlist(CHAN, "tutorialz-main")
@@ -789,6 +791,38 @@ class Leaks(Base):
             time.sleep(0.2)
             with urllib.request.urlopen(f"{lst.redirect}/?state=st&code=abc", timeout=15) as r: self.assertEqual(r.status, 200)
         self.assertEqual(lst.code(), "abc")
+
+
+class CommandLine(Base):
+    """main(): a stored secret reaches the calls that need it, and a dry run opens no store"""
+
+    def main(self, *argv, http=None):
+        opened, store = [], Y.FileStore(self.tmp / "secrets")
+        for name, value in ENV.items():
+            if store.get(name) is None: store.put(name, value)
+        clean = {k: v for k, v in os.environ.items() if k not in ENV}
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, clean, clear=True), mock.patch.object(Y, "secret_store", lambda: opened.append(1) or store), \
+                mock.patch.object(Y, "with_stored", side_effect=lambda *a, _real=Y.with_stored: opened.append(2) or _real(*a)), \
+                mock.patch.object(Y, "SEEN", self.ledger.path), mock.patch.object(Y.OPENER, "open", side_effect=http or AssertionError("network")), \
+                mock.patch.object(Y.time, "sleep"), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            return Y.main(list(argv)), out.getvalue(), opened
+
+    def test_stored_secrets_are_used_for_slots_and_send_and_not_for_a_dry_run(self):
+        self.chan = RULED
+        upload = ("upload", "--channel", "t", str(self.video), "--md", str(self.md))
+        rc, text, opened = self.main(*upload)
+        self.assertEqual((rc, 2 in opened), (0, False))
+        seen = []
+
+        def google(req, timeout):
+            seen.append(urllib.parse.parse_qs((req.data or b"").decode()).get("refresh_token"))
+            raise urllib.error.HTTPError(req.full_url, 400, "no", Message(), io.BytesIO(b"stop here"))
+        for argv in (("slots", "--channel", "t"), (*upload, "--send", "--approve", text.split("--approve ")[1].split()[0])):
+            seen.clear()
+            with self.subTest(argv[0]), self.assertLogs("yt_publish", "ERROR"):
+                self.assertEqual(self.main(*argv, http=google)[0], 1)
+            self.assertEqual(seen, [["refresh"]])       # the token from the store went to Google's token address
 
 
 class FileStoreTest(unittest.TestCase):

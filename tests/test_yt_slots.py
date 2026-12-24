@@ -31,6 +31,12 @@ class Rule(unittest.TestCase):
         self.assertEqual(S.next_free([], NOW, RULE).date(), dt.date(2026, 12, 24))
         self.assertEqual(S.next_free([], NOW.replace(hour=15, minute=30), RULE).date(), dt.date(2026, 12, 25))
 
+    def test_late_today_is_accepted_when_today_is_free_and_nothing_waits(self):
+        late = NOW.replace(hour=15, minute=30)
+        self.assertEqual(S.refusal("2026-12-24T19:00:00Z", [], late, RULE), "")
+        for taken in (["2026-12-24T16:00:00Z"], ["2026-12-26T16:00:00Z"]):
+            self.assertNotEqual(S.refusal("2026-12-24T19:00:00Z", taken, late, RULE), "")
+
     def test_news_take_the_nearest_noon_beside_the_film_of_the_day(self):
         self.assertEqual(S.next_news(QUEUE, NOW, RULE).isoformat(), "2026-12-24T12:00:00+01:00")
         self.assertEqual(S.refusal("2026-12-24T11:00:00Z", QUEUE, NOW, RULE, news=True), "")

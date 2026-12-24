@@ -49,3 +49,5 @@ style/kamil_inbox.jsonl
 # your register of decisions and its receipts (decisions/decisions.example.json is the example)
 decisions/*.json
 !decisions/decisions.example.json
+# a downloaded Google client
+client_secret*.json
