@@ -18,7 +18,7 @@ class Rule(unittest.TestCase):
         self.assertEqual(S.refusal("2027-01-14T16:00:00Z", QUEUE, NOW, RULE), "")
 
     def test_a_taken_day_or_a_day_inside_the_queue_is_refused_with_the_right_time(self):
-        for at, why in (("2026-12-24T11:00:00Z", "already has 1"), ("2026-12-29T18:00:00Z", "already has 2"), ("2026-12-26T11:00:00Z", "before the end")):
+        for at, why in (("2026-12-24T12:00:00Z", "already has 1"), ("2026-12-29T18:00:00Z", "already has 2"), ("2026-12-26T12:00:00Z", "before the end")):
             text = S.refusal(at, QUEUE, NOW, RULE)
             self.assertIn(why, text)
             self.assertIn("2027-01-14T16:00:00Z", text)
@@ -40,6 +40,9 @@ class Rule(unittest.TestCase):
     def test_news_never_push_the_queue_and_keep_their_hour(self):
         self.assertEqual(S.next_free([*QUEUE, "2027-01-20T11:00:00Z"], NOW, RULE).date(), dt.date(2027, 1, 14))
         self.assertIn("2026-12-24T11:00:00Z", S.refusal("2026-12-24T14:00:00Z", QUEUE, NOW, RULE, news=True))
+
+    def test_a_film_that_is_not_news_cannot_take_the_hour_of_news(self):
+        self.assertIn("hour of news", S.refusal("2027-01-14T11:00:00Z", QUEUE, NOW, RULE))  # it would leave the day open for a second film
 
     def test_the_hour_stays_when_the_clocks_change(self):
         self.assertEqual(S.next_free(["2027-03-27T16:00:00Z"], NOW, RULE).astimezone(dt.timezone.utc).hour, 15)

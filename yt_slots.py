@@ -33,6 +33,7 @@ def on(day: dt.date, hour: int, rule: Slots) -> dt.datetime:
 
 
 def is_news(at: str, rule: Slots) -> bool:
+    """by the hour alone: YouTube keeps no other mark, so a film set to that hour by hand in Studio counts as news"""
     t = parse(at, rule)
     return (t.hour, t.minute) == (rule.news_hour, 0)
 
@@ -71,6 +72,8 @@ def refusal(at: str, taken: list[str], now: dt.datetime, rule: Slots, news: bool
             return ""
         return f"news go out at {rule.news_hour}:00, {rule.news_gap_h:g} h away from any other film; nearest free: {show(next_news(taken, now, rule), rule)}"
     free = next_free(taken, now, rule)
+    if is_news(at, rule):  # news are known by their hour: another film there would not count as the film of that day
+        return f"{rule.news_hour}:00 is the hour of news (--news); next free: {show(free, rule)}"
     if want.date() >= free.date():
         return ""
     busy = sum(parse(t, rule).date() == want.date() for t in taken)

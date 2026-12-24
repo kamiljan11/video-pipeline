@@ -16,7 +16,7 @@ read (title_check.titles, desc_check.section); nothing is typed in again.
 
 upload without --send is a DRY RUN: it checks every limit of the videos resource, prints what would be sent, every
 problem found, the quota and a confirmation code; it touches neither the network nor the vault. --send needs that code:
-exactly what the dry run showed (file content sampled, title, description, tags, privacy, time, thumbnail, playlist)
+exactly what the dry run showed (the film itself, title, description, tags, privacy, time, thumbnail, playlist)
 goes out, once (a second run needs --again). The code confirms that the command is the one that was shown; it is not a
 human approval: the OK for a film is the channel owner's, given before --send. Privacy defaults to private; --publish-at
 forces private (the API accepts publishAt only on a private video). The API cannot pin a comment: the text of
@@ -67,21 +67,22 @@ UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos"
 REMOTE_PORT = 8771  # --remote: nothing listens on it; the browser's address bar after the consent is what is pasted back
 # developers.google.com/youtube/v3/determine_quota_cost (read 2026-11-29): videos.insert 1 in its own bucket of 100 a day,
 # everything else 10,000 a day: thumbnails.set 50, playlistItems.insert 50, videos.list 1, channels.list 1
-QUOTA = {"videos.insert": 1, "thumbnails.set": 50, "playlistItems.insert": 50, "videos.list": 1, "channels.list": 1}
+QUOTA = {"videos.insert": 1, "thumbnails.set": 50, "playlistItems.insert": 50, "playlistItems.list": 1, "videos.list": 1, "channels.list": 1}
 # thumbnails.set: jpeg or png, 50 MB (developers.google.com/youtube/v3/docs/thumbnails/set, read 2026-11-29)
 THUMB_MAX, THUMB_MAGIC = 50 * 1024 * 1024, {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png"}
 TITLE_MAX, DESC_MAX_BYTES, TAGS_MAX = 100, 5000, 500  # videos resource: snippet.title, snippet.description, snippet.tags[]
 SHORT_MAX_S = 180  # YouTube counts a vertical video up to 3 minutes as a Short
 CHUNK = 8 * 1024 * 1024  # a multiple of 256 KiB, as the resumable protocol asks
-SAMPLE = 1024 * 1024  # bytes of the film's head and tail in the confirmation code
 MIN_LEAD = datetime.timedelta(minutes=5)  # a publishAt closer than this is a typo: a past time publishes at once
 RETRIES, BACKOFF_S, CHUNK_STALLS = 4, 2.0, 5
+PATIENT, BACKOFF_MAX_S = 14, 60.0  # the upload's offset query: about ten minutes without a network before several GB are given up
 AUTH_WAIT_S = 600
 PROCESSING_TRIES = 60
 PRIVACY = ("private", "unlisted", "public")
 PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}|\[LINK:[^\]]*\]")  # {{LONG_URL}} (desc_check --fill-long) and [LINK: ...] gaps
+LANGUAGE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 PLAYLIST_ID = re.compile(r"[A-Za-z0-9_-]{12,64}")
-REQUIRED = ("id", "name", "expected_handle", "client_secret_json_env", "refresh_token_env")
+REQUIRED = ("id", "name", "expected_handle", "client_secret_json_env", "refresh_token_env", "language")
 log = logging.getLogger("yt_publish")
 
 
@@ -98,14 +99,14 @@ class Resp(NamedTuple):
         try:
             return json.loads(self.body or b"{}")
         except ValueError as e:
-            raise YtError(f"answer is not JSON ({e}): {self.body[:120]!r}") from None
+            raise YtError(f"HTTP {self.status}: the answer is not JSON ({e}), {len(self.body)} bytes") from None  # never the body: it may hold a token
 
 
 Http = Callable[[str, str, dict, bytes | None], Resp]  # (method, url, headers, body) -> Resp; replaced by a fake in the tests
 
 
 def urllib_http(method: str, url: str, headers: dict, body: bytes | None) -> Resp:
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    req = urllib.request.Request(url, data=body, headers={"User-Agent": "video-pipeline", **headers}, method=method)
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
             return Resp(r.status, {k.lower(): v for k, v in r.headers.items()}, r.read())
@@ -144,14 +145,20 @@ class FileStore:
     def __init__(self, folder: Path | None = None):
         self.folder = folder or STORE_DIR
 
+    def private(self, path: Path, mode: str) -> None:
+        st = path.stat()
+        if st.st_uid != os.getuid() or st.st_mode & 0o077: raise YtError(f"{path} is open to other users: chmod {mode} {path} (and it has to be yours)")
+
     def get(self, name: str) -> str | None:
         path = self.folder / name
         if not path.is_file(): return None
-        if path.stat().st_mode & 0o077: raise YtError(f"{path} can be read by other users: chmod 600 {path}")
+        self.private(self.folder, "700")
+        self.private(path, "600")
         return path.read_text().strip()
 
     def put(self, name: str, value: str) -> None:
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.private(self.folder, "700")
         part = self.folder / f".{name}.part"
         part.unlink(missing_ok=True)
         with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f: f.write(value)
@@ -265,7 +272,10 @@ def read_meta(md: str, variant: str = "A") -> Meta:
     left = sorted(set(PLACEHOLDER.findall(title + "\n" + desc + "\n" + pinned)))
     if left: bad.append(f"placeholders left: {', '.join(left)} (desc_check.py --fill-long for {{{{LONG_URL}}}}; fill [LINK: ...] by hand)")
     if tags_length(tags) > TAGS_MAX: bad.append(f"tags {tags_length(tags)} characters (max {TAGS_MAX})")
-    return Meta(title, desc, tags, first_line(md, "Kategoria"), first_line(md, "Język"), pinned, bad)
+    category, language = first_line(md, "Kategoria"), first_line(md, "Język")
+    if category and not category.isdigit(): bad.append(f"`## Kategoria` {category!r}: YouTube wants the number of the category (27 Education, 28 Science & Technology)")
+    if language and not LANGUAGE.fullmatch(language): bad.append(f"`## Język` {language!r}: YouTube wants a code (en, pl, pt-BR)")
+    return Meta(title, desc, tags, category, language, pinned, bad)
 
 
 def check_publish_at(value: str, now: datetime.datetime | None = None) -> str:
@@ -298,14 +308,8 @@ def resolve_playlist(chan: dict, value: str | None) -> str | None:
 
 
 def fingerprint(path: Path) -> str:
-    """size + head and tail of the file: a re-render of the same name and size changes it (the whole file is not read: several GB)"""
-    size, h = path.stat().st_size, hashlib.sha256()
-    with path.open("rb") as f:
-        h.update(f.read(SAMPLE))
-        if size > 2 * SAMPLE:
-            f.seek(size - SAMPLE)
-            h.update(f.read(SAMPLE))
-    return f"{size}:{h.hexdigest()[:16]}"
+    """of the whole file: a few seconds for several GB, and any other film gets another code"""
+    with path.open("rb") as f: return f"{path.stat().st_size}:{hashlib.file_digest(f, 'sha256').hexdigest()[:16]}"
 
 
 def probe(path: Path) -> tuple[int, int, float] | None:
@@ -359,7 +363,7 @@ def build_plan(chan: dict, video: Path, meta: Meta, *, privacy: str = "private",
         status["privacyStatus"], status["publishAt"] = "private", check_publish_at(publish_at, now)
     mime = check_thumb(thumb) if thumb else None
     pl = resolve_playlist(chan, playlist)
-    lang = meta.language or chan.get("language", "pl")
+    lang = meta.language or chan["language"]
     body = {"snippet": {"title": meta.title, "description": meta.description, "tags": meta.tags,
                         "categoryId": meta.category or chan.get("category_id", "28"), "defaultLanguage": lang, "defaultAudioLanguage": lang},
             "status": status}
@@ -377,8 +381,9 @@ def show(plan: Plan) -> str:
     lines = [
         f"DRY RUN: nothing was sent. channel {plan.channel}, file {plan.file.name} ({plan.size / 1e6:.1f} MB)",
         f"  title       {sn['title']}  ({len(sn['title'])}/{TITLE_MAX} characters)",
-        f"  description {len(sn['description'].encode())}/{DESC_MAX_BYTES} bytes, first line: {(sn['description'].splitlines() or [''])[0][:100]!r}",
-        f"  tags        {len(sn['tags'])} ({tags_length(sn['tags'])}/{TAGS_MAX} characters)",
+        f"  description {len(sn['description'].encode())}/{DESC_MAX_BYTES} bytes:",
+        *(f"    | {ln}" for ln in sn["description"].splitlines()),
+        f"  tags        {len(sn['tags'])} ({tags_length(sn['tags'])}/{TAGS_MAX} characters): {', '.join(sn['tags'])}",
         f"  privacy     {st['privacyStatus']}" + (f", publishAt {st['publishAt']}" if "publishAt" in st else ""),
         f"  kids/synth  selfDeclaredMadeForKids {st['selfDeclaredMadeForKids']}, containsSyntheticMedia {st['containsSyntheticMedia']}",
         f"  category    {sn['categoryId']}, language {sn['defaultLanguage']}",
@@ -411,7 +416,8 @@ class Client:
     def bearer(self) -> dict:
         return {"Authorization": f"Bearer {self.access}"} if self.access else {}
 
-    def call(self, name: str, method: str, url: str, headers: dict | None = None, body: bytes | None = None, ok=(200, 201)) -> Resp:
+    def call(self, name: str, method: str, url: str, headers: dict | None = None, body: bytes | None = None, ok=(200, 201), tries: int = RETRIES) -> Resp:
+        """tries = 1 for a call that must not be repeated blindly: after a lost answer nobody knows whether it was carried out"""
         refreshed, attempt = False, 0
         while True:
             r = self.http(method, url, {**(headers or {}), **self.bearer()}, body)
@@ -421,9 +427,10 @@ class Client:
                 log.warning("film %s, channel %s, %s: HTTP 401, refreshing the access token", self.film, self.chan["id"], name)
                 self.authorise()
                 continue
-            if (r.status in (0, 429) or r.status >= 500) and attempt < RETRIES - 1:
-                log.warning("film %s, channel %s, %s: HTTP %s, retry %d in %.0f s", self.film, self.chan["id"], name, r.status, attempt + 1, BACKOFF_S * 2 ** attempt)
-                self.sleep(BACKOFF_S * 2 ** attempt)
+            if (r.status in (0, 429) or r.status >= 500) and attempt < tries - 1:
+                pause = min(BACKOFF_S * 2 ** attempt, BACKOFF_MAX_S)
+                log.warning("film %s, channel %s, %s: HTTP %s, retry %d in %.0f s", self.film, self.chan["id"], name, r.status, attempt + 1, pause)
+                self.sleep(pause)
                 attempt += 1
                 continue
             raise self.fail(name, r)
@@ -448,7 +455,10 @@ class Client:
         if not ch: raise YtError(f"channel {self.chan['id']}: this Google account has no YouTube channel")
         uploads, out, page = ch[0]["contentDetails"]["relatedPlaylists"]["uploads"], [], ""
         while True:
-            r = self.call("playlistItems.list", "GET", f"{API}/playlistItems?part=contentDetails&maxResults=50&playlistId={uploads}" + (f"&pageToken={page}" if page else "")).json()
+            r = self.call("playlistItems.list", "GET", f"{API}/playlistItems?part=contentDetails&maxResults=50&playlistId={uploads}" + (f"&pageToken={page}" if page else ""), ok=(200, 404))
+            if r.status == 404 and b"playlistNotFound" in r.body: return []  # a channel without a single upload has no such list yet
+            if r.status == 404: raise self.fail("playlistItems.list", r)
+            r = r.json()
             ids = ",".join(i["contentDetails"]["videoId"] for i in r.get("items", []))
             films = self.call("videos.list", "GET", f"{API}/videos?part=status,snippet&id={ids}").json().get("items", []) if ids else []
             out += [(f["status"]["publishAt"], f["snippet"]["title"]) for f in films if f["status"].get("publishAt")]
@@ -462,7 +472,7 @@ class Client:
 
     def offset_on_server(self, session: str, size: int) -> tuple[int, str | None]:
         """resumable protocol: an empty PUT with `bytes */size` returns 308 + Range (what is stored; no Range = nothing) or 200/201 (finished)"""
-        r = self.call("videos.insert (offset)", "PUT", session, {"Content-Length": "0", "Content-Range": f"bytes */{size}"}, b"", ok=(200, 201, 308))
+        r = self.call("videos.insert (offset)", "PUT", session, {"Content-Length": "0", "Content-Range": f"bytes */{size}"}, b"", ok=(200, 201, 308), tries=PATIENT)
         if r.status in (200, 201): return size, r.json().get("id")
         rng = r.headers.get("range", "")
         return (int(rng.rsplit("-", 1)[1]) + 1 if "-" in rng else 0), None
@@ -513,8 +523,11 @@ class Client:
         raise YtError(f"film {self.film}, channel {self.chan['id']}, videos.list: {vid} not processed after {tries} checks; run `finish` later")
 
     def playlist(self, vid: str, playlist_id: str) -> None:
+        """added once: looked up first, and not repeated after a lost answer (`finish` looks again)"""
+        there = self.call("playlistItems.list", "GET", f"{API}/playlistItems?part=id&playlistId={playlist_id}&videoId={vid}").json().get("items")
+        if there: return
         body = {"snippet": {"playlistId": playlist_id, "resourceId": {"kind": "youtube#video", "videoId": vid}}}
-        self.call("playlistItems.insert", "POST", f"{API}/playlistItems?part=snippet", {"Content-Type": "application/json"}, json.dumps(body).encode())
+        self.call("playlistItems.insert", "POST", f"{API}/playlistItems?part=snippet", {"Content-Type": "application/json"}, json.dumps(body).encode(), tries=1)
 
 
 def verify_channel(chan: dict, me: dict) -> None:
@@ -563,9 +576,11 @@ class Listener:
         got, done = self.got, self.done
 
         class H(BaseHTTPRequestHandler):
+            timeout = 5  # a connection that says nothing must not hold up the one with the answer
+
             def do_GET(self):
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-                ours = q.get("state", [""])[0] == state
+                ours = q.get("state", [""])[0] == state and bool({"code", "error"} & set(q))
                 self.send_response(200 if ours else 404)
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
                 self.end_headers()
@@ -700,10 +715,10 @@ def run_upload(a: argparse.Namespace, env: dict, http: Http = urllib_http, sleep
     plan.problems.extend(cover_problems(plan.file, a.short, plan.thumb, a.no_thumb))
     if not a.send or plan.problems:
         print(show(plan))
-        if a.publish_at and yt_slots.of(chan): print("  the publishing hour is checked against the channel's schedule at --send (`slots` shows it now)")
+        if a.publish_at and yt_slots.of(chan): print("  the publishing hour is checked against the channel's schedule at --send (`slots` shows it now; 2 units more per 50 films)")
         if a.send: print("FAILED: --send refused, see PROBLEMS", file=sys.stderr)
         return 1 if plan.problems else 0
-    if a.approve != plan.code: raise YtError(f"--approve {a.approve!r} != {plan.code}: the dry run shows the code of exactly this upload")
+    if a.approve != plan.code: raise YtError(f"--approve {a.approve!r} is not the code of this upload: run it without --send, look at what it shows, use the code from there")
     ledger = ledger or Ledger()
     if not a.again: ledger.check(plan.code)
     cl = Client(chan, env, http, sleep, film=Path(a.file).stem)
@@ -711,13 +726,15 @@ def run_upload(a: argparse.Namespace, env: dict, http: Http = urllib_http, sleep
     cl.verify()
     check_slot(cl, plan.body["status"].get("publishAt"), a.news, a.same_day)
     ledger.claim(plan.code, plan.channel, a.again)  # before the first byte: a crash after this leaves a 'started' line, --again is the owner's call
-    vid, resp = cl.upload(plan)
-    ledger.append({"code": plan.code, "channel": plan.channel, "state": "done", "video": vid})
+    try: vid, resp = cl.upload(plan)
+    except YtError as e: raise YtError(f"{e} | the upload broke off: look in Studio whether the film is there; if not, the same command with --again sends it from the start") from None
     status = resp.get("status", {})
     got, want = status.get("privacyStatus"), plan.body["status"]["privacyStatus"]
     print(f"OK uploaded https://youtu.be/{vid} privacy {got or '?'} publishAt {status.get('publishAt')}", flush=True)
+    try: ledger.append({"code": plan.code, "channel": plan.channel, "state": "done", "video": vid})
+    except OSError as e: log.warning("%s: the film is on the channel (%s) but this was not written down: %s", ledger.path, vid, e)
     if got and got != want:
-        print(f"WARN requested privacy {want}, YouTube set {got}: the project or account setting forced it; change it in Studio (docs/youtube-upload.md, 'Prywatność')", flush=True)
+        print(f"WARN requested privacy {want}, YouTube set {got}: the project or account setting forced it; change it in Studio (docs/youtube-upload.md, 'Privacy')", flush=True)
     if plan.pinned: print("PINNED COMMENT to paste in Studio (the API cannot pin):\n" + "\n".join(f"  | {ln}" for ln in plan.pinned.splitlines()), flush=True)
     return finish(cl, vid, plan.thumb, plan.playlist, plan.short)
 

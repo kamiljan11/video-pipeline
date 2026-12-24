@@ -7,12 +7,15 @@ import hashlib
 import http.client
 import io
 import json
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -255,6 +258,8 @@ class Rules(Base):
                  (MD.replace("Pierwsza", "{{LONG_URL}} Pierwsza"), "LONG_URL"), (MD.replace("Pierwsza", "[LINK: x] Pierwsza"), "[LINK: x]")]
         for md, frag in cases:
             self.assertTrue(any(frag in p for p in Y.read_meta(md).problems), frag)
+        for md, frag in ((MD.replace("\n27\n", "\nScience\n"), "number of the category"), (MD.replace("\npl\n", "\npolski\n"), "wants a code")):
+            self.assertTrue(any(frag in p for p in Y.read_meta(md).problems), frag)
         self.assertEqual(Y.read_meta(MD).problems, [])
         self.assertTrue(any("'Z'" in p for p in Y.read_meta(MD, "Z").problems))
 
@@ -305,7 +310,7 @@ class Send(Base):
         kw = {"thumb": str(self.jpg), "playlist": "main", "publish_at": "2027-01-01T10:00:00Z"}
         code = self.code(**kw)
         fake = Fake(self.script(extra=[session(), ("PUT", "up/s", ok({"id": "VID1", "status": {"privacyStatus": "private", "publishAt": "2027-01-01T10:00:00Z"}})),
-                                       ("POST", "thumbnails/set", ok({})), ("POST", "playlistItems", ok({}))]))
+                                       ("POST", "thumbnails/set", ok({})), ("GET", "playlistItems?part=id", ok({"items": []})), ("POST", "playlistItems", ok({}))]))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = Y.run_upload(self.args(send=True, approve=code, **kw), ENV, fake, lambda s: None, ledger=self.ledger)
@@ -557,6 +562,42 @@ class Slots(Base):
         self.assertIn("next news: 2026-12-02T11:00:00Z", out.getvalue())
 
 
+    def test_a_channel_without_any_film_yet_has_an_empty_queue(self):
+        self.chan = RULED
+        head = ("GET", "channels?part=contentDetails", ok({"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "UU1"}}}]}))
+        gone = ("GET", "playlistItems?", Y.Resp(404, {}, b'{"error": {"errors": [{"reason": "playlistNotFound"}]}}'))
+        self.assertEqual(self.send(Fake(self.script(extra=[head, gone, session(), ("PUT", "up/s", ok({"id": "V1"}))])), publish_at="2099-01-07T16:00:00Z"), 0)
+
+
+class LostAnswers(Base):
+    def client(self, *script):
+        fake = Fake(script)
+        return Y.Client(CHAN, ENV, fake, lambda s: None, film="film"), fake
+
+    def test_a_film_is_added_to_a_playlist_once_also_when_the_answer_got_lost(self):
+        cl, fake = self.client(("GET", "playlistItems?part=id", ok({"items": []})), ("POST", "playlistItems", Y.Resp(0, {}, b"timed out")),
+                               ("GET", "playlistItems?part=id", ok({"items": [{"id": "x"}]})))
+        with self.assertRaises(Y.YtError), self.assertLogs("yt_publish"): cl.playlist("V1", "PL1234567890ab")
+        cl.playlist("V1", "PL1234567890ab")  # `finish`: it is there after all
+        self.assertEqual([c[0] for c in fake.calls], ["GET", "POST", "GET"])
+
+    def test_an_outage_of_minutes_does_not_end_the_upload_and_a_longer_one_says_what_to_do(self):
+        down = ("PUT", "up/s", Y.Resp(0, {}, b"network down"))
+        with self.assertLogs("yt_publish"):
+            self.assertEqual(self.send(Fake(self.script(extra=[session(), *[down] * 10, ("PUT", "up/s", ok({"id": "V1"}))]))), 0)
+        self.video.write_bytes(b"w" * 1000)
+        with self.assertLogs("yt_publish"), self.assertRaises(Y.YtError) as c: self.send(Fake(self.script(extra=[session(), *[down] * 20])))
+        self.assertIn("--again", str(c.exception))
+
+    def test_the_address_of_the_film_is_printed_even_when_the_ledger_cannot_be_written(self):
+        out = io.StringIO()
+        code = self.code()
+        with contextlib.redirect_stdout(out), self.assertLogs("yt_publish", "WARNING"), mock.patch.object(self.ledger, "append", side_effect=OSError("disk full")):
+            rc = Y.run_upload(self.args(send=True, approve=code), ENV, Fake(self.script(extra=[session(), ("PUT", "up/s", ok({"id": "V1"}))])), lambda s: None, ledger=self.ledger)
+        self.assertEqual(rc, 0)
+        self.assertIn("https://youtu.be/V1", out.getvalue())
+
+
 class Cover(Base):
     def test_a_short_without_a_cover_or_without_its_flag_is_refused_in_the_dry_run(self):
         self.size = (1080, 1920, 45.0)
@@ -581,6 +622,35 @@ class Cover(Base):
         with self.assertLogs("yt_publish", "WARNING"): self.assertIsNone(REAL_PROBE(self.video))
 
 
+class Leaks(Base):
+    def test_a_refused_send_does_not_hand_over_the_code(self):
+        with self.assertRaises(Y.YtError) as c: Y.run_upload(self.args(send=True), ENV, Fake([]), ledger=self.ledger)
+        self.assertNotIn(self.code(), str(c.exception))
+
+    def test_the_whole_film_the_whole_description_and_the_tags_are_covered_and_shown(self):
+        self.video.write_bytes(b"h" * 5_000_000)
+        before = self.code()
+        with self.video.open("r+b") as f:
+            f.seek(2_500_000)
+            f.write(b"x")
+        self.assertNotEqual(self.code(), before)
+        text = self.dry()[1]
+        self.assertIn("    | 0:00 Start", text)
+        self.assertIn("ai, kod, wywiad z gościem", text)
+
+    def test_an_answer_that_is_not_json_is_not_quoted(self):
+        with self.assertRaises(Y.YtError) as c: Y.Resp(200, {}, b'{"access_token": "MADE-UP", trunc').json()
+        self.assertNotIn("MADE-UP", str(c.exception))
+
+    def test_a_silent_connection_does_not_hold_up_the_consent(self):
+        lst = Y.Listener("st", wait_s=20)
+        port = lst.srv.server_port
+        with socket.create_connection(("127.0.0.1", port)):
+            time.sleep(0.2)
+            with urllib.request.urlopen(f"{lst.redirect}/?state=st&code=abc", timeout=15) as r: self.assertEqual(r.status, 200)
+        self.assertEqual(lst.code(), "abc")
+
+
 class FileStoreTest(unittest.TestCase):
     def setUp(self):
         self.store = Y.FileStore(Path(tempfile.mkdtemp()) / "vp-youtube")
@@ -594,6 +664,10 @@ class FileStoreTest(unittest.TestCase):
         self.assertEqual(self.store.folder.stat().st_mode & 0o777, 0o700)
         (self.store.folder / "RT").chmod(0o644)
         with self.assertRaises(Y.YtError): self.store.get("RT")
+        (self.store.folder / "RT").chmod(0o600)
+        self.store.folder.chmod(0o777)
+        with self.assertRaises(Y.YtError): self.store.get("RT")
+        with self.assertRaises(Y.YtError): self.store.put("RT", "three")
 
     def test_the_environment_wins_over_the_store(self):
         self.store.put("RT", "stored")
