@@ -17,7 +17,7 @@ You need the setup from the [main README](../README.md) (Node, Chrome, ffmpeg, `
 ```bash
 sudo apt install blender espeak-ng
 .venv/bin/python film3d/make_film.py film3d/example --out /tmp/lighthouse --until check   # seconds: voice, captions, sounds
-.venv/bin/python film3d/make_film.py film3d/example --out /tmp/lighthouse                 # the whole film: @@TIME@@
+.venv/bin/python film3d/make_film.py film3d/example --out /tmp/lighthouse                 # the whole film: 26 minutes on 16 busy processor cores
 ```
 
 The first run downloads the speech recognition model (about 0.5 GB). For a quick look add `--size 270x480` (too small to judge the
@@ -55,11 +55,14 @@ therefore needs no new 3D render, and the render is the slow part.
 **The camera flies.** `kit.camera` takes a list of framings. It holds each one with a slow push and a slight sway, and flies to
 the next. A camera that only jumps between held pictures looks like a slide show.
 
-**The scene says what happens, a table says how it sounds.** The page lists its events (`[7.6, 'card opens', 'the log']`), the
+**The scene says what happens, a table says how it sounds.** The page lists its events (`[8.4, 'card opens', 'the log']`), the
 table gives each kind a sound, a level and a limit. The click of a button is placed with its first loud moment on the event, a
 whoosh with its loudest one. Small sounds keep quiet while a word is spoken.
 
 **Cheap checks first.** Voice, captions and sounds are checked before the first frame is rendered.
+
+**The checks are strict, also with us.** The example was refused twice while it was being made: the log card lay over the harbour
+sign while the camera flew past. It opens a moment later now.
 
 ## What stops a film
 
@@ -131,7 +134,7 @@ fills it), the script `../film.js`, and one call:
 Film.start({
   end: 17,                                          // as in script.json
   draw(t) { ... },                                  // sets the whole page for second t; Film.move(t, start, length) goes 0 to 1
-  events: [[7.6, 'card opens', 'the log']],         // second, action (a row of sounds.json), what it is
+  events: [[8.4, 'card opens', 'the log']],         // second, action (a row of sounds.json), what it is
   cuts: [9.0],                                      // seconds at which the picture is meant to jump
   cards: ['quote'],                                 // ids of texts that show the spoken words: the caption hides meanwhile
   texts: ['title', 'log'],                          // ids of other texts, checked for size, place and contrast

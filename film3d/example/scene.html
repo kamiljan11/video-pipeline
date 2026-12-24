@@ -9,7 +9,7 @@
 @font-face { font-family: Montserrat; src: url('../../fonts/Montserrat-VF.ttf'); font-weight: 100 900; }
 html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; font-family: Montserrat, sans-serif; color: #F2F6F8; }
 #title { position: absolute; left: 110px; right: 110px; top: 230px; font-weight: 800; font-size: 96px; line-height: 1.05; }
-#log { position: absolute; left: 120px; width: 680px; top: 1290px; padding: 38px 44px; border-radius: 26px; background: #0B1A26;
+#log { position: absolute; left: 120px; width: 680px; top: 1530px; padding: 38px 44px; border-radius: 26px; background: #0B1A26;
   border: 3px solid #22D3EE; font-size: 46px; font-weight: 600; line-height: 1.45; }
 #log b { display: block; font-size: 30px; letter-spacing: 4px; color: #7FE3F2; }
 #caption { position: absolute; left: 50%; top: 1060px; transform: translateX(-50%); white-space: nowrap; padding: 16px 30px;
@@ -24,7 +24,7 @@ html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; font-fa
 <script src="../film.js"></script>
 <script>
 const byId = id => document.getElementById(id);
-const LATE = '02:14  no boat', SEEN = '02:31  boat home', LOG_OPENS = 7.6, LOG_CHANGES = 14.4, KEY = 0.07;
+const LATE = '02:14  no boat', SEEN = '02:31  boat home', LOG_OPENS = 8.4, LOG_CHANGES = 14.4, KEY = 0.07;
 const typed = (text, t, from) => text.slice(0, Math.max(0, Math.floor((t - from) / KEY)));
 
 function draw(t) {
