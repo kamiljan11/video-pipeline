@@ -30,7 +30,7 @@ try {
     const remark = (await rows(film)).find(r => r.kind === 'remark');
     ok(remark.remark === 'quieter 2' && Math.abs(remark.second - 2.5) < .05, 'digits typed in a remark are text, and it keeps its second');
     await page.screenshot({ path: `${shots}/film.png` });
-    await page.keyboard.press('g'); await page.waitForSelector(`h1:has-text("${T('Done, everything is judged')}")`);
+    await page.keyboard.press("g"); await page.waitForSelector(`h1:has-text("${T('Done, everything is judged')}")`);
     ok((await rows(film)).some(r => r.kind === 'decision' && r.verdict === 'publish'), 'G = agreed to publish');
   }
   // the queue, in the words of the language

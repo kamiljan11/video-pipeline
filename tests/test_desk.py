@@ -4,8 +4,11 @@ import importlib
 import io
 import json
 import math
+import os
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -17,6 +20,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from unittest import mock
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "desk"))
@@ -62,17 +66,20 @@ class Films(Base):
         if not path.exists():
             tone(path, "0dB")
         cover = self.dir.parent / "cover.png"
-        cover.write_bytes(b"\x89PNG")
+        if not cover.exists():
+            cover.write_bytes(b"\x89PNG")
         listing = Path(self.state.name) / "film.json"
         listing.write_text(json.dumps({"samples": [{"file": str(path), "publish": {"when": when, "title": "Title", "description": "About", "cover": str(cover), **more}}]}))
         return od.make_set([str(listing)], "Film?")
 
-    def test_the_consent_is_told_with_its_time_and_the_second_press_takes_it_back(self):
+    def test_the_consent_is_told_with_its_time_and_can_be_taken_back(self):
         sid = self.film()
         body = {"sample": "01", "kind": "decision", "value": "publish"}
         od.mark(sid, body)
         self.assertIn("PUBLISH: Thu 24 Dec, 12:00", od.told(od.load(sid)))
-        self.assertEqual(od.mark(sid, body)["rows"], [])
+        self.assertEqual(len(od.mark(sid, body)["rows"]), 1)     # pressed twice, or a retry after a lost answer: still agreed
+        for _ in range(2):
+            self.assertEqual(od.mark(sid, body | {"value": "take back"})["rows"], [])
 
     def test_something_to_fix_cancels_the_consent(self):
         sid = self.film()
@@ -88,6 +95,41 @@ class Films(Base):
         for where in (sid, self.sid):
             with self.assertRaises(od.Refused):
                 od.mark(where, {"sample": "01" if where == sid else "03", "kind": "decision", "value": "publish"})
+
+    def agreed(self, sid):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            return od.main(["agreed", sid]), out.getvalue()
+
+    def test_a_script_may_publish_only_the_very_film_and_cover_that_were_seen(self):
+        body = {"sample": "01", "kind": "decision", "value": "publish"}
+        film, cover = self.dir.parent / "film.wav", self.dir.parent / "cover.png"
+        for path in (film, cover):
+            sid = self.film()
+            self.assertEqual(self.agreed(sid)[0], 1)                          # nobody agreed yet
+            od.mark(sid, body)
+            code, text = self.agreed(sid)
+            self.assertEqual((code, json.loads(text)["when"], json.loads(text)["file"]), (0, "Thu 24 Dec, 12:00", str(film)))
+            before, stat = path.read_bytes(), path.stat()
+            path.write_bytes(before[:-1] + bytes([before[-1] ^ 1]))            # same length, and the old time put back
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            with self.subTest(path.name):
+                self.assertEqual(self.agreed(sid)[0], 1)
+                self.assertIn("CAREFUL", od.told(od.load(sid)))
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out): od.main(["results", sid, "--json"])
+                self.assertEqual(json.loads(out.getvalue())["changed"], [str(film)])
+                with self.assertRaises(od.Refused): od.mark(sid, body)
+                self.assertNotEqual(self.film(), sid)                          # asked again: a new question without the old agreement
+            path.write_bytes(before)
+
+    def test_an_agreement_does_not_survive_a_withdrawn_question(self):
+        sid = self.film()
+        od.mark(sid, {"sample": "01", "kind": "decision", "value": "publish"})
+        od.main(["withdraw", sid])
+        self.assertEqual(self.agreed(sid)[0], 1)
+        self.assertEqual(self.film(), sid)
+        self.assertEqual((od.load(sid)["results"]["state"], od.load(sid)["results"]["rows"]), (od.WAITING, []))
 
     def test_another_time_is_another_question_and_old_consent_does_not_count(self):
         first = self.film()
@@ -175,6 +217,18 @@ class Sets(Base):
             with self.assertRaises(od.Refused):
                 od.make_set(sources, "?", pair)
 
+    def test_a_file_that_is_no_recording_is_refused_not_called_equally_loud(self):
+        broken = self.dir.parent / "broken.wav"
+        broken.write_text("garbage")
+        with self.assertRaises(od.Refused) as c:
+            od.make_set([str(broken)], "?")
+        self.assertIn("broken.wav", str(c.exception))
+
+    def test_a_film_without_sound_can_be_judged(self):
+        film = self.dir.parent / "silent.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=s=32x32:d=1", str(film)], check=True)
+        self.assertEqual(od.load(od.make_set([str(film)], "?"))["samples"][0]["volume"], 1.0)
+
     def test_set_file_with_a_fragment(self):
         plan = self.dir.parent / "z.json"
         plan.write_text(json.dumps({"samples": [{"file": "samples/02.wav", "label": "middle", "start": 0.2, "end": 1.0}]}))
@@ -215,9 +269,60 @@ class Verdicts(Base):
 
     def test_refuses_nonsense(self):
         for sample, kind, value in (("99", "score", 3), ("03", "score", 6), ("03", "score", True), ("03", "tag", "x"), ("03", "choice", "01"), ("pair 01", "choice", "03"),
-                                    ("03", "remark", "  "), ("03", "other", 1)):
+                                    ("03", "remark", "  "), ("03", "other", 1), ("03", "decision", "publish")):
             with self.assertRaises(od.Refused, msg=(sample, kind, value)):
                 self.mark(sample, kind, value)
+
+
+class CommandLine(unittest.TestCase):
+    """the program as a script starts it: its own server, its own port"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        tone(self.tmp / "a.wav", "0dB")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.addCleanup(self.stop)
+
+    def stop(self):
+        for line in Path("/proc").glob("[0-9]*/environ"):
+            with contextlib.suppress(OSError):
+                if f"DESK_PORT={self.port}\0".encode() in line.read_bytes() and int(line.parent.name) != os.getpid():
+                    os.kill(int(line.parent.name), signal.SIGKILL)
+
+    def desk(self, *argv, state="state"):
+        env = {**os.environ, "DESK_STATE": str(self.tmp / state), "DESK_PORT": str(self.port)}
+        return subprocess.run([sys.executable, str(ROOT / "desk/desk.py"), *argv], env=env, capture_output=True, text=True, timeout=60, check=False)
+
+    def test_ask_starts_the_page_waits_and_tells_the_verdict(self):
+        late = self.desk("ask", str(self.tmp / "a.wav"), "--question", "Good?", "--wait", "0.01")
+        self.assertEqual(late.returncode, 4, late.stderr)
+        address, sid = late.stdout.split()[0], late.stdout.split("set: ")[1].split()[0]
+        with urlopen(address, timeout=5) as r:
+            self.assertEqual(r.status, 200)
+        self.assertEqual((self.tmp / "state").stat().st_mode & 0o777, 0o700)
+        for body in ({"sample": "01", "kind": "score", "value": 5}, {"kind": "done"}):
+            with urlopen(f"http://127.0.0.1:{self.port}/api/{sid}/mark", data=json.dumps(body).encode(), timeout=5) as r:
+                self.assertEqual(r.status, 200)
+        told = self.desk("ask", str(self.tmp / "a.wav"), "--question", "Good?", "--wait", "1")
+        self.assertEqual(told.returncode, 0, told.stderr)
+        self.assertIn("mark 5/5", told.stdout)
+        # the same port with another state folder: that page does not know the set, so nobody could answer
+        other = self.desk("ask", str(self.tmp / "a.wav"), "--question", "Good?", state="other")
+        self.assertEqual(other.returncode, 2)
+        self.assertIn("is taken by a desk with another state folder", other.stderr)
+
+    def test_another_program_on_the_port_and_wrong_files_are_named(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", self.port))
+            s.listen()
+            threading.Thread(target=lambda: s.accept()[0].close(), daemon=True).start()
+            taken = self.desk("ask", str(self.tmp / "a.wav"), "--question", "Good?")
+        self.assertEqual((taken.returncode, "another program" in taken.stderr), (2, True), taken.stderr)
+        for argv in (("queue", str(self.tmp / "none.json")), ("queue", str(self.tmp / "a.wav")), ("results", "00000000")):
+            got = self.desk(*argv)
+            self.assertEqual((got.returncode, "Traceback" in got.stderr), (2, False), got.stderr)
 
 
 class Server(Base):
@@ -269,6 +374,23 @@ class Server(Base):
         got = json.loads(self.ask("GET", "/api/queue")[1])
         self.assertEqual((len(got["items"][0]["remarks"]), got["calendar"][0]["title"]), (1, "Film"))
 
+    def test_a_line_cut_short_hides_neither_the_queue_nor_the_next_remark(self):
+        self.put_queue()
+        (od.STATE / "queue-remarks.jsonl").write_text('{"id": "s4", "rema')
+        with contextlib.redirect_stderr(io.StringIO()):
+            code, body, _ = self.ask("POST", "/api/queue", json.dumps({"id": "s4", "remark": "shorter"}))
+        self.assertEqual((code, [r["remark"] for r in json.loads(body)["items"][0]["remarks"]]), (200, ["shorter"]))
+
+    def test_a_request_the_page_never_sends_breaks_nothing(self):
+        log = io.StringIO()
+        with contextlib.redirect_stderr(log):
+            for body in ("[1]", '{"sample": "03", "kind": "remark", "value": "x", "second": NaN}', '{"sample": "03", "kind": "remark", "value": "x", "second": -1}'):
+                self.assertEqual(self.ask("POST", f"/api/{self.sid}/mark", body)[0], 400, body)
+            (od.STATE / self.sid / "results.json").write_text("{")
+            self.assertEqual(self.ask("GET", f"/api/{self.sid}")[0], 400)
+        self.assertEqual(self.ask("GET", "/api/sets")[0], 200)
+        self.assertIn(f"/api/{self.sid}", log.getvalue())      # a damaged file is in the log, with its set
+
     def test_queue_refuses_bad_input(self):
         for bad in ({"link": "javascript:alert(1)"}, {"link": "http://x.pl"}, {"id": "../x"}, {"state": ""}, {"unknown": "x"}, {"text": 5}, {"stage": "someday"}):
             with self.subTest(bad), self.assertRaises(od.Refused):
@@ -282,7 +404,7 @@ class Server(Base):
 
 
     def test_the_page_carries_the_texts_of_its_language(self):
-        self.assertIn(b"LANG={}", self.ask("GET", "/")[1])
+        self.assertIn(b"DESK_TEXTS = {}", self.ask("GET", "/")[1])
         with mock.patch.object(od, "LANG", "pl"):
             self.assertIn(b"Kolejka pracy", self.ask("GET", "/")[1])
         for unknown in ("xx", "../pl", "pl.json"):
@@ -290,10 +412,10 @@ class Server(Base):
                 od.page(unknown)
 
     def test_every_text_of_the_page_has_its_polish_one_and_no_other(self):
-        page, texts = od.PAGE.read_text(), json.loads((od.HERE / "lang/pl.json").read_text())
+        page, texts = od.SCRIPT.read_text(), json.loads((od.HERE / "lang/pl.json").read_text())
         for key, value in texts.items():
             self.assertEqual(sorted(set(re.findall(r"\{\d\}", key))), sorted(set(re.findall(r"\{\d\}", value))), key)
-        used = set(re.findall(r"T\('((?:[^'\\]|\\.)*)'", page))
+        used = set(re.findall(r"T\(\s*'((?:[^'\\]|\\.)*)'", page))
         self.assertGreater(len(used), 60)
         self.assertEqual({u for u in used if u.replace("\\'", "'") not in texts}, set())
 
@@ -356,8 +478,17 @@ class Week(unittest.TestCase):
         for films in ([good, good], [{**good, "after": "nobody"}], [self.film("a", ("editor", 0))], [{"id": "a"}]):
             with self.assertRaises(planner.WrongList, msg=films):
                 self.rows(films)
+        for key, wrong in (("day", [20, 8]), ("days", "8"), ("buffer", 0), ("zone", "Nowhere")):
+            with self.assertRaises(planner.WrongList, msg=key):
+                planner.read({**RULES, key: wrong, "films": [good]})
         with self.assertRaises(planner.WrongList):
-            self.rows([good], day=[20, 8])
+            self.rows([{**good, "id": "a_1"}])                 # the desk would refuse it later
+
+    def test_two_films_with_one_title_keep_their_own_stage(self):
+        films = [{**self.film("a", ("editor", 1)), "title": "Same"}, {**self.film("b", ("editor", 1), after="2027-03-01"), "title": "Same"}]
+        rules, listed = planner.read({**RULES, "films": films})
+        now = datetime(2027, 1, 4, 8, tzinfo=timezone.utc)
+        self.assertEqual([i["stage"] for i in planner.queue(listed, planner.plan(listed, rules, now), now)], ["now", "later"])
 
     def test_the_example_goes_through_to_the_desk(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(od, "STATE", Path(d)), contextlib.redirect_stdout(io.StringIO()):

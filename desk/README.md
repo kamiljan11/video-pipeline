@@ -8,11 +8,13 @@ second of a film in a chat.
 python3 desk/desk.py ask samples/ --question "Which voice?"              # a folder, files, or a set file; prints the address
 python3 desk/desk.py ask a.wav b.wav --ab --question "Which is better?"
 python3 desk/desk.py ask film.json --question "Publish?" --wait 120      # waits; exit 4 = no answer yet
-python3 desk/desk.py results ID --json
+python3 desk/desk.py results ID --json                                  # "changed" lists files that are no longer the ones judged
+python3 desk/desk.py agreed ID && ./publish.sh                           # for a script: 0 only for the very film that was agreed to
 ```
 
 It needs Python 3.12 and ffmpeg, nothing else. It listens on 127.0.0.1 only and refuses requests that come from other web pages.
-Your recordings are read, never copied or changed.
+Your recordings are read, never copied or changed. The page has no password: on a computer with several accounts the others can open
+it too, so use it on your own.
 
 | setting | meaning |
 |---|---|
@@ -26,8 +28,9 @@ Your recordings are read, never copied or changed.
   which you pressed the key. All samples play equally loud, because the louder one always seems better.
 - **Pairs:** two files whose names differ only in a final `_A` / `_B` are compared; arrows choose.
 - **A finished film:** give its sample a `publish` part (`when`, `title`, `description`, `cover`). You get the cover, the time and two
-  buttons: *Go, publish* (G) and *Fix* (T). The desk publishes nothing. "Go" is an agreement to this file at this time: a film that
-  changed afterwards is refused, another time is a new question, and a remark takes the agreement back.
+  buttons: *Go, publish* (G) and *Fix* (T). The desk publishes nothing. "Go" is an agreement to this file and this cover at this
+  time, kept with their checksums. Another file, cover or time is a new question; a remark or `withdraw` ends the agreement. A script
+  that publishes has to ask `desk.py agreed ID`, which compares the files again, and must not read the verdict files itself.
 - **A film that comes back:** `publish.fixed` lists what was asked for and what was done. Each line jumps to its second.
 
 ## The queue, the week, the plan
@@ -68,9 +71,10 @@ WantedBy=default.target
 ```
 
 `systemctl --user daemon-reload && systemctl --user enable --now vp-desk.service`. Without it, `ask` starts the page when it is needed;
-stop that one with `pkill -f "desk.py serve"`.
+stop that one with `pkill -f "desk.py serve"`. After an update of the
+code restart the page; `ask` tells you when an old one still runs.
 
 ## How it differs from the preview hub
 
-`review_player.py` shows the previews of shorts while they are made and feeds remarks into the learning inbox (ADR-0041). The desk knows
+`review_player.py` shows the previews of shorts while they are made and feeds remarks into the learning inbox (ADR-0041). Why there are two: [ADR-0060](../docs/adr/0060-review-desk-agreement-to-a-file.md). The desk knows
 nothing about how a film was made: it takes any file, asks one question and hands back the answer.

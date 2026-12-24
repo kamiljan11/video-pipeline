@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -54,13 +55,15 @@ def read(data: dict) -> tuple[Rules, list[dict]]:
             after = film.get("after", "")
             if after and after not in seen:
                 datetime.fromisoformat(after)      # not a film above it, so it has to be a date
-            if film["id"] in seen:
-                raise WrongList(f"{film['id']}: twice in the list")
+            if not re.fullmatch(r"[A-Za-z0-9-]{1,40}", film["id"]) or film["id"] in seen:
+                raise WrongList(f"{film['id']}: an id is letters, digits and dashes, and stands once in the list")
             seen.add(film["id"])
             if not film["title"] or not all(step["lane"] and step["what"] and (step["lane"] == YOU or step["hours"] > 0) for step in film["steps"]):
                 raise WrongList(f"{film['id']}: needs a title, and every step a lane, what, and hours above 0")
     except (KeyError, TypeError, ValueError) as error:
         raise WrongList(f"the list of films: {error!r}" if not isinstance(error, WrongList) else str(error)) from None
+    if not all(type(n) in (int, float) for n in (rules.day_from, rules.day_to, rules.days, rules.buffer, rules.answer_h)) or rules.days <= 0 or rules.answer_h < 0:
+        raise WrongList('"day", "days", "buffer" and "answer_h" are numbers')
     if not 0 <= rules.day_from < rules.day_to <= 23 or rules.buffer <= 0:
         raise WrongList('"day" is [from, to] with 0 <= from < to <= 23, "buffer" is above 0')
     return rules, films
@@ -110,7 +113,7 @@ def plan(films: list[dict], rules: Rules, now: datetime) -> list[dict]:
         else:
             t = now
         for step in film["steps"]:
-            lane, row = step["lane"], {"title": film["title"], "lane": step["lane"], "what": step["what"]}
+            lane, row = step["lane"], {"id": film["id"], "title": film["title"], "lane": step["lane"], "what": step["what"]}
             if lane == YOU:
                 t = awake(t, rules)
                 rows.append({**row, "from": t, "to": t})
@@ -143,7 +146,7 @@ def queue(films: list[dict], rows: list[dict], now: datetime) -> list[dict]:
     """the films in their order: made now, next, or later (nothing of it in the days shown)"""
     out = []
     for film in films:
-        mine = [r for r in rows if r["title"] == film["title"]]
+        mine = [r for r in rows if r["id"] == film["id"]]
         stage = "now" if any(r["from"] <= now for r in mine) else "next" if mine else "later"
         first = film["steps"][0]["what"] if film["steps"] else "done"
         out.append({"id": film["id"], "stage": stage, "title": film["title"], "state": first} | ({"series": film["series"]} if film.get("series") else {}))

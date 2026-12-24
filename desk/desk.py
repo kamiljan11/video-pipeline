@@ -4,6 +4,8 @@
   desk.py ask FOLDER|FILES|SET.json --question "..." [--ab] [--wait MIN]
         prints the address and the id; with --wait it also waits and prints the verdicts (exit 4 = not yet)
   desk.py results ID [--json]    verdicts so far            desk.py list         every set and its state
+  desk.py agreed ID              for a script that publishes: prints the film and the time and ends with 0 only when the person agreed
+                                 and the film and its cover are still the very files they saw (1 = no agreement)
   desk.py withdraw ID            stop asking (nothing is deleted; asking again brings it back)
   desk.py queue [FILE.json]      set the queue of work, the week and the plan; without a file: print it with the remarks
   desk.py serve                  the page itself (`ask` starts it when it is not running)
@@ -33,17 +35,18 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 HERE = Path(__file__).resolve().parent
-PAGE = HERE / "page.html"
+PAGE, SCRIPT = HERE / "page.html", HERE / "page.js"
 STATE = Path(os.environ.get("DESK_STATE") or Path.home() / ".local/state/vp-desk").expanduser()
 PORT = int(os.environ.get("DESK_PORT") or 8794)
 LANG = os.environ.get("DESK_LANG") or "en"
 TYPES = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm", ".wav": "audio/wav", ".mp3": "audio/mpeg",
          ".flac": "audio/flac", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4"}
 IMAGES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
-PUBLISH = "publish"         # the person agrees that this very file goes out at the time shown beside the button
+PUBLISH, TAKE_BACK = "publish", "take back"      # the person agrees that this very file goes out at the time shown beside the button
 TAGS = ("robot", "wrong accent", "stutter", "cut-off end", "super")
 BOTH = ("both good", "both bad")
 QUIETEST = -30.0            # LUFS; nothing is turned down further than this for the sake of one very quiet sample
@@ -67,12 +70,25 @@ def write_json(path: Path, data: dict) -> None:
 
 # ---------------------------------------------------------------- sets
 
+def has_sound(path: str) -> bool:
+    """raises Refused for a file that is no recording at all, whatever its name says"""
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", path], capture_output=True, text=True, timeout=60, check=False)
+    if out.returncode or not out.stdout.strip():
+        raise Refused(f"ffprobe cannot read {path}: {out.stderr.strip()[-200:] or 'no picture and no sound in it'}")
+    return "audio" in out.stdout
+
+
 def loudness(sample: dict) -> float | None:
     """Integrated loudness (LUFS) of the played part, None when there is no sound to measure."""
+    if not has_sound(sample["file"]):
+        return None
     cut = [arg for key, flag in (("start", "-ss"), ("end", "-to")) if sample.get(key) is not None for arg in (flag, str(sample[key]))]
     argv = ["nice", "-n19", "ffmpeg", "-hide_banner", "-nostats", *cut, "-i", sample["file"], "-map", "0:a:0", "-af", "ebur128", "-f", "null", "-"]
-    found = re.findall(r"I:\s+(-?[\d.]+) LUFS", subprocess.run(argv, capture_output=True, text=True, timeout=300, check=False).stderr)
-    return float(found[-1]) if found and float(found[-1]) > -69 else None
+    out = subprocess.run(argv, capture_output=True, text=True, timeout=300, check=False)
+    found = re.findall(r"I:\s+(-?[\d.]+) LUFS", out.stderr)
+    if out.returncode or not found:
+        raise Refused(f"ffmpeg cannot measure {sample['file']}: {out.stderr.strip()[-200:]}")
+    return float(found[-1]) if float(found[-1]) > -69 else None
 
 
 def level(samples: list[dict]) -> None:
@@ -116,6 +132,11 @@ def read_input(sources: list[str], as_pair: bool) -> list[dict]:
     return rows
 
 
+def sha256(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
 def publishing(info: dict, base: Path) -> dict:
     """What the person agrees to with "Go, publish": without a time and a title there is nothing to agree to."""
     if not isinstance(info, dict):
@@ -128,7 +149,7 @@ def publishing(info: dict, base: Path) -> dict:
         raise Refused(f"No cover: {cover}")
     done = fixes(info.get("fixed"))
     # the key is left out when there is nothing: an empty one would change the id of a set already asked about, and lose the consent
-    return out | {"cover": str(cover) if cover else ""} | ({"fixed": done} if done else {})
+    return out | {"cover": str(cover) if cover else "", "cover_sha256": sha256(str(cover)) if cover else ""} | ({"fixed": done} if done else {})
 
 
 def fixes(rows: object) -> list[dict]:
@@ -156,11 +177,13 @@ def make_set(sources: list[str], question: str, as_pair: bool = False) -> str:
     rows = read_input(sources, as_pair)
     samples = []
     for number, r in enumerate(rows, 1):
+        if r.get("publish"):                               # an agreement is to this content, not to a name or a date
+            r["publish"]["sha256"] = sha256(r["file"])
         stat = Path(r["file"]).stat()
         if re.fullmatch(r"\d+", r.get("pair") or ""):    # a pair called "01" would be taken for recording 01
             r["pair"] = f"pair {r['pair']}"
         samples.append({"id": f"{number:02d}", "file": r["file"], "label": str(r.get("label") or Path(r["file"]).stem), "note": str(r.get("note") or ""),
-                        "start": r.get("start"), "end": r.get("end"), "pair": r.get("pair"), "size": stat.st_size, "mtime": int(stat.st_mtime),
+                        "start": r.get("start"), "end": r.get("end"), "pair": r.get("pair"), "size": stat.st_size, "mtime": stat.st_mtime_ns,
                         "video": TYPES[Path(r["file"]).suffix.lower()].startswith("video")} | ({"publish": r["publish"]} if r.get("publish") else {}))
     if len(samples) > 1 and any("publish" in s for s in samples):
         raise Refused("One film to publish = one set.")
@@ -169,14 +192,14 @@ def make_set(sources: list[str], question: str, as_pair: bool = False) -> str:
     sid = hashlib.sha256(key.encode()).hexdigest()[:8]
     if (STATE / sid / "set.json").exists():
         old = load(sid)
-        if old["results"]["state"] == WITHDRAWN:
-            save_results(sid, {**old["results"], "state": WAITING})
+        if old["results"]["state"] == WITHDRAWN:           # asked again: an agreement from before the question was taken back does not count
+            save_results(sid, {**old["results"], "state": WAITING, "rows": [r for r in old["results"]["rows"] if r["kind"] != "decision"]})
         return sid
     for s in samples:
         s["lufs"] = loudness(s)
     level(samples)
-    write_json(STATE / sid / "set.json", {"format": 1, "id": sid, "question": question, "created": now(), "samples": samples})
     save_results(sid, {"format": 1, "id": sid, "question": question, "state": WAITING, "rows": [], "skipped": []})
+    write_json(STATE / sid / "set.json", {"format": 1, "id": sid, "question": question, "created": now(), "samples": samples})   # last: with it the set exists
     return sid
 
 
@@ -211,7 +234,12 @@ def queue() -> dict:
     """What is being made, in order, and the remarks written on each piece."""
     path, notes = STATE / "queue.json", STATE / "queue-remarks.jsonl"
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"updated": "", "items": [], "calendar": [], "week": []}
-    rows = [json.loads(line) for line in notes.read_text(encoding="utf-8").splitlines() if line.strip()] if notes.exists() else []
+    rows = []
+    for number, line in enumerate(notes.read_text(encoding="utf-8").split("\n") if notes.exists() else [], 1):
+        try:
+            rows += [json.loads(line)] if line.strip() else []
+        except ValueError:                             # a line cut by a full disk must not hide the queue
+            print(f"desk: {notes} line {number} is damaged, skipped", file=sys.stderr)
     return {"week": [], **data, "items": [{**i, "remarks": [r for r in rows if r["id"] == i["id"]]} for i in data["items"]]}
 
 
@@ -245,7 +273,7 @@ def note_queue(body: dict) -> dict:
     if body.get("id") not in [i["id"] for i in queue()["items"]]:
         raise Refused("This piece is no longer in the queue")
     with (STATE / "queue-remarks.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"id": body["id"], "remark": text.strip(), "time": now()}, ensure_ascii=False) + "\n")
+        f.write("\n" + json.dumps({"id": body["id"], "remark": text.strip(), "time": now()}, ensure_ascii=False) + "\n")
     return queue()
 
 
@@ -265,49 +293,73 @@ def judged(data: dict, item: str) -> bool:
     return any(r["sample"] == item for r in data["results"]["rows"])
 
 
+def finish(data: dict) -> dict:
+    """The person is through. Paging along without one verdict is not an answer: the question keeps waiting; a withdrawn one stays withdrawn."""
+    results = data["results"]
+    skipped = [i for i in items(data) if not judged(data, i)]
+    state = results["state"] if results["state"] == WITHDRAWN else DONE if len(skipped) < len(items(data)) else WAITING
+    return {**results, "state": state, "skipped": skipped}
+
+
+def agree(data: dict, sample: dict, row: dict) -> dict | None:
+    """The row of an agreement, None when it is taken back. The page says which of the two it means: pressing twice, or in an old tab, changes nothing."""
+    if row["verdict"] == TAKE_BACK:
+        return None
+    if data["results"]["state"] == WITHDRAWN:              # an old tab: nobody reads this set any more
+        raise Refused("This question was withdrawn, open the current one from the list")
+    if changed(sample) or sha256(sample["file"]) != sample["publish"]["sha256"]:
+        raise Refused("The film changed after it was prepared, this consent would be for another film")
+    return row | {"second": None, "when": sample["publish"]["when"], "sha256": sample["publish"]["sha256"]}
+
+
 def mark(sid: str, body: dict) -> dict:
     """One key or button. score and choice: the newest replaces the old one; tag: the second press removes it; remark: as many as you like."""
+    if not isinstance(body, dict):
+        raise Refused("Unknown verdict or recording")
     data = load(sid)
     results, rows = data["results"], data["results"]["rows"]
-    kind, value = body.get("kind"), body.get("value")
+    kind, value, second = body.get("kind"), body.get("value"), body.get("second")
     if kind == "done":
-        skipped = [i for i in items(data) if not judged(data, i)]
-        # paging through without one verdict is not an answer: the question keeps waiting; a withdrawn one stays withdrawn
-        state = results["state"] if results["state"] == WITHDRAWN else DONE if len(skipped) < len(items(data)) else WAITING
-        save_results(sid, {**results, "state": state, "skipped": skipped})
+        save_results(sid, finish(data))
         return load(sid)["results"]
+    if second is not None and not (type(second) in (int, float) and math.isfinite(second) and second >= 0):
+        raise Refused("Unknown verdict or recording")
     sample = next((s for s in data["samples"] if s["id"] == body.get("sample")), None)
     pair = {s["id"]: s for s in data["samples"] if s["pair"] and s["pair"] == body.get("sample")}
-    second = body.get("second")
-    row = {"sample": body.get("sample"), "file": sample["file"] if sample else "", "kind": kind, "verdict": value,
-           "second": None if second is None else round(float(second), 2), "remark": "", "time": now()}
-    same = [r for r in rows if (r["sample"], r["kind"]) == (row["sample"], kind)]
+    row: dict | None = {"sample": body.get("sample"), "file": sample["file"] if sample else "", "kind": kind, "verdict": value,
+                        "second": None if second is None else round(second, 2), "remark": "", "time": now()}
+    mine = [r for r in rows if r["sample"] == body.get("sample")]
+    replaced = [r for r in mine if r["kind"] == kind]
     if kind == "choice" and pair and (value in pair or value in BOTH):
         row |= {"file": pair[value]["file"] if value in pair else "", "second": None}
     elif kind == "score" and sample and type(value) is int and 1 <= value <= 5:
         row["second"] = None
-    elif kind == "decision" and sample and "publish" in sample and value == PUBLISH:
-        if results["state"] == WITHDRAWN:              # an old tab: nobody reads this set any more
-            raise Refused("This question was withdrawn, open the current one from the list")
-        if changed(sample):
-            raise Refused("The film changed after it was prepared, this consent would be for another film")
-        row["second"] = None
-        if same:                                       # the second press takes the consent back
-            row = None
+    elif kind == "decision" and sample and "publish" in sample and value in (PUBLISH, TAKE_BACK):
+        row = agree(data, sample, row)
     elif kind == "tag" and sample and value in TAGS:
-        same = [r for r in same if r["verdict"] == value]
-        if same:
-            row = None
+        replaced = [r for r in replaced if r["verdict"] == value]
+        row = None if replaced else row
     elif kind == "remark" and sample and str(value or "").strip():
         row |= {"verdict": "remark", "remark": str(value).strip()[:2000]}
-        same = [r for r in rows if r["sample"] == row["sample"] and r["kind"] == "decision"]   # something to fix = no longer agreed
+        replaced = [r for r in mine if r["kind"] == "decision"]   # something to fix = no longer agreed
     elif kind == "remove" and (sample or pair):
-        same, row = [r for r in rows if r["sample"] == row["sample"] and r["time"] == body.get("time") and r["remark"] == value], None
+        replaced, row = [r for r in mine if r["time"] == body.get("time") and r["remark"] == value], None
     else:
         raise Refused("Unknown verdict or recording")
-    rows = [r for r in rows if r not in same] + ([row] if row else [])
-    save_results(sid, {**results, "rows": rows})
+    save_results(sid, {**results, "rows": [r for r in rows if r not in replaced] + ([row] if row else [])})
     return load(sid)["results"]
+
+
+def agreed(data: dict) -> tuple[dict | None, str]:
+    """(the film's sample, "") when it may go out now, else (None, why not). Reads the files again: they may have changed since."""
+    sample = data["samples"][0]
+    if "publish" not in sample:
+        return None, "this set does not ask whether to publish"
+    if data["results"]["state"] == WITHDRAWN:
+        return None, "the question was withdrawn"
+    if not any(r["kind"] == "decision" for r in data["results"]["rows"]):
+        return None, "nobody agreed"
+    return (None, "the film or its cover is not the one the person agreed to: ask again") if changed(sample, True) else (sample, "")
 
 
 def told(data: dict) -> str:
@@ -326,7 +378,7 @@ def told(data: dict) -> str:
             out.append(f"  {name}: {what}{at}" + (f"  [{r['file']}]" if r["file"] else ""))
     if data["results"]["skipped"]:
         out.append("  no verdict: " + ", ".join(data["results"]["skipped"]))
-    out += [f"  CAREFUL: the file changed after the set was made: {s['file']}" for s in data["samples"] if changed(s)]
+    out += [f"  CAREFUL: the file changed after the set was made, the verdict is about another one: {s['file']}" for s in data["samples"] if changed(s, True)]
     return "\n".join(out)
 
 
@@ -345,12 +397,18 @@ def listed(data: dict) -> dict:
             "film": film, "result": result, "remarks": remarks, "judged": max((r["time"] for r in rows), default=data["results"].get("updated", ""))}
 
 
-def changed(sample: dict) -> bool:
+def changed(sample: dict, whole: bool = False) -> bool:
+    """Is it still the file the set was made of? whole = compare the content of a film to publish too, not only size and time."""
+    film = sample.get("publish")
     try:
         stat = Path(sample["file"]).stat()
+        if (stat.st_size, stat.st_mtime_ns) != (sample["size"], sample["mtime"]):
+            return True
+        if film and film["cover"] and sha256(film["cover"]) != film["cover_sha256"]:
+            return True
+        return bool(film and whole and sha256(sample["file"]) != film["sha256"])
     except OSError:
         return True
-    return (stat.st_size, int(stat.st_mtime)) != (sample["size"], sample["mtime"])
 
 
 def address(sid: str = "") -> str:
@@ -372,7 +430,7 @@ def byte_range(header: str | None, size: int) -> tuple[int, int] | None:
 def public(data: dict) -> dict:
     """The set as the page needs it: no paths, and which recordings are gone or were replaced."""
     samples = [{k: s[k] for k in ("id", "label", "note", "start", "end", "pair", "video", "volume")} | {"gone": not Path(s["file"]).is_file(), "changed": changed(s),
-                "publish": {**s["publish"], "cover": bool(s["publish"]["cover"])} if "publish" in s else None}
+                "publish": {k: s["publish"][k] for k in ("when", "title", "description")} | {"cover": bool(s["publish"]["cover"]), "fixed": s["publish"].get("fixed")} if "publish" in s else None}
                for s in data["samples"]]
     return {"id": data["id"], "question": data["question"], "samples": samples, "items": items(data), "tags": TAGS, "both": BOTH,
             "state": data["results"]["state"], "rows": data["results"]["rows"]}
@@ -386,7 +444,7 @@ def page(lang: str) -> bytes:
         if not re.fullmatch(r"[a-z]{2}(-[A-Z]{2})?", lang) or not texts.is_file():
             raise Refused(f"No texts for {lang!r}. There are: {', '.join(['en', *sorted(p.stem for p in (HERE / 'lang').glob('*.json'))])}")
         words = json.dumps(json.loads(texts.read_text(encoding="utf-8")), ensure_ascii=False).replace("<", "\\u003c")
-    return PAGE.read_text(encoding="utf-8").replace("/*LANG*/{}", words).encode()
+    return PAGE.read_text(encoding="utf-8").replace("/*LANG*/ {}", words).encode()
 
 
 class Page(BaseHTTPRequestHandler):
@@ -416,8 +474,11 @@ class Page(BaseHTTPRequestHandler):
             return self.answer(403, {"error": "another address"})
         try:
             work()
-        except (Refused, ValueError, KeyError, TypeError) as error:
+        except Refused as error:
             self.answer(400, {"error": str(error)})
+        except (ValueError, KeyError, TypeError, AttributeError) as error:   # a damaged file or a request the page never sends
+            print(f"desk: {self.path}: {error!r}", file=sys.stderr, flush=True)
+            self.answer(400, {"error": "not saved, see the log of the desk"})
         except (BrokenPipeError, ConnectionResetError):
             pass                                       # the player drops the old request when it seeks
         except OSError as error:
@@ -433,10 +494,14 @@ class Page(BaseHTTPRequestHandler):
     def get(self) -> None:
         if self.path == "/" or re.fullmatch(r"/s/[0-9a-f]{8}", self.path):
             return self.answer(200, page(LANG), "text/html; charset=utf-8")
+        if self.path == "/page.js":
+            return self.answer(200, SCRIPT.read_bytes(), "text/javascript; charset=utf-8")
+        if self.path == "/api/desk":
+            return self.answer(200, WHO)
         if self.path == "/api/sets":
             return self.answer(200, [listed(s) for s in every()])
         if self.path == "/api/queue":
-            return self.answer(200, {**queue(), "page": PAGE.stat().st_mtime_ns // 1000000})   # a changed page reloads itself
+            return self.answer(200, {**queue(), "page": (PAGE.stat().st_mtime_ns + SCRIPT.stat().st_mtime_ns) // 1000000})   # a changed page reloads itself
         if found := re.fullmatch(r"/api/([0-9a-f]{8})", self.path):
             return self.answer(200, public(load(found[1])))
         if found := re.fullmatch(r"/media/([0-9a-f]{8})/(\d+)", self.path):
@@ -479,8 +544,18 @@ class Page(BaseHTTPRequestHandler):
         self.answer(200, results)
 
 
+def who() -> dict:
+    """what tells this desk from another one on the same port: its state folder and its code"""
+    return {"state": str(STATE.resolve()), "code": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:12]}
+
+
+WHO = who()                                            # as it was when this process began: after an update the old server shows itself
+
+
 def serve() -> int:
     page(LANG)                                         # a missing language is said now, not on the first click
+    STATE.mkdir(parents=True, exist_ok=True)
+    STATE.chmod(0o700)
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Page)
     server.daemon_threads = True
     print(f"desk: {address()}", flush=True)
@@ -492,11 +567,20 @@ def serve() -> int:
 
 
 def alive() -> bool:
+    """is OUR desk there? Another one on the port would answer too, without knowing the set"""
     try:
-        with urlopen(address() + "api/sets", timeout=3) as r:
-            return r.status == 200
-    except OSError:
+        with urlopen(address() + "api/desk", timeout=3) as r:
+            there = json.loads(r.read(10000))
+    except HTTPError:
+        there = None
+    except (URLError, TimeoutError):
         return False
+    except (OSError, ValueError):
+        there = None
+    if there != who():
+        kind = "a desk with another state folder or older code" if isinstance(there, dict) else "another program"
+        raise Refused(f"Port {PORT} is taken by {kind}. Stop it (systemctl --user restart vp-desk, or pkill -f 'desk.py serve'), or set DESK_PORT.")
+    return True
 
 
 def ensure_running() -> None:
@@ -518,7 +602,7 @@ def ensure_running() -> None:
 def ask(o: argparse.Namespace) -> int:
     sid = make_set(o.source, o.question, o.ab)
     ensure_running()
-    print(f"{address(sid)}\nset: {sid}\nverdicts: {STATE / sid / 'results.json'}", flush=True)
+    print(f"{address(sid)}\nset: {sid}\nverdicts: desk.py results {sid}", flush=True)
     until = time.monotonic() + o.wait * 60
     while o.wait and load(sid)["results"]["state"] == WAITING:
         if time.monotonic() > until:
@@ -546,6 +630,7 @@ def main(argv: list[str]) -> int:
     b = sub.add_parser("results")
     b.add_argument("id")
     b.add_argument("--json", action="store_true")
+    sub.add_parser("agreed").add_argument("id")
     sub.add_parser("withdraw").add_argument("id")
     sub.add_parser("queue").add_argument("file", nargs="?", type=Path)
     sub.add_parser("list")
@@ -561,7 +646,11 @@ def main(argv: list[str]) -> int:
                 print(f"{s['id']}  {s['results']['state']:9}  {s['created'][:16]}  recordings {len(s['samples'])}  {s['question']}")
         elif o.command == "results":
             data = load(o.id)
-            print(json.dumps(data["results"], ensure_ascii=False, indent=1) if o.json else told(data))
+            print(json.dumps({**data["results"], "changed": [s["file"] for s in data["samples"] if changed(s, True)]}, ensure_ascii=False, indent=1) if o.json else told(data))
+        elif o.command == "agreed":
+            film, why = agreed(load(o.id))
+            print(json.dumps({"file": film["file"], **film["publish"]}, ensure_ascii=False) if film else f"desk: no: {why}", file=sys.stdout if film else sys.stderr)
+            return 0 if film else 1
         elif o.command == "withdraw":
             save_results(o.id, {**load(o.id)["results"], "state": WITHDRAWN})
         else:
@@ -569,8 +658,8 @@ def main(argv: list[str]) -> int:
                 set_queue(o.file)
             print_queue()
         return 0
-    except Refused as error:
-        print(f"desk: {error}", file=sys.stderr)
+    except (Refused, OSError, ValueError, LookupError) as error:
+        print(f"desk: {error if isinstance(error, Refused) else repr(error)}", file=sys.stderr)
         return 2
 
 
