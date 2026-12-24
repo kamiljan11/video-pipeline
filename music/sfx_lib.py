@@ -43,8 +43,25 @@ def pools() -> dict[str, list[str]]:
         missing = sum(len(fs) for fs in cat.values()) - sum(len(fs) for fs in _pools.values())
         if missing:  # a half-copied library narrows the variety without a word (pg-review 2026-12-14 data-1)
             _warn(f"{missing} catalogue files missing under {ROOT}: e.g. {next(f for fs in cat.values() for f in fs if not (ROOT / f).is_file())}")
-        _pools = {r: fs for r, fs in _pools.items() if fs}  # no library on this machine = {} = the synth keeps its own levels
+        _pools = {r: fs for r, fs in _pools.items() if fs}
     return _pools
+
+
+def missing() -> str:
+    """why a film may not be made with this library, "" when every catalogue file is there. The sounds were chosen by ear:
+    a film with other ones, or with fewer, is another film, so a hole stops the run instead of being filled"""
+    files = [f for fs in json.loads(CATALOG.read_text())["pools"].values() for f in fs]
+    gone = sorted({f for f in files if not (ROOT / f).is_file()})
+    if not gone:
+        return ""
+    return (f"the sound library is not complete: {len(gone)} of {len(set(files))} files are not in {ROOT} (first: {gone[0]}). "
+            f"Set VP_SFX_LIB to its folder, or get it: docs/sfx-library.md. Synthetic effects only on request: \"sfx_source\": \"synth\" in the plan")
+
+
+def use_synth() -> None:
+    """the plan asks for synthetic effects ("sfx_source": "synth"): no recording is played, also where the library is"""
+    global _pools
+    _pools = {}
 
 
 def _warn(msg: str) -> None:
@@ -79,14 +96,15 @@ def pick(role: str, seed: int = 0) -> str | None:
 
 def sample(role: str, k: float = 1.0, seed: int = 0) -> np.ndarray | None:
     """one sound of the role, pitched by k (1 = as recorded, 2 ** (n / 12) = n semitones)"""
+    if not pools():
+        return None  # use_synth()
     rel = pick(role, seed)
     if rel is None:
         return None
     try:
         y = _load(rel)
-    except (OSError, subprocess.CalledProcessError) as e:
-        _warn(f"cannot read {rel}: {e}")
-        return None
+    except (OSError, subprocess.CalledProcessError) as e:  # a synthetic sound in its place would go out unheard by anybody
+        sys.exit(f"sfx_lib: cannot read {ROOT / rel}: {e}. Copy the library again (docs/sfx-library.md)")
     if abs(k - 1) > 1e-3:  # pitch by resampling (a few semitones of variation, as round-robin libraries do)
         n = max(2, round(len(y) / k))
         y = np.interp(np.linspace(0, len(y) - 1, n), np.arange(len(y)), y)

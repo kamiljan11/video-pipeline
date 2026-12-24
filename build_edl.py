@@ -504,6 +504,7 @@ if "music_duck" in P and not edl_guard.duck_ok(P["music_duck"]):
     sys.exit(f"music_duck: {{\"threshold\": 0.001..1, \"ratio\": 1..20}}, got {P['music_duck']!r}")
 if P.get("corner_halo", "picture") not in ("picture", "accent"):  # assemble.py HALO_VF
     sys.exit(f"corner_halo: \"picture\" or \"accent\", got {P['corner_halo']!r}")
+if P.get("sfx_source", "library") not in ("library", "synth"): sys.exit(f"sfx_source: \"library\" or \"synth\", got {P['sfx_source']!r}")
 if "sfx_duck" in P and not edl_guard.duck_ok(P["sfx_duck"]):
     sys.exit(f"sfx_duck: {{\"threshold\": 0.001..1, \"ratio\": 1..20}}, got {P['sfx_duck']!r}")
 _master = P.get("master")  # loudness of the finished mix (master_audio.py); absent = assemble.py as before
@@ -516,7 +517,7 @@ if isinstance(_tail, bool) or not isinstance(_tail, (int, float)) or not 0 <= _t
     sys.exit(f"tail: seconds of end screen 0..60, got {_tail!r}")
 edl = {"name": P.get("name", "montaz"), "sources": {"A": P["src"]}, "segments": out, "overlays": ovs, "face": P.get("face", [0.5, 0.45]),
        "tail": P.get("tail", 0), "w": 2560, "h": 1440, "out_name": P.get("out_name", "final.mp4"), "gfx_specs": P.get("gfx_specs"), "progress": P.get("progress", False), "music_seed": P.get("music_seed", 7),
-       **{k: P[k] for k in ("music_db", "music_duck", "music_dips", "sfx_db", "sfx_duck", "audio", "grade", "steady_x", "seg_exact", "sfx_style", "sfx_density", "music_moods", "music_palette", "music_engine", "head_track", "gfx_lead", "master", "voice_clean", "mic_raw", "corner_halo", "podcast") if k in P}}  # audio / grade: voice / picture filter chains for assemble.py (edl_guard lists); music_duck, music_dips, sfx_duck: assemble.py; steady_x: face_track; seg_exact: assemble.py; sfx_style, sfx_density, music_moods, music_palette, music_engine: music/make_beds.py; gfx_lead: film_check long/short.gfx_lead; master: assemble.py -> master_audio.py; mic_raw: edl_guard (a cleaning voice chain)
+       **{k: P[k] for k in ("music_db", "music_duck", "music_dips", "sfx_db", "sfx_duck", "sfx_source", "audio", "grade", "steady_x", "seg_exact", "sfx_style", "sfx_density", "music_moods", "music_palette", "music_engine", "head_track", "gfx_lead", "master", "voice_clean", "mic_raw", "corner_halo", "podcast") if k in P}}  # audio / grade: voice / picture filter chains for assemble.py (edl_guard lists); music_duck, music_dips, sfx_duck: assemble.py; steady_x: face_track; seg_exact: assemble.py; sfx_style, sfx_density, music_moods, music_palette, music_engine: music/make_beds.py; gfx_lead: film_check long/short.gfx_lead; master: assemble.py -> master_audio.py; mic_raw: edl_guard (a cleaning voice chain)
 if "music_dips" in edl:  # a plan's windows may overlap or touch (one per quiet word); assemble needs them apart
     edl["music_dips"] = edl_guard.merge_dips(edl["music_dips"])
 if PODCAST_PUNCH:

@@ -1,10 +1,13 @@
 """SFX heard and varied (NOTES_LOG 190, Kamil 2026-12-14): sfx_audible.problems, the CC0 library round-robin, the situation sounds."""
+import json
+import os
+import subprocess
 import sys
 from itertools import pairwise
 from pathlib import Path
+from unittest import TestCase
 
 import numpy as np
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "music"))
@@ -12,6 +15,7 @@ import importlib
 
 import sfx_audible
 
+ROOT = Path(__file__).resolve().parents[1]
 scene_sfx = importlib.import_module("scene_sfx")  # music/ is on the path only at run time
 sfx_lib = importlib.import_module("sfx_lib")
 
@@ -111,7 +115,7 @@ def test_the_same_sound_groups_together_and_a_different_one_apart():
 def test_no_library_on_disk_gives_no_pools(monkeypatch, tmp_path):
     monkeypatch.setattr(sfx_lib, "_pools", None)
     monkeypatch.setattr(sfx_lib, "ROOT", tmp_path)  # empty dir: every catalogue file is missing
-    assert sfx_lib.pools() == {}  # falsy: make_beds keeps the synth levels (pg-review 2026-12-14 code-2)
+    assert sfx_lib.pools() == {}
     monkeypatch.setattr(sfx_lib, "_pools", None)
 
 
@@ -186,5 +190,42 @@ def test_the_render_folder_of_a_long_is_judged_as_a_long(tmp_path):
 def test_a_sound_nobody_knows_in_a_cans_map_is_named_with_its_drawing():
     can = lambda s: {"k": "prop", "id": "pudelko", "can": [{"sfx": {"enter": s}}]}
     assert scene_sfx.material(can("swoosh!")) == "swoosh"
-    with pytest.raises(ValueError, match="pudelko.*'metalic'.*metal"):
+    with TestCase().assertRaisesRegex(ValueError, "pudelko.*'metalic'.*metal"):
         scene_sfx.material(can("metalic"))
+
+
+def beds(tmp_path, library, **edl):
+    """make_beds.py run as the film runs it (sound effects only), with the library in the given folder"""
+    e = tmp_path / "edl.json"
+    e.write_text(json.dumps({"segments": [{"src": "A", "in": 0.0, "out": 4.0, "zoom": 1.0}], "overlays": [{"id": "w", "at": 1.0, "dur": 2}], **edl}))
+    return subprocess.run([sys.executable, str(ROOT / "music/make_beds.py"), str(e), str(tmp_path / "beds")], capture_output=True, text=True, check=False,
+                          env={**os.environ, "VP_SFX_LIB": str(library), "MAKE_BEDS_ONLY": "sfx"})
+
+
+def test_a_missing_library_stops_the_film_and_names_the_folder(tmp_path):
+    r = beds(tmp_path, tmp_path / "gone")
+    assert r.returncode == 1 and not (tmp_path / "beds/sfx.wav").exists()
+    assert "VP_SFX_LIB" in r.stderr and str(tmp_path / "gone") in r.stderr and '"sfx_source": "synth"' in r.stderr
+
+
+def test_one_missing_file_stops_it_too_and_a_whole_library_does_not(tmp_path, monkeypatch):
+    files = [f for fs in json.loads(sfx_lib.CATALOG.read_text())["pools"].values() for f in fs]
+    for f in files:
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True); (tmp_path / f).touch()
+    monkeypatch.setattr(sfx_lib, "ROOT", tmp_path)
+    assert sfx_lib.missing() == ""
+    (tmp_path / files[0]).unlink()
+    assert files[0] in sfx_lib.missing()
+    monkeypatch.setattr(sfx_lib, "_pools", {"pop": [files[1]]})
+    monkeypatch.setattr(sfx_lib, "_cache", {})
+    sfx_lib.reset()
+    with TestCase().assertRaisesRegex(SystemExit, "cannot read"):  # there, but no sound: not replaced in silence either
+        sfx_lib.sample("pop")
+
+
+def test_synthetic_effects_only_when_the_plan_asks(tmp_path):
+    r = beds(tmp_path, tmp_path / "gone", sfx_source="synth")
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "beds/sfx.wav").is_file() and "synthetic effects, as the plan asks" in r.stdout
+    r = beds(tmp_path, tmp_path / "gone", sfx_source="sinth")
+    assert r.returncode == 1 and 'sfx_source: "library" or "synth"' in r.stderr

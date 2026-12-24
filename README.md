@@ -90,6 +90,7 @@ checks the EDL again before ffmpeg runs. A bad value stops the build with the ke
 | `progress` | `"fill"`, `true`, `false` | `"fill"`: a bar at the bottom that grows with the film time. `true`: the old `drawbox` bar, which stands full width from the first frame; kept so old EDLs render the same |
 | `music_duck` | `{"threshold": 0.001..1, "ratio": 1..20}` | how far the music dips under the voice (`sidechaincompress`). Default 0.015 / 6 nearly hides music under speech; 0.05 / 2.5 keeps it audible |
 | `sfx_duck` | `{"threshold": 0.001..1, "ratio": 1..20}` | how far the sound effects dip under the voice, as `music_duck`. Default: no dip (`{"ratio": 1}`, since 2026-12-14: with 0.015 / 6 nobody heard the effects); 0.015 / 6 keeps a loud riser off a sentence |
+| `sfx_source` | `"library"` or `"synth"` | sound effects from the [sound library](docs/sfx-library.md) (default; a missing file stops the film) or made by the code, only on request |
 | `music_db`, `sfx_db` | dB | music level (default -13) and sound-effect level (default -10, `SFX_DB` in `assemble.py`) |
 | `audio` | ffmpeg filter chain for the voice | replaces the default voice chain; only filters on the `AUDIO` list in `edl_guard.py` |
 | `grade` | ffmpeg filter chain for the picture | replaces the default colour grade; only filters on the `VIDEO` list (`hqdn3d` included, against sensor grain in 9:16 crops) |
@@ -133,6 +134,7 @@ npm ci
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 # whisper.cpp: build it in ./whisper.cpp ("Postawienie od zera", step 4)
 bash install/fetch_models.sh            # whisper model, YuNet, face landmarker into models/, each sha256-checked
+cp vp.env.example vp.env                # folders of your own (sound library); edit, then: set -a; . ./vp.env; set +a
 bash install/check.sh                   # one line per requirement: ok or MISSING with the fix
 bash run_v4.sh <project>/work <project>/out long short1
 ```
@@ -162,7 +164,7 @@ and measured by hand (`/usr/bin/time -v ffmpeg ...`). Why the card inputs carry 
 
 | part | what happens without it | what to do |
 |---|---|---|
-| sound library (CC0, nine packs) | effects are made by the code itself and sound poorer | [docs/sfx-library.md](docs/sfx-library.md): where to get it, `VP_SFX_LIB` |
+| sound library (CC0, nine packs) | the film stops before its sound is made and names the folder | [docs/sfx-library.md](docs/sfx-library.md): where to get it; its folder in `VP_SFX_LIB` (`vp.env.example`). To try without it: `"sfx_source": "synth"` in the plan |
 | `screen-demo`, the author's recorder of his own tools | a film whose words show an own tool stops with the reason | record the page yourself as b-roll, or `"screen": null` with a `"screen_why"`; `VP_SCREEN_DEMO` = the path of a recorder with the same commands |
 | `gpu-job`, the author's queue for the graphics card | only `"device": "gpu"` for music needs it | leave `device` out: the music is made on the CPU |
 

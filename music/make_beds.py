@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_beds.py edl.json outdir -> outdir/music.wav (own generated bed), outdir/sfx.wav (synth SFX timed to graphics/zooms)
+"""make_beds.py edl.json outdir -> outdir/music.wav (own generated bed), outdir/sfx.wav (sound effects timed to graphics/zooms, from the sound library: docs/sfx-library.md)
 Adds edl["music"], edl["sfx"] in place."""
 import fcntl
 import json
@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import scene_sfx  # music/ = the script's own dir, on sys.path when run as a script
+import sfx_lib
 
 SR = 44100
 edl_p, od = sys.argv[1], sys.argv[2]; os.makedirs(od, exist_ok=True)
@@ -20,6 +21,11 @@ edl = json.loads(Path(edl_p).read_text())
 segs = edl["segments"]; body = sum(s["out"] - s["in"] for s in segs); total = body + edl.get("tail", 0)
 specs = {s["id"]: s for s in json.loads(Path(edl["gfx_specs"]).read_text())} if edl.get("gfx_specs") else {}
 rng = np.random.default_rng(3)
+if edl.get("sfx_source", "library") not in ("library", "synth"): sys.exit(f'sfx_source: "library" or "synth", got {edl["sfx_source"]!r}')
+if edl.get("sfx_source") == "synth":
+    sfx_lib.use_synth(); print("sfx: synthetic effects, as the plan asks (sfx_source)")
+elif why := sfx_lib.missing():
+    sys.exit(f"make_beds: {why}")
 MOODS = ("tension", "story", "upbeat", "resolve", "drop")  # = music/gen_music.py
 v2 = edl.get("sfx_style") == "v2"  # sounds by motion type (typing ticks, list clicks, riser + impact...); absent or "v1" = the classic set
 # "sfx_density": "sparse" = the refs' grammar (ref study 2026-12-05 cause 10): no card whoosh, no punch whoosh, per scene one pop + hits
@@ -136,9 +142,8 @@ def roar(d=1.2):
     return pk(np.tanh(2.5 * pk(mouth, 1.0) * (0.65 + 0.35 * np.sin(2 * np.pi * 30 * t)) * env), 0.8)
 
 # recorded sounds from the CC0 library replace the synthesised ones (Kamil 2026-12-14, NOTES_LOG 190: "sciagnij sobie
-# biblioteke i dopasowuj do danej sytuacji"); a role without files keeps its synth (music/sfx_lib.py says so on stderr).
+# biblioteke i dopasowuj do danej sytuacji"). Without the library the run stops; "sfx_source": "synth" asks for the synth.
 # The k of a pop/click/tick (its pitch variation) pitches the recording; d/up of a whoosh are the synth's own.
-import sfx_lib  # music/ on sys.path, as scene_sfx
 
 
 def _lib(role, synth, pitch=False):
@@ -164,8 +169,8 @@ pop, click, keytick = _lib("pop", pop, True), _lib("click", click, True), _lib("
 whoosh, swoosh, paper, impact, thud = _lib("swoosh", whoosh), _lib("swoosh", swoosh), _lib("paper", paper), _lib("impact", impact), _lib("drop", thud)
 ding, pencil, pen, scatter, typing = _lib("ding", ding), _lib("pencil", pencil), _lib("pencil", pen), _lib("scatter", scatter), _typing
 coins, error, toggle, glitch = (_lib(r, click) for r in ("coins", "error", "toggle", "glitch"))
-# one family per kind of thing (music/sfx_catalog.py RULES, scene_sfx.ENTER / MATERIAL): without the library each falls back
-# to the nearest synthesised sound
+# one family per kind of thing (music/sfx_catalog.py RULES, scene_sfx.ENTER / MATERIAL); with "sfx_source": "synth" each is
+# the nearest synthesised sound
 _synth_pop, _synth_paper, _synth_click, _synth_thud = pop, paper, click, thud
 FAMILY = {r: _lib(r, syn) for r, syn in (
     ("window", _synth_pop), ("window_close", _synth_pop), ("card", _synth_paper), ("select", _synth_click), ("scroll", _synth_paper),

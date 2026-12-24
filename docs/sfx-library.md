@@ -1,7 +1,9 @@
 # The sound library
 
-The effects come from nine packs in the public domain (CC0). They are not in this repository. Without them the film still gets
-effects, made by `music/make_beds.py` itself, and the log says `no files for role ...`; they sound poorer.
+The effects come from nine packs in the public domain (CC0). They are not in this repository. The sounds were chosen by ear, so
+a film is never made with others by accident: when a file is missing, the run stops and names the folder and `VP_SFX_LIB`.
+
+To try the pipeline without the library, ask for synthetic effects in the plan: `"sfx_source": "synth"`. They sound poorer.
 
 ## Get it
 
@@ -29,7 +31,7 @@ it writes the catalogue anew, for instance after you added sounds of your own to
 
 | variable | meaning |
 |---|---|
-| `VP_SFX_LIB` | the folder of the library |
+| `VP_SFX_LIB` | the folder of the library (example file: `vp.env.example`) |
 | `BED_SCALE=off` | a music bed outside the scale of accepted beds is let through; the log says what was wrong with it |
 
 ## When a check stops the film
