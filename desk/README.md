@@ -73,6 +73,7 @@ MemoryMax=300M
 WantedBy=default.target
 ```
 
+First stop a page that `ask` started (`pkill -f "desk.py serve"`), then
 `systemctl --user daemon-reload && systemctl --user enable --now vp-desk.service`. Without it, `ask` starts the page when it is needed;
 stop that one with `pkill -f "desk.py serve"`. After an update of the
 code restart the page; `ask` tells you when an old one still runs.

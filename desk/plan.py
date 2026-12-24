@@ -14,6 +14,7 @@ FILMS.json:
   night_lanes lanes that also run at night (a graphics card)
   films       [{"id", "title", "series", "after", "steps": [{"lane", "hours", "what"}]}]
               after = the id of a film above it, or a date "2027-01-01T08:00". The lane "you" = a person has to look; its hours do not count.
+  calendar    the publishing plan, handed on as it is: [{"when", "place", "kind", "title", "series"}]
 A lane does one thing at a time. The hours are your estimates; the plan is only as good as they are.
 """
 from __future__ import annotations

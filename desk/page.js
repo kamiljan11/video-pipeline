@@ -38,7 +38,11 @@ let set,
   fixing = false;
 
 async function call(url, body) {
-  const r = await fetch(url, body && { method: 'POST', body: JSON.stringify(body) });
+  // two minutes: agreeing to a film of several GB compares it first; without an end a stuck desk would swallow every later key
+  const r = await fetch(url, {
+    signal: AbortSignal.timeout(120000),
+    ...(body && { method: 'POST', body: JSON.stringify(body) }),
+  });
   const d = await r.json();
   if (!r.ok) throw new Error(T(d.error || r.status));
   return d;
@@ -407,122 +411,135 @@ function openRemark(remark) {
 }
 
 // one question: a sample, a pair or a finished film
-function show(i, auto) {
+// what a person can say about a sample or a pair; paint() shows what was said already
+function sampleControls(item, list) {
+  const pair = list.length > 1;
+  const scores = [1, 2, 3, 4, 5].map(n => key(String(n), '', () => score(n)));
+  const tags = set.tags.map(name => key(T(name), TAGKEY[name].toUpperCase(), () => tag(name)));
+  const options = pair ? [list[0].id, list[1].id, ...set.both] : [];
+  const labels = [T('A is better'), T('B is better'), T('both good'), T('both bad')];
+  const choice = options.map((value, n) => key(labels[n], '←→↑↓'[n], () => choose(value)));
+  const keys = buttons => $('div', { className: 'keys' }, ...buttons);
+  return {
+    top: pair ? [$('h3', {}, T('Which one is better?')), keys(choice)] : [],
+    rest: remarkKey => [
+      $('h3', {}, T(pair ? 'Mark for the highlighted one (if you like)' : 'Mark from 1 (bad) to 5 (great)')),
+      keys(scores),
+      $('h3', {}, T('What you hear')),
+      keys([...tags, remarkKey]),
+    ],
+    paint() {
+      const said = cur ? rowsOf(cur.s.id) : [];
+      const picked = rowsOf(item).find(r => r.kind === 'choice');
+      const has = (kind, verdict) => said.some(r => r.kind === kind && r.verdict === verdict);
+      scores.forEach((button, n) => press(button, has('score', n + 1)));
+      tags.forEach((button, n) => press(button, has('tag', set.tags[n])));
+      choice.forEach((button, n) => press(button, !!picked && picked.verdict === options[n]));
+    },
+  };
+}
+
+// a finished film: agree to it, or say what to fix
+function filmControls(film) {
+  const agree = key(T('Go, publish: {0}', film.publish.when), 'G', () => decide(), 'go');
+  return {
+    agree,
+    paint() {
+      const said = rowsOf(film.id).some(r => r.kind === 'decision');
+      agree.firstChild.textContent = T(said ? 'Agreed, take it back: {0}' : 'Go, publish: {0}', film.publish.when);
+    },
+  };
+}
+
+function keysHelp(pair, video) {
+  const parts = [T('Space: play or pause.'), T(pair ? 'A and B: listen to that one.' : '← → by 5 s.')];
+  if (video) parts.push(T(', . by one frame when paused.'));
+  return $('small', {}, [...parts, T('[ ] speed. All are equally loud.')].join(' '));
+}
+
+function remarkField() {
+  const field = $('textarea', {
+    placeholder: T('What do you hear? Enter saves, Esc drops it.'),
+    hidden: true,
+    maxLength: 2000,
+  });
+  field.setAttribute('aria-label', T('Remark on the recording'));
+  return field;
+}
+
+function questionHead() {
+  const back = at ? [key(T('Previous'), 'P', () => go(-1))] : [];
+  const where = $('nav', {}, $('small', {}, T('{0} of {1}', at + 1, set.items.length)), ...back);
+  return [...(set.state === 'withdrawn' ? [withdrawnNote()] : []), where, $('h1', {}, set.question)];
+}
+
+function leaveQuestion() {
   takes.forEach(t => {
     t.m.pause();
     t.m.removeAttribute('src');
     t.m.load();
   });
   summary = false;
-  at = i;
   box = null;
   cur = null;
-  const item = set.items[at],
-    list = samplesOf(item),
-    pair = list.length > 1;
+}
+
+function show(i, auto) {
+  leaveQuestion();
+  at = i;
+  const list = samplesOf(set.items[at]);
+  const pair = list.length > 1;
+  const film = !pair && list[0].publish ? list[0] : null;
   takes = list.map(Take);
-  const scores = [1, 2, 3, 4, 5].map(n => key(String(n), '', () => score(n))),
-    tags = set.tags.map(t => key(T(t), TAGKEY[t].toUpperCase(), () => tag(t)));
-  const choice = pair
-    ? [
-        key(T('A is better'), '←', () => choose(list[0].id)),
-        key(T('B is better'), '→', () => choose(list[1].id)),
-        key(T('both good'), '↑', () => choose(set.both[0])),
-        key(T('both bad'), '↓', () => choose(set.both[1])),
-      ]
-    : [];
-  const notes = $('ul'),
-    remark = $('textarea', { placeholder: T('What do you hear? Enter saves, Esc drops it.'), hidden: true });
-  remark.setAttribute('aria-label', T('Remark on the recording'));
-  remark.maxLength = 2000;
   msg = $('div', { id: 'msg', role: 'status' });
-  const open_ = () => openRemark(remark);
-  const next = key(T('Next'), 'Enter', () => go(1), 'go'),
-    film = list[0].publish && !pair;
-  if (film) next.className = '';
-  const git = film && key(T('Go, publish: {0}', list[0].publish.when), 'G', () => decide(), 'go'),
-    fix = film && key(T('Fix'), 'T', open_);
-  const { speeds, speedRow } = speedControls(film);
-  if (film) takes[0].box.append(speedRow);
-  main.replaceChildren(
-    ...(set.state === 'withdrawn' ? [withdrawnNote()] : []),
-    $(
-      'nav',
+  const notes = $('ul');
+  const remark = remarkField();
+  const write = () => openRemark(remark);
+  const next = key(T('Next'), 'Enter', () => go(1), film ? '' : 'go');
+  const { speeds, speedRow } = speedControls(!!film);
+  const controls = film ? filmControls(film) : sampleControls(set.items[at], list);
+  const help = keysHelp(pair, list[0].video);
+  if (film) {
+    takes[0].box.append(speedRow);
+    const keys = $('div', { className: 'keys' }, controls.agree, key(T('Fix'), 'T', write), next);
+    const fixed = film.publish.fixed ? [fixedList(film)] : [];
+    const right = $(
+      'div',
       {},
-      $('small', {}, T('{0} of {1}', at + 1, set.items.length)),
-      ...(at ? [key(T('Previous'), 'P', () => go(-1))] : []),
-    ),
-    $('h1', {}, set.question),
-    $(
-      'small',
-      {},
-      [
-        T('Space: play or pause.'),
-        T(pair ? 'A and B: listen to that one.' : '← → by 5 s.'),
-        list[0].video ? T(', . by one frame when paused.') : '',
-        T('[ ] speed. All are equally loud.'),
-      ]
-        .filter(Boolean)
-        .join(' '),
-    ),
-    ...(film ? [] : [$('div', { className: 'takes', style: 'margin-top:14px' }, ...takes.map(t => t.box)), speedRow]),
-    ...(pair ? [$('h3', {}, T('Which one is better?')), $('div', { className: 'keys' }, ...choice)] : []),
-    ...(film
-      ? [
-          $(
-            'div',
-            { className: 'desk' },
-            $('div', { className: 'takes' }, takes[0].box),
-            $(
-              'div',
-              {},
-              ...(list[0].publish.fixed ? [fixedList(list[0])] : []),
-              filmCard(list[0]),
-              $('h3', {}, T('What about this film?')),
-              $('div', { className: 'keys' }, git, fix, next),
-              remark,
-              msg,
-              notes,
-            ),
-          ),
-        ]
-      : [
-          $('h3', {}, T(pair ? 'Mark for the highlighted one (if you like)' : 'Mark from 1 (bad) to 5 (great)')),
-          $('div', { className: 'keys' }, ...scores),
-          $('h3', {}, T('What you hear')),
-          $('div', { className: 'keys' }, ...tags, key(T('own remark'), 'T', open_)),
-          remark,
-          msg,
-          notes,
-          $('nav', {}, next),
-        ]),
-  );
+      ...fixed,
+      filmCard(film),
+      $('h3', {}, T('What about this film?')),
+      keys,
+      remark,
+      msg,
+      notes,
+    );
+    const player = $('div', { className: 'takes' }, takes[0].box);
+    main.replaceChildren(...questionHead(), help, $('div', { className: 'desk' }, player, right));
+  } else {
+    const players = $('div', { className: 'takes', style: 'margin-top:14px' }, ...takes.map(t => t.box));
+    const rest = controls.rest(key(T('own remark'), 'T', write));
+    const foot = $('nav', {}, next);
+    main.replaceChildren(
+      ...questionHead(),
+      help,
+      players,
+      speedRow,
+      ...controls.top,
+      ...rest,
+      remark,
+      msg,
+      notes,
+      foot,
+    );
+  }
   paint = () => {
-    if (film)
-      git.firstChild.textContent = T(
-        rowsOf(list[0].id).some(r => r.kind === 'decision') ? 'Agreed, take it back: {0}' : 'Go, publish: {0}',
-        list[0].publish.when,
-      );
-    speeds.forEach((b, n) => press(b, SPEEDS[n] === speed));
-    const mine = cur ? rowsOf(cur.s.id) : [],
-      picked = rowsOf(item).find(r => r.kind === 'choice');
-    scores.forEach((b, n) =>
-      press(
-        b,
-        mine.some(r => r.kind === 'score' && r.verdict === n + 1),
-      ),
-    );
-    tags.forEach((b, n) =>
-      press(
-        b,
-        mine.some(r => r.kind === 'tag' && r.verdict === set.tags[n]),
-      ),
-    );
-    choice.forEach((b, n) => press(b, !!picked && picked.verdict === [list[0]?.id, list[1]?.id, ...set.both][n]));
+    controls.paint();
+    speeds.forEach((button, n) => press(button, SPEEDS[n] === speed));
     notes.replaceChildren(...remarkLines(list, pair));
     takes.forEach(t => t.draw());
   };
-  show.note = open_;
+  show.note = write;
   pick(takes[0]);
   if (auto) cur.start(true);
 }

@@ -38,13 +38,14 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
 
 HERE = Path(__file__).resolve().parent
 PAGE, SCRIPT = HERE / "page.html", HERE / "page.js"
 STATE = Path(os.environ.get("DESK_STATE") or Path.home() / ".local/state/vp-desk").expanduser()
 PORT = int(os.environ.get("DESK_PORT") or 8794)
 LANG = os.environ.get("DESK_LANG") or "en"
+DIRECT = build_opener(ProxyHandler({}))      # our own page is never behind a proxy
 TYPES = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm", ".wav": "audio/wav", ".mp3": "audio/mpeg",
          ".flac": "audio/flac", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4"}
 IMAGES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
@@ -59,6 +60,10 @@ class Refused(ValueError):
     """A request that cannot be carried out; the text goes to the person or session that asked."""
 
 
+class Damaged(Refused):
+    """a state file that cannot be read; the text names it, so it goes to the command line and the log, never to the page"""
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -66,7 +71,10 @@ def now() -> str:
 def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.part")
-    part.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    with part.open("w", encoding="utf-8") as f:
+        f.write(json.dumps(data, ensure_ascii=False, indent=1))
+        f.flush()
+        os.fsync(f.fileno())                               # a power cut must not leave an empty file under the good name
     part.replace(path)
 
 
@@ -221,6 +229,7 @@ def make_set(sources: list[str], question: str, as_pair: bool = False) -> str:
             same = "publish" in film and (film["file"] == samples[0]["file"] or film["publish"]["title"] == samples[0]["publish"]["title"])
             if same and old["id"] != sid and old["results"]["state"] != WITHDRAWN:
                 withdraw(old["id"])
+                print(f"desk: the older question {old['id']} about this film is withdrawn: {old['question']}", file=sys.stderr)
     return sid
 
 
@@ -230,6 +239,9 @@ def write_set(sid: str, question: str, samples: list[dict]) -> None:
             results = load(sid)["results"]
             if results["state"] == WITHDRAWN:              # asked again: an agreement from before the question was taken back does not count
                 save_results(sid, {**results, "state": WAITING, "rows": [r for r in results["rows"] if r["kind"] != "decision"]})
+            known = json.loads((STATE / sid / "set.json").read_text(encoding="utf-8"))
+            texts = {s["id"]: {"label": s["label"], "note": s["note"]} for s in samples}
+            write_json(STATE / sid / "set.json", {**known, "samples": [s | texts[s["id"]] for s in known["samples"]]})     # a corrected label or note
             return
         save_results(sid, {"format": 1, "id": sid, "question": question, "state": WAITING, "rows": [], "skipped": []})
         write_json(STATE / sid / "set.json", {"format": 1, "id": sid, "question": question, "created": now(), "samples": samples})   # last: with it the set exists
@@ -239,7 +251,10 @@ def load(sid: str) -> dict:
     if not re.fullmatch(r"[0-9a-f]{8}", sid) or not (STATE / sid / "set.json").exists():
         raise Refused(f"No set {sid}. All of them: desk.py list")
     data = json.loads((STATE / sid / "set.json").read_text(encoding="utf-8"))
-    data["results"] = json.loads((STATE / sid / "results.json").read_text(encoding="utf-8"))
+    try:
+        data["results"] = json.loads((STATE / sid / "results.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise Damaged(f"the verdicts of {sid} are damaged: {STATE / sid / 'results.json'} ({error}). Without the folder {STATE / sid} the question can be asked again.") from None
     return data
 
 
@@ -360,7 +375,7 @@ def mark_alone(sid: str, body: dict) -> dict:
     if kind == "done":
         save_results(sid, finish(data))
         return load(sid)["results"]
-    if second is not None and not (type(second) in (int, float) and math.isfinite(second) and second >= 0):
+    if second is not None and not (type(second) in (int, float) and 0 <= second < 1e6):
         raise Refused("Unknown verdict or recording")
     sample = next((s for s in data["samples"] if s["id"] == body.get("sample")), None)
     pair = {s["id"]: s for s in data["samples"] if s["pair"] and s["pair"] == body.get("sample")}
@@ -518,7 +533,7 @@ class Page(BaseHTTPRequestHandler):
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         origin = self.headers.get("Origin")
         # a picture or a film that another page embeds comes without an Origin; a link somebody clicks is a "navigate"
-        if self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin") and self.headers.get("Sec-Fetch-Mode") != "navigate":
+        if self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin") and not (self.command == "GET" and self.headers.get("Sec-Fetch-Mode") == "navigate"):
             return False
         return self.headers.get("Host") in hosts and (origin is None or origin.removeprefix("http://") in hosts)
 
@@ -527,6 +542,9 @@ class Page(BaseHTTPRequestHandler):
             return self.answer(403, {"error": "another address"})
         try:
             work()
+        except Damaged as error:
+            print(f"desk: {self.path}: {error}", file=sys.stderr, flush=True)
+            self.answer(400, {"error": "not saved, see the log of the desk"})
         except Refused as error:
             self.answer(400, {"error": str(error)})
         except (ValueError, KeyError, TypeError, AttributeError) as error:   # a damaged file or a request the page never sends
@@ -599,7 +617,7 @@ class Page(BaseHTTPRequestHandler):
 
 def who() -> dict:
     """what tells this desk from another one on the same port: its state folder and its code"""
-    return {"state": str(STATE.resolve()), "code": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:12]}
+    return {"state": str(STATE.resolve()), "language": LANG, "code": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:12]}
 
 
 WHO = who()                                            # as it was when this process began: after an update the old server shows itself
@@ -622,7 +640,7 @@ def serve() -> int:
 def alive() -> bool:
     """is OUR desk there? Another one on the port would answer too, without knowing the set"""
     try:
-        with urlopen(address() + "api/desk", timeout=3) as r:
+        with DIRECT.open(address() + "api/desk", timeout=3) as r:
             there = json.loads(r.read(10000))
     except HTTPError:
         there = None
@@ -631,7 +649,7 @@ def alive() -> bool:
     except (OSError, ValueError):
         there = None
     if there != who():
-        kind = "a desk with another state folder or older code" if isinstance(there, dict) else "another program"
+        kind = "a desk with another state folder, language or older code" if isinstance(there, dict) else "another program"
         raise Refused(f"Port {PORT} is taken by {kind}. Stop it (systemctl --user restart vp-desk, or pkill -f 'desk.py serve'), or set DESK_PORT.")
     return True
 
