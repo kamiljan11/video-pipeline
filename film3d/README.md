@@ -181,5 +181,5 @@ form that others can run. It is not the project those films were rendered in, an
 - the pictures and the music of those films.
 
 Known limits: checked with Blender 5.0; an older version renders without the glow around lights and says so. Speech recognition
-writes some numbers as digits, and the voice gate may then miss that word. The gates
-find faults that can be measured. Whether a film is good is still yours to judge.
+writes some numbers as digits, and the voice gate may then miss that word. Contrast is measured in the box of each word: a strong
+pattern behind an unreadable word, or another text lying exactly over it, can still pass. The gates find faults that can be measured. Whether a film is good is still yours to judge.
