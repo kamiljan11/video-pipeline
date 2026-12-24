@@ -38,7 +38,7 @@ class Collect(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)):
             z.paths.write_json(Path(d) / "2026-12-10.json", {"items": [{"title": "Old AI story here", "outlet": "A", "link": "", "at": "2026-12-09T10:00+00:00"}]})
             z.paths.write_json(Path(d) / "2026-12-24.json", {"items": [{"title": "New AI story today", "outlet": "A", "link": "", "at": "2026-12-23T10:00+00:00"}]})
-            self.assertEqual(z.rank(datetime(2026, 12, 24, 9, tzinfo=timezone.utc), "x"), 1)
+            self.assertEqual(z.rank(datetime(2026, 12, 24, 9, tzinfo=timezone.utc), "x", []), 1)
 
     def test_a_day_is_saved_and_a_broken_feed_is_named(self):
         def answer(req, timeout):
@@ -54,6 +54,35 @@ class Collect(unittest.TestCase):
             self.assertEqual(day["failed"], ["OpenAI", "Hugging Face"])
             self.assertEqual(json.loads((Path(d) / "latest.json").read_text())["collected"], day["collected"])
             self.assertIn("Reuters", {i["outlet"] for i in day["items"]})
+
+    def test_the_second_run_of_a_day_adds_to_the_first(self):
+        today = f"{datetime.now(timezone.utc):%d %b %Y}".encode()
+        morning = RSS.replace(b"23 Dec 2026", today).replace(b"10:00:00", b"00:00:00")
+        evening = morning.replace(b"OpenAI ships GPT-6 mini &amp;amp; cuts prices", b"Robots learn to fold laundry with AI")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)):
+            for raw in (morning, evening, evening):
+                with mock.patch.object(z.urllib.request, "urlopen", side_effect=lambda *a, _raw=raw, **k: io.BytesIO(_raw)):
+                    self.assertEqual(z.main([]), 0)
+            titles = [i["title"] for i in json.loads(next(Path(d).glob("????-??-??.json")).read_text())["items"] if i["outlet"] == "Reuters"]
+            self.assertIn("OpenAI ships GPT-6 mini & cuts prices", titles)
+            self.assertIn("OpenAI ships GPT-6 mini & cuts prices", [s["title"] for s in json.loads((Path(d) / "latest.json").read_text())["stories"]])
+
+    def test_one_malformed_feed_never_ends_the_run(self):
+        for bad in (b'<?xml version="1.0" encoding="nope"?><rss/>', b"<rss", b"<rss><channel/></rss>",
+                    RSS.replace(b"Wed, 23 Dec 2026 10:00:00 GMT", b"0001-01-01T00:00:00+05:00")):
+            def answer(req, timeout, _bad=bad):
+                return io.BytesIO(_bad if "openai.com" in req.full_url else RSS)
+            with self.subTest(bad), tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)), mock.patch.object(z.urllib.request, "urlopen", side_effect=answer):
+                self.assertEqual(z.main([]), 0)
+
+    def test_a_quiet_general_feed_is_not_a_failed_one_and_atom_summaries_count(self):
+        self.assertEqual(z.parse("Feed", RSS.replace(b"OpenAI ships GPT-6 mini &amp;amp; cuts prices", b"Garden news").replace(b"AI without", b"Item without"), False), [])
+        self.assertEqual(len(z.parse("Feed", ATOM.replace(b"GPT-6 mini from OpenAI: prices cut in half", b"Weekly notes").replace(b"<published>", b"<summary>All about OpenAI</summary><published>"), False)), 1)
+
+    def test_rank_without_saved_days_says_so(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)):
+            self.assertEqual(z.main(["--rank"]), 1)
+            self.assertEqual(list(Path(d).iterdir()), [])
 
     def test_an_endless_feed_is_cut_off_and_counts_as_failed(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)), mock.patch.object(z, "MAX_BYTES", 50), \

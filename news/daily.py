@@ -37,26 +37,29 @@ MAX_BYTES = 10_000_000            # a feed is under 1 MB; more is not a feed
 
 
 def parse(name: str, raw: bytes, all_ai: bool) -> list[dict]:
-    """RSS and Atom -> items; a feed that is not on the subject as a whole is filtered by words in title and summary."""
-    out = []
-    for it in ET.fromstring(raw).iter():
-        if it.tag.split("}")[-1] not in ("item", "entry"):
+    """RSS and Atom -> items; a feed that is not on the subject as a whole is filtered by words in title and summary.
+    ValueError when there is not one dated entry: the feed is broken or has moved, which is not the same as a quiet day."""
+    out, dated = [], 0
+    for entry in ET.fromstring(raw).iter():
+        if entry.tag.split("}")[-1] not in ("item", "entry"):
             continue
-        f: dict[str, str] = {}
-        for c in it:
-            tag = c.tag.split("}")[-1]
-            f.setdefault(tag, (c.text or "").strip() or c.attrib.get("href", ""))
-        title = re.sub(r"\s+", " ", html.unescape(html.unescape(f.get("title", "")))).strip()
-        when = f.get("pubDate") or f.get("published") or f.get("updated") or f.get("date") or ""
+        fields: dict[str, str] = {}
+        for child in entry:
+            fields.setdefault(child.tag.split("}")[-1], (child.text or "").strip() or child.attrib.get("href", ""))
+        when = fields.get("pubDate") or fields.get("published") or fields.get("updated") or fields.get("date") or ""
         try:
             at = parsedate_to_datetime(when) if "," in when[:5] else datetime.fromisoformat(when.replace("Z", "+00:00"))
-        except (TypeError, ValueError):
+            at = (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+        except (TypeError, ValueError, OverflowError):
             continue
-        at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
-        outlet = f.get("source", "") or name
-        title = title.removesuffix(" - " + outlet)
-        if title and (all_ai or ABOUT.search(title + " " + f.get("description", "")[:400])):
-            out.append({"title": title, "outlet": outlet, "link": f.get("link", ""), "at": at.astimezone(timezone.utc).isoformat(timespec="minutes")})
+        dated += 1
+        outlet = fields.get("source", "") or name
+        title = re.sub(r"\s+", " ", html.unescape(html.unescape(fields.get("title", "")))).strip().removesuffix(" - " + outlet)
+        summary = fields.get("description") or fields.get("summary") or fields.get("content") or ""
+        if title and (all_ai or ABOUT.search(title + " " + summary[:400])):
+            out.append({"title": title, "outlet": outlet, "link": fields.get("link", ""), "at": at.isoformat(timespec="minutes")})
+    if not dated:
+        raise ValueError("no dated entries")
     return out
 
 
@@ -68,33 +71,37 @@ def group(items: list[dict]) -> list[dict]:
     """One story = titles that share SHARED word stems with its first title. Rank: number of outlets, then the newest."""
     stories: list[dict] = []
     for i in sorted(items, key=lambda x: x["at"]):
-        w = words(i["title"])
-        hit = max(stories, key=lambda s: len(s["words"] & w), default=None)
-        if hit and len(hit["words"] & w) >= SHARED:
+        stems = words(i["title"])
+        hit = max(stories, key=lambda story: len(story["words"] & stems), default=None)
+        if hit and len(hit["words"] & stems) >= SHARED:
             hit["items"].append(i)
         else:
-            stories.append({"words": w, "items": [i]})
+            stories.append({"words": stems, "items": [i]})
     out = [{"title": s["items"][0]["title"], "link": s["items"][0]["link"], "first": s["items"][0]["at"], "last": s["items"][-1]["at"],
             "outlets": sorted({i["outlet"] for i in s["items"]})} for s in stories]
     return sorted(out, key=lambda s: (len(s["outlets"]), s["last"]), reverse=True)
 
 
-def rank(now: datetime, collected: str) -> int:
+def rank(now: datetime, collected: str, failed: list[str]) -> int:
     since, seen = (now - timedelta(days=DAYS)).isoformat(timespec="minutes"), {}
     for path in sorted(DATA.glob("????-??-??.json"))[-DAYS - 1:]:
         for i in json.loads(path.read_text(encoding="utf-8"))["items"]:
             if i["at"] >= since:
                 seen[(i["outlet"], i["title"])] = i
     stories = group(list(seen.values()))
-    paths.write_json(DATA / "latest.json", {"collected": collected, "stories": stories[:60]})
+    paths.write_json(DATA / "latest.json", {"collected": collected, "failed": failed, "stories": stories[:60]})
     return len(stories)
 
 
 def main(argv: list[str]) -> int:
     now = datetime.now(timezone.utc)
     if "--rank" in argv:
-        old = json.loads((DATA / "latest.json").read_text(encoding="utf-8")) if (DATA / "latest.json").exists() else {"collected": ""}
-        print("stories", rank(now, old["collected"]))
+        days = sorted(DATA.glob("????-??-??.json"))
+        if not days:
+            print(f"no saved days in {DATA}: run without --rank first", file=sys.stderr)
+            return 1
+        last = json.loads(days[-1].read_text(encoding="utf-8"))
+        print("stories", rank(now, last["collected"], last["failed"]))
         return 0
     items, failed = [], []
     for name, (url, all_ai) in FEEDS.items():
@@ -103,18 +110,19 @@ def main(argv: list[str]) -> int:
                 raw = r.read(MAX_BYTES + 1)
             if len(raw) > MAX_BYTES:
                 raise ValueError(f"over {MAX_BYTES} bytes")
-            got = parse(name, raw, all_ai)
-            if not got:
-                raise ValueError("no items")
-            items += [i for i in got if i["at"] >= (now - timedelta(days=DAYS + 1)).isoformat(timespec="minutes")]      # some feeds carry years
-        except (OSError, http.client.HTTPException, ValueError, ET.ParseError) as error:      # one broken feed must not cost the day, but it is said
+            items += [i for i in parse(name, raw, all_ai) if i["at"] >= (now - timedelta(days=DAYS + 1)).isoformat(timespec="minutes")]      # some feeds carry years
+        except (OSError, http.client.HTTPException, ValueError, LookupError, ET.ParseError) as error:      # one broken feed must not cost the day, but it is said
             failed.append(name)
             print(f"feed {name}: {error!r}", file=sys.stderr)
     if len(FEEDS) - len(failed) < MIN_FEEDS:
         print(f"only {len(FEEDS) - len(failed)} of {len(FEEDS)} feeds answered: nothing saved", file=sys.stderr)
         return 1
-    paths.write_json(DATA / f"{now:%Y-%m-%d}.json", {"collected": now.isoformat(timespec="minutes"), "failed": failed, "items": items})
-    print(f"items {len(items)}, stories {rank(now, now.isoformat(timespec='minutes'))}, failed feeds {failed or 'none'}")
+    day = DATA / f"{now:%Y-%m-%d}.json"
+    if day.exists():                                               # a later run of the same day adds to it
+        new = {(i["outlet"], i["title"]) for i in items}
+        items = [i for i in json.loads(day.read_text(encoding="utf-8"))["items"] if (i["outlet"], i["title"]) not in new] + items
+    paths.write_json(day, {"collected": now.isoformat(timespec="minutes"), "failed": failed, "items": items})
+    print(f"items {len(items)}, stories {rank(now, now.isoformat(timespec='minutes'), failed)}, failed feeds {failed or 'none'}")
     return 0
 
 

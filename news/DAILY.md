@@ -13,8 +13,8 @@ python3 news/daily.py --rank   # rank again from the saved days, no network
 
 | what | where |
 |---|---|
-| ranked stories of the last 7 days, 60 at most | `$NEWS_DATA/collect/daily/latest.json` (`title`, `link`, `first`, `last`, `outlets`) |
-| everything read on one day, with the feeds that failed | `$NEWS_DATA/collect/daily/YYYY-MM-DD.json` |
+| ranked stories of the last 7 days, 60 at most | `$NEWS_DATA/collect/daily/latest.json` (`title`, `link`, `first`, `last`, `outlets`), when it was collected and which feeds `failed` |
+| everything read on one day (a later run adds to it), with the feeds that failed in the last run | `$NEWS_DATA/collect/daily/YYYY-MM-DD.json` |
 
 `NEWS_DATA` is `~/Dane/nowosci-ai` unless you set it.
 
@@ -65,3 +65,5 @@ WantedBy=timers.target
 
 On: `systemctl --user daemon-reload && systemctl --user enable --now vp-news-daily.timer`. Off: `disable --now`.
 What went wrong: `journalctl --user -u vp-news-daily -n 20`.
+Nobody reads a journal every day: give the unit an `OnFailure=` of your own, or look at `collected` in `latest.json`. If you
+set `NEWS_DATA` or `NEWS_DAILY_CONFIG`, add them to the unit as `Environment=` lines.
