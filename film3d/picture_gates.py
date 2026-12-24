@@ -6,7 +6,7 @@ Every one of them is here because a film went wrong in that way:
   first_frame  the film opened on one frame of the second shot; players show frame 0 before play
   standing     a plate that stood still for seconds under a moving voice
   colours      a second accent colour that crept in from a picture
-  text_clear   a headline over a lit sign of the 3D set, white letters on a white ring
+  text_clear   a headline over a lit sign of the 3D set, white letters on a white ring, a caption under a card
   playable     the index at the end of the file: the player starts late
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ TIMEOUT_S = 1800
 
 def frames(film: Path, fps: float, w: int, h: int, colour: bool = False, count: int | None = None) -> np.ndarray:
     limit = ["-frames:v", str(count)] if count else []
-    rate = "" if count else f"fps={fps},"
+    rate = "" if count else f"fps={fps}:round=up,"        # the picture at a moment, never one that comes after it
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(film), "-vf", f"{rate}scale={w}:{h}:flags=area", *limit, "-pix_fmt",
                           "rgb24" if colour else "gray", "-f", "rawvideo", "-"], check=True, capture_output=True, timeout=TIMEOUT_S).stdout
     shape = (-1, h, w, 3) if colour else (-1, h, w)
@@ -125,28 +125,37 @@ def contrast(px: np.ndarray) -> float:
     return float((b + 0.05) / (a + 0.05))
 
 
-def standing_words(track: dict) -> list[tuple[float, str, list]]:
-    """(second, id, boxes of its words) whenever a text stands at its brightness instead of fading, and once at its clearest: a headline that never
-    stops fading, or one that is see-through on purpose, is judged as well. A word that has just been typed is left for the next
-    moment: the page is read every 0.1 s, the film has its own frames"""
+def words_to_judge(track: dict) -> tuple[list[tuple[float, str, list]], list[str]]:
+    """([(second, id, [[word, x0, y0, x1, y1], ...])], ids of texts of which no word could be judged).
+
+    A word is judged when it already stood on the page at the reading before (0.1 s), because the film has its own frames, and when
+    it is not in fast flight (more than its own height since then). A text that is fading is left for the moment at which it stands;
+    one that never stops fading is judged at its clearest."""
     seen: dict[str, list[tuple[dict, dict]]] = {}
     for moment in track["frames"]:
         for x in moment["texts"]:
-            if x["id"] != "caption":                 # the caption brings its own dark box
-                seen.setdefault(x["id"], []).append((moment, x))
-    out = []
-    for shows in seen.values():
-        clearest = max(shows, key=lambda s: s[1]["opacity"])
-        for before, now in pairwise([shows[0], *shows]):
-            steady = now is not before and now[0]["t"] - before[0]["t"] < 0.15 and abs(now[1]["opacity"] - before[1]["opacity"]) < 0.02
-            if steady or now is clearest:
-                there = [w for w in now[1]["words"] if w in before[1]["words"]]
-                out.append((now[0]["t"], now[1]["id"], there))
-    return out
+            seen.setdefault(x["id"], []).append((moment, x))
+    out, never = [], []
+    for name, shows in seen.items():
+        steady, fading = [], []
+        for (m0, before), (m1, now) in pairwise(shows):
+            if m1["t"] - m0["t"] > 0.15:
+                continue                             # it was away in between
+            old: dict[str, list] = {}
+            for word, *place in before["words"]:
+                old.setdefault(word, []).append(place)
+            words = [w for w in now["words"] if any(max(abs(w[1] - p[0]), abs(w[2] - p[1])) <= p[3] - p[1] for p in old.get(w[0], []))]
+            if words:
+                (steady if abs(now["opacity"] - before["opacity"]) < 0.02 else fading).append((now["opacity"], m1["t"], name, words))
+        chosen = steady or sorted(fading, key=lambda f: f[0])[-1:]
+        out += [c[1:] for c in chosen]
+        if not chosen:
+            never.append(name)
+    return out, never
 
 
 def text_clear(film: Path, track: dict, signs: dict | None, warp: list, letters: bool = True) -> list[str]:
-    """headlines and cards never over a sign of the 3D set, and every word readable against what lies behind it.
+    """headlines and cards never over a sign of the 3D set, and every word, captions too, readable in the finished picture.
     letters=False: the film is too small to judge its letters (under LETTERS_FROM_W wide), only the signs are compared"""
     scale, step = 2, track["step"]
     f = frames(film, 1 / step, 1080 // scale, 1920 // scale)
@@ -159,12 +168,15 @@ def text_clear(film: Path, track: dict, signs: dict | None, warp: list, letters:
                 for name, x0, y0, x1, y1 in signs["frames"][plate]:
                     if min(x["x1"], x1) > max(x["x0"], x0) and min(x["y1"], y1) > max(x["y0"], y0):
                         found.setdefault((x["id"], name), f"{t:.1f} s: #{x['id']} lies over the sign {name!r} of the 3D set")
-    for t, name, words in standing_words(track) if letters else []:
+    judged, never = words_to_judge(track) if letters else ([], [])
+    for name in never:
+        found[(name, "contrast")] = f"#{name} never stands long enough to be read"
+    for t, name, words in judged:
         k = min(round(t / step), len(f) - 1)
-        for x0, y0, x1, y1 in words:
+        for word, x0, y0, x1, y1 in words:
             box = f[k][max(0, y0 // scale):y1 // scale, max(0, x0 // scale):x1 // scale]
             if box.size and (c := contrast(box)) < CONTRAST_MIN:
-                found.setdefault((name, "contrast"), f"{t:.1f} s: a word of #{name} has a contrast of {c:.1f} (at least {CONTRAST_MIN})")
+                found.setdefault((name, "contrast"), f"{t:.1f} s: {word!r} in #{name} has a contrast of {c:.1f} (at least {CONTRAST_MIN}), or something lies over it")
     return list(found.values())
 
 

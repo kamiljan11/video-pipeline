@@ -52,12 +52,16 @@ def murmur(text: str) -> np.ndarray:
     return y / np.abs(y).max()
 
 
+def recording(engine: dict, index: int, folder: Path) -> Path:
+    return folder / engine.get("folder", "voice") / f"{index:02d}.wav"
+
+
 def speak(engine: dict, text: str, index: int, folder: Path) -> np.ndarray:
     kind = engine.get("engine")
     if kind == "murmur":
         return murmur(text)
     if kind == "files":
-        path = folder / engine.get("folder", "voice") / f"{index:02d}.wav"
+        path = recording(engine, index, folder)
         if not path.is_file():
             raise ValueError(f"there is no recording {path} for beat {index} (film.json, voices)")
         return decode(path)

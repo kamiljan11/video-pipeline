@@ -59,6 +59,8 @@ def load(folder: Path) -> tuple[dict, dict]:
     at = [b["at"] for b in script["beats"]]
     if not at or at != sorted(set(at)) or at[-1] >= script["end"]:
         raise ValueError("script.json: the beats need rising times, all before the end")
+    if not 12 <= film["fps"] <= 60:
+        raise ValueError(f"film.json: fps is {film['fps']}, allowed 12 to 60")
     speakers = {b.get("voice", "narrator") for b in script["beats"]} - set(film["voices"])
     if speakers:
         raise ValueError(f"film.json has no voice named {', '.join(sorted(speakers))}")
@@ -147,6 +149,21 @@ def np_peak(y) -> float:
     return float(abs(y).max(initial=0.0))
 
 
+def set_files(film: dict, folder: Path) -> list[Path]:
+    return sorted({*folder.glob("*.py"), *(folder / f for f in (film["plate"]["set"], *film["plate"].get("uses", [])))})
+
+
+def made_from(film: dict, script: dict, folder: Path, own_plate: bool) -> dict[str, str]:
+    """sha256 of every file of the author's that went into the film"""
+    files = [folder / f for f in ("film.json", film["script"], film["scene"], film["sounds"])]
+    files += set_files(film, folder) if own_plate else []
+    files += [folder / film["music"]] if film["music"] and film["music"] != "synth" else []
+    for i, beat in enumerate(script["beats"]):
+        engine = film["voices"][beat.get("voice", "narrator")]
+        files += [voice.recording(engine, i, folder)] if engine["engine"] == "files" else []
+    return {str(p.relative_to(folder)) if p.is_relative_to(folder) else str(p): sha(p) for p in files}
+
+
 def render_plate(film: dict, script: dict, folder: Path, out: Path) -> tuple[Path, dict | None]:
     """frames of the 3D set in written time. The stamp names what they were made from: other frames are never mixed in"""
     plan, plate = film["plate"], out / "plate"
@@ -154,10 +171,10 @@ def render_plate(film: dict, script: dict, folder: Path, out: Path) -> tuple[Pat
     if not shutil.which(blender):
         raise ValueError(f"Blender not found ({blender}): install it or set BLENDER to its path")
     set_file, script_file = folder / plan["set"], folder / film["script"]
-    # every Python file beside the set (it may import them) and the files it names itself, for example pictures
-    made_from = (*sorted(folder.glob("*.py")), set_file, *(folder / f for f in plan.get("uses", [])), HERE / "blender" / "kit.py", HERE / "blender" / "plate.py")
+    # every Python file beside the set (it may import them) and the files named in "uses", for example pictures
+    sources = (*set_files(film, folder), HERE / "blender" / "kit.py", HERE / "blender" / "plate.py")
     settings = [film["size"], str(film["fps"]), plan.get("engine", "cycles"), str(plan.get("samples", 16)), str(script["end"])]
-    stamp = f"{sha(*made_from)} {' '.join(settings)}"
+    stamp = f"{sha(*sources)} {' '.join(settings)}"
     marker = plate / "STAMP"
     if plate.exists() and (not marker.is_file() or marker.read_text() != stamp):
         old = next(p for i in range(1, 1000) if not (p := out / f"plate.old{i}").exists())
@@ -179,7 +196,7 @@ def render_plate(film: dict, script: dict, folder: Path, out: Path) -> tuple[Pat
         run([*base, "--engine", settings[2], "--samples", settings[3], "--range", str(a), str(b), "--out", str(plate / "f_####")],
             out / "blender.log")
         print(f"  3D plate: {b} of {count} frames")
-    if not stamp.startswith(sha(*made_from)):        # Blender reads the files again for every slice
+    if not stamp.startswith(sha(*sources)):        # Blender reads the files again for every slice
         marker.write_text("mixed")
         raise ValueError("the set was edited while it was being rendered: its frames do not belong together, run again")
     return plate, signs
@@ -240,7 +257,11 @@ def given_plate(film: dict, plate: Path, unchecked: list[str]) -> dict | None:
     if not film["signs"]:
         return None
     if (plate / "signs.json").is_file():
-        return json.loads((plate / "signs.json").read_text(encoding="utf-8"))
+        signs = json.loads((plate / "signs.json").read_text(encoding="utf-8"))
+        lost = sorted(set(film["signs"]) - set(signs.get("names", [])))
+        if lost:
+            raise ValueError(f"{plate / 'signs.json'} was not measured for {', '.join(lost)}: it belongs to another render")
+        return signs
     skip("signs: the given plate has no signs.json, so no headline was compared with the signs of the set", unchecked)
     return None
 
@@ -289,7 +310,8 @@ def make(folder: Path, out: Path, size: str | None, until: str, plate: Path | No
     except Refused as e:
         if part.exists() and until != "check":
             part.replace(failed)
-        refused.write_text(json.dumps({"gate": e.gate, "problems": e.problems, "passed_before": passed}, ensure_ascii=False, indent=1), encoding="utf-8")
+        refused.write_text(json.dumps({"gate": e.gate, "problems": e.problems, "passed_before": passed,
+                                       "asked_for": "a quick check; a film.mp4 beside this file is from an earlier run" if until == "check" else "a film"}, ensure_ascii=False, indent=1), encoding="utf-8")
         for problem in e.problems:
             print(f"REFUSED by {e.gate}: {problem}", file=sys.stderr)
         return EXIT[e.gate]
@@ -297,7 +319,7 @@ def make(folder: Path, out: Path, size: str | None, until: str, plate: Path | No
     receipt = {"film": final.name, "title": film["title"], "sha256": sha(final), "made": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
                "size": film["size"], "length_s": film["length_s"], "gates_passed": passed, "not_checked": unchecked, "sound": sound,
                "plate": "rendered from the set" if own_plate else "given as pictures" if plate else None,
-               "made_from": {p: sha(folder / p) for p in ("film.json", film["script"], film["scene"], film["sounds"], *([film["plate"]["set"]] if own_plate else []))}}
+               "made_from": made_from(film, script, folder, own_plate)}
     receipt_file.write_text(json.dumps(receipt, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"done: {final}")
     return 0

@@ -71,16 +71,16 @@ sign while the camera flew past. It opens a moment later now.
 | 2 | fit | the text is longer than the film. The voice is never sped up |
 | 3 | voice | speech recognition does not hear the script in the voice (under 85 % of the words, or three in a row missing) |
 | 4 | speed | the picture would have to play slower than 0.45 or faster than 1.55 of its speed |
-| 7 | captions | a spoken word can be read nowhere, a caption jumps in height, wraps, repeats a card, lies under something, or a text is too small, too close to the side or on top of another |
+| 7 | captions | a spoken word can be read nowhere, a caption jumps in height, wraps, repeats a card, or a text is too small, too close to the side or on top of another |
 | 13 | sounds | a sound is over 40 ms off its event, cannot be heard, is louder than the voice, or an important event is silent |
 | 14 | playable | the file would start late in a player |
 | 11 | first_frame | the film opens on a frame of another scene |
 | 5 | jumps | the light jumps where no cut is planned |
 | 10 | standing | the picture stands still for over a second (`max_still_s`), or where a reference film moves (`reference`) |
 | 6 | colours | the picture leaves the film's colours (`colours`) by more than one accent |
-| 12 | text_clear | a headline lies over a sign of the 3D set or a word of it has too little contrast |
+| 12 | text_clear | a headline lies over a sign of the 3D set, or a word (captions too) cannot be read in the finished picture: too little contrast, or something over it |
 
-The reason is printed and kept in `refused.json`. Exit code 1 means that something is missing or broken: no verdict on the film, and
+The reason is printed and kept in `refused.json`. A quick check (`--until check`) leaves the film of an earlier run where it is. Exit code 1 means that something is missing or broken: no verdict on the film, and
 never a pass. What was not checked, for example a hum instead of a voice, stands in the receipt under `not_checked`.
 
 `--plate <folder>` takes finished pictures `f_0001.png`, `f_0002.png` and so on instead of rendering the set. Put the `signs.json` of
@@ -106,7 +106,7 @@ the picture starts, `text`, and `voice` if it is not the narrator. Write numbers
 | `length_s` | length of the finished film. Give the voice about a second more than it needs |
 | `voices` | one program per speaker, see below; `narrator` speaks beats without a `voice` |
 | `language`, `listen` | language of the speech and the recognition model, `{"model": "small"}`; `"listen": null` = nobody checks the voice |
-| `size`, `fps` | default `1080x1920` at 30 |
+| `size`, `fps` | default `1080x1920` at 30; upright 9:16, 12 to 60 frames a second |
 | `plate` | `{"set": "set.py", "engine": "cycles", "samples": 16}`; `"engine": "eevee"` renders on the graphics card, faster. Leave it out for a film without 3D. Pictures the set loads: `"uses": ["map.png"]`, so that a new one is rendered again |
 | `signs` | names of the lettering in the 3D set that no headline may cover |
 | `sfx_source` | `"library"` (default) = recorded sounds, [how to get them](../docs/sfx-library.md); a missing file stops the film. `"synth"` = computed ones |
@@ -167,7 +167,7 @@ If something breaks, the logs are in the output folder: `browser.log`, `blender.
 | written time, real time | the seconds in `script.json`; the seconds of the finished film |
 | event | something that happens in the picture and should be heard |
 | gate | a check that can stop the film |
-| receipt | the file next to a finished film: what it was made from, which gates it passed, what was not checked |
+| receipt | the file next to a finished film: the fingerprints of your files it was made from, which gates it passed, what was not checked |
 
 ## Where this comes from, and what is not here
 

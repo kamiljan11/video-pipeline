@@ -49,7 +49,7 @@ def sign_boxes(scene, names: list[str]) -> dict:
             if x1 > x0 and y1 > y0:
                 boxes.append([name, round(x0), round(y0), round(x1), round(y1)])
         all_frames.append(boxes)
-    return {"fps": scene.render.fps, "frames": all_frames}
+    return {"fps": scene.render.fps, "names": names, "frames": all_frames}
 
 
 def main() -> None:

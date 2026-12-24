@@ -98,11 +98,11 @@ class Voice(unittest.TestCase):
 
 
 def moment(t, caption="", cards=(), y=0.55, lines=1, texts=()):
-    return {"t": t, "caption": caption, "captionY": y if caption else None, "captionLines": lines if caption else 0, "captionCovered": "", "cards": list(cards), "texts": list(texts)}
+    return {"t": t, "caption": caption, "captionY": y if caption else None, "captionLines": lines if caption else 0,  "cards": list(cards), "texts": list(texts)}
 
 
 def box(name, x0=200, y0=300, x1=800, y1=400, font=60):
-    return {"id": name, "x0": x0, "y0": y0, "x1": x1, "y1": y1, "font": font, "opacity": 1, "words": [[x0, y0, x1, y1]]}
+    return {"id": name, "x0": x0, "y0": y0, "x1": x1, "y1": y1, "font": font, "opacity": 1, "words": [["word", x0, y0, x1, y1]]}
 
 
 class Captions(unittest.TestCase):
@@ -134,7 +134,6 @@ class Captions(unittest.TestCase):
             "band": ([moment(0, "a", y=0.9)], ()),
             "lines": ([moment(0, "a long one", lines=2)], ()),
             "twice": ([moment(0, "the boat", cards=["The boat is late"])], ()),
-            "covered": ([{**moment(0, "a"), "captionCovered": "card"}], ()),
             "margin": ([moment(0, texts=[box("title", x0=20)])], ()),
             "small": ([moment(0, texts=[box("title", font=18)])], ()),
             "overlap": ([moment(0, texts=[box("title"), box("log", y0=390, y1=500)])], ()),
@@ -320,7 +319,7 @@ class Picture(unittest.TestCase):
         img[155:205, 115:200] = 20                 # something dark of the set behind the first word only
         film_of([img] * 10, self.film)
         for m in track["frames"]:
-            m["texts"][0]["words"] = [[230, 310, 400, 410], [430, 310, 810, 410]]
+            m["texts"][0]["words"] = [["one", 230, 310, 400, 410], ["two", 430, 310, 810, 410]]
         self.assertIn("contrast", gates.text_clear(self.film, track, None, [[0, 0], [1, 1]])[0])
 
     def test_see_through_and_fading_headlines_are_judged_too(self):
@@ -329,6 +328,31 @@ class Picture(unittest.TestCase):
             for k, m in enumerate(track["frames"]):
                 m["texts"][0]["opacity"] = opacity(k)
             self.assertIn("contrast", " ".join(gates.text_clear(self.film, track, None, [[0, 0], [1, 1]])))
+
+    def test_a_headline_that_drifts_onto_white_is_caught(self):
+        frames = []
+        for k in range(20):                        # white letters: the ground under them is dark, then white
+            img = np.full((960, 540), 20.0 if k < 10 else 240.0)
+            for x in range(120, 400, 20):
+                img[160 + k:200 + k, x:x + 8] = 240
+            frames.append(img)
+        film_of(frames, self.film)
+        track = {"step": 0.1, "frames": [moment(k / 10, texts=[box("title", 230, 310 + 2 * k, 810, 410 + 2 * k)]) for k in range(20)]}
+        self.assertIn("1.0 s: 'word' in #title has a contrast", " ".join(gates.text_clear(self.film, track, None, [[0, 0], [2, 2]])))
+
+    def test_a_caption_under_something_is_caught(self):
+        track = self.screen(20, 240)
+        for m in track["frames"]:
+            m["texts"][0]["id"] = "caption"
+        self.assertEqual(gates.text_clear(self.film, track, None, [[0, 0], [1, 1]]), [])
+        film_of([np.full((960, 540), 90.0)] * 10, self.film)       # a layer over it, whatever drew it
+        self.assertIn("in #caption", gates.text_clear(self.film, track, None, [[0, 0], [1, 1]])[0])
+
+    def test_a_text_nobody_could_judge_is_no_pass(self):
+        track = self.screen(20, 240)
+        for k, m in enumerate(track["frames"]):    # it flies past, three times its height at every look
+            m["texts"][0]["words"] = [["word", 230, 300 * k, 810, 300 * k + 100]]
+        self.assertEqual(gates.text_clear(self.film, track, None, [[0, 0], [1, 1]]), ["#title never stands long enough to be read"])
 
     def test_no_headline_over_a_sign_of_the_set(self):
         track = self.screen(20, 240)
@@ -362,7 +386,7 @@ class WholeFilm(unittest.TestCase):
         shutil.copytree(ROOT / "fonts", self.work / "fonts")
         (self.work / "node_modules").symlink_to(ROOT / "node_modules")
         self.folder, self.out = self.work / "film3d" / "example", self.work / "out"
-        self.change("film.json", lambda f: f.update(voices={"narrator": {"engine": "murmur"}}, fps=8))
+        self.change("film.json", lambda f: f.update(voices={"narrator": {"engine": "murmur"}}, fps=12))
 
     def change(self, name, edit):
         p = self.folder / name
@@ -379,8 +403,8 @@ class WholeFilm(unittest.TestCase):
         folder = self.work / "plate"
         folder.mkdir()
         y, x = np.mgrid[0:480, 0:270]
-        frames = [np.stack([0.2 * v, 0.8 * v, v], axis=-1) for k in range(136) for v in [level + 30 * np.sin((x + 5 * k) / 15) * np.cos(y / 20)]]
-        subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "270x480", "-r", "8", "-i", "-", str(folder / "f_%04d.png")],
+        frames = [np.stack([0.2 * v, 0.8 * v, v], axis=-1) for k in range(204) for v in [level + 30 * np.sin((x + 5 * k) / 15) * np.cos(y / 20)]]
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "270x480", "-r", "12", "-i", "-", str(folder / "f_%04d.png")],
                        input=np.asarray(frames, np.uint8).tobytes(), check=True, timeout=120)
         return folder
 
@@ -398,13 +422,17 @@ class WholeFilm(unittest.TestCase):
         self.assertTrue((self.out / "film.mp4").is_file())      # a quick check leaves the finished film alone
 
         # with signs.json beside the pictures the headline is compared with the signs
-        (self.work / "plate" / "signs.json").write_text(json.dumps({"fps": 8, "frames": [[["harbour_sign", 100, 200, 600, 400]]] * 136}))
+        (self.work / "plate" / "signs.json").write_text(json.dumps({"fps": 12, "names": ["harbour_sign"], "frames": [[["harbour_sign", 100, 200, 600, 400]]] * 204}))
         code, log = self.make("--plate", str(self.work / "plate"))
         self.assertEqual(code, make_film.EXIT["text_clear"], log)
         small, _ = self.make("--plate", str(self.work / "plate"), "--size", "270x480")
         self.assertEqual(small, make_film.EXIT["text_clear"])      # a small preview still compares the signs
         self.assertIn("lies over the sign 'harbour_sign'", (self.out / "refused.json").read_text())
-        (self.work / "plate" / "signs.json").write_text(json.dumps({"fps": 8, "frames": [[]] * 136}))
+        (self.work / "plate" / "signs.json").write_text(json.dumps({"fps": 12, "names": ["another_sign"], "frames": [[]] * 204}))
+        code, log = self.make("--plate", str(self.work / "plate"))
+        self.assertEqual(code, 1)
+        self.assertIn("not measured for harbour_sign", log)
+        (self.work / "plate" / "signs.json").write_text(json.dumps({"fps": 12, "names": ["harbour_sign"], "frames": [[]] * 204}))
 
         # a later run that is refused leaves no finished film of the earlier one behind
         self.change("film.json", lambda f: f.update(colours=[0, 60]))
@@ -436,10 +464,13 @@ class WholeFilm(unittest.TestCase):
         good = page.read_text()
         page.write_text(good.replace("top: 1060px", "top: 1660px"))
         self.assertEqual(self.make("--until", "check")[0], make_film.EXIT["captions"])
-        page.write_text(good.replace('<script src="../film.js">', '<div id="veil" style="position:absolute;inset:0;background:#123;pointer-events:none"></div>\n<script src="../film.js">'))
-        code, log = self.make("--until", "check")
-        self.assertEqual(code, make_film.EXIT["captions"])
-        self.assertIn("lies under #veil", log)
+
+    def test_a_layer_over_half_of_the_caption_is_seen_in_the_film(self):
+        page = self.folder / "scene.html"
+        page.write_text(page.read_text().replace("</style>", "#title::before { content: ''; position: fixed; left: 0; top: 1040px; width: 520px; height: 180px; background: #0E4457; z-index: 9; }\n</style>"))
+        code, log = self.make("--plate", str(self.plate()))
+        self.assertEqual(code, make_film.EXIT["text_clear"], log)
+        self.assertIn("in #caption", log)
 
     def test_a_typo_in_the_settings_is_named(self):
         self.change("film.json", lambda f: f.update(colour=[1, 2]))
