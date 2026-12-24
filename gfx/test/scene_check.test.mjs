@@ -204,6 +204,10 @@ test('words of two pieces printed over each other are named; one node wrapping o
   const out = textOnText(s, [{ i: 0, node: 0, s: 'mechanik', x: 0, y: 0, w: 300, h: 60 }, { i: 1, node: 0, s: 'klient', x: 200, y: 20, w: 300, h: 60 }]);
   assert.equal(out.length, 1); assert.match(out[0], /words "mechanik" and "klient" are printed over each other \(100x40 px\)/);
   assert.deepEqual(textOnText(s, [{ i: 0, node: 0, s: 'a b', x: 0, y: 0, w: 300, h: 60 }, { i: 0, node: 0, s: 'a b', x: 0, y: 30, w: 300, h: 60 }]), []);
+  // two values of one cell (a "set", the yt comment box: placeholder then typed text) are shown one after another
+  const cell = (swv, t) => ({ i: 0, node: swv, sw: 'c0', swv, s: t, x: 0, y: 0, w: 300, h: 60 });
+  assert.deepEqual(textOnText(s, [cell(0, 'Dodaj komentarz…'), cell(1, 'Nagraj film')]), []);
+  assert.equal(textOnText(s, [cell(0, 'Dodaj komentarz…'), { ...cell(1, 'Nagraj film'), swv: 0 }]).length, 1, 'the same value twice is a real overprint');
 });
 
 // short loop 2026-12-04: a form field "?" -> "Stripe" -> "inna firma" was named as words over words (values stacked in one cell)
@@ -476,6 +480,11 @@ test('R42 state change: 16 s of 9:16 drawing with no piece changing on the word 
   assert.deepEqual(stateProblems(sp([{ k: 'big', t: '5', set: [[3, '6']] }])), []);
   assert.equal(stateEvents({ els: [{ k: 'prop', src: 'file:pp/barrier.svg', acts: [{ do: 'enter', from: 'left', at: 0 }, { do: 'close', at: 2 }] }] }), 1);
   assert.equal(stateEvents({ els: [{ k: 'fan', cards: [{ flip_at: 1 }, { flip_at: 2 }] }] }), 2);
+  // a YouTube page: scroll, typed comment, send and each incoming comment are changes; a still page and "type_at" with no text are not
+  const yt = { k: 'yt', title: 'T', scroll_at: 2, t: 'Nagraj film', type_at: 3, send_at: 4, msgs: [{ name: 'M', t: 'a', at: 5 }, { name: 'P', t: 'b' }] };
+  assert.equal(stateEvents({ els: [yt] }), 4);
+  assert.equal(stateEvents({ els: [{ k: 'yt', title: 'T', type_at: 3 }] }), 0);
+  assert.deepEqual(stateProblems({ canvas: 'v', dur: 17.5, els: [yt] }), []);
   assert.deepEqual(stateProblems({ ...sp([]), dur: 9 }), []);  // under 15 s: no count
   assert.match(stateProblems({ id: 'lg', type: 'scene', dur: 16, els: [{ k: 'chip', text: 'a' }] })[0], /need 1/);  // a long's scene too (2026-12-06)
 });

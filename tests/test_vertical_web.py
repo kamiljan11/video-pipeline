@@ -130,6 +130,13 @@ class BuildEdlSplitTest(unittest.TestCase):
         self.assertEqual(self.overlay({**tile, "caption_y": 1740})["caption_y"], 1740)  # under the chin (ref IVRhHcmFAcE)
         self.assertEqual(self.overlay({"canvas": "v", "face_box": [0, 960, 1080, 960], "caption_y": 960})["caption_y"], 960)  # the seam (v13)
 
+    def test_a_chin_at_the_tiles_bottom_edge_is_a_named_error(self):  # Kamil 2026-12-13 S1 "za nisko jest ta broda" (NOTES_LOG 186)
+        tile = {"canvas": "v", "face_box": [90, 1400, 900, 520], "breakout": 340, "caption_y": 930}
+        r = self.build({**tile, "face_anchor": 0.70})  # the face point 1662 + chin 250 = 1912 of a 1920 bottom
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("the chin sits at the tile's bottom edge", r.stderr)
+        self.assertEqual(self.overlay({**tile, "face_anchor": 0.62})["face_anchor"], 0.62)  # 1843: 77 px of air
+
     def test_caption_level_puts_every_line_at_one_height_and_is_gated(self):  # Kamil 2026-12-05 "w jednej linii na jednym poziomie"
         tile = {"canvas": "v", "face_box": [90, 1330, 900, 590], "breakout": 340, "face_anchor": 0.45, "caption_y": 930}
         r = self.build(tile, caption_level=1740)

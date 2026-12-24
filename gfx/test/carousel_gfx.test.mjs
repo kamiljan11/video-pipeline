@@ -42,3 +42,33 @@ test('words of a slide in reading order, with no page number; html escapes and d
   assert.match(h, /&lt;i&gt;x/); assert.doesNotMatch(h, /<i>x<\/i>/);
   assert.equal((h.match(/<b( class="on")?><\/b>/g) ?? []).length, c.slides.length);
 });
+
+// "look": "paper" (post_paper.mjs): every slide a still paper scene with its own drawing
+const ART = '<svg viewBox="0 0 400 200"><path d="M10 10 H390 V190 H10 Z" fill="#fffdf7"/><text x="200" y="120">limit</text></svg>';
+const paper = () => { const c = good(); c.look = 'paper'; c.slides = c.slides.map(s => ({ ...s, art: ART })); c.slides[0].title = 'Kiedy przestać *dokładać blokady*'; return c; };
+
+test('paper: every slide needs its drawing; a drawing without the paper look, a bad look are named', () => {
+  assert.deepEqual(checkCarousel(paper()), []);
+  const c = paper(); delete c.slides[2].art;
+  assert.ok(checkCarousel(c).some(b => b.startsWith('slide 3: "art"')));
+  assert.ok(checkCarousel({ ...good(), slides: good().slides.map(s => ({ ...s, art: ART })) }).some(b => b.includes('only with "look": "paper"')));
+  assert.ok(checkCarousel({ ...paper(), look: 'neon' }).some(b => b.includes('"look"')));
+  const d = paper(); d.slides[0].title = 'jedna *gwiazdka';
+  assert.ok(checkCarousel(d).some(b => b.includes('without its pair')));
+});
+
+test('paper: slide words drop the stars and add the drawing\'s words; the html carries the drawing and the dots', () => {
+  const c = paper();
+  assert.deepEqual(slideWords(c.slides[0], 'paper'), ['Higher', 'Minds', 'Kiedy', 'przestać', 'dokładać', 'blokady', 'Przesuń', 'limit']);
+  assert.ok(!slideWords(c.slides[0]).includes('limit'));  // the card look draws no art
+  const h = slideHtml(c, 0);
+  assert.match(h, /<div class="art"><svg/); assert.match(h, /<span class="hkb">dokładać blokady<\/span>/); assert.match(h, /class="flowbg"/);
+  assert.equal((h.match(/<b( class="on")?><\/b>/g) ?? []).length, c.slides.length);
+  assert.doesNotMatch(slideHtml(good(), 1), /flowbg|class="art"/);
+});
+
+test('the card look keeps a literal "*" in a slide as before', () => {
+  const c = good(); c.slides[0].title = 'Wynik 5*3';
+  assert.deepEqual(checkCarousel(c), []);
+  assert.ok(slideWords(c.slides[0]).includes('5*3'));
+});

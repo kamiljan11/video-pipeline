@@ -684,6 +684,21 @@
    }
   },
   {
+   "id": "plan.breath",
+   "kind": "plan",
+   "name": "breath",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.zoom_breath",
+    "short": "gate:build_edl.py"
+   },
+   "use": {
+    "long": "required",
+    "short": "never"
+   },
+   "why": "Kamil 2026-12-14: the long's full-screen face breathes 0-5-7 % back and forth (NOTES_LOG 193); a 9:16 short has its own punch grammar, no breath"
+  },
+  {
    "id": "plan.edge_fix",
    "kind": "plan",
    "name": "edge_fix",
@@ -1479,13 +1494,14 @@
    "name": "behind",
    "owner": "motion-designer",
    "check": {
-    "long": "long.behind",
+    "long": "long.no_behind",
     "short": "gate:gfx/render.mjs"
    },
    "use": {
-    "long": "required",
+    "long": "never",
     "short": "report"
-   }
+   },
+   "why": "Kamil 2026-12-14: text behind the head removed from the long; strong lines go to bottom quotes (long.maxim_quotes); NOTES_LOG 196"
   },
   {
    "id": "opt.bg",
@@ -2610,6 +2626,18 @@
    "why": "quote / post write themselves on by default (Kamil 2026-12-06); write: false is an opt-out that scene_check unwritten fails without write_why, not an effect to choose"
   },
   {
+   "id": "pfx.flash",
+   "kind": "pfx",
+   "name": "flash",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "a big \"set\" swap lands with a lime flash by default; flash: false drops it where the flash on a light page reads as an unrendered underline (orchestrator frame check S1 koszt AI 2026-12-13), an opt-out, not an effect to choose"
+  },
+  {
    "id": "pfx.anim",
    "kind": "pfx",
    "name": "anim",
@@ -3532,6 +3560,18 @@
    "why": "internal: the stops of cam 'grow' name the pieces on screen by index (frameStops.grow), never written in a spec"
   },
   {
+   "id": "opt.grow_alone",
+   "kind": "opt",
+   "name": "grow_alone",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "with cam 'grow': one piece alone on the card is framed up to GROW_ALONE.z until the next piece comes; set by scene_map.py --on-word on a card whose piece it moved onto its word"
+  },
+  {
    "id": "opt.grow_zmax",
    "kind": "opt",
    "name": "grow_zmax",
@@ -4290,6 +4330,17 @@
    }
   },
   {
+   "id": "plan.sfx_source",
+   "kind": "plan",
+   "name": "sfx_source",
+   "owner": "dzwiekowiec",
+   "check": "gate:music/make_beds.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
    "id": "plan.sfx_density",
    "kind": "plan",
    "name": "sfx_density",
@@ -4563,9 +4614,120 @@
    "check": "gate:accepted.py",
    "use": {
     "long": "never",
-    "short": "required"
+    "short": "never"
    },
-   "why": "NOTES_LOG 149 / K102 (orch-reopen-black-end-card): the 9:16 end card lies over the last face frame as the ref shorts end; accepted r_end_card stops a 9:16 end card without it; the long keeps its 16:9 board"
+   "why": "Kamil 2026-12-13 (S1 koszt AI, NOTES_LOG 185, K139): the short's end card is its own dark screen after the last word as the published 02/03, no face under it; accepted r_end_card now fails over_face (it reversed NOTES_LOG 149 / K102, an orchestrator call of 2026-12-06)"
+  },
+  {
+   "id": "opt.channel",
+   "kind": "opt",
+   "name": "channel",
+   "owner": "motion-designer",
+   "check": {
+    "long": "long.subscribe_mid",
+    "short": "gate:gfx/render.mjs"
+   },
+   "use": {
+    "long": "required",
+    "short": "report"
+   },
+   "why": "Kamil 2026-12-14 (17:16 of the koszt AI long, NOTES_LOG 207, K154): a subscribe card shows the channel (cta \"channel\": {name, avatar}: avatar, name, the button pressed, the bell; gfx/cards_lib.mjs channelCtaHtml); film_check long.subscribe_mid fails a bare button"
+  },
+  {
+   "id": "piece.yt",
+   "kind": "piece",
+   "name": "yt",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "Kamil 2026-12-14 (20:41 of the koszt AI long, NOTES_LOG 211): the YouTube watch page of the film, scrolled down to the comments; scene_map yt_problem asks for it when the words speak of the comments under the film"
+  },
+  {
+   "id": "piece.phone",
+   "kind": "piece",
+   "name": "phone",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "Kamil 2026-12-14 (NOTES_LOG 212): a drawn phone that shows real screenshots of his own app, swiped in on his words; own_screen.thought_problem takes a piece with \"shots\" as the real screen"
+  },
+  {
+   "id": "pfx.avatar",
+   "kind": "pfx",
+   "name": "avatar",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a field of the scene piece \"yt\" (the YouTube watch page; gfx/scene_lib.mjs checkScene names it when it is wrong; NOTES_LOG 211)"
+  },
+  {
+   "id": "pfx.channel",
+   "kind": "pfx",
+   "name": "channel",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a field of the scene piece \"yt\" (the YouTube watch page; gfx/scene_lib.mjs checkScene names it when it is wrong; NOTES_LOG 211)"
+  },
+  {
+   "id": "pfx.me",
+   "kind": "pfx",
+   "name": "me",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a field of the scene piece \"yt\" (the YouTube watch page; gfx/scene_lib.mjs checkScene names it when it is wrong; NOTES_LOG 211)"
+  },
+  {
+   "id": "pfx.scroll_at",
+   "kind": "pfx",
+   "name": "scroll_at",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a field of the scene piece \"yt\" (the YouTube watch page; gfx/scene_lib.mjs checkScene names it when it is wrong; NOTES_LOG 211)"
+  },
+  {
+   "id": "pfx.shots",
+   "kind": "pfx",
+   "name": "shots",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a field of the scene piece \"phone\" (real screenshots, file: URLs; gfx/scene_lib.mjs checkScene names it when it is wrong; NOTES_LOG 212)"
+  },
+  {
+   "id": "pfx.send_at",
+   "kind": "pfx",
+   "name": "send_at",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a field of the scene piece \"yt\" (the YouTube watch page; gfx/scene_lib.mjs checkScene names it when it is wrong; NOTES_LOG 211)"
   }
  ]
 }

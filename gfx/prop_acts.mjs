@@ -89,6 +89,12 @@ export function checkActs(acts, n, dur, prop) {
     if (num(a.at)) end = a.at + (a.d ?? DUR[a.do]);
   }
   if (can && !acts.some(a => affordance(prop, a))) bad.push(`${n}: ${offer}`);
+  const first = acts[0], seen = first?.do === 'enter' && num(first.at) ? first.at + (first.d ?? DUR.enter) : 0;
+  for (const c of cans) for (const [k, from, px] of hangs(c)) {
+    const a = acts.find(x => x?.do === k);
+    if (a && num(a.at) && a.at - seen > HANG_S + 1e-6)
+      bad.push(`${n}: its ${c.part} waits ${f2(a.at - seen)} s in pose "${from}", seen, ${px} px up in the air with nothing under it, then falls on "${k}": a thing rests on something or is not there yet; hide it in that pose (scale(0)) or bring it up with an act first`);
+  }
   return bad;
 }
 
@@ -109,6 +115,22 @@ function leaves(tf, origin, svg) {
   }
   const out = Math.max((x0 - x) / w, (x - x0 - w) / w, (y0 - y) / h, (y - y0 - h) / h);
   return out > LEAVE ? out : null;
+}
+
+// Kamil 2026-12-14 (13:07 of the koszt AI long, NOTES_LOG 204): "te boksy na prawo sa zawieszone w powietrzu ... nie ma
+// fizyki": two binders waited 10 s in the air above the stack, seen, then dropped. A part that falls into its drawn place
+// (a pose moved up by HANG_PX or more -> a pose that much lower) does not wait, seen, in a pose nothing brought it to: it
+// starts hidden (scale(0)) or another act carries it up first. A part drawn hanging (its pose has no translate) is held
+// by what the drawing shows (a pin, a hook)
+export const HANG_PX = 60, HANG_S = 0.6;  // a hand lets go within HANG_S of the drawing coming in: that is a throw, not a wait
+const shiftY = tf => [...String(tf).matchAll(/translate(X|Y)?\(\s*(-?[\d.]+)px(?:\s*,\s*(-?[\d.]+)px)?\s*\)/g)]
+  .reduce((y, [, f, a, b]) => y + (f === 'Y' ? +a : f === 'X' ? 0 : +(b ?? 0)), 0);
+export function hangs(c) {
+  const poses = c?.poses ?? {}, acts = Object.entries(c?.acts ?? {}).filter(([, v]) => Array.isArray(v));
+  const reached = new Set(acts.map(([, v]) => v[1]));
+  return acts.filter(([, [from, to]]) => typeof poses[from] === 'string' && typeof poses[to] === 'string' && !reached.has(from)
+    && !hidden(poses[from]) && shiftY(poses[from]) <= -HANG_PX && shiftY(poses[to]) - shiftY(poses[from]) >= HANG_PX)
+    .map(([k, [from]]) => [k, from, -shiftY(poses[from])]);
 }
 
 // a prop's own "can" as written in a spec (problems; empty = fine): the part must be drawn in the art (class="pp-<part>"),

@@ -97,7 +97,7 @@ def goes_beside(sp: dict) -> bool:
     if sp.get("canvas") == "v": return False
     if sp["type"] == "meme": return has_sticker(str(sp.get("meme")))  # no crops: the meme stays a whole picture
     return (sp["type"] == "scene" and len(sp.get("els") or []) <= SIDE_MAX_ELS and sp.get("pip") is not False
-            and sp.get("cam") not in ("none", "grow")  # scene_lib.checkScene refuses layout "side" with cam "none" or "grow"
+            and sp.get("cam") not in ("none", "grow")  # cam "none" has no place beside him (scene_lib.checkScene); a "grow" card was framed full frame and stays there
             and not any(e.get("k") in TIED for e in sp.get("els") or []))  # stacked into a column beside him (scene_lib col)
 
 

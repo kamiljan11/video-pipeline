@@ -229,11 +229,11 @@ class AcceptedTest(unittest.TestCase):
             self.assertIn("not in the words file", accepted.r_first_word_in_cut({"words": "w.json", "keeps": [[9, 10]]}, {"segments": []}, [], "")[0])
             self.assertEqual(accepted.r_first_word_in_cut({}, {"segments": []}, [], ""), [])  # no words file named: nothing to hold
 
-    def test_a_vertical_end_card_lies_over_the_face(self):  # orch-reopen-black-end-card 2026-12-06 (NOTES_LOG 149)
+    def test_a_vertical_end_card_is_its_own_screen(self):  # Kamil 2026-12-13 S1 (NOTES_LOG 185), replaces 149
         board = [{"id": "e", "type": "end", "canvas": "v"}]
-        bad = accepted.r_end_card({}, {"overlays": [{"id": "e", "dur": 2.0}]}, board, "")
-        self.assertEqual(len(bad), 1); self.assertIn("over_face", bad[0])
-        self.assertEqual(accepted.r_end_card({}, {"overlays": [{"id": "e", "dur": 2.0}]}, [{**board[0], "over_face": True}], ""), [])
+        self.assertEqual(accepted.r_end_card({}, {"overlays": [{"id": "e", "dur": 2.0}]}, board, ""), [])
+        bad = accepted.r_end_card({}, {"overlays": [{"id": "e", "dur": 2.0}]}, [{**board[0], "over_face": True}], "")
+        self.assertEqual(len(bad), 1); self.assertIn("its own screen", bad[0])
         self.assertEqual(accepted.r_end_card({}, {"overlays": [{"id": "e", "dur": 2.0}]}, [{"id": "e", "type": "end"}], ""), [])  # 16:9 long: its board
 
     def test_a_card_line_is_the_idea_not_the_caption_under_it(self):  # orch-card-echoes-caption-09 2026-12-06 (NOTES_LOG 151)
@@ -280,6 +280,21 @@ class AcceptedTest(unittest.TestCase):
         rows = {int(m.group(1)) for m in re.finditer(r"^\| (\d+) \|", NOTES.read_text(), re.MULTILINE)}
         for row, _, _ in accepted.RULES:
             self.assertIn(row, rows)
+
+
+
+def test_a_stock_like_groove_from_a_style_card_is_not_busy():  # Kamil 2026-12-13, NOTES_LOG 188
+    import importlib.util as iu
+    sp = iu.spec_from_file_location("brief", Path(__file__).resolve().parent.parent / "music" / "brief.py")
+    assert sp and sp.loader
+    brief = iu.module_from_spec(sp)
+    sp.loader.exec_module(brief)
+    for cid, c in brief.cards().items():
+        if c.get("verdict") in ("rejected", "unheard"): continue  # not playable (brief.build stops on them)
+        plan = {"music_db": -14, "music_engine": {"name": "ace", "caption": brief.build(cid, 47)["caption"]}}
+        assert accepted.r_calm_music(plan, {}, [], "") == [], cid
+    plan = {"music_db": -14, "music_engine": {"name": "ace", "caption": "epic trailer, soaring lead melody, bass drop"}}
+    assert accepted.r_calm_music(plan, {}, [], "")
 
 
 if __name__ == "__main__":

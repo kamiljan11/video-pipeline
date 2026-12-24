@@ -11,6 +11,8 @@ Plan key (16:9 only), one entry per cited page:
                       "label": "Cennik Claude", "marks": [{"text": "$20", "word": 815}]}]
   word / end_word = the first and last word said over the window (transcript indices); marks = the exact text on the page
   that gets the marker stroke when its word is said (at most MAX_MARKS).
+  His own tool (own_screen.py): "demo": {allow, steps, address} instead of "url" and "marks": the tool itself is opened and
+  clicked through by ~/.claude/tools/screen-demo, each step with a "word" landing on that word.
 
 Flow: build_edl.py -> place() puts each entry on the cut (output seconds) in edl["srcwin"] -> run_v4.sh runs
 `source_window.py record edl_<n>.json`: gfx/source_rec.mjs records each page (live Chrome, the cursor, the marks swept in
@@ -32,6 +34,9 @@ import signal
 import subprocess
 import sys
 from pathlib import Path
+
+import own_screen  # his own tool recorded and clicked through: a window with "demo" instead of "url"
+import switches  # next to this script: how a window fades and how long it is held for the next screen
 
 HERE = Path(__file__).resolve().parent
 RECORDER = HERE / "gfx" / "source_rec.mjs"
@@ -77,7 +82,10 @@ def check_item(it, n_words: int | None = None) -> str | None:
     if not isinstance(it.get("id"), str) or not ID.fullmatch(it["id"]):
         return f"id {it.get('id')!r}: lowercase letters, digits, _ or -, at most 40"
     url = it.get("url")
-    if (not isinstance(url, str) or not url.startswith("https://") or len(url) > 400 or any(c in url for c in " '\"\\\n")
+    demo = "demo" in it
+    if demo and (bad := own_screen.item_problem(it)):
+        return f"{it['id']}: {bad}"
+    if not demo and (not isinstance(url, str) or not url.startswith("https://") or len(url) > 400 or any(c in url for c in " '\"\\\n")
             or "@" in url.split("/")[2]):
         return f"{it['id']}: url must be a plain https:// address (no user:password@)"
     for k in ("word", "end_word"):
@@ -135,8 +143,12 @@ def place(items, words, segments, overlays, work: str | Path, src2out, total: fl
             t = words[m["word"]][0]
             if kept(t):
                 marks.append({"text": m["text"].strip(), "t": round(max(0.0, src2out(t) - at), 3)})
-        out.append({"id": it["id"], "url": it["url"], "label": it.get("label") or host(it["url"]), "at": at, "dur": dur,
-                    "marks": marks, "file": str(Path(work).resolve() / "sources" / f"{it['id']}.webm")})
+        e = {"id": it["id"], "url": it.get("url"), "label": it.get("label") or host(it.get("url") or it["id"]), "at": at, "dur": dur,
+             "marks": marks, "file": str(Path(work).resolve() / "sources" / f"{it['id']}.webm")}
+        if "demo" in it:  # his own tool: the steps on the film's clock (a step whose word was cut follows the one before)
+            del e["url"]
+            e["demo"] = own_screen.placed(it, lambda w: round(src2out(words[w][0]), 3) if kept(words[w][0]) else None, at)
+        out.append(e)
     return out, skipped
 
 
@@ -144,6 +156,12 @@ def job(entry: dict, geom: dict, theme: dict | None = None) -> dict:
     """What gfx/source_rec.mjs makes for one EDL entry: the page clip and the still window layer (its key decides whether
     the files on disk are still good). theme: themes.load() of the work dir ({"acc", "ink"}), None = kamiljan colours."""
     th = theme or {"acc": "#22D3EE", "ink": "#06101A"}
+    if "demo" in entry:  # the tool's own pages are part of the key: an edited tool is recorded again
+        adr = entry["demo"].get("address") or entry["label"]
+        return {"demo": entry["demo"], "content": own_screen.content_key(entry["demo"]), "dur": entry["dur"],
+                "view": viewport(geom, own_screen.SCALE), "out": entry["file"],
+                "frame": {"out": frame_of(entry), "geom": geom, "label": entry["label"], "host": adr, "address": adr,
+                          "tag": own_screen.TAG, "acc": th["acc"], "bg": th["ink"], "font": str(FONT)}}
     return {"url": entry["url"], "dur": entry["dur"], "marks": entry["marks"], "view": viewport(geom), "out": entry["file"],
             "frame": {"out": frame_of(entry), "geom": geom, "label": entry["label"], "host": host(entry["url"]),
                       "acc": th["acc"], "bg": th["ink"], "font": str(FONT)}}
@@ -156,6 +174,8 @@ def frame_of(entry: dict) -> str:
 
 def job_key(j: dict) -> str:
     rec = RECORDER.read_bytes() if RECORDER.is_file() else b""
+    if "demo" in j:
+        rec += Path(own_screen.__file__).read_bytes()
     return hashlib.sha256(json.dumps(j, sort_keys=True).encode() + rec).hexdigest()[:16]
 
 
@@ -168,12 +188,35 @@ def clip_ok(entry: dict, geom: dict, theme: dict | None = None) -> bool:
         m = json.loads(meta.read_text())
     except (OSError, ValueError):
         return False
-    return isinstance(m, dict) and m.get("key") == job_key(job(entry, geom, theme)) and not not_marked(m)
+    try:
+        key = job_key(job(entry, geom, theme))
+    except own_screen.KeyError_ as e:  # the take's inputs cannot be keyed: named, and never a clip taken for good
+        print(f"source_window {entry.get('id')}: {e}", file=sys.stderr)
+        return False
+    return isinstance(m, dict) and m.get("key") == key and not not_marked(m) and not view_problems(m)
 
 
 def not_marked(meta: dict) -> list[str]:
     """the marks the recorder did not find on the page: a window without its fact is not a finished clip"""
     return [m.get("text", "?") for m in meta.get("marks", []) if not (isinstance(m, dict) and m.get("found") is True)]
+
+
+BLANK_MAX = 0.2  # of the window's height with nothing drawn when the window opens (the TechRadar clip: 0.32, an empty ad slot)
+
+
+def view_problems(meta: dict) -> list[str]:
+    """what the film would show wrong although every fact was found (Kamil 2026-12-14, NOTES_LOG 200: "artykulu nie
+    przewijales ... z podkreslaniem rzeczy i tez jest biale miejsce nad"): a marked fact that was not in view when it was
+    marked (the page did not scroll to it), an empty band over the page. The recorder measures both (gfx/source_rec.mjs)"""
+    out = [f"the fact {m.get('text', '?')!r} was marked outside the view: the page did not scroll to it"
+           for m in meta.get("marks", []) if isinstance(m, dict) and m.get("found") is True and m.get("seen") is not True]
+    blank = meta.get("blank")
+    if not isinstance(blank, (int, float)) or isinstance(blank, bool):
+        out.append("the recorder did not measure the empty band of the view (an older clip: record it again)")
+    elif blank > BLANK_MAX:
+        out.append(f"{blank:.0%} of the window's height is an empty band when it opens (at most {BLANK_MAX:.0%}): an empty ad "
+                   f"slot or a page that did not load; open the window lower on the page or pick another source")
+    return out
 
 
 def trim_of(entry: dict) -> float:
@@ -185,11 +228,16 @@ def trim_of(entry: dict) -> float:
     return float(t)
 
 
+def _end(e: dict) -> float:
+    """film second the window leaves: its own length, or "end" from switches.join (held for the next screen)"""
+    return e.get("end", e["at"] + e["dur"])
+
+
 def inputs(entries: list[dict]) -> list[str]:
     """assemble.py input arguments: per window its still layer (looped) and its page clip (read up to what is used)"""
     args = []
-    for e in entries:
-        args += ["-loop", "1", "-i", frame_of(e)]
+    for e in entries:  # the still layer on the film's clock, only while its window is on (a card's -itsoffset, assemble.py)
+        args += ["-loop", "1", "-framerate", "30", "-itsoffset", f"{e['at']:.3f}", "-t", f"{_end(e) - e['at']:.3f}", "-i", frame_of(e)]
         args += ["-f", "matroska", "-protocol_whitelist", "file", "-t", f"{e['ss'] + e['dur'] + 0.5:.3f}", "-i", e["file"]]
     return args
 
@@ -200,13 +248,18 @@ def filters(entries: list[dict], first_input: int, geom: dict, last: str, E: str
     fc, c = [], geom["content"]
     for k, e in enumerate(entries):
         i_fr, i_clip = first_input + 2 * k, first_input + 2 * k + 1
-        a, b = e["at"], e["at"] + e["dur"]
+        a, b = e["at"], _end(e)
         en = f"between(t{E},{a:.3f}{E},{b:.3f})"
-        fc.append(f"[{i_clip}:v]setpts=PTS-STARTPTS,trim=start={e['ss']:.3f}:duration={e['dur']:.3f},setpts=PTS-STARTPTS+{a:.3f}/TB,"
+        fc.append(f"[{i_clip}:v]setpts=PTS-STARTPTS,trim=start={e['ss']:.3f}:duration={min(e['dur'], b - a):.3f},setpts=PTS-STARTPTS+{a:.3f}/TB,"
                   f"scale={c['w']}:{c['h']}:force_original_aspect_ratio=increase:flags=lanczos,crop={c['w']}:{c['h']}:0:0,"
                   f"setsar=1,fps=30,format=yuv420p[sw{k}]")
-        fc.append(f"[{last}][{i_fr}:v]overlay=enable={en}:shortest=1[swf{k}]")
-        fc.append(f"[swf{k}][sw{k}]overlay={c['x']}:{c['y']}:eof_action=pass:format=auto[swv{k}]")
+        # the window and its page are one layer that fades like a card (switches.py: it cut in hard, Kamil 2026-12-14); the
+        # page's last frame stays while the window is held for the next screen
+        fade = (f",fade=t=in:st={a:.3f}:d={switches.SWITCH_S}:alpha=1" if e.get("fade_in", True) else "") \
+            + (f",fade=t=out:st={b - switches.SWITCH_S:.3f}:d={switches.SWITCH_S}:alpha=1" if e.get("fade_out", True) else "")
+        fc.append(f"[{i_fr}:v]format=yuva444p[swf{k}]")
+        fc.append(f"[swf{k}][sw{k}]overlay={c['x']}:{c['y']}:eof_action=repeat:format=auto,format=yuva444p{fade}[swl{k}]")
+        fc.append(f"[{last}][swl{k}]overlay=enable={en}:eof_action=pass:format=auto[swv{k}]")
         last = f"swv{k}"
     return fc, last
 
@@ -219,7 +272,8 @@ def edl_problems(entries) -> list[str]:
     num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and x >= 0
     for e in entries:
         ok = (isinstance(e, dict) and isinstance(e.get("id"), str) and ID.fullmatch(e["id"])
-              and check_item({"id": e["id"], "url": e.get("url"), "word": 0, "end_word": 0, "label": e.get("label", "")}) is None
+              and check_item({"id": e["id"], "word": 0, "end_word": 0, "label": e.get("label", ""),
+                              **({"demo": e["demo"]} if "demo" in e else {"url": e.get("url")})}) is None
               and num(e.get("at")) and num(e.get("dur")) and DUR[0] <= e["dur"] <= DUR[1]
               and isinstance(e.get("file"), str) and e["file"].startswith("/") and e["file"].endswith(".webm") and "'" not in e["file"]
               and Path(e["file"]).parent.name == "sources" and Path(e["file"]).stem == e.get("id")
@@ -296,23 +350,33 @@ def record(edl_path: str) -> int:
         if clip_ok(e, geom, theme):
             print(f"source_window: {e['id']} kept ({e['file']})"); continue
         Path(e["file"]).parent.mkdir(parents=True, exist_ok=True)
-        j = job(e, geom, theme)
+        try:
+            j = job(e, geom, theme); job_key(j)
+        except own_screen.KeyError_ as err:  # the take cannot be keyed: this window fails by name, the others are still recorded
+            print(f"FAILED source_window {e['id']} (own tool): {err}", file=sys.stderr); bad += 1; continue
         jf = Path(e["file"]).with_suffix(".job.json")
         jf.write_text(json.dumps({**j, "key": job_key(j)}, ensure_ascii=False, indent=1))
-        rc, text = run_recorder(jf)
+        what = e.get("url") or "demo"
+        rc, text = run_recorder(jf)  # a demo job: the recorder draws the window layer only
+        if rc == 0 and "demo" in e and (why := own_screen.record(e, j["view"], job_key(j))):
+            print(f"FAILED source_window {e['id']} (own tool): {why}", file=sys.stderr); bad += 1; continue
         if rc is None:
-            print(f"FAILED source_window {e['id']}: recording took over {REC_TIMEOUT} s ({e['url']})", file=sys.stderr); bad += 1; continue
+            print(f"FAILED source_window {e['id']}: recording took over {REC_TIMEOUT} s ({what})", file=sys.stderr); bad += 1; continue
         for line in text.splitlines():  # what the recorder could not do on the page, named
-            if line.startswith(("nomark", "missing", "warn")):
+            if line.startswith(("nomark", "missing", "warn", "info collapsed")):
                 print(f"source_window {e['id']}: {line}", file=sys.stderr)
         if rc or not clip_ok(e, geom, theme):
             try:
                 lost = not_marked(json.loads(Path(e["file"]).with_suffix(".json").read_text()))
             except (OSError, ValueError):
                 lost = []
+            try:
+                view = view_problems(json.loads(Path(e["file"]).with_suffix(".json").read_text()))
+            except (OSError, ValueError):
+                view = []
             why = f"fact not found on the page: {', '.join(lost)} (fix the mark text in the plan)" if lost and not rc \
-                else f"exit {rc}: {text.strip()[-400:]}"
-            print(f"FAILED source_window {e['id']} ({e['url']}): {why}", file=sys.stderr)
+                else "; ".join(view) if view and not rc else f"exit {rc}: {text.strip()[-400:]}"
+            print(f"FAILED source_window {e['id']} ({what}): {why}", file=sys.stderr)
             bad += 1; continue
         print(f"source_window: {e['id']} recorded ({e['dur']:.1f} s, {len(e['marks'])} marks)")
     return 1 if bad else 0

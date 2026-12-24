@@ -108,12 +108,20 @@
    }
   },
   {
-   "id": "long.behind",
+   "id": "long.no_behind",
    "fmt": "long",
-   "metric": "behind_cards",
-   "op": ">=",
-   "value": 2,
-   "why": "Kamil 4.11: 'nie ma napisów za plecami' (behind.py, ADR-0005)"
+   "metric": "no_behind",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-14 'wywalmy calkowicie te logike z tymi napisami za glowa': no off switch",
+   "why": "Kamil 2026-12-14 'wywalmy calkowicie te logike z tymi napisami za glowa bo jest mega rozleciana, nie uzywajmy tych napisow nad glowa' (replaces long.behind, long.behind_readable, long.behind_spread)"
+  },
+  {
+   "id": "long.maxim_quotes",
+   "fmt": "long",
+   "metric": "maxim_quotes",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-14 'mozna odnowic te bramke bo to bylo dobrze zrobione a zniklo': no off switch",
+   "why": "Kamil 2026-12-14 'tylko sensowne mocne wnioski zlote mysli itp pisz pode mna w formie cytatu jak kiedys': >= 2 of his strongest lines typed at the bottom as he says them, >= 90 s apart"
   },
   {
    "id": "long.behind_readable",
@@ -122,7 +130,7 @@
    "metric": "behind_cover_max",
    "op": "<=",
    "value": 0.15,
-   "why": "Kamil 5.11: 'WYZNANIE' behind the head could not be read; the speaker may hide at most 15 % of a card behind him"
+   "why": "Kamil 5.11: 'WYZNANIE' behind the head could not be read; the speaker may hide at most 15 % of a card behind him (a drawing behind him only, Kamil 2026-12-14: no text there, long.no_behind)"
   },
   {
    "id": "long.screen_switches",
@@ -395,7 +403,7 @@
    "fmt": "long",
    "metric": "scene_hold",
    "op": "true",
-   "why": "Kamil 2026-11-15 note 45: 'za szybko rzeczy znikają co są rysowane': every drawn piece stays >= 3 s"
+   "why": "Kamil 2026-11-15 note 45: 'za szybko rzeczy znikają co są rysowane': every drawn piece stays >= 3 s; Kamil 2026-12-14 'jak juz narysujesz wszystko na danym ekranie i to znika ... czasami znika za szybko': the finished screen stays >= 2.5 s after its last drawing move, acts included (film_check.scene_last_in)"
   },
   {
    "id": "long.scene_detail",
@@ -652,7 +660,7 @@
    "args": {
     "tail_max": 0.6
    },
-   "why": "Top shorts end 0.23 s after the last word with no end board (style/REF-shorts-top.md T8, 30/30): the viewer swipes away on a board, a clean end loops. Round 2 S5: plan \"end_hold\" 1.0-1.6 s is allowed only when the tail holds a scene or maxim (never a CTA)"
+   "why": "Top shorts end 0.23 s after the last word with no end board (style/REF-shorts-top.md T8, 30/30): the viewer swipes away on a board, a clean end loops. Round 2 S5: plan \"end_hold\" 1.0-1.6 s is allowed only when the tail holds a scene or maxim (never a CTA). With plan \"end_card\" (Kamil's words): one end card as its own dark screen after the last word, tail 1.5-3 s, no over_face, no paper (Kamil 2026-12-13, NOTES_LOG 185, as the published 02/03)"
   },
   {
    "id": "short.hook_echo",
@@ -713,11 +721,12 @@
    "why": "Ref lesson R38 (120-short catalogue): >= 5 distinct screen types a short, one type <= 43 % of the card time (phase A 2026-12-05)"
   },
   {
-   "id": "short.sfx_sparse",
+   "id": "short.sfx_nature",
    "fmt": "short",
-   "metric": "sfx_sparse",
+   "metric": "sfx_nature",
    "op": "true",
-   "why": "Ref lesson R56 (133 refs: SFX per 10 s p50 0, 0 risers) + Kamil 2026-12-05 'muzyka rozprasza': the short's sound effects in the refs' sparse grammar (make_beds sfx_density sparse) (phase A 2026-12-05)"
+   "no_skip": "Kamil 2026-12-13 'nie przypilnowales FX - umocnij to': no off switch",
+   "why": "Kamil 2026-12-13 S1 koszt AI (NOTES_LOG 184) 'nie ma efektow dzwiekowych ... unikatowe dla elementow wdl ich natury': full sound, not R56's sparse grammar; every act of a drawing sounds by its nature, no silent scene"
   },
   {
    "id": "short.scene_variety",
@@ -1061,20 +1070,20 @@
    "no_skip": "write the thoughts (words -> shape -> idea -> pieces) in the plan's scene_map; a whole-film skip would undo the gate"
   },
   {
-   "id": "long.behind_spread",
-   "fmt": "long",
-   "metric": "behind_spread",
-   "op": "true",
-   "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
-   "why": "Kamil 2026-12-06 'bramka przestala pilnowac tych napisow za glowa tylko jeden sie pojawia': one behind card per 3 min, no 5 min without one"
-  },
-  {
    "id": "long.zoom_pulse",
    "fmt": "long",
    "metric": "zoom_pulse",
    "op": "true",
    "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
    "why": "Kamil 2026-12-06 'tez bylo pulsowanie ekranu': no dip-and-punch of the camera inside a shot (build_edl pushes in instead)"
+  },
+  {
+   "id": "long.zoom_breath",
+   "fmt": "long",
+   "metric": "zoom_breath",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-14 'to jest osobna bramka ktora miala byc zbudowana i pilnowana': no off switch",
+   "why": "Kamil 2026-12-14 'lekkiego pulsowania ekranu 0%-5%-7% w te i spowrotem ... malo zauwazalnego okiem ale bardziej wciaga nagranie': the picture of him eases between zoom levels on >= 60 % of the pieces of 3 s or more (build_edl BREATH)"
   },
   {
    "id": "short.zoom_pulse",
@@ -1115,6 +1124,22 @@
    "op": "true",
    "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
    "why": "Kamil 2026-12-06 'czy realnie sie generuje unikatowa muzyka z silnikiem ktory mamy na longach?': the long's bed from ACE-Step like the shorts, not the synth fallback"
+  },
+  {
+   "id": "short.music_engine",
+   "fmt": "short",
+   "metric": "music_engine_ace",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-13 'muzyka musi byc zdecydowanie robiona czyms mocnym': no off switch",
+   "why": "Kamil 2026-12-13 S1 koszt AI: 'styl muzyki tez mega slaby ... jak to robia profesjonalnie ludzie': the bed comes from a style card (music/brief.py, style_cards.json), a caption that asks for a drone or names < 2 instruments stops the short"
+  },
+  {
+   "id": "short.sfx_variety",
+   "fmt": "short",
+   "metric": "sfx_variety",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-13 'umocnij to': no off switch",
+   "why": "Kamil 2026-12-06 (NOTES_LOG 166, long only until 2026-12-13) and 2026-12-13 (NOTES_LOG 184) on the shorts: some sounds uniform, but each by its element's nature: >= 4 sounds, none over 50 %"
   },
   {
    "id": "long.sfx_variety",

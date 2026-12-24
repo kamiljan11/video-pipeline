@@ -16,7 +16,7 @@ import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
 import { esc, icon, prose } from './html_lib.mjs';
 import os from 'os'; import { behindTimeoutMs, browsersFor, cardSeconds, diskCheck, diskWithRoom, freshCard, movArgs, movKey, pageCount, shot } from './pace_lib.mjs';
-import { chapHtml, checkCard, listHtml, lowerHtml, noteHtml, paperLook, usesCardsLib } from './cards_lib.mjs';
+import { channelCtaHtml, chapHtml, checkCard, listHtml, lowerHtml, noteHtml, paperLook, usesCardsLib } from './cards_lib.mjs';
 const [specFile, outDir, mode, ...only] = process.argv.slice(2);
 const STILLS = mode === '--stills';
 // a scene's "extends" (S11) is resolved on the whole file, before the stills filter: the scene it goes on from may not be drawn
@@ -65,6 +65,11 @@ const cardHtml = sp => {
   if (sp.type === 'end') return `<div class="endc${sp.over_face ? ' over' : ''}"><div class="t">${prose(sp.text)}</div><div class="bar"></div><div class="s">${prose(sp.sub)}</div>${endBrand(sp)}</div>`;
   // the icon says the action: a bell only on a subscribe card (Kamil 2026-11-15 note 52: a bell on "Higher Mind za darmo ·
   // link w opisie" made no sense), a link icon on a card that sends to a link; spec "icon" (a lucide name) overrides
+  if (sp.type === 'cta' && sp.channel) {  // the subscribe card as the channel row: avatar, name, button pressed, bell (cards_lib)
+    const f = sp.channel.avatar ? path.resolve(path.dirname(specFile), sp.channel.avatar) : null;  // relative to the specs file, as an end card's logo
+    if (f && !fs.existsSync(f)) throw new Error(`${sp.id}: channel.avatar ${sp.channel.avatar} not found`);
+    return channelCtaHtml(sp, f ? pathToFileURL(f).href : null);
+  }
   if (sp.type === 'cta') {
     const sub = /subskryb|subscribe/i.test(String(sp.text)), ic = sp.icon ?? (sub ? 'bell' : 'external-link');
     return `<div class="cta"><div class="btn${ic === 'bell' ? ' bell' : ''}">${icon(ic)}${prose(sp.text)}</div><div class="s">${prose(sp.sub)}</div></div>`;

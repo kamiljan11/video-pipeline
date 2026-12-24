@@ -64,12 +64,12 @@ def drawn_scene(k: int) -> dict:
              {"k": "chip", "id": "n", "x": nx, "y": ny, "text": f"etap numer {k}", "at": 6.3})
     return {"id": f"s{k}", "type": "scene", "dur": 12, "els": [
         {"k": "prop", "id": "p1", "x": 1010 if m else 140, "y": 260, "w": 780 if m else 900, "src": f"ph:{ic[0]}", "at": 0.0,
-         "acts": [{"do": "strike", "at": 1.0}, {"do": "strike", "at": 10.2}]},
+         "acts": [{"do": "strike", "at": 1.0}, {"do": "strike", "at": 9.0, "sfx": "metal"}]},  # the act names its own sound (sfx_variety 2026-12-14: no family > 30 %)
         {"k": "big", "id": "b", "x": 140, "y": 60, "t": f"Hasło {k}", "at": 0.0, "set": [[3.0, f"Hasło {k}: tak"]]},
         {"k": "prop", "id": "p2", "x": 140 if m else 1100, "y": 260, "w": 360, "src": f"ph:{ic[1]}", "at": 0.0, "acts": [{"do": "roll", "at": 5.0}]},
         third,
         {"k": "prop", "id": "p3", "x": (140 if m else 1100) + 60 * (k % 6), "y": 760 if m else 700, "w": 240, "src": f"ph:{ic[2]}", "at": 8.3,
-         "acts": [{"do": "strike", "at": 9.0}]}]}
+         "acts": [{"do": "strike", "at": 9.0, "sfx": "wood"}]}]}
 
 
 def scene_thoughts(sp: dict, word: int) -> list[dict]:
@@ -166,7 +166,8 @@ class FilmCheckTest(unittest.TestCase):
         self.ledger = self.d / "ledger.json"
 
     def project(self, overlays, specs, segments=None, **plan):
-        segs = segments or [{"src": "A", "in": 0.0, "out": 600.0, "zoom": 1.0}]
+        # a complete long breathes (long.zoom_breath, Kamil 2026-12-14): the fixture piece eases 1.0 -> 1.05 over its length
+        segs = segments or [{"src": "A", "in": 0.0, "out": 600.0, "zoom": {"a": 1.0, "b": 1.05, "t0": 0.0, "t1": 600.0}}]
         (self.d / "edl_long.json").write_text(json.dumps({"segments": segs, "overlays": overlays, "gfx_lead": -0.12}))  # build_edl copies plan gfx_lead
         (self.d / "specs.json").write_text(json.dumps(specs))
         # long.capabilities cannot be skipped (no_skip): the fixture skips each required feature by name, as a plan must
@@ -226,14 +227,17 @@ class FilmCheckTest(unittest.TestCase):
         for k, at in enumerate(t for t in range(34, 600, 10) if (t - 14) % 50 > 13):  # beside him ~40 %, kw and floats (long.screen_types)
             kind = {"type": "kw", "title": f"{k + 2} kroki", "look": "paper"} if k % 2 else {"type": "float", "text": f"krok {k + 2}"}
             ovs.append({"id": f"k{k}", "at": at, "dur": 7.5}); specs.append({"id": f"k{k}", **kind})
-        for k, at in enumerate((2, 165, 305, 455)):  # spread over the film (long.effect_spread, long.behind_spread)
-            ovs.append({"id": f"b{k}", "at": at, "dur": 2.5}); specs.append({"id": f"b{k}", "type": "float", "behind": {"edl": "edl_long.json"}})
+        for k, at in enumerate((126.5, 276.5, 426.5)):  # his strongest lines typed at the bottom, alone on his face (long.maxim_quotes)
+            ovs.append({"id": f"q{k}", "at": at, "dur": 4}); specs.append({"id": f"q{k}", "type": "maxim", "text": "w1 w2 w3", "at": [0, 0.4, 0.8]})
         for k, at in enumerate((150, 350, 550)):
             ovs.append({"id": f"m{k}", "at": at, "dur": 3}); specs.append({"id": f"m{k}", "type": "sticker", "meme": "drake"})  # beside him, not a screen
         ovs.append({"id": "low", "at": 6, "dur": 4}); specs.append({"id": "low", "type": "lower", "text": "Kamil Jan", "sub": BRAND, "look": "paper"})
-        ovs.append({"id": "sub", "at": 300, "dur": 5}); specs.append({"id": "sub", "type": "cta", "text": "Subskrybuj", "sub": "po więcej", "look": "paper"})  # note 53
+        ovs.append({"id": "sub", "at": 300, "dur": 5}); specs.append({"id": "sub", "type": "cta", "text": "Subskrybuj", "sub": "po więcej", "look": "paper", "channel": {"name": "Kamil Jan"}})  # note 53
         ovs.append({"id": "end", "at": 590, "dur": 8}); specs.append({"id": "end", "type": "end", "look": "paper"})
-        segs = [{"src": "A", "in": i * 3.0, "out": i * 3.0 + 3.0, "zoom": {"a": 1.0, "b": 1.2, "t0": 0.5, "t1": 0.8}} for i in range(200)]
+        # every third piece punches, the rest breathe (long.zoom_breath, Kamil 2026-12-14: 1.0 -> 1.05 over the 3 s piece)
+        segs = [{"src": "A", "in": i * 3.0, "out": i * 3.0 + 3.0,
+                 "zoom": {"a": 1.0, "b": 1.2, "t0": 0.5, "t1": 0.8} if i % 3 == 0 else {"a": 1.0, "b": 1.05, "t0": 0.0, "t1": 3.0}}
+                for i in range(200)]
         return ovs, specs, segs
 
     def test_film_two_gaps_are_named(self):
@@ -244,7 +248,7 @@ class FilmCheckTest(unittest.TestCase):
         self.project(ovs, specs, sfx_style="v2")
         r, rep = self.run_check("long")
         self.assertEqual(r.returncode, 1, r.stderr)
-        for item in ("long.chapters", "long.explainers", "long.behind", "long.punch", "long.music_palette", "long.lower", "long.max_gap"):
+        for item in ("long.chapters", "long.explainers", "long.maxim_quotes", "long.punch", "long.music_palette", "long.lower", "long.max_gap"):
             self.assertEqual(rep[item]["status"], "FAIL", item)
         self.assertIn("Szlaban", rep["long.chapters"]["detail"])  # the part whose chapter card is missing at its start
 
@@ -262,6 +266,9 @@ class FilmCheckTest(unittest.TestCase):
         items = {x["id"]: x for x in json.loads((ROOT / "style/checklist.json").read_text())["items"]}
         venv = self.d / "ace" / ".venv" / "bin"; venv.mkdir(parents=True); (venv / "python").write_text("")
         ace = mock.patch.object(ace_bed, "ACE_HOME", self.d / "ace"); ace.start(); self.addCleanup(ace.stop)  # not this laptop's venv
+        # not this laptop's music ledger either: the real koszt AI long used the lofi_focus card, so "same ACE caption as the
+        # last film" failed this test on the machine that rendered it (2026-12-14)
+        led = mock.patch.object(film_check, "LEDGER", self.d / "music_ledger.json"); led.start(); self.addCleanup(led.stop)
         ovs, specs, segs = self.full_long()
         web = {"id": "w0", "type": "web", "url": "https://github.com/x/y"}
         ok_ovs, ok_specs = [*ovs, {"id": "w0", "at": 99.0, "dur": 3}], [*specs, web]
@@ -275,12 +282,16 @@ class FilmCheckTest(unittest.TestCase):
             self.assertNotEqual(item.get("level"), "warn", name)  # hard: no warn level on any of them
             return film_check.judge(film_check.Film(self.d, "long"), item)
 
-        for name in ("behind_spread", "tail_live", "music_engine", "zoom_pulse", "layout_balance", "sfx_variety", "named_screens", "card_look",
-                     "open_on_face"):
+        for name in ("no_behind", "maxim_quotes", "tail_live", "music_engine", "zoom_pulse", "layout_balance", "sfx_variety", "named_screens", "card_look",
+                     "open_on_face", "zoom_breath"):
             st, why = gate(name)
             self.assertEqual(st, "OK", f"{name}: {why}")
         bad = {
-            "behind_spread": {"o": [o for o in ok_ovs if not o["id"].startswith("b")]},
+            "no_behind": {"o": [*ok_ovs, {"id": "b0", "at": 170, "dur": 2.5}],  # Kamil 2026-12-14: no text behind his head
+                          "sp": [*ok_specs, {"id": "b0", "type": "float", "behind": {"edl": "edl_long.json"}}]},
+            "maxim_quotes": {"o": [o for o in ok_ovs if not o["id"].startswith("q")]},
+            # Kamil 2026-12-14: a quote under him while a drawn card is up = chaos
+            "maxim_quotes ": {"o": [{**o, "at": 14.0} if o["id"] == "q0" else o for o in ok_ovs]},
             "tail_live": {"edl": {"tail": 2.0}},
             "music_engine": {"music_engine": {"name": "synth"}},
             "zoom_pulse": {"sg": [{**segs[0], "zoom": {"a": 1.0, "b": 1.2, "t0": 0, "t1": 1,
@@ -291,15 +302,20 @@ class FilmCheckTest(unittest.TestCase):
             "named_screens": {"o": ovs, "sp": specs},
             "card_look": {"sp": [{k: v for k, v in x.items() if k != "look"} if x["id"] == "end" else x for x in ok_specs]},  # Kamil 2026-12-06 old style
             "open_on_face": {"o": [{"id": "w0", "at": 0.5, "dur": 3}, *ok_ovs]},  # Kamil 2026-12-06: a screen in the first seconds
+            "zoom_breath": {"sg": [{**x, "zoom": 1.0} for x in segs]},  # Kamil 2026-12-14: a still long, no breathing
         }
         for name, mut in bad.items():
-            st, why = gate(name, **mut)
+            st, why = gate(name.strip(), **mut)
             self.assertEqual(st, "FAIL", f"{name}: {why}")
-        # pg-review r3 data-1: the skip of the other item "long.behind" does not waive this no_skip gate
-        st, why = gate("behind_spread", o=[o for o in ok_ovs if not o["id"].startswith("b")], skip={"long.behind": "no wall behind him in this recording"})
+        # pg-review r3 data-1: a skip of another item does not waive this no_skip gate
+        st, why = gate("maxim_quotes", o=[o for o in ok_ovs if not o["id"].startswith("q")], skip={"long.behind_readable": "no wall behind him in this recording"})
         self.assertEqual(st, "FAIL", why)
         st, why = gate("music_engine", music_engine={**COMPLETE_LONG["music_engine"], "bpm": 300})
         self.assertEqual(st, "FAIL", why)
+        # S1 2026-12-13: a plan with only "card" failed music_palette_new ("caption ... got None"): the card writes it
+        card = {"name": "ace", "card": "lofi_focus", "seed": 3}
+        st, why = gate("music_palette", music_engine=card, music_palette={"name": "lofi", "key": 2})
+        self.assertEqual(st, "OK", why)
         ace.stop(); none = mock.patch.object(ace_bed, "ACE_HOME", self.d / "no-ace"); none.start(); self.addCleanup(none.stop)
         st, why = gate("music_engine")
         self.assertEqual(st, "FAIL", why); self.assertIn("venv", why)
@@ -482,8 +498,14 @@ class FilmCheckTest(unittest.TestCase):
             _, rep = self.run_check("long")
             self.assertEqual(rep["long.gfx_lead"]["status"], want, lead)
 
+    def with_behind(self, ovs, specs):  # cards behind his head, for the phase "behind" checks (a long keeps none since 2026-12-14)
+        for k, at in enumerate((2, 165, 305, 455)):
+            ovs.append({"id": f"b{k}", "at": at, "dur": 2.5}); specs.append({"id": f"b{k}", "type": "float", "behind": {"edl": "edl_long.json"}})
+        return ovs, specs
+
     def test_text_behind_the_head_must_stay_readable(self):
         ovs, specs, segs = self.full_long()
+        ovs, specs = self.with_behind(ovs, specs)
         self.project(ovs, specs, segs, music_palette={"name": "lofi", "key": 0})
         _, rep = self.run_check("long")
         self.assertNotIn("long.behind_readable", rep)  # phase "behind": not in the check before the render
@@ -498,7 +520,7 @@ class FilmCheckTest(unittest.TestCase):
         self.assertEqual(rep["long.behind_readable"]["status"], "FAIL")
         self.assertIn("b1 31%", rep["long.behind_readable"]["detail"])
         (self.d / "gfx" / "b1.cover.json").write_text(json.dumps({"covered": 0.12}))
-        for k in (2, 3):  # the other cards of the spread (long.behind_spread) are measured too
+        for k in (2, 3):  # the other cards behind him are measured too
             (self.d / "gfx" / f"b{k}.cover.json").write_text(json.dumps({"covered": 0.05}))
         r, rep = self.run_check("long", "--phase", "behind")
         self.assertEqual(rep["long.behind_readable"]["status"], "OK")
@@ -511,6 +533,7 @@ class FilmCheckTest(unittest.TestCase):
 
     def test_a_drawing_behind_the_head_is_not_held_to_the_text_limit(self):  # Kamil 5.11: "narysuj szlaban" za mną
         ovs, specs, segs = self.full_long()
+        ovs, specs = self.with_behind(ovs, specs)
         b = next(sp for sp in specs if "behind" in sp)
         specs.append({**b, "id": "d1", "behind": {**b["behind"], "drawing": True}})
         ovs.append({**next(o for o in ovs if o["id"] == b["id"]), "id": "d1"})
@@ -633,18 +656,18 @@ class FilmCheckTest(unittest.TestCase):
 
     def test_skip_needs_a_reason(self):
         ovs, specs, segs = self.full_long()
-        ovs = [o for o in ovs if not o["id"].startswith("b")]
+        ovs = [o for o in ovs if o["id"] != "low" and not o["id"].startswith("q")]
         self.project(ovs, specs, segs, sfx_style="v2", music_palette={"name": "lofi", "key": 2},
-                     music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]], skip={"long.behind": "ok"})
+                     music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]], skip={"long.lower": "ok"})
         r, rep = self.run_check("long")
-        self.assertEqual(rep["long.behind"]["status"], "FAIL")  # "ok" is not a reason
+        self.assertEqual(rep["long.lower"]["status"], "FAIL")  # "ok" is not a reason
         self.project(ovs, specs, segs, sfx_style="v2", music_palette={"name": "lofi", "key": 2},
-                     music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]], skip={"long.behind": "plain wall, nothing to hide text behind"})
+                     music_moods=[[0, "story"], [200, "tension"], [400, "upbeat"]], skip={"long.lower": "a guest film, his name is said in the intro"})
         r, rep = self.run_check("long")
-        self.assertEqual(rep["long.behind"]["status"], "SKIP")
-        # long.behind_spread has no off switch (Kamil 2026-12-06, pg-review r3 data-1): the long without texts behind him fails there alone
+        self.assertEqual(rep["long.lower"]["status"], "SKIP")
+        # long.maxim_quotes has no off switch (Kamil 2026-12-14): the long without quotes at the bottom fails there alone
         self.assertEqual(r.returncode, 1)
-        self.assertEqual([k for k, v in rep.items() if v["status"] == "FAIL"], ["long.behind_spread"])
+        self.assertEqual([k for k, v in rep.items() if v["status"] == "FAIL"], ["long.maxim_quotes"])
 
     def test_same_music_as_the_last_film_is_refused(self):
         ovs, specs, segs = self.full_long()

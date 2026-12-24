@@ -214,3 +214,17 @@ test('no pulse and no whole-picture hop / shake / spin (Kamil 2026-12-06 "pulsow
   assert.deepEqual(lazyMotion(sp([{ k: 'prop', id: 'p', acts: [{ do: 'enter', at: 0 }, { do: 'tip', at: 1 }, { do: 'move', at: 2 }] },
     { k: 'big', id: 'b', set: [[2, 'x']], pulse_at: [] }])), []);
 });
+
+test('a part that waits seen in the air and then falls is named (Kamil 2026-12-14, 13:07 of the koszt AI long: the binders)', async () => {
+  const { checkActs, hangs } = await import('../prop_acts.mjs');
+  const b2 = off => ({ part: 'b2', origin: '330px 470px', poses: { off, on: 'translateY(0px) scale(1)' }, acts: { thud: ['off', 'on', 0.35] } });
+  const run = (off, at) => checkActs([{ do: 'enter', from: 'right', at: 0.24 }, { do: 'thud', at }], 'segregatory', 15.1, [b2(off)]).join('');
+  assert.match(run('translateY(-160px) scale(0.9)', 10.02), /its b2 waits 9\.\d+ s in pose "off", seen, 160 px up in the air with nothing under it, then falls on "thud"/);
+  assert.equal(run('translateY(-160px) scale(0)', 10.02), '');  // not there yet
+  assert.equal(run('translateY(-160px) scale(0.9)', 1.0), '');  // let go as the drawing comes in: a throw
+  assert.deepEqual(hangs(b2('translateY(-30px)')), []);  // a small settle is no fall
+  const lifted = { ...b2('translateY(-160px)'), poses: { rest: 'translateY(0px)', off: 'translateY(-160px)', on: 'translateY(0px)' }, acts: { lift: ['rest', 'off', 0.4], thud: ['off', 'on', 0.35] } };
+  assert.deepEqual(hangs(lifted), []);  // an act carried it up
+  const note = { part: 'note', origin: '210px 66px', poses: { pinned: 'rotate(0deg)', fallen: 'translate(40px,150px) rotate(28deg) scale(0)' }, acts: { fall: ['pinned', 'fallen', 0.7] } };
+  assert.deepEqual(hangs(note), []);  // drawn pinned: the drawing holds it
+});

@@ -1,0 +1,302 @@
+{
+ "_doc": "Channel music palette (music/brief.py). A film names one card, a long may name several (\"card\": [ids]: one style per part of the bed, level-matched and crossfaded). Only cards Kamil heard and accepted are playable (\"verdict\": accepted | reserve | unheard | rejected; an unheard or rejected card stops the film). An accepted card keeps the caption he heard (\"caption\"). New cards: generate an A/B (as ~/Dane/music-ab-2026-12-13 and Montaz/music-ab-2026-12-14-long), Kamil's verdict goes here. BPM follows the speech rate (plan music_wpm).",
+ "engine_default": {
+  "_why": "Kamil 2026-12-13 A/B: #11 X2 (lo-fi hip hop, XL-sft 4B + LM 1.7B, GPU, 32 steps) = calkiem spoko; turbo/CPU beds were weak",
+  "tier": "xl-sft",
+  "lm": "acestep-5Hz-lm-1.7B",
+  "device": "gpu",
+  "steps": 32
+ },
+ "cards": [
+  {
+   "id": "tech_hiphop",
+   "genre": "modern tech hip hop",
+   "era": "2020s",
+   "instruments": [
+    "crisp boom bap drums",
+    "glassy synth plucks",
+    "warm clean bass"
+   ],
+   "texture": "steady head-nod groove",
+   "production": "clear modern mix",
+   "mood": "AI and technology feel",
+   "bpm": [
+    90,
+    98
+   ],
+   "keys": [
+    "A minor",
+    "E minor",
+    "D minor"
+   ],
+   "fits": "AI and tech explainers, costs, tools, the channel's default",
+   "caption": "modern tech hip hop instrumental beat, crisp boom bap drums with tight snare and light punchy kick, glassy synth plucks and a soft digital arpeggio, warm clean bass, AI and technology feel, steady head-nod groove, clear modern mix, instrumental, no vocals, no lead melody, no pads, no choir, no organ, clean ending",
+   "structure": "[Intro - plucks and hi-hats] [Verse - full beat] [Verse - steady groove] [Outro - clean ending]",
+   "verdict": "accepted",
+   "verdict_why": "Kamil 2026-12-14 A/B T1: \"muzyka fajna\""
+  },
+  {
+   "id": "lofi_bright",
+   "genre": "jazzy lo-fi hip hop",
+   "era": "late 2010s",
+   "instruments": [
+    "warm Rhodes electric piano",
+    "brushed boom bap drums",
+    "mellow light bass"
+   ],
+   "texture": "soft vinyl crackle, steady groove",
+   "production": "warm but clear mix, open highs",
+   "mood": "relaxed but focused",
+   "bpm": [
+    84,
+    92
+   ],
+   "keys": [
+    "C major",
+    "A minor",
+    "F major"
+   ],
+   "fits": "reflective takes, lessons, opinion, calm explainers",
+   "caption": "jazzy lo-fi hip hop beat, warm Rhodes electric piano seventh chords, crisp brushed boom bap drums with light snare, soft vinyl crackle, mellow bass kept light, relaxed but focused, warm but clear mix with open highs, no booming kick, instrumental, no vocals, no lead melody, no pads, no choir, steady groove, clean ending",
+   "structure": "[Intro - Rhodes only] [Verse - drums enter] [Verse - steady groove] [Outro - clean ending]",
+   "verdict": "accepted",
+   "verdict_why": "Kamil 2026-12-14 A/B T2: \"tez fajna\""
+  },
+  {
+   "id": "tech_pulse",
+   "genre": "modern tech electronic",
+   "era": "2020s",
+   "instruments": [
+    "bright plucked synth arpeggio",
+    "tight soft electronic drums",
+    "warm round bass"
+   ],
+   "texture": "light sidechain pumping",
+   "production": "polished modern wide mix",
+   "mood": "curious, forward-moving",
+   "bpm": [
+    108,
+    116
+   ],
+   "keys": [
+    "A minor",
+    "E minor",
+    "D minor"
+   ],
+   "fits": "tools, how-to, product news, fast talkers",
+   "caption": "modern tech electronic background, bright plucked synth arpeggio, tight soft electronic drums with crisp hi-hats, warm round bass, light sidechain pumping, curious and forward-moving, polished modern wide mix, no heavy sub bass, instrumental, no vocals, no lead melody, no pads, no choir, steady groove, clean ending",
+   "structure": "[Intro - arpeggio only] [Verse - drums enter] [Verse - steady groove] [Outro - clean ending]",
+   "verdict": "accepted",
+   "verdict_why": "Kamil 2026-12-14 A/B T5: \"ciekawe fajne takie technologiczne\""
+  },
+  {
+   "id": "piano_beat",
+   "genre": "rhythmic piano hip hop",
+   "era": "2020s",
+   "instruments": [
+    "felt piano chords in a syncopated pattern",
+    "tight hip hop drums",
+    "light round bass"
+   ],
+   "texture": "piano locked to the drums",
+   "production": "clean intimate mix",
+   "mood": "focused, modern",
+   "bpm": [
+    92,
+    100
+   ],
+   "keys": [
+    "D minor",
+    "A minor",
+    "G minor"
+   ],
+   "fits": "definitions, step-by-step, careful explanations, personal stories",
+   "caption": "rhythmic piano hip hop beat, felt piano chords in a syncopated repeating pattern locked to the drums, tight hip hop drums with crisp hi-hats, light round bass, focused and modern, clean intimate mix, instrumental, no vocals, no lead melody, no strings, no pads, steady groove, clean ending",
+   "structure": "[Intro - piano pattern] [Verse - drums enter] [Verse - steady groove] [Outro - clean ending]",
+   "verdict": "accepted",
+   "verdict_why": "Kamil 2026-12-14 A/B T4: \"piano beat tez okej\""
+  },
+  {
+   "id": "jazz_hop",
+   "genre": "light jazz hip hop",
+   "era": "2010s",
+   "instruments": [
+    "soft upright bass",
+    "brushed snare and soft kick",
+    "Rhodes and piano jazz chords"
+   ],
+   "texture": "relaxed swing",
+   "production": "clean dry mix",
+   "mood": "subtle, tasteful",
+   "bpm": [
+    88,
+    96
+   ],
+   "keys": [
+    "F major",
+    "D minor",
+    "Bb major"
+   ],
+   "fits": "a change of colour inside a long film",
+   "caption": "light jazz hip hop instrumental, soft upright bass, brushed snare and soft kick in a relaxed swing, Rhodes and piano jazz chords played sparingly, subtle and tasteful, clean dry mix, instrumental, no vocals, no horns, no saxophone, no solos, no lead melody, steady groove, clean ending",
+   "structure": "[Intro - bass and brushes] [Verse - chords join] [Verse - steady swing groove] [Outro - clean ending]",
+   "verdict": "reserve",
+   "verdict_why": "Kamil 2026-12-14 A/B T3: \"troche chaotyczny ale w miare ok\": only as a reserve, never first"
+  },
+  {
+   "id": "lofi_focus",
+   "genre": "lo-fi hip hop",
+   "era": "late 2010s",
+   "instruments": [
+    "warm Rhodes electric piano chords",
+    "dusty boom bap drums",
+    "round mellow bass"
+   ],
+   "texture": "soft vinyl texture, relaxed swing",
+   "production": "warm tape-saturated mix, rolled-off highs",
+   "mood": "calm, thoughtful, friendly",
+   "bpm": [
+    80,
+    92
+   ],
+   "keys": [
+    "A minor",
+    "E minor",
+    "C major"
+   ],
+   "fits": "reflective takes, lessons, opinion, calm explainers",
+   "verdict": "accepted",
+   "verdict_why": "Kamil 2026-12-13 A/B #11 X2: \"calkiem spoko\""
+  },
+  {
+   "id": "perc_minimal",
+   "genre": "minimal percussive tech",
+   "era": "2020s",
+   "instruments": [
+    "tight electronic percussion",
+    "muted synth stabs",
+    "light clean bass"
+   ],
+   "texture": "rhythm-led",
+   "production": "dry clean mix",
+   "mood": "focused",
+   "bpm": [
+    100,
+    108
+   ],
+   "keys": [
+    "E minor"
+   ],
+   "fits": "not used",
+   "caption": "minimal percussive tech beat, rhythm-led groove of tight electronic percussion, rimshots, shakers and soft claps, short muted synth stabs on the offbeat, light clean bass, focused and modern, dry clean mix, instrumental, no vocals, no lead melody, no pads, no ambient drones, steady groove, clean ending",
+   "structure": "[Intro - percussion only] [Verse - stabs and bass join] [Verse - steady groove] [Outro - clean ending]",
+   "verdict": "rejected",
+   "verdict_why": "Kamil 2026-12-14 A/B T6: \"troche korpo a ja nie lubie korpo\""
+  },
+  {
+   "id": "doc_tension",
+   "genre": "modern documentary underscore",
+   "era": "2020s",
+   "instruments": [
+    "pizzicato strings",
+    "staccato synth bass",
+    "ticking percussion",
+    "soft piano notes"
+   ],
+   "texture": "tight and restrained, building tension that resolves",
+   "production": "cinematic but dry mix, no big swells",
+   "mood": "investigative, serious, then confident",
+   "bpm": [
+    96,
+    108
+   ],
+   "keys": [
+    "E minor",
+    "D minor",
+    "C minor"
+   ],
+   "fits": "true stories, cases, mistakes and their cost, who pays, verdicts",
+   "verdict": "unheard",
+   "verdict_why": "documentary underscore leans on strings and pads (never-list)"
+  },
+  {
+   "id": "corporate_lift",
+   "genre": "bright corporate pop",
+   "era": "2020s",
+   "instruments": [
+    "muted electric guitar",
+    "bright piano",
+    "claps and light drums",
+    "electric bass"
+   ],
+   "texture": "light and positive",
+   "production": "clean radio-ready mix",
+   "mood": "optimistic, confident, motivating",
+   "bpm": [
+    112,
+    122
+   ],
+   "keys": [
+    "C major",
+    "G major",
+    "D major"
+   ],
+   "fits": "results, wins, growth, case studies with a happy end, calls to action",
+   "verdict": "rejected",
+   "verdict_why": "corporate pop: Kamil 2026-12-14 \"korpo muzyczek prosze nie rob\""
+  },
+  {
+   "id": "calm_minimal",
+   "genre": "minimal modern piano and electronic",
+   "era": "2020s",
+   "instruments": [
+    "soft felt piano",
+    "gentle synth bass",
+    "light shaker and rim percussion"
+   ],
+   "texture": "spacious, sparse, steady pulse",
+   "production": "intimate clean mix, soft transients",
+   "mood": "calm, clear, trustworthy",
+   "bpm": [
+    88,
+    100
+   ],
+   "keys": [
+    "C major",
+    "A minor",
+    "F major"
+   ],
+   "fits": "definitions, step-by-step, slow careful explanations, sensitive topics",
+   "verdict": "unheard",
+   "verdict_why": "minimal piano and pads lean ambient (never-list)"
+  }
+ ],
+ "never": {
+  "_why": "Kamil 2026-12-14 (NOTES_LOG 191): \"wycie ... jak w kosciele na kobzie ... korpo muzyczek prosze nie rob ... kosmiczne dzwieki i medytacyjne tez raczej nie\"; T6 \"troche korpo\". Allowed: light hip hop / percussive, piano in tempo, light jazz, lo-fi, tech.",
+  "words": [
+   "organ",
+   "choir",
+   "church",
+   "bagpipe",
+   "drone",
+   "wail",
+   "corporate",
+   "uplifting",
+   "ukulele",
+   "ethnic",
+   "world music",
+   "tribal",
+   "cosmic",
+   "space ambient",
+   "ambient",
+   "meditation",
+   "meditative",
+   "new age",
+   "pads",
+   "strings",
+   "orchestral",
+   "cinematic",
+   "epic"
+  ]
+ }
+}

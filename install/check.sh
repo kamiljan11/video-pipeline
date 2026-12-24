@@ -44,6 +44,10 @@ while read -r sum name; do
   f="$VP/models/$name"
   if [ -f "$f" ] && echo "$sum  $f" | sha256sum -c --status -; then ok "models/$name"; else no "models/$name (or wrong sha256)" "bash '$VP/install/fetch_models.sh'"; fi
 done < "$VP/install/models.sha256"
+if [ -x "$VP/.venv/bin/python" ]; then
+  why=$(cd "$VP/music" && "$VP/.venv/bin/python" -c 'import sfx_lib; print(sfx_lib.missing())' 2>&1)
+  if [ -z "$why" ]; then ok "sound library"; else no "the sound library" "$why"; fi
+fi
 [ -n "${PEXELS_API_KEY:-}${Pexels:-}" ] && ok "PEXELS_API_KEY (b-roll)" || opt "PEXELS_API_KEY not set" "b-roll only; a free key from https://www.pexels.com/api/"
 [ -x "$VP/matte/.venv/bin/python" ] && ok "matte/.venv (text behind the speaker)" || opt "matte/.venv not set up" "only for \"behind\" cards: README step 9"
 echo; [ $miss = 0 ] && echo "ready" || echo "not ready: fix the MISSING lines above"

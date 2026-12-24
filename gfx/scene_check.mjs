@@ -594,7 +594,8 @@ export function unwritten(sp) {
 
 // state change in the same element (ref lesson R42, arjay "5 -> 6", a row turns red; morph in 12/12 ref channels): a 9:16
 // scene changes what one of its pieces shows at least once per STATE_EVERY seconds: a "set", a form field set / button
-// press / note, a fan card flip, a flow fail or way back, a prop's own act, a big word's verb, an unveil, a strike, a step
+// press / note, a fan card flip, a flow fail or way back, a prop's own act, a big word's verb, an unveil, a strike, a step,
+// a YouTube page's scroll, typed comment, send and incoming comments
 export const STATE_EVERY = 15;
 export function stateEvents(sp) {
   let n = 0;
@@ -604,6 +605,9 @@ export function stateEvents(sp) {
     n += (e.fields ?? []).reduce((a, f) => a + (Array.isArray(f?.set) ? f.set.length : 0), 0) + (e.button?.press_at !== undefined ? 1 : 0) + (e.note ? 1 : 0);
     n += (e.cards ?? []).filter(c => c?.flip_at !== undefined).length;
     n += (e.acts ?? []).filter(a => cansOf(e.can ?? propName(e.src)).some(c => c.acts?.[a?.do])).length;
+    // a "yt" page changes what it shows by itself: it scrolls down to the comments, the comment is typed, it is sent (the box
+    // empties, the row lands) and each comment of others comes in on its "at" (long koszt AI ch10_komentarze: 17.5 s, counted 0)
+    if (e.k === 'yt') n += [e.scroll_at, e.t !== undefined ? e.type_at : undefined, e.send_at, ...(e.msgs ?? []).map(g => g?.at)].filter(Number.isFinite).length;
   }
   return n;
 }

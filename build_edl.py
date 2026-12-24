@@ -31,6 +31,7 @@ from gfx_types import CORNER, DEFINE, NOTE, SIDE_BOX, SPLIT, SPLIT_FULL, beside,
 # (< 1 = smaller picture on its blurred copy; 0 divides by zero in assemble.py, film 2 review 2026-11-04)
 SAFE_H = {"corner": 1010, "full": 1170, "split_full": 760, None: 930}  # = gfx/scene_lib.mjs sceneSafe (tests/test_accepted.py)
 SCENE_GAP = 40  # px between a drawing's bottom and the caption line
+CHIN_AIR = 60  # px between the chin and a breakout tile's bottom edge (NOTES_LOG 186)
 CAP_HALF, HEAD_UP, CHIN = 50, 300, 250  # px: half a caption line (Montserrat 92, outline 7); the head above / below the face point
 BOX_KEYS = (("caption_y", 0, 1920), ("face_anchor", 0.0, 1.0), ("face_zoom", 0.4, 1.0), ("breakout", 0, 400))  # breakout: assemble.py + breakout.py
 
@@ -73,6 +74,9 @@ if _pads is not None:
     if KEEP_L + KEEP_R >= MINGAP: sys.exit(f"pads: keep_l + keep_r ({KEEP_L:g} + {KEEP_R:g}) must be below mingap ({MINGAP:g})")
 ranges = []
 EF = edges.options(P); ENERGY = None; moved = 0  # plan key "edge_fix" (edges.py): dead air / loud cuts at keep edges
+# on by default when the recording's wav is there (Kamil 2026-12-14: 14:03 "rynek prac-", 16:42 a letter left; 6 of the 11
+# koszt AI shorts had a cut in speech too); "edge_fix": false in the plan turns it off
+if EF is None and "edge_fix" not in P and edges.wav_path(P, {}) is not None: EF = edges.options({"edge_fix": {"dips": True}})
 if EF is not None and EF["dips"]:
     wav = edges.wav_path(P, EF)
     if wav is None: sys.exit("edge_fix.dips: no 16-bit wav of the recording (set edge_fix.wav)")
@@ -96,8 +100,10 @@ for k in P["keeps"]:
         e0, e1 = t0, t1
         t0, t1 = edges.trim_dead_air(t0, t1, SIL, f0, f1)
         if ENERGY is not None:  # a cut in loud speech -> nearest energy dip, never past the neighbouring words
-            if f0: t0 = edges.snap_loud(t0, W[a - 1][1] - 0.06 if a > 0 else 0.0, min(W[a][0] + 0.06, t1 - 0.3), ENERGY, EF)
-            if f1: t1 = edges.snap_loud(t1, max(W[b][1] - 0.06, t0 + 0.3), W[b + 1][0] + 0.06 if b + 1 < len(W) else t1 + EF["win"], ENERGY, EF)
+            # the words' own times may be off by a syllable (16:42: the kept word "started" inside the cut word before
+            # it): the quiet frame may lie up to INTO_WORD inside the kept word; words_check then proves no word was lost
+            if f0: t0 = edges.snap_loud(t0, W[a - 1][1] - 0.06 if a > 0 else 0.0, min(W[a][0] + edges.INTO_WORD, t1 - 0.3), ENERGY, EF)
+            if f1: t1 = edges.snap_loud(t1, max(W[b][1] - edges.INTO_WORD, t0 + 0.3), W[b + 1][0] + 0.06 if b + 1 < len(W) else t1 + EF["win"], ENERGY, EF)
         inside = f0 and bool(ranges) and ranges[-1][2] < a and ranges[-1][1] > t0
         if inside: t0 = ranges[-1][1]  # never play the same sound twice
         if t1 - t0 < 0.05:
@@ -284,6 +290,13 @@ for g in P.get("gfx", []):
         top_ = fb_[1] - (o.get("breakout") or 0)
         fp_ = top_ + float(o.get("face_anchor", SPLIT_FULL["face_anchor"])) * (fb_[1] + fb_[3] - top_)
         seam_ = not o.get("breakout") and cy_ <= fb_[1]  # on or above the box's top edge with no breakout: the seam (v13)
+        # the chin off the tile's bottom edge (Kamil 2026-12-13 S1 koszt AI, NOTES_LOG 186, face_anchor 0.70 = chin ~1912 of a
+        # 1920 tile bottom: "za nisko jest ta broda ... jest miejsce jeszcze w kompozycji"): pull the face up (face_anchor) and
+        # the captions with it (caption_level), not the face down to make room for the captions
+        if o.get("breakout") and fp_ + CHIN > fb_[1] + fb_[3] - CHIN_AIR:
+            sys.exit(f"{g['id']}: the chin sits at the tile's bottom edge (about {fp_ + CHIN:.0f} of {fb_[1] + fb_[3]}, face_anchor "
+                     f"{o.get('face_anchor', SPLIT_FULL['face_anchor'])}): want >= {CHIN_AIR} px above it, a lower face_anchor (and the "
+                     f"plan caption_level above the head)")
         if not seam_ and fp_ - HEAD_UP < cy_ + CAP_HALF and cy_ - CAP_HALF < fp_ + CHIN:
             sys.exit(f"{g['id']}: captions at y {cy_} sit on the speaker's head (about {fp_ - HEAD_UP:.0f}..{fp_ + CHIN:.0f} in face box "
                      f"{fb_}, breakout {o.get('breakout', 0)}): plan caption_level or the card's caption_y above or below it")
@@ -360,10 +373,26 @@ for k, sg in enumerate(out):
         if side_box(o["id"]) and acc < o["at"] + o["dur"] and acc + d > o["at"]:
             boxed.add(k)
     acc += d
-DRIFT = P.get("drift", 0.05); flip = 0
+# a long breathes (Kamil 2026-12-14 "lekkiego pulsowania ekranu 0%-5%-7% w te i spowrotem ... malo zauwazalnego okiem ale
+# bardziej wciaga"): over every piece of him on screen the picture eases to the next level of BREATH (0, +5 %, +7 %, +5 %,
+# back to 0 ...), each piece one step, so the camera never stops and never jumps (a piece starts where the last one ended;
+# a piece under 3 s holds its level). film_check long.zoom_breath measures it. The old "drift" (one 5 % ramp a piece,
+# 197 of the long's 1252 s on 2026-12-14) stays for shorts and for a plan that sets "drift" and no "breath".
+BREATH = P.get("breath", [0.0, 0.05, 0.07, 0.05] if not P.get("vertical") and "drift" not in P else None)
+if BREATH is not None and not (isinstance(BREATH, list) and len(BREATH) >= 2 and all(type(x) in (int, float) and 0 <= x <= 0.12 for x in BREATH)):
+    sys.exit(f"breath: a list of >= 2 zoom levels 0..0.12 (e.g. [0, 0.05, 0.07, 0.05]), got {BREATH!r}")
+DRIFT = P.get("drift", 0.05); flip = 0; step = 0
 for k, sg in enumerate(out):
     d = timeline.piece_len(sg, EXACT); base = sg["zoom"]
-    if k in boxed or d < 3.0 or DRIFT <= 0: continue
+    if k in boxed or DRIFT <= 0 and BREATH is None: continue
+    if BREATH is not None:
+        lv = BREATH[step % len(BREATH)]
+        if d < 3.0:
+            sg["zoom"] = round(base + lv, 3); continue
+        nx = BREATH[(step + 1) % len(BREATH)]; step += 1
+        sg["zoom"] = {"a": round(base + lv, 3), "b": round(base + nx, 3), "t0": 0.0, "t1": round(d, 3)}
+        continue
+    if d < 3.0: continue
     a, b = (base, base + DRIFT) if flip % 2 == 0 else (base + DRIFT, base)
     sg["zoom"] = {"a": round(a, 3), "b": round(b, 3), "t0": 0.0, "t1": round(d, 3)}; flip += 1
 PUNCHED = set()
@@ -475,6 +504,7 @@ if "music_duck" in P and not edl_guard.duck_ok(P["music_duck"]):
     sys.exit(f"music_duck: {{\"threshold\": 0.001..1, \"ratio\": 1..20}}, got {P['music_duck']!r}")
 if P.get("corner_halo", "picture") not in ("picture", "accent"):  # assemble.py HALO_VF
     sys.exit(f"corner_halo: \"picture\" or \"accent\", got {P['corner_halo']!r}")
+if P.get("sfx_source", "library") not in ("library", "synth"): sys.exit(f"sfx_source: \"library\" or \"synth\", got {P['sfx_source']!r}")
 if "sfx_duck" in P and not edl_guard.duck_ok(P["sfx_duck"]):
     sys.exit(f"sfx_duck: {{\"threshold\": 0.001..1, \"ratio\": 1..20}}, got {P['sfx_duck']!r}")
 _master = P.get("master")  # loudness of the finished mix (master_audio.py); absent = assemble.py as before
@@ -487,7 +517,7 @@ if isinstance(_tail, bool) or not isinstance(_tail, (int, float)) or not 0 <= _t
     sys.exit(f"tail: seconds of end screen 0..60, got {_tail!r}")
 edl = {"name": P.get("name", "montaz"), "sources": {"A": P["src"]}, "segments": out, "overlays": ovs, "face": P.get("face", [0.5, 0.45]),
        "tail": P.get("tail", 0), "w": 2560, "h": 1440, "out_name": P.get("out_name", "final.mp4"), "gfx_specs": P.get("gfx_specs"), "progress": P.get("progress", False), "music_seed": P.get("music_seed", 7),
-       **{k: P[k] for k in ("music_db", "music_duck", "music_dips", "sfx_db", "sfx_duck", "audio", "grade", "steady_x", "seg_exact", "sfx_style", "sfx_density", "music_moods", "music_palette", "music_engine", "head_track", "gfx_lead", "master", "voice_clean", "mic_raw", "corner_halo", "podcast") if k in P}}  # audio / grade: voice / picture filter chains for assemble.py (edl_guard lists); music_duck, music_dips, sfx_duck: assemble.py; steady_x: face_track; seg_exact: assemble.py; sfx_style, sfx_density, music_moods, music_palette, music_engine: music/make_beds.py; gfx_lead: film_check long/short.gfx_lead; master: assemble.py -> master_audio.py; mic_raw: edl_guard (a cleaning voice chain)
+       **{k: P[k] for k in ("music_db", "music_duck", "music_dips", "sfx_db", "sfx_duck", "sfx_source", "audio", "grade", "steady_x", "seg_exact", "sfx_style", "sfx_density", "music_moods", "music_palette", "music_engine", "head_track", "gfx_lead", "master", "voice_clean", "mic_raw", "corner_halo", "podcast") if k in P}}  # audio / grade: voice / picture filter chains for assemble.py (edl_guard lists); music_duck, music_dips, sfx_duck: assemble.py; steady_x: face_track; seg_exact: assemble.py; sfx_style, sfx_density, music_moods, music_palette, music_engine: music/make_beds.py; gfx_lead: film_check long/short.gfx_lead; master: assemble.py -> master_audio.py; mic_raw: edl_guard (a cleaning voice chain)
 if "music_dips" in edl:  # a plan's windows may overlap or touch (one per quiet word); assemble needs them apart
     edl["music_dips"] = edl_guard.merge_dips(edl["music_dips"])
 if PODCAST_PUNCH:
@@ -503,6 +533,12 @@ if BEAT_FX is not None:
 if SRCWIN is not None:
     edl["srcwin"] = SRCWIN
     for x in SRCWIN: print("source window", x["id"], x["at"], x["dur"])
+# one soft switch between two screens, every layer together (switches.py; Kamil 2026-12-14 "zostaja jakies czesci na mili
+# sekundy"): the long only, a short's cards follow its own formats (split, corner) and their cuts
+if not P.get("vertical"):
+    import switches
+    _sw = switches.join(edl, [(b["at"], b["at"] + b["dur"]) for b in (BROLL[0] if BROLL else [])])
+    if _sw: print(f"screen switches joined ({len(_sw)}):", "; ".join(_sw))
 if BROLL is not None:
     edl["broll"], edl["broll_skipped"] = BROLL
     rej = P.get("broll_rejected")  # ADR-0003 metric (beatfx.py): clips the editor took out; plans arrive via Syncthing
