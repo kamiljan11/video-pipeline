@@ -31,6 +31,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import tokenize
 from pathlib import Path
 
@@ -57,16 +58,38 @@ def code_lines(path: Path) -> str:
         if token.type == tokenize.COMMENT:
             row, column = token.start
             lines[row - 1] = lines[row - 1].decode()[:column].encode()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            first, last = node.lineno - 1, (node.end_lineno or node.lineno) - 1       # a string that is a whole statement
-            head, tail = lines[first][:node.col_offset], lines[last][node.end_col_offset:]
-            lines[first:last + 1] = [head + tail] + [b""] * (last - first)
+    alone = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)]
+    for node in sorted(alone, key=lambda n: (n.lineno, n.col_offset), reverse=True):     # from the end: a cut does not move what stands before it
+        first, last = node.lineno - 1, (node.end_lineno or node.lineno) - 1       # a string that is a whole statement
+        head, tail = lines[first][:node.col_offset], lines[last][node.end_col_offset:]
+        lines[first:last + 1] = [head + tail] + [b""] * (last - first)
     return b"\n".join(lines).decode()
 
 
 def text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def check_problem(check: object) -> bool:
+    """is it neither {"cmd"} nor {"file", "regex"}, each with a text?"""
+    return not isinstance(check, dict) or set(check) not in ({"cmd"}, {"file", "regex"}) or not all(text(v) and "\0" not in v for v in check.values())
+
+
+def row_problem(row: dict) -> str:
+    """what is wrong with a row, "" when nothing"""
+    if unknown := set(row) - KEYS:              # a typo in "blocking" would quietly switch the row to its default
+        return f"unknown {', '.join(sorted(unknown))}"
+    if wrong := [key for key in ("id", "decision", "date") if not text(row.get(key))]:
+        return f"needs a text in {', '.join(wrong)}"
+    if not isinstance(row.get("scope"), list) or not row["scope"] or not all(text(s) for s in row["scope"]):
+        return '"scope" is a list of names'
+    if type(row.get("blocking", True)) is not bool:
+        return '"blocking" is true or false'
+    if "from_stage" in row and not text(row["from_stage"]):
+        return '"from_stage" is a name'
+    if not isinstance(row.get("checks", []), list) or any(check_problem(c) for c in row.get("checks", [])):
+        return '"checks" is a list of {"cmd"} or {"file", "regex"}'
+    return ""
 
 
 def load(path: Path) -> list[dict]:
@@ -78,39 +101,48 @@ def load(path: Path) -> list[dict]:
         raise WrongCall(f'{path}: "decisions" is a list of objects')
     seen = set()
     for row in rows:
-        name = row.get("id", "?")
-        if unknown := set(row) - KEYS:      # a typo in "blocking" would quietly switch the row to its default
-            raise WrongCall(f"{name}: unknown {', '.join(sorted(unknown))}")
-        if wrong := [key for key in ("id", "decision", "date") if not text(row.get(key))]:
-            raise WrongCall(f"{name}: needs a text in {', '.join(wrong)}")
-        if not isinstance(row.get("scope"), list) or not row["scope"] or not all(text(s) for s in row["scope"]):
-            raise WrongCall(f'{name}: "scope" is a list of names')
-        if type(row.get("blocking", True)) is not bool:
-            raise WrongCall(f'{name}: "blocking" is true or false')
-        if "from_stage" in row and not text(row["from_stage"]):
-            raise WrongCall(f'{name}: "from_stage" is a name')
-        checks = row.get("checks", [])
-        if not isinstance(checks, list) or not all(isinstance(c, dict) and set(c) in ({"cmd"}, {"file", "regex"}) and all(text(v) and "\0" not in v for v in c.values()) for c in checks):
-            raise WrongCall(f'{name}: "checks" is a list of {{"cmd"}} or {{"file", "regex"}}')
-        if name in seen:
-            raise WrongCall(f"{name}: twice in the register")
-        seen.add(name)
+        if wrong := row_problem(row):
+            raise WrongCall(f"{row.get('id', '?')}: {wrong}")
+        if row["id"] in seen:
+            raise WrongCall(f"{row['id']}: twice in the register")
+        seen.add(row["id"])
     return rows
 
 
-RUNNING: set[int] = set()       # process groups of the checks that run now
+RUNNING: set[int] = set()       # sessions of the checks that run now
+STOPPING = threading.Event()    # set once: no further check begins
+
+
+def end(sessions: set[int]) -> None:
+    """kill everything these checks started, also what moved to a process group of its own (GNU `timeout` does)"""
+    for session in sessions:                     # at once what is still together, then a look at every process for the rest
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(session, signal.SIGKILL)
+    for _ in range(20):                          # what is killed may just have started something
+        left = []
+        for stat in Path("/proc").glob("[0-9]*/stat"):
+            with contextlib.suppress(OSError, ValueError, IndexError):
+                state, _parent, _group, its_session = stat.read_text().rpartition(")")[2].split()[:4]
+                if int(its_session) in sessions and state != "Z":
+                    left.append(int(stat.parent.name))
+        if not left:
+            return
+        for pid in left:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
 
 
 def stop_all(*_: object) -> None:
-    """we are being stopped: so are the checks, which live in groups of their own"""
-    for group in list(RUNNING):
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(group, signal.SIGKILL)
+    """we are being stopped: so are the checks, which live in sessions of their own"""
+    STOPPING.set()
+    end(set(RUNNING))
     os._exit(130)       # not SystemExit: that would wait for the checks not begun yet
 
 
 def run(command: str, base: Path) -> tuple[int | None, str]:
     """(exit code, the last line it printed); None = it was too slow. Nothing it started keeps running"""
+    if STOPPING.is_set():
+        return None, ""
     with tempfile.TemporaryFile() as out, subprocess.Popen(["bash", "-o", "pipefail", "-c", command], cwd=base, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True) as process:
         RUNNING.add(process.pid)
         try:
@@ -118,8 +150,7 @@ def run(command: str, base: Path) -> tuple[int | None, str]:
         except subprocess.TimeoutExpired:
             code = None
         finally:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
+            end({process.pid})
             RUNNING.discard(process.pid)
         out.seek(0, os.SEEK_END)
         out.seek(max(0, out.tell() - 4000))
@@ -149,7 +180,7 @@ def status(decision: dict, base: Path) -> tuple[str, str]:
             found = re.search(check["regex"], code_lines(path), re.MULTILINE)
         except FileNotFoundError:
             return "BROKEN", f"no file {check['file']}"
-        except (OSError, RuntimeError, UnicodeDecodeError, SyntaxError, tokenize.TokenError, re.error) as error:
+        except (OSError, RuntimeError, UnicodeDecodeError, SyntaxError, tokenize.TokenError, OverflowError, re.error) as error:
             return "ERROR", f"{check['file']}: {error}"
         if not found:
             return "BROKEN", f"not in {path.name}: {check['regex']}"
@@ -231,5 +262,6 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):      # stopped, Ctrl+C, a closed terminal
-        signal.signal(stop, stop_all)
+        if signal.getsignal(stop) != signal.SIG_IGN:                  # nohup: a closed terminal is meant to change nothing
+            signal.signal(stop, stop_all)
     sys.exit(main(sys.argv[1:]))

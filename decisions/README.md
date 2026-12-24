@@ -6,10 +6,11 @@ This register ties each decision to the place that enforces it, and works out ev
 ```bash
 python3 decisions/register.py list                      # everything, for a person
 python3 decisions/register.py check shorts              # for a script: exit 0 = applied
-python3 decisions/register.py check shorts --before film --receipt voice.json
+python3 decisions/register.py check shorts --before film --receipt decisions/voice.json
 ```
 
-Start with your own register: `cp decisions/decisions.example.json decisions/decisions.local.json` (git ignores it). Until it exists,
+Start with your own register: `cp decisions/decisions.example.json decisions/decisions.local.json` (git ignores every other
+`.json` in this folder, receipts too). Until it exists,
 `list` shows the example and `check` refuses with exit 2. Put the check in front of the expensive step:
 
 ```bash

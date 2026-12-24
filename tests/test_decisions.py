@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -54,7 +55,7 @@ class Status(Base):
         for code, expected in (('"""robot_check runs here"""\nx = 1\n', "BROKEN"), ("x = 1  # robot_check later\n", "BROKEN"), ("def f():\n    'robot_check'\n", "BROKEN"),
                                ("x = 'robot_check'\n", "wired"), ("robot_check()  # go\n", "wired"), ("x = (\n", "ERROR"),
                                ("f(\n    'robot_check',\n)\n", "wired"), ("x = [\n    # first\n    'robot_check',\n]\n", "wired"), ("'''doc\nmore'''; robot_check()\n", "wired"),
-                               ("x = 1\n\x0c\ny = '\u2028'\n# robot_check\nz = 3\n", "BROKEN"), ("s = 'ąę'  # robot_check\n", "BROKEN")):
+                               ("x = 1\n\x0c\ny = '\u2028'\n# robot_check\nz = 3\n", "BROKEN"), ("s = 'ąę'  # robot_check\n", "BROKEN"), ("'a'; 'b'; robot_check()\n", "wired")):
             script.write_text(code)
             self.assertEqual(self.status({"file": "s.py", "regex": "robot_check"}), expected, code)
 
@@ -69,14 +70,26 @@ class Status(Base):
     def test_a_check_that_did_not_run_is_unknown(self):
         (self.dir / "here").write_text("x")
         with mock.patch.object(D, "CHECK_TIMEOUT_S", 0.2):
-            for check in ({"cmd": "no_such_tool_xyz"}, {"cmd": "sleep 5"}, {"cmd": "kill -9 $$"}, {"cmd": "timeout 0.05 sleep 1"}, {"file": "~nobody-of-that-name/x", "regex": "x"}, {"file": "here", "regex": "("}):
+            for check in ({"cmd": "no_such_tool_xyz"}, {"cmd": "sleep 5"}, {"cmd": "kill -9 $$"}, {"cmd": "timeout 0.05 sleep 1"}, {"file": "~nobody-of-that-name/x", "regex": "x"}, {"file": "here", "regex": "("}, {"file": "here", "regex": "a{99999999999}"}):
                 self.assertEqual(self.status(check), "ERROR", check)
 
     def test_a_check_that_was_too_slow_leaves_nothing_running(self):
-        with mock.patch.object(D, "CHECK_TIMEOUT_S", 0.2):
-            self.assertEqual(self.status({"cmd": "(sleep 0.6; touch late); true"}), "ERROR")
-        time.sleep(0.8)
-        self.assertFalse((self.dir / "late").exists())
+        """also not what its own `timeout` moved to another process group; 3 s, because a busy computer needs a while to look at every process"""
+        commands = ("(sleep 3; touch late0); true", "timeout 30 bash -c 'sleep 3; touch late1'; true", "timeout 30 bash -c 'sleep 3; touch late2' | cat")
+        with mock.patch.object(D, "CHECK_TIMEOUT_S", 0.3), ThreadPoolExecutor(3) as pool:
+            self.assertEqual(list(pool.map(lambda command: self.status({"cmd": command}), commands)), ["ERROR"] * 3)
+        time.sleep(3.2)
+        self.assertEqual(list(self.dir.glob("late*")), [])
+
+    def test_under_nohup_a_closed_terminal_changes_nothing(self):
+        (self.dir / "r.json").write_text(json.dumps({"decisions": [row([{"cmd": "touch begun; sleep 0.5"}])]}))
+        with subprocess.Popen(["nohup", sys.executable, str(ROOT / "decisions/register.py"), "--register", str(self.dir / "r.json"), "check", "a"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
+            for _ in range(100):
+                if (self.dir / "begun").exists(): break
+                time.sleep(0.05)
+            process.send_signal(signal.SIGHUP)
+            self.assertEqual(process.wait(10), 0)
 
 
 class Check(Base):
@@ -107,15 +120,15 @@ class Check(Base):
         for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             place = self.dir / stop.name
             place.mkdir()
-            rows = [row([{"cmd": f"touch begun{n}; sleep 1; touch late{n}"}], id=str(n)) for n in range(D.WORKERS + 2)]    # two of them still wait for a worker
+            rows = [row([{"cmd": f"touch begun{n}; sleep 3; touch late{n}"}], id=str(n)) for n in range(D.WORKERS + 2)]    # two of them still wait for a worker
             (place / "r.json").write_text(json.dumps({"decisions": rows}))
             with self.subTest(stop.name), subprocess.Popen([sys.executable, str(ROOT / "decisions/register.py"), "--register", str(place / "r.json"), "check", "a"]) as process:
                 for _ in range(100):
                     if len(list(place.glob("begun*"))) == D.WORKERS: break
                     time.sleep(0.05)
                 process.send_signal(stop)
-                self.assertNotEqual(process.wait(1), 0)
-                time.sleep(1.2)
+                self.assertNotEqual(process.wait(10), 0)
+                time.sleep(3.2)
                 self.assertEqual((len(list(place.glob("begun*"))), list(place.glob("late*"))), (D.WORKERS, []))
 
     def test_nothing_checked_is_not_a_pass(self):
