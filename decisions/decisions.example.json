@@ -1,0 +1,28 @@
+{
+ "decisions": [
+  {
+   "id": "posts-need-approval",
+   "decision": "A post never goes out without its approval code",
+   "date": "2026-11-15",
+   "scope": ["posts"],
+   "checks": [{"file": "../linkedin.py", "regex": "approve"}]
+  },
+  {
+   "id": "scripts-parse",
+   "decision": "A script that does not even parse never starts a film",
+   "date": "2026-12-24",
+   "scope": ["shorts", "longs"],
+   "checks": [{"cmd": "bash -n ../run_short.sh && bash -n ../run_v4.sh"}]
+  },
+  {
+   "id": "own-intro",
+   "decision": "Every short opens with our own drawing",
+   "date": "2026-12-24",
+   "scope": ["shorts"],
+   "blocking": false,
+   "from_stage": "film",
+   "checks": [],
+   "note": "an example of a decision nobody has wired yet: it shows as HOLE"
+  }
+ ]
+}

@@ -1,0 +1,104 @@
+"""decisions/register.py: the status is worked out from the scripts, never believed."""
+import contextlib
+import importlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "decisions"))
+
+D: Any = importlib.import_module("register")  # a script beside its register, not a package
+
+
+def row(checks=(), **more):
+    return {"id": "x", "scope": ["a"], "decision": "d", "date": "2026-12-23", "checks": list(checks), **more}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+
+    def run_check(self, rows, *more, command="check", scope="a"):
+        register = self.dir / "r.json"
+        register.write_text(json.dumps({"decisions": rows}))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = D.main(["--register", str(register), command, scope, *more])
+        return code, out.getvalue()
+
+
+class Status(Base):
+    def status(self, *checks):
+        return D.status(row(checks), self.dir)[0]
+
+    def test_no_check_is_a_hole(self):
+        self.assertEqual(self.status(), "HOLE")
+
+    def test_a_comment_about_the_rule_does_not_count(self):
+        script = self.dir / "s.sh"
+        for text, expected in (("# robot_check is planned\necho hi\n", "BROKEN"), ("  // robot_check\n", "BROKEN"), ("run robot_check.py\n", "wired")):
+            script.write_text(text)
+            self.assertEqual(self.status({"file": "s.sh", "regex": "robot_check"}), expected, text)
+
+    def test_commands_and_files_from_the_registers_folder(self):
+        (self.dir / "here").write_text("x")
+        self.assertEqual(self.status({"cmd": "test -f here"}), "proven")
+        self.assertEqual(self.status({"cmd": "test -f gone"}), "BROKEN")
+        self.assertEqual(self.status({"file": "gone", "regex": "x"}), "BROKEN")
+        self.assertEqual(self.status({"cmd": "true"}, {"file": "here", "regex": "x"}), "wired")   # the weaker proof names the row
+
+    def test_a_check_that_did_not_run_is_unknown(self):
+        (self.dir / "here").write_text("x")
+        with mock.patch.object(D, "CHECK_TIMEOUT_S", 0.2):
+            for check in ({"cmd": "no_such_tool_xyz"}, {"cmd": "sleep 5"}, {"file": "here", "regex": "("}):
+                self.assertEqual(self.status(check), "ERROR", check)
+
+
+class Check(Base):
+    def test_a_hole_blocks_and_the_receipt_says_so(self):
+        receipt = self.dir / "out.json"
+        code, text = self.run_check([row()], "--receipt", str(receipt))
+        self.assertEqual((code, json.loads(receipt.read_text())["applied"]), (1, False))
+        self.assertIn("not applied: x", text.splitlines()[-1])
+
+    def test_unknown_is_not_reported_as_broken(self):
+        code, text = self.run_check([row([{"cmd": "no_such_tool_xyz"}])])
+        self.assertEqual(code, 2)
+        self.assertIn("could not check: x", text)
+        self.assertNotIn("not applied", text)
+
+    def test_an_open_row_that_does_not_block_is_still_counted_as_open(self):
+        code, text = self.run_check([row(blocking=False), row([{"cmd": "true"}], id="y")])
+        self.assertEqual(code, 0)
+        self.assertIn("1 of 2 applied; open, not blocking: 1", text)
+
+    def test_a_later_stage_is_left_and_named(self):
+        rows = [row(id="later", from_stage="film"), row([{"cmd": "true"}])]
+        code, text = self.run_check(rows, "--before", "film")
+        self.assertEqual(code, 0)
+        self.assertIn("left for the later stage: 1", text)
+        self.assertEqual(self.run_check(rows)[0], 1)
+
+    def test_a_typo_is_an_error_never_an_empty_pass(self):
+        good = row([{"cmd": "true"}])
+        self.assertEqual(self.run_check([good], scope="typo")[0], 2)
+        self.assertEqual(self.run_check([good], "--before", "typo")[0], 2)
+        for bad in ({**good, "blockign": False}, {"id": "x"}, row([{"command": "true"}])):
+            self.assertEqual(self.run_check([bad])[0], 2, bad)
+        self.assertEqual(self.run_check([good, good])[0], 2)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(D.main(["--register", str(self.dir / "none.json"), "check", "a"]), 2)
+
+    def test_the_example_register_shows_one_of_each_kind(self):
+        rows, _ = D.evaluate(D.load(D.EXAMPLE), D.EXAMPLE.parent)
+        self.assertEqual({r["id"]: r["status"] for r in rows}, {"posts-need-approval": "wired", "scripts-parse": "proven", "own-intro": "HOLE"})
+
+
+if __name__ == "__main__":
+    unittest.main()
