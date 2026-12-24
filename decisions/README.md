@@ -35,6 +35,8 @@ python3 decisions/register.py check shorts || exit 1
 - **A regex names the line that enforces**, not a word that also stands in a help text. Try it: delete the line, the check must turn
   `BROKEN`. Comments are left out in full for Python; in other files only whole-line comments are.
 - **Never bend a check to make it pass.** If the behaviour changed on purpose, that is a new decision with its own date.
+- **Pipes:** a command fails when any part of its pipe fails (`pipefail`). `long_output | grep -q x` can then stop the first part early and
+  show as `ERROR`; write `grep x > /dev/null` instead.
 - `ERROR` (exit 2) is not "broken": the check could not run, so nobody knows. It stops the film too.
 
 A register runs commands as you. Do not use one from somebody you do not trust.

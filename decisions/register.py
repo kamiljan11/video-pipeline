@@ -90,7 +90,7 @@ def load(path: Path) -> list[dict]:
         if "from_stage" in row and not text(row["from_stage"]):
             raise WrongCall(f'{name}: "from_stage" is a name')
         checks = row.get("checks", [])
-        if not isinstance(checks, list) or not all(isinstance(c, dict) and set(c) in ({"cmd"}, {"file", "regex"}) and all(map(text, c.values())) for c in checks):
+        if not isinstance(checks, list) or not all(isinstance(c, dict) and set(c) in ({"cmd"}, {"file", "regex"}) and all(text(v) and "\0" not in v for v in c.values()) for c in checks):
             raise WrongCall(f'{name}: "checks" is a list of {{"cmd"}} or {{"file", "regex"}}')
         if name in seen:
             raise WrongCall(f"{name}: twice in the register")
@@ -106,12 +106,12 @@ def stop_all(*_: object) -> None:
     for group in list(RUNNING):
         with contextlib.suppress(ProcessLookupError):
             os.killpg(group, signal.SIGKILL)
-    raise SystemExit(143)
+    os._exit(130)       # not SystemExit: that would wait for the checks not begun yet
 
 
 def run(command: str, base: Path) -> tuple[int | None, str]:
     """(exit code, the last line it printed); None = it was too slow. Nothing it started keeps running"""
-    with tempfile.TemporaryFile() as out, subprocess.Popen(["bash", "-c", command], cwd=base, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True) as process:
+    with tempfile.TemporaryFile() as out, subprocess.Popen(["bash", "-o", "pipefail", "-c", command], cwd=base, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True) as process:
         RUNNING.add(process.pid)
         try:
             code = process.wait(CHECK_TIMEOUT_S)
@@ -144,12 +144,12 @@ def status(decision: dict, base: Path) -> tuple[str, str]:
                 return "BROKEN", f"exit {code}: {what}{said}"
             continue
         level = "wired"
-        path = base / Path(check["file"]).expanduser()
         try:
+            path = base / Path(check["file"]).expanduser()
             found = re.search(check["regex"], code_lines(path), re.MULTILINE)
         except FileNotFoundError:
             return "BROKEN", f"no file {check['file']}"
-        except (OSError, UnicodeDecodeError, SyntaxError, tokenize.TokenError, re.error) as error:
+        except (OSError, RuntimeError, UnicodeDecodeError, SyntaxError, tokenize.TokenError, re.error) as error:
             return "ERROR", f"{check['file']}: {error}"
         if not found:
             return "BROKEN", f"not in {path.name}: {check['regex']}"
@@ -230,5 +230,6 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, stop_all)
+    for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):      # stopped, Ctrl+C, a closed terminal
+        signal.signal(stop, stop_all)
     sys.exit(main(sys.argv[1:]))

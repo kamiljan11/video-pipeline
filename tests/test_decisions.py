@@ -3,6 +3,7 @@ import contextlib
 import importlib
 import io
 import json
+import signal
 import subprocess
 import sys
 import tempfile
@@ -61,13 +62,14 @@ class Status(Base):
         (self.dir / "here").write_text("x")
         self.assertEqual(self.status({"cmd": "test -f here"}), "proven")
         self.assertEqual(self.status({"cmd": "test -f gone"}), "BROKEN")
+        self.assertEqual(self.status({"cmd": "false | tail -1"}), "BROKEN")
         self.assertEqual(self.status({"file": "gone", "regex": "x"}), "BROKEN")
         self.assertEqual(self.status({"cmd": "true"}, {"file": "here", "regex": "x"}), "wired")   # the weaker proof names the row
 
     def test_a_check_that_did_not_run_is_unknown(self):
         (self.dir / "here").write_text("x")
         with mock.patch.object(D, "CHECK_TIMEOUT_S", 0.2):
-            for check in ({"cmd": "no_such_tool_xyz"}, {"cmd": "sleep 5"}, {"cmd": "kill -9 $$"}, {"cmd": "timeout 0.05 sleep 1"}, {"file": "here", "regex": "("}):
+            for check in ({"cmd": "no_such_tool_xyz"}, {"cmd": "sleep 5"}, {"cmd": "kill -9 $$"}, {"cmd": "timeout 0.05 sleep 1"}, {"file": "~nobody-of-that-name/x", "regex": "x"}, {"file": "here", "regex": "("}):
                 self.assertEqual(self.status(check), "ERROR", check)
 
     def test_a_check_that_was_too_slow_leaves_nothing_running(self):
@@ -102,14 +104,19 @@ class Check(Base):
         self.assertEqual((code, (self.dir / "r.json").exists()), (2, True))
 
     def test_stopping_the_check_stops_its_commands(self):
-        (self.dir / "r.json").write_text(json.dumps({"decisions": [row([{"cmd": "touch begun; sleep 1; touch late"}])]}))
-        with subprocess.Popen([sys.executable, str(ROOT / "decisions/register.py"), "--register", str(self.dir / "r.json"), "check", "a"]) as process:
-            for _ in range(100):
-                if (self.dir / "begun").exists(): break
-                time.sleep(0.05)
-            process.terminate()
-        time.sleep(1.2)
-        self.assertEqual([(self.dir / n).exists() for n in ("begun", "late")], [True, False])
+        for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            place = self.dir / stop.name
+            place.mkdir()
+            rows = [row([{"cmd": f"touch begun{n}; sleep 1; touch late{n}"}], id=str(n)) for n in range(D.WORKERS + 2)]    # two of them still wait for a worker
+            (place / "r.json").write_text(json.dumps({"decisions": rows}))
+            with self.subTest(stop.name), subprocess.Popen([sys.executable, str(ROOT / "decisions/register.py"), "--register", str(place / "r.json"), "check", "a"]) as process:
+                for _ in range(100):
+                    if len(list(place.glob("begun*"))) == D.WORKERS: break
+                    time.sleep(0.05)
+                process.send_signal(stop)
+                self.assertNotEqual(process.wait(1), 0)
+                time.sleep(1.2)
+                self.assertEqual((len(list(place.glob("begun*"))), list(place.glob("late*"))), (D.WORKERS, []))
 
     def test_nothing_checked_is_not_a_pass(self):
         self.assertEqual(self.run_check([row(from_stage="film")], "--before", "film")[0], 2)
@@ -142,7 +149,7 @@ class Check(Base):
         good = row([{"cmd": "true"}])
         self.assertEqual(self.run_check([good], scope="typo")[0], 2)
         self.assertEqual(self.run_check([good], "--before", "typo")[0], 2)
-        for bad in ({**good, "blockign": False}, {"id": "x"}, row([{"command": "true"}]), row(["true"]), row([{"cmd": 1}]), row([{"file": "x", "regex": 5}]), {**good, "checks": None},
+        for bad in ({**good, "blockign": False}, {"id": "x"}, row([{"command": "true"}]), row(["true"]), row([{"cmd": 1}]), row([{"cmd": "a\0b"}]), row([{"file": "x", "regex": 5}]), {**good, "checks": None},
                     {**good, "scope": "ab"}, {**good, "blocking": None}, {**good, "blocking": 0}, {**good, "from_stage": 1}):
             self.assertEqual(self.run_check([bad])[0], 2, bad)
         self.assertEqual(self.run_check([good, good])[0], 2)
