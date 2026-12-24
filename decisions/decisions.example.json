@@ -5,7 +5,7 @@
    "decision": "A post never goes out without its approval code",
    "date": "2026-11-15",
    "scope": ["posts"],
-   "checks": [{"file": "../linkedin.py", "regex": "approve"}]
+   "checks": [{"file": "../linkedin.py", "regex": "if really and approve != code"}]
   },
   {
    "id": "scripts-parse",

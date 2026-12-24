@@ -5,6 +5,7 @@ import io
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -46,6 +47,13 @@ class Status(Base):
             script.write_text(text)
             self.assertEqual(self.status({"file": "s.sh", "regex": "robot_check"}), expected, text)
 
+    def test_python_comments_and_docstrings_do_not_count_either(self):
+        script = self.dir / "s.py"
+        for code, expected in (('"""robot_check runs here"""\nx = 1\n', "BROKEN"), ("x = 1  # robot_check later\n", "BROKEN"), ("def f():\n    'robot_check'\n", "BROKEN"),
+                               ("x = 'robot_check'\n", "wired"), ("robot_check()  # go\n", "wired"), ("x = (\n", "ERROR")):
+            script.write_text(code)
+            self.assertEqual(self.status({"file": "s.py", "regex": "robot_check"}), expected, code)
+
     def test_commands_and_files_from_the_registers_folder(self):
         (self.dir / "here").write_text("x")
         self.assertEqual(self.status({"cmd": "test -f here"}), "proven")
@@ -56,11 +64,36 @@ class Status(Base):
     def test_a_check_that_did_not_run_is_unknown(self):
         (self.dir / "here").write_text("x")
         with mock.patch.object(D, "CHECK_TIMEOUT_S", 0.2):
-            for check in ({"cmd": "no_such_tool_xyz"}, {"cmd": "sleep 5"}, {"file": "here", "regex": "("}):
+            for check in ({"cmd": "no_such_tool_xyz"}, {"cmd": "sleep 5"}, {"cmd": "kill -9 $$"}, {"cmd": "timeout 0.05 sleep 1"}, {"file": "here", "regex": "("}):
                 self.assertEqual(self.status(check), "ERROR", check)
+
+    def test_a_check_that_was_too_slow_leaves_nothing_running(self):
+        with mock.patch.object(D, "CHECK_TIMEOUT_S", 0.2):
+            self.assertEqual(self.status({"cmd": "(sleep 0.6; touch late); true"}), "ERROR")
+        time.sleep(0.8)
+        self.assertFalse((self.dir / "late").exists())
 
 
 class Check(Base):
+    def test_without_an_own_register_check_refuses_and_list_shows_the_example(self):
+        with mock.patch.dict("os.environ"), mock.patch.object(D, "LOCAL", self.dir / "none.json"):
+            D.os.environ.pop("DECISIONS_REGISTER", None)
+            for argv, code, words in ((["check", "posts"], 2, "no register of yours"), (["list"], 0, "decisions.example.json")):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                    self.assertEqual(D.main(argv), code)
+                self.assertIn(words, out.getvalue())
+
+    def test_an_old_receipt_does_not_outlive_a_check_that_did_not_run(self):
+        receipt = self.dir / "out.json"
+        self.assertEqual(self.run_check([row([{"cmd": "true"}])], "--receipt", str(receipt))[0], 0)
+        self.assertEqual(self.run_check(["not a row"], "--receipt", str(receipt))[0], 2)
+        self.assertFalse(receipt.exists())
+        self.assertEqual(self.run_check([row([{"cmd": "true"}])], "--receipt", str(self.dir / "none/out.json"))[0], 2)
+
+    def test_nothing_checked_is_not_a_pass(self):
+        self.assertEqual(self.run_check([row(from_stage="film")], "--before", "film")[0], 2)
+
     def test_a_hole_blocks_and_the_receipt_says_so(self):
         receipt = self.dir / "out.json"
         code, text = self.run_check([row()], "--receipt", str(receipt))
@@ -89,7 +122,8 @@ class Check(Base):
         good = row([{"cmd": "true"}])
         self.assertEqual(self.run_check([good], scope="typo")[0], 2)
         self.assertEqual(self.run_check([good], "--before", "typo")[0], 2)
-        for bad in ({**good, "blockign": False}, {"id": "x"}, row([{"command": "true"}])):
+        for bad in ({**good, "blockign": False}, {"id": "x"}, row([{"command": "true"}]), row(["true"]), row([{"cmd": 1}]), row([{"file": "x", "regex": 5}]), {**good, "checks": None},
+                    {**good, "scope": "ab"}, {**good, "blocking": None}, {**good, "blocking": 0}, {**good, "from_stage": 1}):
             self.assertEqual(self.run_check([bad])[0], 2, bad)
         self.assertEqual(self.run_check([good, good])[0], 2)
         with contextlib.redirect_stderr(io.StringIO()):

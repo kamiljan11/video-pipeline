@@ -9,8 +9,8 @@ python3 decisions/register.py check shorts              # for a script: exit 0 =
 python3 decisions/register.py check shorts --before film --receipt voice.json
 ```
 
-Start with your own register: `cp decisions/decisions.example.json decisions/decisions.local.json` (git ignores it). Put the check in
-front of the expensive step:
+Start with your own register: `cp decisions/decisions.example.json decisions/decisions.local.json` (git ignores it). Until it exists,
+`list` shows the example and `check` refuses with exit 2. Put the check in front of the expensive step:
 
 ```bash
 python3 decisions/register.py check shorts || exit 1
@@ -32,6 +32,8 @@ python3 decisions/register.py check shorts || exit 1
   visible until somebody closes it.
 - **There is no "done" field.** A status somebody typed goes stale, a check does not.
 - **Prefer `cmd`.** `wired` only says that the line exists; `proven` says that it works. Best is a test with the case that went wrong.
+- **A regex names the line that enforces**, not a word that also stands in a help text. Try it: delete the line, the check must turn
+  `BROKEN`. Comments are left out in full for Python; in other files only whole-line comments are.
 - **Never bend a check to make it pass.** If the behaviour changed on purpose, that is a new decision with its own date.
 - `ERROR` (exit 2) is not "broken": the check could not run, so nobody knows. It stops the film too.
 
