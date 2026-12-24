@@ -162,3 +162,20 @@ test('a bad look on a text card stops by name; a scene keeps its own look (scene
   assert.equal(paperLook({ type: 'scene', look: 'paper' }, '<i></i>'), '<i></i>');
   assert.doesNotThrow(() => checkCard({ id: 'l', type: 'lower', look: 'paper' }));  // a plain lower with a look is not a define card
 });
+
+test('cta "channel": the subscribe card is the channel row: avatar, name, the button pressed, the bell (Kamil 2026-12-14, NOTES_LOG 207)', async () => {
+  const { channelCtaHtml, checkChannel, CHANNEL } = await import('../cards_lib.mjs');
+  const sp = { id: 'sub2', type: 'cta', text: 'Subskrybuj', sub: 'AI w firmie, co tydzień', channel: { name: 'Kamil Jan', avatar: 'avatar.png' }, dur: 5, look: 'paper' };
+  const html = channelCtaHtml(sp, 'file:///w/avatar.png');
+  assert.match(html, /class="cta chan"/);
+  assert.match(html, /<div class="av"><img src="file:\/\/\/w\/avatar\.png"><\/div>/);
+  assert.match(html, /<div class="n">Kamil[\s ]Jan<\/div>/);
+  assert.match(html, /<span class="a">Subskrybuj<\/span><span class="b">\s*<svg[\s\S]*?Subskrybujesz<\/span>/, 'the button turns into its pressed state');
+  assert.match(html, /<div class="bellb">\s*<svg/);
+  assert.ok(html.includes(`chpress .3s ${CHANNEL.press_at}s`) && html.includes(`pop .4s ${CHANNEL.bell_at}s`), 'pressed first, the bell after it');
+  assert.ok(CHANNEL.bell_at > CHANNEL.press_at);
+  assert.match(channelCtaHtml({ ...sp, channel: { name: 'Kamil Jan' } }, null), /<div class="av">KJ<\/div>/, 'no avatar file: the initials');
+  assert.match(paperLook(sp, html), /class="paper"/);
+  assert.throws(() => checkChannel({ ...sp, channel: {} }), /channel/);
+  assert.throws(() => checkChannel({ ...sp, dur: 2 }), /dur/);
+});

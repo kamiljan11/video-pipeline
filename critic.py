@@ -168,7 +168,7 @@ for b in E.get("broll_skipped", []):
     add("C11", "warn", f"b-roll{f' przy słowie {at}' if at is not None else ''} pominięty: {b['reason']}", **({"word": b["word"]} if isinstance(b.get("word"), int) else {}))
 # C12/C13 cut edges (plan has "edge_fix" or --edges): silence from the .sil file, energy from the recording's wav
 EF = edges.options(P)
-if EF is not None or "--edges" in args:
+if EF is not None or "--edges" in args or edges.wav_path(P, {}) is not None:  # always, when the recording's wav is there (2026-12-14)
     ef = EF or {}
     sv = [float(x) for x in re.findall(r"silence_(?:start|end): ([0-9.]+)", Path(P["sil"]).read_text())]
     wav = edges.wav_path(P, ef); energy = None
@@ -176,8 +176,9 @@ if EF is not None or "--edges" in args:
     else:
         try: energy = edges.Energy(wav)
         except edges.BAD_WAV as e: add("C13", "info", f"wav nagrania nieczytelny ({e}): cięcia w głośnej mowie niesprawdzone")
-    for code, msg, at in edges.findings(segs, list(zip(sv[::2], sv[1::2])), energy, ef.get("loud_db", edges.LOUD_DB)):
-        add(code, "warn", msg, at=round(at, 2))
+    wt = [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000) for x in W]
+    for code, msg, at in edges.findings(segs, list(zip(sv[::2], sv[1::2])), energy, ef.get("loud_db", edges.LOUD_DB), words=wt):
+        add(code, "error" if code == "C13" else "info" if code == "C14" else "warn", msg, at=round(at, 2))  # a cut in speech leaves a letter / a click: blocks (Kamil 2026-12-14 16:42)
 skipped = [i for i in issues if (i["code"], i["msg"]) in accepted]
 issues = [i for i in issues if (i["code"], i["msg"]) not in accepted]
 # fixer: add emphasis zoom in long static stretches (pick sentence start nearest the middle)

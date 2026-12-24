@@ -28,6 +28,18 @@ class LongResearchTest(unittest.TestCase):
         if story: (self.d / "story.json").write_text(json.dumps(story))
         return film_check.Film(self.d, "long")
 
+    def test_a_source_window_is_a_real_screen_of_the_page(self):  # long koszt-ai 2026-12-14 (ADR-0051)
+        (self.d / "bible.json").write_text(json.dumps({"screens": [{"say": "metr", "what": "metr.org"}]}))
+        win = {"id": "metr", "url": "https://metr.org/x", "label": "METR", "at": 100.0, "dur": 20.0,
+               "marks": [{"text": "19% longer", "t": 3.0}], "file": "/w/sources/metr.webm"}
+        bare = self.film([], [], said={101: "metr"}, length=300.0)
+        self.assertFalse(bare.named_screens()[0])  # named, nothing on screen
+        f = self.film([], [], said={101: "metr"}, length=300.0, edl={"srcwin": [win], "head_track": True})
+        self.assertTrue(f.named_screens()[0], f.named_screens()[1])
+        self.assertEqual(f.typ({"id": "srcwin:metr"}), "web")
+        self.assertTrue(f.web_marked()[0])  # its marks are what the viewer looks at
+        self.assertEqual(f.meaning_reviewed(), (True, "no cards"))  # no text of ours to review, no still to accept
+
     def test_layout_rhythm_is_held_to_the_refs_before_the_render(self):  # D2/D5 2026-12-05: one 47 s tile shot
         specs = [{"id": f"s{i}", "type": "scene", "layout": "split_full"} for i in range(5)] + [{"id": "e", "type": "end"}]
         butt = [{"id": f"s{i}", "at": i * 9.0, "dur": 9.0} for i in range(5)] + [{"id": "e", "at": 50.0, "dur": 2.0}]
@@ -179,8 +191,20 @@ class LongResearchTest(unittest.TestCase):
         same = [{"id": f"s{i}", "type": "scene", "els": [{"k": "flow" if i < 3 else k}]} for i, k in enumerate(kinds)]
         ok, detail = self.film(ovs, same, length=60).screen_types()
         self.assertFalse(ok); self.assertIn("scene:flow 60%", detail)
-        self.assertTrue(self.film([], [], length=20, sfx_density="sparse").sfx_sparse()[0])
-        self.assertFalse(self.film([], [], length=20).sfx_sparse()[0])
+        # Kamil 2026-12-13 (NOTES_LOG 184): full sound, every act of a drawing sounds by its nature, no silent scene
+        self.assertFalse(self.film([], [], length=20, sfx_density="sparse").sfx_nature()[0])
+        self.assertTrue(self.film([], [], length=20).sfx_nature()[0])
+        can = {"part": "c", "acts": {"bang": ["a", "b", 0.2], "c1": ["a", "b", 0.4]}}
+        hit = {"id": "sc", "type": "scene", "els": [{"k": "prop", "id": "g", "at": 0.0, "can": can, "acts": [{"do": "bang", "at": 1.0}]}]}
+        self.assertTrue(self.film([{"id": "sc", "at": 0.3, "dur": 5}], [hit], length=20).sfx_nature()[0])  # "bang" = impact by its verb
+        coin = {**hit, "els": [{**hit["els"][0], "acts": [{"do": "c1", "at": 1.0}]}]}
+        ok, detail = self.film([{"id": "sc", "at": 0.3, "dur": 5}], [coin], length=20).sfx_nature()
+        self.assertFalse(ok); self.assertIn("sc/g.c1", detail)  # no verb names "c1": the can needs its "sfx" map
+        mapped = {**coin, "els": [{**coin["els"][0], "can": {**can, "sfx": {"c1": "ding"}}}]}
+        self.assertTrue(self.film([{"id": "sc", "at": 0.3, "dur": 5}], [mapped], length=20).sfx_nature()[0])
+        mute = {"id": "sc", "type": "scene", "sfx_auto": False, "els": [{"k": "chip", "id": "a", "at": 0.5}]}
+        ok, detail = self.film([{"id": "sc", "at": 0.3, "dur": 5}], [mute], length=20).sfx_nature()
+        self.assertFalse(ok); self.assertIn("1 silent scene", detail)
         self.assertTrue(self.film([], [], length=20, music_moods=[[0, "calm"], [10, "calm"]]).one_bed()[0])
         self.assertFalse(self.film([], [], length=20, music_moods=[[0, "calm"], [10, "tense"]]).one_bed()[0])
 
@@ -382,16 +406,23 @@ class ShortResearchTest(unittest.TestCase):
         self.assertFalse(ok); self.assertIn("want scene/maxim", detail)
         self.assertFalse(self.short(WORDS, tail=1.2).ends_on_the_last_word(0.6)[0])  # no end_hold: the old 0.6 s rule
 
-    def test_end_card_in_kamils_words_is_one_board_after_the_last_word(self):
+    def test_end_card_in_kamils_words_is_its_own_screen_after_the_words(self):  # Kamil 2026-12-13 S1 (NOTES_LOG 185)
         n, said = len(WORDS), "Kamil 2026-11-15: pominales ekran koncowy ogladnij pelny odcinek na yt"
         end = [{"id": "e", "type": "end", "canvas": "v"}]
-        self.assertTrue(self.short(WORDS, [{"id": "e", "at": n, "dur": 2.5}], end, tail=2.5, end_card=said).ends_on_the_last_word(0.6)[0])
-        self.assertFalse(self.short(WORDS, [{"id": "e", "at": n, "dur": 2.5}], end, tail=2.5).ends_on_the_last_word(0.6)[0])  # no words
-        self.assertFalse(self.short(WORDS, [{"id": "e", "at": n, "dur": 2.5}], end, tail=2.5, end_card="ok").ends_on_the_last_word(0.6)[0])
-        self.assertFalse(self.short(WORDS, [{"id": "e", "at": n - 2, "dur": 4.5}], end, tail=2.5, end_card=said).ends_on_the_last_word(0.6)[0])  # over speech
-        ok, detail = self.short(WORDS, [{"id": "e", "at": n, "dur": 6}], end, tail=6, end_card=said).ends_on_the_last_word(0.6)
-        self.assertFalse(ok); self.assertIn("tail 1.5-3.5", detail)
-        self.assertFalse(self.short(WORDS, tail=2.5, end_card=said).ends_on_the_last_word(0.6)[0])  # no board
+        after = [{"id": "e", "at": n, "dur": 2.0}]
+        self.assertTrue(self.short(WORDS, after, end, tail=2.0, end_card=said).ends_on_the_last_word(0.6)[0])  # published 02/03
+        self.assertTrue(self.short(WORDS, [{"id": "e", "at": n - 0.2, "dur": 2.2}], end, tail=2.0, end_card=said).ends_on_the_last_word(0.6)[0])
+        self.assertFalse(self.short(WORDS, after, end, tail=2.0).ends_on_the_last_word(0.6)[0])  # no words
+        self.assertFalse(self.short(WORDS, after, end, tail=2.0, end_card="ok").ends_on_the_last_word(0.6)[0])
+        for spec in ({"over_face": True}, {"look": "paper"}):  # the face under it (149) / the paper try (185)
+            with self.subTest(spec=spec):
+                ok, detail = self.short(WORDS, after, [{**end[0], **spec}], tail=2.0, end_card=said).ends_on_the_last_word(0.6)
+                self.assertFalse(ok); self.assertIn("own screen False", detail)
+        live = [{"id": "e", "at": n - 2.5, "dur": 2.5}]  # over the last live words, no tail
+        self.assertFalse(self.short(WORDS, live, end, end_card=said).ends_on_the_last_word(0.6)[0])
+        self.assertFalse(self.short(WORDS, after, end, tail=0.6, end_card=said).ends_on_the_last_word(0.6)[0])  # 0.6 s: unread
+        self.assertFalse(self.short(WORDS, [{"id": "e", "at": n, "dur": 1.0}], end, tail=2.0, end_card=said).ends_on_the_last_word(0.6)[0])  # gone before the end
+        self.assertFalse(self.short(WORDS, tail=2.0, end_card=said).ends_on_the_last_word(0.6)[0])  # no board
 
     def test_s6_the_end_comes_back_to_the_hook(self):
         self.assertTrue(self.short(WORDS).callback_end()[0])
@@ -757,13 +788,38 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         self.assertFalse(ok); self.assertIn("s has no length", detail)
 
     def test_one_subscribe_card_in_the_middle(self):
-        sub = [{"id": "c", "type": "cta", "text": "Subskrybuj"}, {"id": "l", "type": "cta", "text": "Higher Mind za darmo"}]
+        ch = {"channel": {"name": "Kamil Jan"}}
+        sub = [{"id": "c", "type": "cta", "text": "Subskrybuj", **ch}, {"id": "l", "type": "cta", "text": "Higher Mind za darmo"}]
         self.assertTrue(self.film([{"id": "c", "at": 120, "dur": 5}, {"id": "l", "at": 30, "dur": 5}], sub).subscribe_mid()[0])  # 300 s film
         ok, detail = self.film([{"id": "c", "at": 290, "dur": 5}], sub).subscribe_mid()
         self.assertFalse(ok); self.assertIn("c at 97%", detail)  # 2026-11-04 long: under the outro
         self.assertFalse(self.film([{"id": "l", "at": 120, "dur": 5}], sub).subscribe_mid()[0])  # a link card is not one
         two = [{"id": "c", "at": 120, "dur": 5}, {"id": "c2", "at": 150, "dur": 5}]
-        self.assertFalse(self.film(two, sub + [{"id": "c2", "type": "cta", "text": "Subskrybuj kanał"}]).subscribe_mid()[0])  # once
+        ok, detail = self.film(two, [*sub, {"id": "c2", "type": "cta", "text": "Subskrybuj kanał", **ch}]).subscribe_mid()
+        self.assertFalse(ok); self.assertIn("c2 comes 30 s after c", detail)  # never one after another
+
+    def test_every_spoken_invitation_gets_its_subscribe_card(self):  # Kamil 2026-12-14, 17:16 of the koszt AI long (NOTES_LOG 207)
+        ch = {"channel": {"name": "Kamil Jan"}}
+        sub = [{"id": "c", "type": "cta", "text": "Subskrybuj", **ch}, {"id": "c2", "type": "cta", "text": "Subskrybuj", **ch}]
+        said = [(100.0, "zapraszam"), (100.4, "do"), (100.8, "tego"), (101.2, "żeby"), (101.6, "go"), (102.0, "obserwować")]
+        one = [{"id": "c", "at": 90, "dur": 5}]
+        self.assertTrue(self.film(one, sub).subscribe_mid()[0])
+        far = [*said, *[(t + 190, w) for t, w in said]]  # the long: 17:11 and 20:19
+        ok, detail = self.film(one, sub, far).subscribe_mid()
+        self.assertFalse(ok); self.assertIn("he invites to subscribe at 4:52, no subscribe card there", detail)
+        self.assertTrue(self.film([*one, {"id": "c2", "at": 291, "dur": 5}], sub, far).subscribe_mid()[0])
+        near = [*said, *[(t + 60, w) for t, w in said]]  # a minute later: the card was just up, no second one
+        self.assertTrue(self.film([{"id": "c", "at": 101, "dur": 5}], sub, near).subscribe_mid()[0])
+        market = [(100.0, "trzeba"), (100.5, "obserwować"), (101.0, "rynek"), (140.0, "subskrypcja"), (140.5, "kosztuje")]
+        self.assertEqual(self.film(one, sub, market).subscribe_said(), [])  # not an invitation
+        ok, detail = self.film(one, [{"id": "c", "type": "cta", "text": "Subskrybuj"}]).subscribe_mid()
+        self.assertFalse(ok); self.assertIn("a bare button", detail)
+
+    def test_the_line_under_subscribe_is_not_read_two_ways(self):  # Kamil 2026-12-14: "wiecej rachunków ? to mozna wziac dwuznacznie"
+        card = {"id": "c", "type": "cta", "text": "Subskrybuj", "channel": {"name": "Kamil Jan"}}
+        ok, detail = self.film([{"id": "c", "at": 120, "dur": 5}], [{**card, "sub": "więcej rachunków"}]).subscribe_mid()
+        self.assertFalse(ok); self.assertIn("can be read two ways (rachunk)", detail)
+        self.assertTrue(self.film([{"id": "c", "at": 120, "dur": 5}], [{**card, "sub": "więcej takich filmów"}]).subscribe_mid()[0])
 
 
 class WpmTest(FilmFixture):  # round 2 P0.6: wpm reported, no threshold

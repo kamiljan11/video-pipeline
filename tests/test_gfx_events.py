@@ -190,6 +190,12 @@ class CardTimedForTheCutTest(unittest.TestCase):
         self.assertEqual(gfx_events.stale(then, gfx_events.source_under(cut, 2.0, 20.0)), (4.0, 4.6))
         self.assertEqual(gfx_events.stale(gfx_events.source_under(cut, 2.0, 20.0), then), (4.0, -4.6))
 
+    def test_a_cut_edge_moved_under_the_last_sample_is_not_stale(self):
+        # short01 koszt AI (2026-12-14): edge_fix moved the keep's end 465.80 -> 465.85 s, the card's last sample fell before the cut
+        then = [462.3, 462.8, 463.3, 463.8, 464.3, 464.8, 465.3, 472.81]
+        self.assertIsNone(gfx_events.stale(then, [*then[:-1], 465.8]))
+        self.assertEqual(gfx_events.stale([*then, 473.31], [*then[:-1], 465.8, 466.3]), (3.5, -7.01))  # two in a row: the cut is gone
+
     def test_the_same_cut_or_a_trimmed_edge_is_not_stale(self):
         then = gfx_events.source_under(list(self.SEGS), 2.0, 20.0)
         edge = [{"in": 100.0, "out": 110.01}, {"in": 110.3, "out": 130.0}]  # a cut edge moved by 10 ms: one sample lands 0.3 s off

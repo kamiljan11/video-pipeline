@@ -22,6 +22,7 @@ import json
 import math
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -76,10 +77,13 @@ def load(p: Path, what: str):
 
 TEXT_CARDS = ("kw", "lower", "maxim", "cta")  # words only: a sticker or meme carries a picture (judged in content_review)
 # = gfx/cards_lib.mjs LOOK_TYPES: the text cards a long draws on paper (long.card_look)
+SUB_GAP_S, SUB_NEAR_S = 180.0, 4.0  # subscribe cards: never closer than this; a card this near the spoken invitation answers it
 LOOK_TYPES = ("kw", "count", "lower", "cta", "end", "chap")
 # "on", "owner", "extends": piece / film / scene ids (a camera stop "on": ["au"]), not words: a new camera is not a new text (2026-11-08)
 TEXT_SKIP_KEYS = {"id", "type", "file", "icon", "bg", "tone", "anim", "k", "src", "url", "photo", "layout", "who", "mark", "head", "font",
-                  "on", "owner", "extends", "from", "to"}  # "from"/"to": a line or cursor attached to piece ids (gfx/anchor_lib.mjs)
+                  "on", "owner", "extends", "from", "to", "sfx", "look"}  # "from"/"to": a line or cursor attached to piece ids (gfx/anchor_lib.mjs)
+# "sfx" (a can's act -> sound map, a card's own sounds) and "look" ("paper") are heard / the style, never words on screen: in
+# the text a card's content review was hashed on, so a sound added after the review asked for a new one (S1 2026-12-13)
 
 
 def says_nothing(title: str, sub: str) -> bool:
@@ -101,6 +105,7 @@ def card_texts(spec: dict) -> list[str]:
     """every word a card shows: strings anywhere in its spec, not file names, icons, colours or timing"""
     out: list[str] = []
     def walk(v, key=""):
+        if key == "sfx": return  # sounds, a whole map or list of them (TEXT_SKIP_KEYS)
         if isinstance(v, str) and key == "html": out.append(html_words(v))
         elif isinstance(v, str) and key not in TEXT_SKIP_KEYS: out.append(v)
         elif isinstance(v, dict):
@@ -235,7 +240,8 @@ def zoom_steps(edl: dict) -> list[float]:
 
 
 NOT_READ = {"id", "type", "icon", "tone", "k", "bg", "anim", "file", "owner", "layout", "cam", "img", "src", "sfx", "font", "mark",
-            "edl", "words", "behind", "hl", "acc", "theme", "logo", "url", "shot", "meme", "canvas", "side", "on", "from", "to", "icons", "bookend"}  # not read text
+            "edl", "words", "behind", "hl", "acc", "theme", "logo", "url", "shot", "meme", "canvas", "side", "on", "from", "to", "icons", "bookend",
+            "channel"}  # not read text ("channel": his own name and face beside the subscribe button, known at a glance; an avatar file)
 
 
 def read_words(spec) -> int:
@@ -260,6 +266,31 @@ def reading_need(sp: dict, per_word=1.2, head_words=4, per_more=0.35, minimum=2.
     return max(minimum, per_word * min(n, head_words) + per_more * max(n - head_words, 0), typed_need(sp))
 
 
+SCENE_HOLD = 2.5  # s a drawn screen stays whole after its last piece came in (Kamil 2026-12-14 "jak juz narysujesz wszystko na
+# danym ekranie i to znika ... czasami znika za szybko": the long of 2026-12-14 held 46 of 73 scenes < 2.5 s, many 0.7 s)
+
+
+def still_gaps(ts: list[float], dur: float) -> list[tuple[float, float]]:
+    """(length, start) of each still stretch between drawing moves; the final one (ending at dur) is the finished screen
+    held on purpose (scene_hold) and is exempt up to SCENE_HOLD + 1.5 s"""
+    return [(b - a, a) for a, b in itertools.pairwise(ts) if not (b >= dur - 0.01 and b - a <= SCENE_HOLD + 1.5)]
+
+
+def scene_last_in(sp: dict) -> float:
+    """s from a scene's start to the end of its last drawing move: a piece coming in ("at"), an act ("at" + "d"), a written
+    value ("set" at)"""
+    t = 0.0
+    for e in sp.get("els") or []:
+        t = max(t, float(e.get("at") or 0))
+        for a in e.get("acts") or []:
+            if isinstance(a, dict) and a.get("do") not in ("exit", "leave", "out"):
+                t = max(t, float(a.get("at") or 0) + float(a.get("d") or 0.4))
+        for x in e.get("set") or [] if isinstance(e.get("set"), list) else []:
+            if isinstance(x, dict) and "at" in x: t = max(t, float(x["at"]) + 0.6)
+            elif isinstance(x, list) and x and isinstance(x[0], (int, float)): t = max(t, float(x[0]) + 0.6)  # [at, value]
+    return t
+
+
 MAXIM_CHAR_MAX = 0.045  # = gfx/maxim_lib.mjs CHAR_MAX (tests/test_maxim_typed_hold.py checks both match)
 TYPED_READ = 1.5  # s the finished sentence stays after its last letter (Kamil 24.11 dry8 23:16: "napis nie dokonczyl sie pisac a juz zniknal")
 
@@ -274,6 +305,7 @@ def typed_need(sp: dict) -> float:
     if len(times) != len(at): return 0.0  # maxim_lib wordTimes then types at an even pace and leaves 40 % of the card to read
     return round(max(times) + MAXIM_CHAR_MAX * len(words[-1]) + TYPED_READ, 2)
 
+SRCWIN_PREFIX = "srcwin:"  # a source window seen as a web card (Film._add_source_windows)
 UNTIMED = ("lower", "end", "chap")  # cards held to their own length, not to a reading time (screen_grammar uses the same)
 
 
@@ -303,7 +335,12 @@ def cover_spans(edl: dict) -> list[tuple[float, float]]:
 
 
 PUNCH_ROOM = 1.08  # face_track zmax at or under this: no visible punch fits under the head limit
-END_CARD_TAIL = (1.5, 3.5)  # s of an end board after a short's last word when the plan carries Kamil's "end_card" (short.end)
+# the end screen of a short whose plan carries Kamil's "end_card" (short.end): its own screen AFTER his last word, the whole
+# frame (no face under it, no paper), END_CARD_TAIL s long. Kamil 2026-12-13 (S1 koszt AI, NOTES_LOG 185): "zrob tak jak bylo
+# w shorcie tym co zawsze mial byc osoby ekran sprawdz se na yt" = the published 02/03 (dark board after the words); the
+# 2026-12-13 paper-over-the-words try (NOTES_LOG 185) and the face under the board (149, orchestrator 2026-12-06) are out
+END_CARD_TAIL = (1.5, 3.0)
+END_CARD_EARLY = 0.3  # s the screen may start before the speech ends (the last word's fade), not over words
 FACE_MIN_S = 10.0  # under this much punchable face a short has nothing to punch into (ADR-0021)
 
 
@@ -374,6 +411,23 @@ class Film:
         self.work = work
         self.len = body_len(self.edl)
         self.ovs = self.edl.get("overlays", [])
+        self._add_source_windows()
+
+    def _add_source_windows(self) -> None:
+        """a source window (source_window.py, ADR-0051: the cited page recorded live, the fact marked) is a real screen of
+        the page the speaker names: the gates see it as a full-screen "web" card (named_screens, screen_share,
+        layout_balance, max_gap, screen_types, web_marked by its marks). It has no gfx still and no text of ours, so
+        stills and meaning skip it (SRCWIN_PREFIX). Without this, the gates read its time as his bare face and asked for
+        a web card over a page that is already on screen (long koszt-ai 2026-12-14)"""
+        wins = self.edl.get("srcwin") or []
+        if not wins: return
+        self.ovs = list(self.ovs)
+        for e in wins:
+            oid = SRCWIN_PREFIX + str(e["id"])
+            marks = [m.get("text") for m in e.get("marks") or [] if m.get("text")]
+            self.specs[oid] = {"id": oid, "type": "web", "url": e.get("url"), "find": marks[0] if marks else None, "srcwin": True}
+            self.ovs.append({"id": oid, "at": e["at"], "dur": e["dur"], "pip": True, "srcwin": e["id"]})
+        self.ovs.sort(key=lambda o: o["at"])
 
     def typ(self, o: dict) -> str:
         return self.specs.get(o["id"], {}).get("type", "")
@@ -457,22 +511,27 @@ class Film:
         return round(len(on_face) / (face / 60), 2), ""
     def behind_cards(self): return sum(1 for o in self.ovs if "behind" in self.specs.get(o["id"], {}))
 
-    def behind_spread(self, every_s: float = 180.0, max_gap_s: float = 300.0):
-        """words behind the speaker all through the long (Kamil 2026-12-06 "bramka przestala pilnowac tych napisow za glowa
-        tylko jeden sie pojawia": 3 cards in 31 min passed ">= 2"): one card per every_s of film, no stretch longer than
-        max_gap_s without one, counted from the film's start and up to its end"""
-        # no off switch here either (pg-review r3 data-1): a "long.behind" skip waived this no_skip gate and showed OK
-        at = sorted(o["at"] for o in self.ovs if "behind" in self.specs.get(o["id"], {}))
-        need = math.ceil(self.len / every_s)
-        gaps = [b - a for a, b in itertools.pairwise([0.0, *at, self.len])]
-        worst = max(gaps) if gaps else self.len
-        ok = len(at) >= need and worst <= max_gap_s
-        return ok, f"{len(at)} behind cards (want >= {need}, one per {every_s:g} s), longest stretch without one {worst:.0f} s (want <= {max_gap_s:g})"
+    def no_behind(self):
+        """no text behind his head, a drawing may pass behind him (Kamil 2026-12-14 "wywalmy calkowicie te logike z tymi napisami za glowa bo jest mega
+        rozleciana"): his strong lines go to the bottom as typed quotes (maxim_quotes)"""
+        ids = [o["id"] for o in self.ovs if "behind" in self.specs.get(o["id"], {}) and not self.specs[o["id"]]["behind"].get("drawing")]
+        return not ids, f"{len(ids)} text card(s) behind his head: {', '.join(ids[:6])}" if ids else "no text behind his head"
 
-    # Kamil 2026-12-06 "bramka musi pilnowac % ... ile czasu jest dany typ ekranu ... 1. tylko my nic nie ma 2. pokazujemy ekran
-    # 3. my plus rzeczy do okola nas": the share of each of the long's three states, whole film and each third. Bands from the
-    # data we have: bare face 18-26 % of a lesson (course study CCC) and p50 21 % in 90 ref shorts; a separate screen <= 50 %
-    # (Kamil 5.11, Negacz 65 % too much) and ref graphic p50 28 %; beside him = ref split p50 46 %
+    def maxim_quotes(self, need: int = 2, min_gap_s: float = 90.0):
+        """his strongest lines (a conclusion, a golden thought) typed at the bottom as he says them, the old quote format
+        (Kamil 2026-12-14 "sensowne mocne wnioski zlote mysli itp pisz pode mna w formie cytatu jak kiedys"): >= need
+        maxim cards, each typed on his words ("at" per word), min_gap_s apart so they stay rare"""
+        ms = sorted((o for o in self.ovs if self.typ(o) == "maxim"), key=lambda o: o["at"])
+        untyped = [o["id"] for o in ms if not isinstance(self.specs.get(o["id"], {}).get("at"), list)]
+        close = [f"{a['id']}/{b['id']}" for a, b in itertools.pairwise(ms) if b["at"] - a["at"] < min_gap_s]
+        # a quote at the bottom stands alone on his face (Kamil 2026-12-14 on a drawn card already holding a quote at 8:44: "nie
+        # mozemy go zamienic na ten pod nami bo by wprowadzil chaos"): no other card on screen while it is typed and read
+        busy = [f"{m['id']}+{o['id']}" for m in ms for o in self.ovs
+                if o is not m and o["at"] < m["at"] + m["dur"] and m["at"] < o["at"] + o["dur"]]
+        ok = len(ms) >= need and not untyped and not close and not busy
+        return ok, (f"{len(ms)} quote(s) at the bottom (want >= {need})" + (f"; not typed on his words: {', '.join(untyped)}" if untyped else "")
+                    + (f"; closer than {min_gap_s:.0f} s: {', '.join(close)}" if close else "")
+                    + (f"; another card on screen with the quote: {', '.join(busy[:6])}" if busy else ""))
 
     def layout_states(self, a: float, b: float) -> dict[str, float]:
         """share of [a, b) film seconds in each state: screen = a separate full screen, face = nothing on him, the rest beside"""
@@ -491,6 +550,29 @@ class Film:
             if name == "film": shown = ", ".join(f"{k} {v:.0%}" for k, v in st.items())
             bad += [f"{name}: {k} {st[k]:.0%} (want {lo:.0%}-{hi:.0%})" for k, (lo, hi) in bands.items() if not lo <= st[k] <= hi]
         return not bad, ("; ".join(bad) + f" [film: {shown}]") if bad else shown
+
+    def zoom_breath(self, min_share: float = 0.6, min_amp: float = 0.015, max_amp: float = 0.08, max_rate: float = 0.025):
+        """the long breathes (Kamil 2026-12-14 "lekkiego pulsowania ekranu 0%-5%-7% w te i spowrotem ... malo zauwazalnego
+        okiem"; a separate rule from zoom_pulse): of the pieces of 3 s or more, min_share of their time eases between two
+        zoom levels (min_amp..max_amp apart) no faster than max_rate a second, so it moves and is not seen as a zoom"""
+        tot = moving = 0.0
+        fast = []
+        for i, sg in enumerate(self.edl.get("segments") or []):
+            d = float(sg["out"]) - float(sg["in"])
+            if d < 3.0:
+                continue
+            tot += d
+            z = sg.get("zoom")
+            if isinstance(z, dict) and "a" in z and "b" in z and z.get("t1", 0) - z.get("t0", 0) >= 2.5:
+                amp = abs(z["b"] - z["a"])
+                if min_amp <= amp <= max_amp:
+                    moving += d
+                    if amp / max(0.01, z["t1"] - z["t0"]) > max_rate:
+                        fast.append(f"segment {i} ({amp:.3f} in {z['t1'] - z['t0']:.1f} s)")
+        share = moving / tot if tot else 0.0
+        ok = share >= min_share and not fast
+        msg = f"breathing {share:.0%} of {tot:.0f} s (want >= {min_share:.0%})" + (f"; too fast to stay unseen: {', '.join(fast[:4])}" if fast else "")
+        return ok, msg
 
     def zoom_pulse(self, within_s: float = 1.5, step: float = 0.03):
         """the camera never dips back and punches in again inside one shot (Kamil 2026-12-06 "tez bylo pulsowanie ekranu":
@@ -540,14 +622,27 @@ class Film:
             return False, 'no "music_engine": {"name": "ace", "caption", "bpm", "key", "seed"} in the plan: the synth fallback plays'
         if str(ROOT / "music") not in sys.path: sys.path.insert(0, str(ROOT / "music"))
         ace = importlib.import_module("ace_bed")
+        brief = importlib.import_module("brief")
+        if eng.get("card"):  # a style card (music/brief.py) writes the caption, as make_beds does
+            try: eng = brief.resolve(eng, self.len + 1, self.edl)  # the same call as make_beds
+            except ValueError as e: return False, str(e)
+        weak = brief.lint(eng.get("caption", ""))  # Kamil 2026-12-13 "styl muzyki mega slaby": S1's caption asked for a drone
+        if weak:
+            return False, f"weak music caption ({'; '.join(weak)}): use \"card\" from music/style_cards.json"
         try: req = ace.request(eng, self.len + 1)  # the film's own length, as make_beds asks it (30 s passed a 31-min long)
         except ValueError as e: return False, str(e)
-        if not (ace.ACE_HOME / ".venv" / "bin" / "python").exists():
+        if eng.get("device") == "gpu":  # the GPU route needs gpu-job and no hang HOLD, or make_beds stops later
+            hold = Path(os.environ.get("GPU_JOB_HOLD", str(Path.home() / ".cache" / "gpu-job.HOLD")))
+            if not shutil.which("gpu-job"):
+                return False, "music_engine.device gpu: no gpu-job on PATH (~/.local/bin/gpu-job)"
+            if hold.exists():
+                return False, f"music_engine.device gpu: {hold} exists (a GPU hang held the queue): check the GPU, remove the file"
+        if not (ace.ACE_HOME / (".venv-rocm" if eng.get("device") == "gpu" else ".venv") / "bin" / "python").exists():
             return False, f"no ACE-Step venv at {ace.ACE_HOME} (set ACE_HOME): make_beds would stop"
         n = len(ace.parts(req))
         return True, f"ACE bed {self.len + 1:.0f} s in {n} run{'s' if n > 1 else ''}: {eng.get('caption', '')[:60]!r}"
 
-    def sfx_variety(self, min_kinds: int = 4, max_share: float = 0.5, min_events: int = 6):
+    def sfx_variety(self, min_kinds: int = 4, max_share: float = 0.3, min_events: int = 6, many: int = 12, many_kinds: int = 6):
         """the sounds follow what each piece does, not one sound for everything (Kamil 2026-12-06 "fx sa jedne i te same a
         rozne przeciez sa animacje i elementy wiec tez powinno to wdl ich natury reagowac"): the drawn scenes' sounds
         (music/scene_sfx.py, as make_beds plays them) use >= min_kinds sounds and none is more than max_share of them"""
@@ -558,8 +653,9 @@ class Film:
         if len(names) < min_events: return False, f"{len(names)} sounds over {len(self.scene_specs())} drawn scenes (want >= {min_events})"
         cnt = {n: names.count(n) for n in set(names)}
         top = max(cnt, key=lambda n: cnt[n])
-        ok = len(cnt) >= min_kinds and cnt[top] / len(names) <= max_share
-        return ok, f"{len(names)} sounds, {len(cnt)} kinds, {top!r} {cnt[top] / len(names):.0%} (want >= {min_kinds} kinds, <= {max_share:.0%} one)"
+        need = many_kinds if len(names) >= many else min_kinds  # Kamil 2026-12-14 "na krzyz 3 fx, same szzz": a film of many sounds needs many families
+        ok = len(cnt) >= need and cnt[top] / len(names) <= max_share
+        return ok, f"{len(names)} sounds, {len(cnt)} kinds, {top!r} {cnt[top] / len(names):.0%} (want >= {need} kinds, <= {max_share:.0%} one)"
 
     def named_screens(self, near_s: float = 5.0):
         """a repo, a site or a tool he names is shown as its real screen (Kamil 2026-12-06 "mowimy higher mind i nie
@@ -729,7 +825,9 @@ class Film:
         if isinstance(eng, dict) and eng.get("name") == "ace":
             if str(ROOT / "music") not in sys.path: sys.path.insert(0, str(ROOT / "music"))
             ace_bed = importlib.import_module("ace_bed")  # the ACE-Step request make_beds sends: its checks, run before the render
-            try: ace_bed.request(eng, self.len + 1)  # the film's own length, as make_beds sends it
+            try:
+                if eng.get("card"): eng = importlib.import_module("brief").resolve(eng, self.len + 1, self.edl)  # as make_beds
+                ace_bed.request(eng, self.len + 1)  # the film's own length, as make_beds sends it
             except ValueError as e: return False, f"{e} (make_beds stops on it: ACE_FALLBACK=synth only by hand)"
         led = load(LEDGER, "music ledger (render/music_ledger.json, written by make_beds.py)") if LEDGER.exists() else {}
         if not isinstance(led, dict): bad_input(f"music ledger {LEDGER}: an object of entries, got {type(led).__name__}")
@@ -738,7 +836,6 @@ class Film:
                   and not (Path(str(v.get("work") or "/nowhere")) / "FRAGMENT.json").exists()]
         if not others: return True, ""
         last = max(others, key=lambda v: v.get("at", ""))
-        eng = self.plan.get("music_engine")
         if isinstance(eng, dict) and eng.get("name") == "ace" and last.get("caption"):
             # an ACE bed is made from its caption; the synth palette under it is only the fallback (make_beds ledger "caption")
             same = str(eng.get("caption", "")).strip().lower() == str(last["caption"]).strip().lower()
@@ -1051,14 +1148,49 @@ class Film:
         """a cta card that asks to subscribe to the channel (its text), not an offer with a link"""
         return self.typ(o) == "cta" and re.search(r"(?i)subskryb|subscribe", str(self.specs.get(o["id"], {}).get("text", ""))) is not None
 
+    def subscribe_said(self) -> list[float]:
+        """film seconds at which he invites the viewer to subscribe or follow: "subskrybuj", "zasubskrybujcie", "suba", and
+        "obserwować / obserwuj" and "subskrypcji" when the channel, "mnie" or an invitation stands within six words (he also "observes the
+        market"); mentions closer than SUB_GAP_S to the one before belong to the same invitation"""
+        fw = self.film_words(); out: list[float] = []
+        for i, (t, w) in enumerate(fw):
+            n = norm_word(w)
+            hit = bool(re.match(r"(za)?subskry[bp]|suba$|subie$", n))  # subskrybuj, subskrypcji (not the paid "subskrypcja" of a tool: see near)
+            near = " ".join(norm_word(x) for _t, x in fw[max(0, i - 6):i + 7])
+            if hit and n.startswith("subskryp"): hit = bool(re.search(r"zaprasz|zach[eę]c|kana[lł]", near))  # "subskrypcja Claude'a" is a bill
+            if not hit and re.match(r"(za)?obserw(uj|owa)", n):
+                hit = bool(re.search(r"zaprasz|zach[eę]c|kana[lł]|\bmnie\b|profil", near))
+            if hit and (not out or t - out[-1] >= SUB_GAP_S): out.append(t)
+        return out
+
     def subscribe_mid(self, lo: float = 0.25, hi: float = 0.7):
-        """Kamil 2026-11-15 (note 53): "subskrybowanie kanału gdzieś możesz w jakimś sensownym momencie wrzucić raz": one
-        subscribe card (cta whose text asks to subscribe), between lo and hi of the film, after the viewer got something
-        (2026-11-04 long: its only one was at 22:02 of 22:24, under the outro)"""
-        subs = [o for o in self.ovs if self.is_subscribe(o)]
+        """Kamil 2026-11-15 (note 53): "subskrybowanie kanału gdzieś możesz w jakimś sensownym momencie wrzucić raz": a
+        subscribe card (cta whose text asks to subscribe) between lo and hi of the film, after the viewer got something
+        (2026-11-04 long: its only one was at 22:02 of 22:24, under the outro).
+        Kamil 2026-12-14 (17:16 of the koszt AI long, NOTES_LOG 207): "mowie zapraszam go obserwowac to moglbys ... kamil jan
+        miniaturka subscribe i dzwoneczek sie wlacza ... drugie subscription ... z malym odstepem czasu to nie wlaczaj
+        subscription pod rzad": every invitation he says gets a subscribe card (within SUB_NEAR_S), unless one was up less
+        than SUB_GAP_S before; two cards are never closer than SUB_GAP_S; the card shows the channel (spec "channel": avatar,
+        name, the button pressed, the bell)"""
+        subs = sorted((o for o in self.ovs if self.is_subscribe(o)), key=lambda o: o["at"])
         mid = [o for o in subs if lo * self.len <= o["at"] <= hi * self.len]
         where = ", ".join(f"{o['id']} at {o['at'] / max(self.len, 1):.0%}" for o in subs) or "none"
-        return len(mid) == 1 and len(subs) == 1, f"subscribe cards: {where} (want one, at {lo:.0%}-{hi:.0%} of the film)"
+        bad = [] if mid else [f"no subscribe card at {lo:.0%}-{hi:.0%} of the film"]
+        ends = [o for o in self.ovs if self.typ(o) == "end"]  # the end card carries the subscribe line of the outro
+        for t in self.subscribe_said():
+            shown = any(o["at"] - SUB_NEAR_S <= t <= o["at"] + self.ov_dur(o) + SUB_NEAR_S for o in [*subs, *ends])
+            recent = any(0 <= t - o["at"] < SUB_GAP_S for o in subs)
+            if not shown and not recent: bad.append(f"he invites to subscribe at {t // 60:.0f}:{t % 60:02.0f}, no subscribe card there")
+        bad += [f"{b['id']} comes {b['at'] - a['at']:.0f} s after {a['id']} (at least {SUB_GAP_S:g} s apart)"
+                for a, b in itertools.pairwise(subs) if b["at"] - a["at"] < SUB_GAP_S]
+        plain = [o["id"] for o in subs if not isinstance(self.specs.get(o["id"], {}).get("channel"), dict)]
+        if plain: bad.append(f"{', '.join(plain)}: a bare button; show the channel (spec \"channel\": {{\"name\", \"avatar\"}}: avatar, name, the button pressed, the bell)")
+        stems = load(BRAND, "style/brand.json").get("cta_ambiguous", [])
+        for o in subs:  # NOTES_LOG 194: "więcej rachunków" under the button reads as "more bills"
+            line = str(self.specs.get(o["id"], {}).get("sub", "")).lower()
+            two = [x for x in stems if x in line]
+            if two: bad.append(f"{o['id']}: the line under the button ({line!r}) can be read two ways ({', '.join(two)}); say what the viewer gets")
+        return not bad, f"subscribe cards: {where}" + (": " + "; ".join(bad[:5]) if bad else "")
 
     def scene_specs(self) -> list[tuple[dict, dict]]:
         """(overlay, spec) of every drawn scene on screen"""
@@ -1086,7 +1218,10 @@ class Film:
             for e in sp.get("els") or []:
                 at = float(e.get("at") or 0); end = min(float(e["gone"]), end_card) if e.get("gone") is not None else end_card
                 if end - at < min_s: bad.append(f"{o['id']}.{e.get('id', e.get('k'))} {end - at:.1f} s")
-        return not bad, f"pieces up < {min_s:g} s: {', '.join(bad[:8])}" if bad else "every piece stays long enough to read"
+            # the finished screen stays SCENE_HOLD s after its last drawing move, acts included (Kamil 2026-12-14)
+            whole = end_card - scene_last_in(sp)
+            if whole < SCENE_HOLD - 0.05: bad.append(f"{o['id']} finished only {whole:.1f} s")
+        return not bad, f"pieces up < {min_s:g} s or screens gone right after the last drawing: {', '.join(bad[:8])}" if bad else "every piece stays long enough to read"
 
     def scene_detail(self, s_per_change: float = 3.0, solo_s: float = 6.0):
         """Kamil 2026-11-15 (note 46): "mało realnie jest rysowane… więcej elementów, strzałek, jakby ktoś realnie to
@@ -1151,7 +1286,9 @@ class Film:
             dur = min(float(sp.get("dur") or 0) or self.ov_dur(o), self.ov_dur(o))
             if dur <= 0: bad.append(f"{o['id']} has no length (no \"dur\" on the card or the scene): nothing measured"); continue
             ts = [0.0, *[t for t in self.scene_events(sp, gestures=False) if 0 <= t <= dur], dur]
-            gap, at = max(((b - a), a) for a, b in itertools.pairwise(ts))
+            # the finished screen after its last drawing move is held on purpose (scene_hold, Kamil 2026-12-14 "znika za
+            # szybko"): that tail may stand up to SCENE_HOLD + 1.5 s
+            gap, at = max(still_gaps(ts, dur), default=(0.0, 0.0))
             if gap > max_gap: bad.append(f"{o['id']} still {gap:.1f} s from {at:.1f} s")
         if not self.scene_specs(): return True, "no drawn scene on screen (nothing to measure)"
         return not bad, f"scenes standing still > {max_gap:g} s: {', '.join(bad[:8])}" if bad else "every scene changes on the word"
@@ -1385,7 +1522,7 @@ class Film:
         A card changed after the review (hash), missing, judged "cut" but still in the plan, or "ok" without a reason = FAIL.
         Why: Kamil 2026-11-08: "znajdz sobie wiecej takich bez sensownych nic nie wnoszacych rzeczy", the blog cover
         "18% LECI NA SLEPO" had no meaning without the film"""
-        ids = sorted({o["id"] for o in self.ovs if o.get("id") in self.specs})
+        ids = sorted({o["id"] for o in self.ovs if o.get("id") in self.specs and not o.get("srcwin")})
         if not ids: return True, "no cards"
         bad = review_problems(self.work / f"content_review_{self.name}.json", {i: self.specs[i] for i in ids}, f"{self.work} {self.name}")
         return not bad, (f"{len(bad)} of {len(ids)}: " + "; ".join(bad[:6])) if bad else f"{len(ids)} cards reviewed"
@@ -1395,7 +1532,7 @@ class Film:
         a stills sheet would render with no look at its cards; render.mjs checks that the accepted version is the one rendered"""
         import stills  # only here: it pulls OpenCV
         acc = stills.gfx_dir(self.work / f"plan_{self.name}.json", self.edl) / "stills" / "accepted.json"
-        ids = sorted({o["id"] for o in self.ovs if o.get("id") in self.specs})
+        ids = sorted({o["id"] for o in self.ovs if o.get("id") in self.specs and not o.get("srcwin")})
         if not ids: return True, "no cards"
         if not acc.exists(): return False, f"no stills sheet yet: python3 stills.py plan_{self.name}.json, Kamil looks, stills.py accept"
         ok = load(acc, "gfx/stills/accepted.json")
@@ -1417,10 +1554,16 @@ class Film:
         said = self.plan.get("end_card")
         if said is not None:  # Kamil 2026-11-15: a short ends on a board pointing to the full film on the channel, in his words
             ends = [o for o in self.ovs if self.typ(o) == "end"]
-            ok = (isinstance(said, str) and waivers.SAID.match(said) is not None and len(ends) == 1
-                  and END_CARD_TAIL[0] <= tail <= END_CARD_TAIL[1] and ends[0]["at"] >= self.len - 0.05)
-            return ok, (f"end_card ({said!r}): {len(ends)} end card(s), tail {tail:.1f} s (want one end card after the last word, "
-                        f"tail {END_CARD_TAIL[0]}-{END_CARD_TAIL[1]} s, plan end_card 'Kamil YYYY-MM-DD: his words')")
+            end = self.len + tail
+            spec = self.specs.get(ends[0]["id"], {}) if len(ends) == 1 else {}
+            own = len(ends) == 1 and not spec.get("over_face") and spec.get("look") != "paper"
+            ok = (isinstance(said, str) and waivers.SAID.match(said) is not None and own
+                  and END_CARD_TAIL[0] <= tail <= END_CARD_TAIL[1] and ends[0]["at"] >= self.len - END_CARD_EARLY
+                  and ends[0]["at"] + ends[0]["dur"] >= end - 0.05)
+            return ok, (f"end_card ({said!r}): {len(ends)} end card(s), at {ends[0]['at'] if ends else 0:.1f} s of speech "
+                        f"{self.len:.1f} s, tail {tail:.1f} s, own screen {own} (want one end card as its own screen after the "
+                        f"last word to the end, no over_face, no paper, tail {END_CARD_TAIL[0]}-{END_CARD_TAIL[1]} s, as the "
+                        f"published 02/03; plan end_card 'Kamil YYYY-MM-DD: his words')")
         return (tail <= tail_max and not self.has_end_card()), f"tail {tail:.1f} s, end card {self.has_end_card()}"
     def hook_text(self):  # the hook line from the plan (ASS) or a card on screen from the first half second
         return bool(str(self.plan.get("hook_text", "")).strip()) or any(o["at"] <= 0.5 for o in self.ovs)
@@ -1502,11 +1645,28 @@ class Film:
         kinds = {m[1] for m in moods if isinstance(m, list | tuple) and len(m) > 1}
         return len(kinds) <= 1, f"music moods {sorted(kinds)}" if kinds else "one bed"
 
-    def sfx_sparse(self):
-        """ref lesson R56 (133 refs: locked SFX per 10 s p50 0, no risers): the short's sound effects follow the refs'
-        grammar, music/make_beds.py "sfx_density": "sparse" (no card or punch whoosh; one pop a scene + its hits)"""
-        v = self.plan.get("sfx_density")
-        return v == "sparse", f'sfx_density {v!r} (want "sparse")'
+    def sfx_nature(self):
+        """Kamil 2026-12-13 (S1 koszt AI, NOTES_LOG 184): "nie ma efektow dzwiekowych nie przypilnowales FX - umocnij to
+        niektore powinny byc jednolite ale tez powinny byc unikatowe dla elementow wdl ich natury". Replaces R56's sparse rule
+        (it muted the card whooshes and every act but the hits): the short plays its full sound (no "sfx_density": "sparse"),
+        every act a drawing does sounds by its nature (music/scene_sfx.py nature_sound: the can's "sfx" map or the act's
+        verb; an act no verb names needs the map) and every drawn scene makes at least one sound"""
+        if str(ROOT / "music") not in sys.path: sys.path.insert(0, str(ROOT / "music"))
+        sfx = importlib.import_module("scene_sfx")
+        if self.plan.get("sfx_density") == "sparse":
+            return False, 'sfx_density "sparse": the short is near silent (want the full sound, Kamil 2026-12-13)'
+        mute, silent = [], []
+        for o, sp in self.scene_specs():
+            for e in sp.get("els") or []:
+                if not isinstance(e, dict): continue
+                can = e.get("can")
+                names = {k for c in (can if isinstance(can, list) else [can]) if isinstance(c, dict) for k in (c.get("acts") or {})}
+                mute += [f"{o['id']}/{e.get('id', '?')}.{a['do']}" for a in e.get("acts") or []
+                         if isinstance(a, dict) and a.get("do") in names and sfx.nature_sound(a["do"], can) is None]
+            if not sfx.events(sp) and not sp.get("sfx"): silent.append(o["id"])
+        ok = not mute and not silent
+        return ok, (f"{len(mute)} act(s) without a sound of their nature ({', '.join(mute[:6])}; give the can an \"sfx\" map), "
+                    f"{len(silent)} silent scene(s) {silent[:4]}" if not ok else f"{len(self.scene_specs())} scenes, every act sounds")
 
     def first_word_s(self, at_most: float = 0.3):
         """ref lesson R1 (30 ref shorts: first word at 0.05 s, max 0.22 s): the short starts talking, no silent lead-in"""

@@ -198,6 +198,8 @@ def stale(then: list[float], now: list[float]) -> tuple[float, float] | None:
     off = [(b - a) - (now[1] - then[1]) for a, b in zip(then, now, strict=False)]
     off[0] = 0.0
     for i, d in enumerate(off):
-        # two samples in a row: one sample that lands in the gap of a cut whose edge moved a few ms is not a moved film
-        if abs(d) > DRIFT_S + 1e-6 and (i + 1 == len(off) or abs(off[i + 1]) > DRIFT_S + 1e-6): return round(i * STEP, 2), round(d, 2)
+        # two samples in a row: one sample that lands in the gap of a cut whose edge moved a few ms is not a moved film.
+        # The card's last sample has no second one: alone it proves nothing either (short01 koszt AI, 2026-12-14: edge_fix
+        # moved a keep's end by 0.05 s, the last sample fell before the cut instead of after it: "7.01 s back")
+        if abs(d) > DRIFT_S + 1e-6 and i + 1 < len(off) and abs(off[i + 1]) > DRIFT_S + 1e-6: return round(i * STEP, 2), round(d, 2)
     return None

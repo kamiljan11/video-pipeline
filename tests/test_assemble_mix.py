@@ -93,9 +93,14 @@ class AssembleMixTest(unittest.TestCase):
         return float(r.stderr.rsplit("RMS level dB:", 1)[1].split()[0])
 
     def test_sfx_dip_under_the_voice(self):  # 2026-11-04 long 443 s: a chapter riser covered a sentence
+        """a plan's sfx_duck still dips the SFX under the voice; by default they are not ducked (2026-12-14: the duck took
+        ~12 dB off every sound while he spoke, S7 heard 56 % vs 100 % without it; a sound over his words now fails
+        sfx_audible REL_MAX instead)"""
         none = self.sfx_db_under_voice(sfx_duck={"ratio": 1})
-        default = self.sfx_db_under_voice()  # 0.015 / 6, as the music
-        self.assertGreater(none - default, 6, (none, default))
+        ducked = self.sfx_db_under_voice(sfx_duck={"threshold": 0.015, "ratio": 6})
+        default = self.sfx_db_under_voice()
+        self.assertGreater(none - ducked, 6, (none, ducked))
+        self.assertAlmostEqual(none, default, delta=0.5)
 
     def test_music_dips_lower_the_music_in_their_window_only(self):
         """a dip rides the music down inside [t0, t1] (dB measured at the 440 Hz music), not outside it"""

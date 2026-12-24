@@ -51,8 +51,45 @@ background:#fff;border:4px solid;box-shadow:0 18px 40px rgba(20,24,30,.16);paddi
 font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;box-shadow:inset 0 0 0 6px rgba(255,255,255,.22)}
 @keyframes fanflip{0%{transform:scaleX(1)}50%{transform:scaleX(0)}100%{transform:scaleX(1)}}@keyframes fanbackoff{to{visibility:hidden}}
 @keyframes fandeal{0%{opacity:0;transform:translateY(-140px) rotate(calc(var(--r) - 14deg)) scale(.9)}60%{opacity:1;transform:translateY(10px) rotate(calc(var(--r) + 3deg)) scale(1.02)}100%{opacity:1;transform:translateY(0) rotate(var(--r)) scale(1)}}</style>`;
+// yt (Kamil 2026-12-14, 20:41 of the koszt AI long, NOTES_LOG 211: "mogles zasymulowac wyglad youtuba pod filmem czyli ze jest
+// filmik ... przewija sie ekran na dol i sa komentarze"): the watch page of the film. The player on top ("img" = a frame of
+// the film), title and channel row under it; on "scroll_at" the page scrolls down to the comments; the comment box is typed
+// from "type_at" ("t") and sent on "send_at" (it lands as the first comment); "msgs" = comments of others, each on its "at"
+// Every text of the page is 40 px type or more (long koszt AI 2026-12-14: names at 30 px and likes at 28 px were 29-38 px on
+// the frame, scene_check MIN_TEXT_PX), the likes sit on the name's line so three rows still fit the page; the placeholder
+// and the typed comment are two values of one cell (.swv: one goes as the other comes, scene_check textOnText)
+// 1 komentarz, 2-4 komentarze (not 12-14), else komentarzy
+export const plComments = c => { const k = Number(String(c).replace(/\D/g, '')); return k === 1 ? 'komentarz' : (k % 10 >= 2 && k % 10 <= 4 && !(k % 100 >= 12 && k % 100 <= 14) ? 'komentarze' : 'komentarzy'); };
+export const YT = { w: 1100, ratio: 0.8, strip: 0.12, scroll_s: 0.9, min_w: 700, max_msgs: 3 };  // 1100 x 880: a full-frame scene's safe area beside the corner face
+// a drawn phone that shows REAL screenshots of his own app (Kamil 2026-12-14: "narysuj telefon i na nim niech sie pojawiaja ekrany
+// z real aplikacji"): the body is a paper cut-out, the screen is never drawn; own_screen.py takes "shots" as the real thing
+export const PHONE = { w: 420, min_w: 300, ratio: 844 / 390, max_shots: 6, swipe_s: 0.45 };
+const PHONE_CSS = `<style>.scene .phn{position:relative;background:#16181d;border-radius:13% / 6%;box-shadow:0 0 0 10px #fff,0 26px 60px rgba(20,24,30,.28),0 3px 8px rgba(20,24,30,.16)}
+.scene .phn .phs{position:absolute;left:4.2%;right:4.2%;top:2%;bottom:2%;border-radius:10% / 4.6%;overflow:hidden;background:#fff}
+.scene .phn .phs img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 0;display:block}
+.scene .phn .phc{position:absolute;left:50%;top:3.1%;width:26%;height:2.6%;margin-left:-13%;border-radius:20px;background:#16181d}
+@keyframes phswipe{from{transform:translateX(100%)}to{transform:translateX(0)}}</style>`;
+const YT_CSS = `<style>.scene .ytp{position:relative;overflow:hidden;background:#fff;border-radius:22px;box-shadow:0 24px 60px rgba(20,24,30,.2),0 2px 6px rgba(20,24,30,.1);font-family:Inter,'DejaVu Sans',sans-serif;color:#0f0f0f}
+.scene .ytp .ytg{position:absolute;left:0;top:0;width:100%}
+.scene .ytp .ytv{position:relative;width:100%;aspect-ratio:16/9;background:#0f0f0f;overflow:hidden}.scene .ytp .ytv img{width:100%;height:100%;object-fit:cover;display:block}
+.scene .ytp .ytv .ytb{position:absolute;left:0;right:0;bottom:0;height:10px;background:rgba(255,255,255,.3)}.scene .ytp .ytv .ytb i{display:block;height:100%;width:97%;background:#f03}
+.scene .ytp .ytv .ytpl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}.scene .ytp .ytv .ytpl svg{width:120px;height:120px;stroke:#fff;fill:#fff;opacity:.85}
+.scene .ytp .ytm{padding:26px 34px 0}.scene .ytp .ytt{font-weight:700;font-size:46px;line-height:1.2}
+.scene .ytp .ytc{display:flex;align-items:center;gap:20px;margin-top:22px}.scene .ytp .yta{width:76px;height:76px;border-radius:50%;flex:none;color:#fff;font:700 40px/76px Inter,sans-serif;text-align:center;overflow:hidden}
+.scene .ytp .yta img{width:100%;height:100%;object-fit:cover}.scene .ytp .ytn{font-weight:700;font-size:40px;flex:1}
+.scene .ytp .yts{background:#0f0f0f;color:#fff;font-weight:700;font-size:40px;padding:12px 30px;border-radius:40px}
+.scene .ytp .ytk{font-weight:700;font-size:40px;margin:30px 0 18px}
+.scene .ytp .yti{display:flex;align-items:flex-start;gap:20px;margin-bottom:22px}.scene .ytp .yti .yta{width:64px;height:64px;line-height:64px;font-size:40px}
+.scene .ytp .ytf{flex:1;position:relative;border-bottom:3px solid #c9c9c9;min-height:58px;font-size:40px;line-height:1.3;padding-bottom:8px}
+.scene .ytp .ytf .ph{position:absolute;left:0;top:0;color:#777}.scene .ytp .ytf .ytl{position:absolute;left:0;right:0;bottom:-3px;height:3px;background:#0f0f0f;transform-origin:0 50%}
+.scene .ytp .yto{overflow:hidden}.scene .ytp .ytr{display:flex;align-items:flex-start;gap:20px;margin-bottom:18px}.scene .ytp .ytr .yta{width:64px;height:64px;line-height:64px;font-size:40px}
+.scene .ytp .ytr .ytx{flex:1;font-size:40px;line-height:1.3}.scene .ytp .ytr .ytx b{display:flex;justify-content:space-between;font-weight:700;margin-bottom:2px}
+.scene .ytp .ytq{border-radius:8px;padding:0 8px;margin:0 -2px}
+.scene .ytp .ytr .ytx small{font-size:40px;font-weight:400;color:#606060}
+@keyframes ytscroll{to{transform:translateY(var(--ys))}}@keyframes ytnew{from{max-height:0;opacity:0;margin-bottom:0}to{max-height:260px;opacity:1}}
+@keyframes ytline{from{transform:scaleX(0)}to{transform:scaleX(1)}}</style>`;
 export const KINDS = ['win', 'file', 'term', 'chip', 'node', 'chat', 'you', 'line', 'stamp', 'text', 'bar', 'stat', 'check', 'cursor', 'ring', 'say', 'toggle', 'steps',
-  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop', 'fan'];
+  'table', 'code', 'big', 'tag', 'flow', 'grid', 'bars', 'timeline', 'quiz', 'form', 'quote', 'head', 'panel', 'post', 'prop', 'fan', 'yt', 'phone'];
 // explainer pieces (style/REF-shorts-arjay.md, 2026-11-16): a table with real rows whose cells change, code typed line by line
 // with a marker on the phrase being said, a big number, a callout tag with a leader line; their CSS goes into a scene only
 // when one is used, so scenes without them are drawn byte for byte as before
@@ -80,6 +117,12 @@ export const BARS_NARROW = 1000;  // below it the label sits above its track (ho
 // framing widens as pieces come in (the drawing is always whole: NOTES_LOG 50), instead of the whole final drawing small
 // from second 0 (2026-11-16: our s_gotowe window filled ~15 % of the frame for 10 s); zoom capped at GROW_ZMAX
 export const GROW_ZMAX = 1.5;
+// "grow_alone": true (with "cam": "grow"): while ONE piece is on the card (marks placed on it aside) the camera closes onto it
+// until it fills the free area (zoom up to GROW_ALONE.z, GROW_ALONE.pad px of air), and eases back to make room as the next
+// piece comes in on its word (the grow move, 0.55 s). Kamil 2026-12-14 "nie rysowac do przodu": a piece waits for its word,
+// so the first drawing of a two-drawing card stood alone for 3-7 s at the size of its half of the card (long koszt AI, 15
+// cards near empty); scene_map.py --on-word sets it on a card it moved a piece on
+export const GROW_ALONE = { z: 2.4, pad: 16 };
 // pieces placed by two points or a box, not by x/y alone
 const FREE = ['line', 'cursor'];
 const ANIMS = { pop: 'scpop .5s cubic-bezier(.2,1.4,.4,1)', up: 'scup .55s cubic-bezier(.2,.9,.2,1)', fade: 'scfade .45s ease-out',
@@ -97,7 +140,7 @@ const WAVES = [['M0 120 C 180 60 360 180 540 120 C 720 60 900 180 1080 120 C 126
   ['M0 100 C 240 40 480 160 720 100 C 960 40 1200 160 1440 100', 2]];
 const wave = ([d, sw], i) => `<div class="fw fw${i + 1}">${[0, 1].map(() => `<svg viewBox="0 0 1440 240" preserveAspectRatio="none"><path d="${d}" fill="none" stroke-width="${sw}" vector-effect="non-scaling-stroke"/></svg>`).join('')}</div>`;
 export const FLOW_BG = `<div class="flowbg"><i class="au au1"></i><i class="au au2"></i>${WAVES.map(wave).join('')}</div>`;
-const FLOW_CSS = `<style>.scene .flowbg{position:absolute;inset:0;overflow:hidden;pointer-events:none}.scene.side.paper .flowbg{opacity:.5}
+export const FLOW_CSS = `<style>.scene .flowbg{position:absolute;inset:0;overflow:hidden;pointer-events:none}.scene.side.paper .flowbg{opacity:.5}
 .scene .flowbg .au{position:absolute;width:80%;aspect-ratio:1;border-radius:50%;filter:blur(90px)}
 .scene .flowbg .au1{left:-20%;top:-12%;background:radial-gradient(circle,rgba(34,211,238,.30),transparent 62%);animation:flau1 16s ease-in-out infinite}
 .scene .flowbg .au2{right:-18%;bottom:-12%;background:radial-gradient(circle,rgba(8,145,178,.24),transparent 62%);animation:flau2 20s ease-in-out infinite}
@@ -120,6 +163,8 @@ export const pieceTimes = e => [
   e.at,
   ...['steps', 'items', 'acts', 'msgs', 'fields'].flatMap(k => (Array.isArray(e[k]) ? e[k] : []).map(x => x?.at)),
   ...(Array.isArray(e.words) ? e.words : []).map(w => w?.[1]),
+  ...(e.k === 'yt' ? [e.scroll_at, e.type_at, e.send_at] : []),
+  ...(e.k === 'phone' ? (e.show ?? []).map(x => x?.[0]) : []),
   ...['set', 'lit', 'packet', 'read_along'].flatMap(k => (Array.isArray(e[k]) ? e[k] : []).map(x => (Array.isArray(x) ? x[0] : undefined))),
 ].filter(Number.isFinite);
 // S11 (research ledger): a list item ("item": n on a piece) stays at least this long, else it is gone before it is read
@@ -425,6 +470,30 @@ export function checkScene(sp) {
     if (e.k === 'fan' && e.flip !== undefined && typeof e.flip !== 'boolean') bad.push(`${n}: "flip" = true (dealt face down, turned on each card's "flip_at")`);
     if (e.k === 'fan' && !(Array.isArray(e.cards) && e.cards.length >= 2 && e.cards.length <= 6 && e.cards.every(c => c && typeof c.text === 'string' && c.text)))
       bad.push(`${n}: "cards" = 2-6 cards, each {"text", "icon"?, "at"?}`);
+    if (e.k === 'phone') {
+      if (!(Array.isArray(e.shots) && e.shots.length >= 1 && e.shots.length <= PHONE.max_shots && e.shots.every(u => typeof u === 'string' && /^(file:|data:image\/)/.test(u))))
+        bad.push(`${n}: "shots" = 1-${PHONE.max_shots} real screenshots of the app (file: or data:image URLs, phone layout); a phone never shows a drawn screen`);
+      if (e.w !== undefined && !(e.w >= PHONE.min_w)) bad.push(`${n}: "w" >= ${PHONE.min_w} px (a smaller phone shows a screen nobody can read)`);
+      const sw = e.show ?? [];
+      if (!(Array.isArray(sw) && sw.every((x, i) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isInteger(x[1]) && x[1] >= 1 && x[1] < (e.shots?.length ?? 0) && (!i || x[0] >= sw[i - 1][0] + PHONE.swipe_s && x[1] > sw[i - 1][1]))))
+        bad.push(`${n}: "show" = [[second, shot index]] in time order, ${PHONE.swipe_s} s apart or more, index 1..shots-1 and growing (shot 0 is there from "at"; to go back to a screen, list it again in "shots")`);
+    }
+    if (e.k === 'yt') {
+      if (!(typeof e.title === 'string' && e.title.trim())) bad.push(`${n}: "title" = the film's title under the player`);
+      if (!(typeof e.channel === 'string' && e.channel.trim())) bad.push(`${n}: "channel" = the channel name`);
+      for (const k of ['img', 'avatar']) if (e[k] !== undefined && !(typeof e[k] === 'string' && /^(file:|data:image\/)/.test(e[k]))) bad.push(`${n}: "${k}" = a file: or data:image URL`);
+      if (e.w !== undefined && !(e.w >= YT.min_w)) bad.push(`${n}: "w" >= ${YT.min_w} px (a page, read as one)`);
+      if (!(Number.isFinite(e.scroll_at) && e.scroll_at >= num(e.at, 0) + 0.4)) bad.push(`${n}: "scroll_at" = when the page scrolls down to the comments (the film is seen first: "at" + 0.4 s or later)`);
+      if (e.msgs !== undefined && !(Array.isArray(e.msgs) && e.msgs.length <= YT.max_msgs && e.msgs.every(g => g && typeof g.name === 'string' && g.name.trim() && typeof g.t === 'string' && g.t.trim())))
+        bad.push(`${n}: "msgs" = up to ${YT.max_msgs} comments (more run off the page), each {"name", "t", "at"?, "likes"?}`);
+      if ((e.msgs ?? []).some?.(g => g?.avatar !== undefined && !(typeof g.avatar === 'string' && /^(file:|data:image\/)/.test(g.avatar)))) bad.push(`${n}: a comment's "avatar" = a file: or data:image URL`);
+      if (e.t !== undefined && !(typeof e.t === 'string' && e.t.trim() && Number.isFinite(e.type_at) && e.type_at >= num(e.scroll_at, 0) + YT.scroll_s))
+        bad.push(`${n}: a typed comment "t" needs "type_at", after the page has scrolled ("scroll_at" + ${YT.scroll_s} s)`);
+      if (e.send_at !== undefined && !(e.t && e.send_at >= num(e.type_at, 0) + String(e.t).replace(/\*/g, '').length / num(e.cps, WRITE_CPS)))
+        bad.push(`${n}: "send_at" = after the comment is typed ("type_at" + its letters / ${WRITE_CPS} a second)`);
+      if (Array.isArray(e.msgs) && e.msgs.length + (e.send_at !== undefined ? 1 : 0) > YT.max_msgs) bad.push(`${n}: ${e.msgs.length} comments and the sent one do not fit the page: at most ${YT.max_msgs} rows`);
+      if (e.t === undefined && !(e.msgs ?? []).length) bad.push(`${n}: comments to scroll to: "msgs" and / or a typed "t"`);
+    }
     if (e.k === 'ring' && !(e.w > 0 && e.h > 0)) bad.push(`${n}: "w" and "h" = the box to circle`);
     if (e.k === 'ring' && e.shape !== undefined && !['circle', 'box', 'underline'].includes(e.shape)) bad.push(`${n}: "shape" = "circle", "box" or "underline", got ${JSON.stringify(e.shape)}`);
     if (e.k === 'say') {
@@ -485,8 +554,8 @@ export function checkScene(sp) {
   } else if (sp.cam !== undefined && sp.cam !== 'none' && sp.cam !== 'grow') bad.push('"cam": a list of stops, "none", "grow" or nothing (frame the whole drawing)');
   if (sp.cam === 'grow') {
     if (sp.canvas_zoom !== undefined) bad.push('"cam": "grow" frames what is on screen; "canvas_zoom" would fight it');
-    if (sp.layout === 'side' && sp.canvas !== 'v') bad.push('"cam": "grow" with layout "side": the side column scrolls on its own');
   }
+  if (sp.grow_alone !== undefined && !(sp.grow_alone === true && sp.cam === 'grow')) bad.push('"grow_alone" = true, with "cam": "grow" (one piece alone on the card fills the free area)');
   if (sp.grow_zmax !== undefined && !(sp.grow_zmax >= 0.5 && sp.grow_zmax <= 3)) bad.push('"grow_zmax" = the largest zoom of "cam": "grow", 0.5..3');
   if (sp.look !== undefined && !LOOKS.includes(sp.look)) bad.push(`"look" one of ${LOOKS.join(', ')} (or nothing: the dark canvas)`);
   if (sp.extends !== undefined && !(typeof sp.extends === 'string' && sp.extends && sp.extends !== sp.id))
@@ -593,7 +662,9 @@ export const SWAP_OUT = 'scfadeout .08s linear';
 const bigSwap = (e, vals, { esc, at, tn, m }) => `<span class="sw">${vals.map(([t, raw], i) => {
   const t0 = i ? num(t, at) : at + 0.2, nx = vals[i + 1]?.[0], w = { t: raw, cps: e.cps, write: e.write };  // "write": false keeps each value whole
   const body = writeOn(w, t0, `<span class="qch" style="--qc:${tn};animation:scsweep .4s ${m.draw} ${f2(writeEnd(w, t0))}s both">${esc(raw)}</span>`);
-  const flash = i ? `<i class="swf" style="animation:scflash .9s ${EASE_IN} ${f2(t0)}s both"></i>` : '';
+  // "flash": false = no lime flash behind a change (a paper card: on the light page it read as an underline left unrendered,
+  // orchestrator frame check S1 koszt AI 2026-12-13)
+  const flash = i && e.flash !== false ? `<i class="swf" style="animation:scflash .9s ${EASE_IN} ${f2(t0)}s both"></i>` : '';
   return `${flash}<span class="swv"${nx !== undefined ? ` style="animation:${SWAP_OUT} ${f2(nx)}s forwards"` : ''}>${body}</span>`;
 }).join('')}</span>`;
 const setVals = (e, first, fmt) => [[null, first], ...(Array.isArray(e.set) ? e.set.map(([t, v]) => [t, fmt(v)]) : [])];
@@ -696,7 +767,7 @@ const PIECES = {
       const d = num(e.d, 0.6), gone = e.gone !== undefined ? `;animation:${m.fadeOut} ${f2(e.gone)}s forwards` : '', p = shape === 'box' ? num(e.pad, 14) : 0;
       const bb = shape === 'box' ? `${e.x - p} ${e.y - p} ${e.w + 2 * p} ${e.h + 2 * p}` : `${e.x} ${e.y + e.h} ${e.w} ${num(e.pad, 10) + 8}`;
       // two pen passes, each revealed along its own length (pathLength 1), the second starting before the first ends
-      const strokes = paths.map((pd, i) => { const t0 = f2(at + i * d * 0.55); return `<path d="${pd}" pathLength="1" stroke="${tn}" style="stroke-width:${shape === 'underline' ? (i ? 8 : 12) : (i ? 4 : 6)};stroke-dasharray:1 2;stroke-dashoffset:1;opacity:0;`
+      const strokes = paths.map((pd, i) => { const t0 = f2(at + i * d * 0.55); return `<path d="${pd}" pathLength="1" stroke="${shape === 'underline' ? `color-mix(in srgb,${tn} 45%,#fff)` : tn}"${shape === 'underline' ? ' stroke-opacity=".5"' : ''} style="stroke-width:${shape === 'underline' ? (i ? 8 : 12) : (i ? 4 : 6)};stroke-dasharray:1 2;stroke-dashoffset:1;opacity:0;`
         + `animation:scdraw ${f2(d * (i ? 0.8 : 1))}s ${m.draw} ${t0}s forwards,scon .01s linear ${t0}s forwards"/>`; }).join('');
       return { html: `<svg class="ln"${idAttr(e, esc)} data-bb="${bb}" viewBox="0 0 ${W} ${H}" style="overflow:visible${gone}">${strokes}</svg>` };
     }
@@ -795,6 +866,37 @@ const PIECES = {
   },
   // "cards": [{text, icon, at?}] (2-6); "w" total width; "tilt" degrees between neighbours (default 6); card i is dealt at
   // its own "at" or at + i * "step" (0.18 s)
+  phone: (e, { esc }) => {
+    const W = num(e.w, PHONE.w), H = Math.round(W * PHONE.ratio), when = new Map((e.show ?? []).map(([t, i]) => [i, t]));
+    const shots = (e.shots ?? []).map((u, i) => (i === 0 || when.has(i))
+      ? `<img src="${esc(u)}" alt=""${i ? ` style="animation:phswipe ${PHONE.swipe_s}s ${EASE_MOVE} ${f2(when.get(i))}s both"` : ''}>` : '').join('');
+    return { style: `width:${W}px;height:${H}px;`, inner: `<div class="phn" style="width:${W}px;height:${H}px"><div class="phs">${shots}</div><i class="phc"></i></div>` };
+  },
+  yt: (e, { esc, icon, tn, at }) => {
+    const W = num(e.w, YT.w), H = Math.round(W * YT.ratio), vh = Math.round(W * 9 / 16), sa = f2(num(e.scroll_at, at + 1));
+    const ys = -(vh - Math.round(H * YT.strip));  // the page scrolls until a strip of the film stays on top: the viewer sees it is under the film
+    const ava = (name, src, col) => `<span class="yta" style="background:${col}">${src ? `<img src="${esc(src)}">` : esc(String(name).trim()[0].toUpperCase())}</span>`;
+    const mark = t => esc(t).replace(/\*([^*]+)\*/g, `<span class="ytq" style="background:color-mix(in srgb,${tn} 28%,transparent)">$1</span>`);  // the topic the comments share
+    const cols = ['#6b7c93', '#b0763a', '#4f8a5b', '#8a5b86'];
+    const row = (g, i, anim) => `<div class="ytr"${anim ? ` style="animation:${anim}"` : ''}>${ava(g.name, g.avatar, g.you ? tn : cols[i % cols.length])}`
+      + `<div class="ytx"><b><span>${esc(g.name)}</span>${g.likes ? `<small>\u{1F44D} ${esc(g.likes)}</small>` : ''}</b>${mark(g.t)}</div></div>`;
+    let box = '', mine = '';
+    if (e.t) {
+      const ta = num(e.type_at, num(e.scroll_at, at + 1) + YT.scroll_s), plain = String(e.t).replace(/\*/g, ''), cps = num(e.cps, WRITE_CPS);
+      const end = ta + plain.length / cps, sd = e.send_at !== undefined ? f2(num(e.send_at, end)) : null;
+      let k = 0;
+      const typed = esc(plain).replace(/[^\s]+/g, w => { const t = ta + k / cps; k += w.length + 1; return `<span class="wro" style="animation:scfade .12s linear ${f2(t)}s both">${w}</span>`; });
+      box = `<div class="yti">${ava(e.me ?? 'Ty', null, tn)}<div class="ytf"><span class="ph swv" style="animation:scfadeout .1s ${f2(ta)}s forwards">Dodaj komentarz…</span>`
+        + `<span class="swv"${sd ? ` style="animation:scfadeout .15s ${sd}s forwards"` : ''}>${typed}</span><i class="ytl" style="animation:ytline .25s ${f2(ta)}s both"></i></div></div>`;
+      if (sd) mine = `<div class="yto" style="animation:ytnew .4s ease-out ${sd}s both">${row({ name: e.me ?? 'Ty', t: e.t, you: true }, 0, '')}</div>`;
+    }
+    const msgs = (e.msgs ?? []).map((g, i) => row(g, i, Number.isFinite(g.at) ? `scup .4s cubic-bezier(.2,.9,.2,1) ${f2(g.at)}s both` : '')).join('');
+    const count = e.total ?? (e.msgs ?? []).length;
+    return { style: `width:${W}px;height:${H}px;`, inner: `<div class="ytp" style="width:${W}px;height:${H}px"><div class="ytg" style="--ys:${ys}px;animation:ytscroll ${YT.scroll_s}s cubic-bezier(.4,0,.2,1) ${sa}s both">`
+      + `<div class="ytv">${e.img ? `<img src="${esc(e.img)}">` : `<div class="ytpl">${icon('play')}</div>`}<div class="ytb"><i></i></div></div>`
+      + `<div class="ytm"><div class="ytt">${esc(kt(e.title))}</div><div class="ytc">${ava(e.channel, e.avatar, tn)}<span class="ytn">${esc(e.channel)}</span><span class="yts">Subskrybuj</span></div>`
+      + `<div class="ytk">${count ? `${esc(String(count))} ${esc(plComments(count))}` : 'Komentarze'}</div>${box}${mine}${msgs}</div></div></div>` };
+  },
   fan: (e, { esc, icon, tn, at }) => {
     const cs = Array.isArray(e.cards) ? e.cards : [], n = Math.max(cs.length, 1), W = num(e.w, 940), tilt = num(e.tilt, 6);
     // tilted cards reach out past their own box: the fan is laid in 88 % of "w", centred, so the outer corners stay in it
@@ -1048,7 +1150,7 @@ function piece(e, esc, icon, m = MOTION.legacy, pp = false, v = false) {
 // must still land before 0; a seeked frame shows its final state. render.mjs and scene_check.mjs call this on the whole
 // specs file; a spec without "extends" comes back as the same object (drawn byte for byte as before).
 const PAST = 600;
-const TIME_KEYS = ['gone', 'dim', 'click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'cmd_at', 'unveil'];
+const TIME_KEYS = ['gone', 'dim', 'click_at', 'on_at', 'back_at', 'out_at', 'out_start', 'strike_at', 'hl_at', 'packet_at', 'cmd_at', 'unveil', 'scroll_at', 'send_at'];
 export function shiftPiece(e, d) {
   const add = v => (typeof v === 'number' ? +(v + d).toFixed(3) : v), s = JSON.parse(JSON.stringify(e));
   s.at = +(pieceAt(e) + d).toFixed(3);
@@ -1127,8 +1229,8 @@ export function scene(sp, esc, icon) {
   // extra CSS only for a scene that uses it: every scene without these keys stays byte for byte as before (motion.test golden)
   const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '') + (gl ? GLOW_CSS : '')
     + (els.some(e => e.k === 'big' && (sp.canvas === 'v' || e.depth || e.verb)) ? KINETIC_CSS : '') + (els.some(e => e.unveil !== undefined) ? REVEAL_CSS : '')
-    + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '') + (els.some(e => e.k === 'fan') ? FAN_CSS : '') + (sp.bg === 'flow' ? FLOW_CSS : '');  // only with a [band] / a fan / bg flow: other scenes stay byte for byte
-  const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"` : '';
+    + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '') + (els.some(e => e.k === 'fan') ? FAN_CSS : '') + (els.some(e => e.k === 'yt') ? YT_CSS : '') + (els.some(e => e.k === 'phone') ? PHONE_CSS : '') + (sp.bg === 'flow' ? FLOW_CSS : '');  // only with a [band] / a fan / bg flow: other scenes stay byte for byte
+  const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"${sp.grow_alone === true ? ` data-growa="${GROW_ALONE.z} ${GROW_ALONE.pad}"` : ''}` : '';
   const bg = side ? `<div class="board" style="left:${SIDE.x}px;top:${SIDE.y}px;width:${SIDE.w}px;height:${SIDE.h}px"></div>`
     : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : sp.bg === 'flow' ? FLOW_BG : '';
   const zoom = sp.canvas_zoom ? ` data-zoom="${esc(JSON.stringify(sp.canvas_zoom.map(z => ({ t: z.t, on: z.on, k: num(z.k, CANVAS_ZOOM.k), d: num(z.d, CANVAS_ZOOM.d) }))))
@@ -1193,8 +1295,10 @@ export function frameStops(pieces, safe, view) {
     return { cx: (box[0] + box[2]) / 2, cy: (box[1] + box[3]) / 2, box, keep: got.map(p => pieces.indexOf(p)) };
   };
   // "cam": "grow": a stop at each entrance (entrances closer than GAP s share one, framing all of them), framing the pieces on
-  // screen then; the camera's move ends as the first piece of the group lands, so the room for it is made before it comes in
-  const grow = (dur, zmax) => {
+  // screen then; the camera's move ends as the first piece of the group lands, so the room for it is made before it comes in.
+  // alone ({z, pad}, "grow_alone"): a stop with one piece on screen (p.tied marks on it aside) frames it up to alone.z with
+  // alone.pad px of air, so it fills the free area until the next piece comes
+  const grow = (dur, zmax, alone) => {
     const GAP = 0.6, MV = 0.55, on = t => pieces.map((p, i) => [p, i])
       .filter(([p]) => !p.ln && (p.at ?? 0) <= t + 1e-6 && !(p.gone !== undefined && p.gone <= t)).map(([, i]) => i);
     const ev = [...new Set(pieces.filter(p => !p.ln).flatMap(p => [p.at ?? 0, ...(p.gone !== undefined ? [p.gone] : []), ...(p.grow ? [p.grow.at] : [])]))]
@@ -1207,7 +1311,8 @@ export function frameStops(pieces, safe, view) {
       const grows = pieces.some((p, i) => p.grow && idx.includes(i) && p.grow.at >= a - 1e-6 && p.grow.at <= b + 1e-6);
       if (!idx.length || (last && last.idx.join() === idx.join() && !grows)) continue;
       const t = last ? Math.min(dur, a + 0.05) : 0;
-      stops.push({ t, move: last ? Math.max(0.2, Math.min(MV, t - last.t)) : undefined, idx, zmax });
+      const solo = alone && idx.filter(i => !pieces[i].tied).length === 1;
+      stops.push({ t, move: last ? Math.max(0.2, Math.min(MV, t - last.t)) : undefined, idx, zmax: solo ? Math.max(zmax, alone.z) : zmax, ...(solo ? { pad: alone.pad } : {}) });
     }
     return stops.length ? stops.map(frame) : [frame({ t: 0, zmax })];
   };
@@ -1237,6 +1342,9 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
       // a span wrapped over two lines (a swept *part* of a quote or post) reports one box as wide as both lines: the camera
       // zoomed out to fit a box that is not there (post at 0.89 instead of 1.23, 2026-12-01); its block parent holds it anyway
       if (d.getClientRects && d.getClientRects().length > 1) continue;
+      // what a clipped window scrolls (the page inside a "yt" piece): the window's own box is what shows, the page under it
+      // is 1.5x taller and zoomed the camera out to 0.6 (2026-12-14)
+      if (d.closest && d.closest('.ytp') && !(d.classList && d.classList.contains('ytp'))) continue;
       let x = 0, y = 0, n = d;
       for (; n && n !== el; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
       if (n !== el) continue;
@@ -1256,6 +1364,8 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
     }
     const at = el.dataset.at === undefined ? undefined : +el.dataset.at, gone = el.dataset.gone === undefined ? undefined : +el.dataset.gone;
     const p = { id: el.dataset.id, x: el.offsetLeft + x0, y: el.offsetTop + y0, w: x1 - x0, h: y1 - y0, at, gone };
+    // a mark placed on another piece (scene_lib TIED): the piece it marks is still alone on the card ("grow_alone")
+    if (el.classList && ['cursor', 'ring', 'stamp', 'check', 'tag'].some(k => el.classList.contains(k))) p.tied = true;
     // a big word's "verb": "grow" (scale 1.3 about its centre, @keyframes kvgrow) from its verb_at on: the camera frames that
     // size from then (frameStops: a grow stop on the verb), or the grown word ran off the frame (D9 2026-12-05 "ODHACZONYCH")
     if (grown) {
@@ -1276,7 +1386,8 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
   const follow = col ? new Function(`return ${followSrc}`)()(cam) : cam;
   const fr = new Function(`return ${fitSrc}`)()(pieces, safe, view);
   if (growing && !fr.grow) throw new Error('"cam": "grow": sceneFit needs the source of frameStops with grow');
-  let stops = growing ? fr.grow(dur, +world.dataset.growz || 1.5)
+  const [az, apad] = (world.dataset.growa || '').split(' ').map(Number);
+  let stops = growing ? fr.grow(dur, +world.dataset.growz || 1.5, az > 0 ? { z: az, pad: apad } : undefined)
     : follow.map(s => (s.on !== undefined || (s.x === undefined && s.y === undefined) ? fr.frame(s) : s));
   if (world.dataset.zoom) {  // L17 canvas_zoom: one more stop per zoom, onto the centre of the pieces it names (zoomStops)
     if (!zoomSrc) throw new Error('canvas_zoom: sceneFit needs the source of zoomStops');
@@ -1476,7 +1587,9 @@ const EXPLAIN_CSS = `<style>
 /* the mark is drawn by CSS, not a text node: its glyph box (taller than its ink) is no word over the quote's first line */
 .scene .qcm::before{content:'\\201C'}
 .scene .qct{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;line-height:1.18;white-space:normal}
-.scene .qch{background:linear-gradient(var(--qc),var(--qc)) no-repeat 0 88%/0% 38%;padding:0 4px}
+/* the marker under a word is a light see-through tint of its tone, never the text's own colour (Kamil 2026-12-14: "podkreslasz je ta sama barwa co
+   tekst ... musisz duzo jasniej i przezroczysciej", red on red and green on green merged): 45 % of the tone in white, 45 % opaque; a rough underline the same at stroke-opacity .5, the maxim marker in template.html too */
+.scene .qch{--qm:color-mix(in srgb,color-mix(in srgb,var(--qc) 45%,#fff) 45%,transparent);background:linear-gradient(var(--qm),var(--qm)) no-repeat 0 88%/0% 38%;padding:0 4px}
 .scene .qcb{margin-top:22px;font-weight:700;font-size:40px;color:#9aa0a8}
 @keyframes scsweep{to{background-size:100% 38%}}
 .scene .sw{position:relative;display:inline-grid;vertical-align:top}

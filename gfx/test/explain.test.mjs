@@ -1,7 +1,7 @@
 // explainer pieces, "set", "look": "paper" and "cam": "grow" (style/REF-shorts-arjay.md, 2026-11-16)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkScene, codeHtml, frameStops, scene, sceneFit, camKeyframes, soloKeys, oneMouse } from '../scene_lib.mjs';
+import { checkScene, codeHtml, frameStops, GROW_ALONE, scene, sceneFit, camKeyframes, soloKeys, oneMouse } from '../scene_lib.mjs';
 import { attached, place } from '../anchor_lib.mjs';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -121,8 +121,29 @@ test('cam grow: checked and drawn', () => {
   assert.deepEqual(checkScene(sc(els, { cam: 'grow' })), []);
   assert.match(scene(sc(els, { cam: 'grow', grow_zmax: 1.2 }), esc, icon), /data-cam="&quot;grow&quot;" data-dur="10" data-growz="1\.2"/);
   assert.ok(checkScene(sc(els, { cam: 'grow', canvas_zoom: [{ t: 1, on: 'a' }] })).some(b => b.includes('"cam": "grow"')));
-  assert.ok(checkScene(sc(els, { cam: 'grow', layout: 'side' })).some(b => b.includes('layout "side"')));
+  assert.deepEqual(checkScene(sc(els, { cam: 'grow', layout: 'side' })), [], 'beside the speaker too (2026-12-14)');
   assert.ok(checkScene(sc(els, { grow_zmax: 9 })).some(b => b.includes('"grow_zmax"')));
+});
+
+test('grow_alone: one piece alone is framed up to GROW_ALONE.z with its own pad; two pieces and tied marks keep grow_zmax rules', () => {
+  const els = [{ k: 'chip', id: 'a', x: 0, y: 0, text: 'a', at: 0.5 }];
+  assert.deepEqual(checkScene(sc(els, { cam: 'grow', grow_alone: true })), []);
+  assert.ok(checkScene(sc(els, { grow_alone: true })).some(b => b.includes('"grow_alone"')), 'only with cam grow');
+  assert.ok(checkScene(sc(els, { cam: 'grow', grow_alone: 2 })).some(b => b.includes('"grow_alone"')), 'true, not a number');
+  const h = scene(sc(els, { cam: 'grow', grow_alone: true }), esc, icon);
+  assert.ok(h.includes(`data-growa="${GROW_ALONE.z} ${GROW_ALONE.pad}"`));
+  assert.ok(!scene(sc(els, { cam: 'grow' }), esc, icon).includes('data-growa'));
+  const safe = { x: 0, y: 0, w: 1000, h: 1000 };
+  const a = { id: 'a', x: 0, y: 0, w: 300, h: 300, at: 0 }, b = { id: 'b', x: 0, y: 500, w: 300, h: 300, at: 4 };
+  const st = frameStops([a, b], safe, null).grow(10, 1.5, GROW_ALONE);
+  assert.equal(st[0].z, GROW_ALONE.z, 'alone: past grow_zmax');
+  assert.ok(st[1].z <= 1.5, 'the second piece in: the usual framing');
+  assert.ok(st[1].move >= 0.2 && st[1].move <= 0.55, 'the camera eases out as the next piece lands');
+  assert.equal(frameStops([a, b], safe, null).grow(10, 1.5)[0].z, 1.5, 'without the option: grow_zmax');
+  const mark = { id: 'm', x: 100, y: 100, w: 80, h: 80, at: 0.2, tied: true };  // a stamp / ring / cursor on the piece is not a second piece
+  assert.equal(frameStops([a, mark, b], safe, null).grow(10, 1.5, GROW_ALONE)[0].z, GROW_ALONE.z);
+  const big = { id: 'w', x: 0, y: 0, w: 900, h: 300, at: 0 };
+  assert.ok(frameStops([big], safe, null).grow(10, 1.5, GROW_ALONE)[0].z < 1.2, 'a piece that already fills the width is not enlarged past the frame');
 });
 
 test('cam grow in the page: sceneFit builds the stops from the measured pieces', () => {
@@ -135,6 +156,10 @@ test('cam grow in the page: sceneFit builds the stops from the measured pieces',
   try {
     const stops = sceneFit({ x: 0, y: 0, w: 1000, h: 1000 }, camKeyframes.toString(), soloKeys.toString(), null, null, frameStops.toString());
     assert.deepEqual(stops.map(s => s.t), [0, 3.05]);
+    assert.equal(stops[0].z, 1.5);
+    world.dataset.growa = `${GROW_ALONE.z} ${GROW_ALONE.pad}`;  // "grow_alone": the page hands the alone framing to the stops
+    const alone = sceneFit({ x: 0, y: 0, w: 1000, h: 1000 }, camKeyframes.toString(), soloKeys.toString(), null, null, frameStops.toString());
+    assert.ok(alone[0].z > 2 && alone[0].z <= GROW_ALONE.z, 'as large as the area lets it'); assert.ok(alone[1].z <= 1.5);
     assert.match(style.animation, /^cam_fit 10s linear both$/);
   } finally { delete global.document; }
 });
@@ -245,4 +270,38 @@ test('head "hook": the title of a short drawn as the refs do: sans lines, the *p
   assert.match(bad({ title: '*two* marked *parts*' }), /marks one \*part\*/);
   assert.match(bad({ hook: 'yes' }), /"hook": true/);
   assert.match(bad({ title: undefined }), /"title" = what this screen/);  // pg-review: named, not a TypeError
+});
+
+test('a word marker is a light see-through tint, never the text colour itself (Kamil 2026-12-14: red on red, green on green merged)', () => {
+  const q = { k: 'quote', id: 'q', x: 80, y: 300, at: 0.5, t: 'To jest *drogie*', tone: 'bad', sweep_at: 2 };
+  const h = scene(sc([q]), esc, icon);
+  const css = h.match(/\.scene \.qch\{[^}]*\}/)[0];
+  assert.ok(!css.includes('linear-gradient(var(--qc)'), 'the marker does not paint the tone as is');
+  assert.match(css, /--qm:color-mix\(in srgb,color-mix\(in srgb,var\(--qc\) (\d+)%,#fff\) (\d+)%,transparent\)/);
+  const [, tint, alpha] = css.match(/var\(--qc\) (\d+)%,#fff\) (\d+)%/).map(Number);
+  assert.ok(tint <= 50 && alpha <= 50, `tone ${tint} % in white, ${alpha} % opaque: at most 50 / 50`);
+  const ring = scene(sc([{ k: 'ring', x: 100, y: 100, w: 600, h: 60, shape: 'underline', at: 1, tone: 'ok' }]), esc, icon);
+  const paths = ring.match(/<path d="[^"]*" pathLength="1"[^>]*>/g) ?? [];
+  assert.ok(paths.length >= 2, 'two pen passes');
+  for (const p of paths) {
+    assert.match(p, /stroke="color-mix\(in srgb,[^"]+ 45%,#fff\)" stroke-opacity="\.5"/, 'a rough underline is light and see-through');
+  }
+});
+
+test('the maxim marker under a highlighted word is a light see-through tint (template.html)', async () => {
+  const fs = await import('node:fs');
+  const t = fs.readFileSync(new URL('../template.html', import.meta.url), 'utf8');
+  const mk = t.match(/\.maxim \.mk\{[^}]*\}/)[0];
+  assert.match(mk, /background:color-mix\(in srgb,var\(--acc\) \d+%,#fff\)/);
+  assert.ok(Number(mk.match(/opacity:([.\d]+)/)[1]) <= 0.5);
+  assert.ok(Number(t.match(/html\.v \.maxim\.pill \.mk\{opacity:([.\d]+)\}/)[1]) <= 0.5);
+});
+
+test('a paper card title and the bar under it never share the pen colour (Kamil 2026-12-14: blue on blue in the long)', async () => {
+  const { paperLook } = await import('../cards_lib.mjs');
+  const css = paperLook({ type: 'kw', look: 'paper' }, '<div class="kw"></div>');
+  assert.ok(css.includes('.paper .kw .t{'), 'paper CSS in');
+  const bar = css.match(/\.paper \.kw \.bar,[^{]*\{background:([^}]*)\}/)[1];
+  assert.notEqual(bar.trim(), 'var(--pen)');
+  assert.match(bar, /color-mix\(in srgb,color-mix\(in srgb,var\(--pen\) \d+%,#fff\) \d+%,transparent\)/);
 });

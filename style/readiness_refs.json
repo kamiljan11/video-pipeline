@@ -574,10 +574,10 @@
  {
   "id": "R56",
   "source": "docs/designs/2026-12-05-ref-full-study.md (cause 10, step 20)",
-  "lesson": "SFX are rare: locked SFX per 10 s p10/p50/p90 0/0/0.16, 0 risers in 133 refs, one repeated pop 0..+80 ms after the changed frame; plan <= 0.7 cues per 10 s, <= 2 sfx names.",
+  "lesson": "SFX are rare: locked SFX per 10 s p10/p50/p90 0/0/0.16, 0 risers in 133 refs, one repeated pop 0..+80 ms after the changed frame; plan <= 0.7 cues per 10 s, <= 2 sfx names. Partly superseded by Kamil 2026-12-13 (K138, NOTES_LOG 184): a short plays sounds by the nature of each piece (>= 4 kinds, one <= 50 %); kept from the refs: no risers, a hit lands just after the changed frame.",
   "gate": {
    "file": "film_check.py",
-   "token": "sfx_sparse",
+   "token": "sfx_nature",
    "kind": "film_check"
   }
  },
@@ -587,7 +587,7 @@
   "lesson": "Sound design caps for a short: riser max 1, whoosh only on transitions, max 1 per 30 s; bed ~6 dB under the voice.",
   "gate": null,
   "why_no_gate": "cue counts per type from the beds plan vs these caps",
-  "skip": "per-type cue caps need a cue log make_beds does not write; sparse mode (short.sfx_sparse, enforced) removes card and punch whooshes, the main cause"
+  "skip": "per-type cue caps need a cue log make_beds does not write; Kamil 2026-12-13 wants the full sound by each element's nature (short.sfx_nature, short.sfx_variety) over the sparse grammar"
  },
  {
   "id": "R58",
