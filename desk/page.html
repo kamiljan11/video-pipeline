@@ -1,0 +1,245 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review desk</title><link rel="icon" href="data:,">
+<style>
+/* #8cf = what is active, green = go on */
+body{background:#111;color:#eee;font:16px system-ui;margin:0}main{max-width:860px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:24px;line-height:1.3;margin:4px 0 6px}small,.dim{color:#aaa}a{color:#8cf}
+button{font:16px system-ui;color:#eee;background:#262626;border:1px solid #444;border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer}
+button:hover{border-color:#8cf}:focus-visible{outline:3px solid #8cf;outline-offset:2px}
+button.on{background:#134;border-color:#8cf;color:#fff}button.go{background:#197a4a;border-color:#197a4a;color:#fff}
+kbd{font:13px ui-monospace,monospace;background:#000;border:1px solid #555;border-radius:4px;padding:1px 6px;margin-left:6px;color:#ccc}
+.takes{display:flex;gap:16px;flex-wrap:wrap}.take{flex:1 1 280px;min-width:0;background:#1c1c1c;border:2px solid #1c1c1c;border-radius:12px;padding:14px;text-align:center}
+.take.cur{border-color:#8cf}.take h2{font-size:18px;margin:0 0 4px;overflow-wrap:anywhere}.take p{margin:0 0 10px;color:#bbb}
+video{display:block;max-width:100%;max-height:42vh;margin:0 auto 12px;background:#000;border-radius:8px}audio{display:none}
+.play{width:104px;height:104px;border-radius:50%;padding:0;background:#8cf;border:0;display:inline-grid;place-items:center}
+.play svg{width:44px;height:44px;fill:#111}.play:hover{background:#aef}
+.bar{position:relative;height:28px;margin:12px 0 2px;cursor:pointer}.bar i{position:absolute;top:11px;left:0;right:0;height:6px;border-radius:3px;background:#444}
+.bar b{position:absolute;top:11px;left:0;height:6px;border-radius:3px;background:#8cf;width:0}.bar u{position:absolute;top:5px;width:3px;height:18px;background:#fc6}
+.keys{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.keys button{flex:0 1 auto}h3{font-size:15px;margin:18px 0 0;color:#bbb;font-weight:600}
+textarea{box-sizing:border-box;width:100%;height:64px;font:16px system-ui;background:#1c1c1c;color:#eee;border:1px solid #555;border-radius:8px;padding:8px;margin-top:8px}
+ul{list-style:none;padding:0;margin:10px 0}li{padding:8px 0;border-top:1px solid #333;overflow-wrap:anywhere}li button{min-height:44px;margin-left:8px}
+.film{display:flex;gap:16px;align-items:flex-start;background:#1c1c1c;border-radius:12px;padding:14px;margin-top:14px}.film img{width:110px;border-radius:8px}.film div{min-width:0;flex:1}.film h2{font-size:18px;margin:0 0 6px}.film details p{white-space:pre-wrap;color:#ccc}
+.desk{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-top:14px}.desk>.takes{flex:0 1 330px;margin:0!important}.desk>div:last-child{flex:1 1 380px;min-width:0}.desk .film{margin-top:0}.desk .play{width:56px;height:56px}.desk .play svg{width:26px;height:26px}.desk .keys button.go{font-size:18px;padding:14px 18px}
+.speed{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center;margin:10px 0 0}.speed button{padding:8px 10px}.speed kbd{margin:0}
+.bar u.fix{background:#2a6}video{cursor:pointer}
+.warn{background:#3a2a00;border:1px solid #fc6;border-radius:8px;padding:10px 14px}
+.fixed{background:#132a1d;border:1px solid #2a6;border-radius:12px;padding:0 14px;margin-bottom:12px;max-height:22vh;overflow:auto}.fixed h3{position:sticky;top:0;margin:0;padding:10px 0 6px;background:#132a1d;color:#eee}.fixed ul{margin:0 0 6px}.fixed li{padding:4px 0}.fixed li>*{display:block;width:100%}.fixed small{display:block}
+#top{position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;background:#181818;border-bottom:1px solid #333;padding:0 max(12px,calc(50vw - 430px))}
+#top a{color:#ccc;text-decoration:none;padding:10px 12px;white-space:nowrap;border-bottom:3px solid transparent}#top a:hover{color:#fff}#top a[aria-current]{color:#fff;border-color:#8cf}#top b{color:#111;background:#fc6;border-radius:10px;padding:0 7px;margin-left:6px;font-size:13px}
+.lane{display:inline-block;min-width:104px;text-align:center;border-radius:6px;padding:2px 8px;margin-right:8px;font-size:13px;background:#262626;color:#ccc}.you{background:#132a1d}.you .lane{background:#197a4a;color:#fff;font-weight:600}
+.place{display:inline-block;min-width:72px;text-align:center;border-radius:6px;padding:2px 8px;margin-right:8px;font-size:13px;font-weight:600;color:#fff}.place.yt{background:#b3261e}.place.li{background:#0a66c2}
+.stage{display:flex;align-items:center;gap:8px;font-size:17px;color:#eee}.stage::before{content:'';width:12px;height:12px;border-radius:50%;background:#666}.stage.now::before{background:#2c9;box-shadow:0 0 0 4px #1a3a2c}.stage.next::before{background:#fc6}.work.later strong{color:#bbb}
+.chip{display:inline-block;background:#134;border:1px solid #8cf;color:#cef;border-radius:12px;padding:1px 10px;font-size:13px;margin-right:8px}
+.work summary{cursor:pointer;color:#8cf;padding:6px 0}.work p{margin:6px 0}.work .read{white-space:pre-wrap;line-height:1.6;background:#1c1c1c;border-radius:8px;padding:12px 14px}.work .mine{color:#9e9}
+button.jump{text-align:left;margin:0;overflow-wrap:anywhere}
+a.go{display:inline-block;background:#197a4a;color:#fff;border-radius:8px;padding:12px 16px;text-decoration:none}
+/* film page: play, bar and clock in one block, so that the whole vertical film and every button fit one laptop screen */
+.desk .take{display:grid;grid-template-columns:56px minmax(0,1fr);column-gap:12px;align-items:center}.desk .take>*{grid-column:1/-1}.desk .take h2,.desk .take p:empty{display:none}
+.desk .take>.play{grid-column:1;grid-row:span 2}.desk .take>.bar,.desk .take>small{grid-column:2;margin:0}.desk video{width:100%;max-height:max(240px,calc(100vh - 435px));margin-bottom:8px}
+.desk .speed{flex-wrap:wrap;gap:4px}.desk .speed>small,.desk .speed>kbd{display:none}.desk .speed button{padding:8px 7px}
+.desk .take:fullscreen{display:flex;flex-direction:column;justify-content:center;background:#111;border:0;border-radius:0}
+.desk .take:fullscreen video{height:calc(100vh - 230px);max-height:none;min-height:0}.desk .take:fullscreen .bar{width:min(900px,92vw)}.desk .take:fullscreen p{display:none}
+#msg{min-height:24px;margin:10px 0;color:#9e9}#msg.bad{color:#ff9c9c;font-weight:600}nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style>
+<header id="top"><a href="/#judge" data-view="judge">To judge</a><a href="/#queue" data-view="queue">Queue of work</a><a href="/#week" data-view="week">Week</a><a href="/#planned" data-view="planned">Planned</a><a href="/#judged" data-view="judged">Judged</a></header>
+<main id="m"></main>
+<script>
+// every text goes through T(): the English text is the key, desk/lang/<language>.json holds the others
+const LANG=/*LANG*/{},LOCALE=LANG['locale']||'en-GB',T=(text,...a)=>String(LANG[text]??text).replace(/\{(\d)\}/g,(_,n)=>a[n]);
+document.documentElement.lang=LOCALE.slice(0,2);document.querySelectorAll('#top a').forEach(a=>a.textContent=T(a.textContent));
+const $=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const main=document.getElementById('m'),sid=(location.pathname.match(/^\/s\/([0-9a-f]{8})$/)||[])[1];
+const mmss=(x,d=1)=>{const k=10**d,t=Math.round(x*k)/k;return Math.floor(t/60)+':'+(t%60).toFixed(d).padStart(d+3,'0')};
+const SPEEDS=[1,1.25,1.5,1.75,2],FRAME=1/30,JUMP=5;
+let speed=1;try{const v=+localStorage.getItem('desk.speed');if(SPEEDS.includes(v))speed=v}catch{}
+const ICON={play:'M8 5v14l11-7z',pause:'M7 5h4v14H7zM13 5h4v14h-4z'};
+const TAGKEY={'robot':'r','wrong accent':'w','stutter':'u','cut-off end':'e','super':'s'};
+let set,at=0,cur=null,takes=[],msg,box=null,summary=false,busy=false,fixing=false;
+
+async function call(url,body){const r=await fetch(url,body&&{method:'POST',body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(T(d.error||r.status));return d}
+function say(text,bad){if(!msg)return;msg.textContent=text;msg.className=bad?'bad':''}
+// nothing moves on before the server has the verdict: a lost one would look like a given one
+async function mark(body){if(busy)return false;busy=true;try{const r=await call('/api/'+sid+'/mark',body);set.rows=r.rows;set.state=r.state;return true}
+ catch(e){say(T('NOT SAVED: {0}. Try again.',e.message),true);return false}finally{busy=false}}
+const rowsOf=id=>set.rows.filter(r=>r.sample===id),samplesOf=item=>set.samples.filter(s=>(s.pair||s.id)===item);
+const letter=s=>'AB'[samplesOf(s.pair).indexOf(s)],nameOf=s=>s.pair?letter(s)+': '+s.label:s.label;
+
+function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(s.namespaceURI,'path');
+ s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',ICON[name]);s.append(p);return s}
+
+function Take(s){const m=$(s.video?'video':'audio',{src:'/media/'+set.id+'/'+s.id,preload:'auto',playsInline:true}),t={s,m,over:false};
+ m.volume=s.volume;m.preservesPitch=true;m.defaultPlaybackRate=m.playbackRate=speed;const from=s.start??0;t.to=()=>s.end??(isFinite(m.duration)?m.duration:0);
+ t.btn=$('button',{className:'play',onclick:()=>{pick(t);toggle()}});t.fill=$('b');t.bar=$('div',{className:'bar'},$('i'),t.fill);t.clock=$('small',{},'');
+ t.box=$('section',{className:'take'},$('h2',{},nameOf(s)),$('p',{},s.gone?T('This recording is no longer on the disk.'):(s.changed?T('Careful: the file changed after it was prepared. '):'')+s.note),
+  ...(s.video?[m]:[]),t.btn,t.bar,t.clock);if(!s.video)t.box.append(m);
+ t.face=()=>{const on=!m.paused;t.btn.replaceChildren(icon(on?'pause':'play'));t.btn.setAttribute('aria-label',T(on?'Pause {0}':'Play {0}',nameOf(s)))};
+ t.draw=()=>{const len=Math.max(t.to()-from,.01);t.fill.style.width=Math.min(100,Math.max(0,(m.currentTime-from)/len*100))+'%';
+  // a film standing still shows hundredths: remarks are about single frames
+  t.clock.textContent=mmss(Math.max(m.currentTime,from),s.video&&m.paused?2:1)+' / '+mmss(t.to());
+  t.bar.querySelectorAll('u').forEach(u=>u.remove());
+  (s.publish?.fixed||[]).filter(f=>f.second!=null).forEach(f=>t.bar.append($('u',{className:'fix',title:T('Fixed: {0}',f.done),style:'left:'+Math.min(100,Math.max(0,(f.second-from)/len*100))+'%'})));rowsOf(s.id).filter(r=>r.second!=null).forEach(r=>t.bar.append($('u',{title:r.remark||T(r.verdict),style:'left:'+(r.second-from)/len*100+'%'})))};
+ t.start=async(again)=>{if(s.gone)return;if(again||t.over||m.currentTime<from||m.currentTime>=t.to()-.02)m.currentTime=from;t.over=false;
+  try{await m.play()}catch(e){if(e.name!=='AbortError')say(e.name==='NotAllowedError'?T('Press space to listen.'):T('Cannot play: {0}',e.message),e.name!=='NotAllowedError')}};
+ // to a second of the file, kept inside the played part
+ t.seek=x=>{if(s.gone)return;const end=t.to();t.over=false;m.currentTime=Math.max(from,end?Math.min(x,end-.001):x)};
+ if(s.video)m.onclick=()=>{pick(t);toggle()};
+ // the moment of a remark: where the recording stands; after the end it is about the whole recording
+ t.second=()=>t.over||m.currentTime<=from?null:m.currentTime;
+ const step=()=>{if(s.end!=null&&m.currentTime>=s.end){m.pause();t.over=true}t.draw();if(!m.paused)requestAnimationFrame(step)};
+ m.addEventListener('play',()=>{t.face();requestAnimationFrame(step)});m.addEventListener('pause',()=>{t.face();t.draw()});
+ m.addEventListener('ended',()=>{t.over=true;t.face();t.draw()});m.addEventListener('loadedmetadata',()=>{if(from&&m.currentTime<from)m.currentTime=from;t.draw()});
+ m.addEventListener('seeked',t.draw);m.addEventListener('error',()=>say(T('Cannot play: {0}',nameOf(s)),true));
+ t.bar.onclick=e=>{const r=t.bar.getBoundingClientRect();pick(t);t.seek(from+(e.clientX-r.left)/r.width*(t.to()-from))};
+ t.box.addEventListener('pointerdown',()=>pick(t));t.face();return t}
+
+function pick(t){if(cur&&cur!==t)cur.m.pause();cur=t;takes.forEach(x=>x.box.classList.toggle('cur',x===t&&takes.length>1));paint()}
+function toggle(){if(!cur)return;cur.m.paused?cur.start():cur.m.pause()}
+function listen(i){const t=takes[i];if(!t)return;const same=cur&&cur!==t&&t.to()>30?cur.m.currentTime:null;pick(t);if(same!=null&&same<t.to()){t.m.currentTime=same;t.over=false;t.start()}else t.start(true)}
+
+let paint=()=>{};
+function key(label,k,fn,cls=''){const b=$('button',{onclick:()=>{fn();b.blur()},className:cls},label);if(k)b.append($('kbd',{},k));return b}
+
+function setSpeed(v){speed=v;try{localStorage.setItem('desk.speed',v)}catch{}takes.forEach(t=>t.m.defaultPlaybackRate=t.m.playbackRate=v);paint()}
+const faster=step=>setSpeed(SPEEDS[Math.min(SPEEDS.length-1,Math.max(0,SPEEDS.indexOf(speed)+step))]);
+function jump(s,second){const t=takes.find(t=>t.s.id===s.id);pick(t);t.seek(second)}
+// the whole box, not the bare film: the bar with the marks and the speed stay in sight
+function fullscreen(){if(document.fullscreenElement)return void document.exitFullscreen();takes[0].box.requestFullscreen().catch(e=>say(T('No full screen: {0}',e.message),true))}
+// a line that leads to its place; one about the whole recording is plain text
+function place(s,second,text,...more){return second==null?$('span',{},text,...more):$('button',{className:'jump',onclick:e=>{jump(s,second);e.currentTarget.blur()}},mmss(second)+' · '+text,...more)}
+const inTime=(a,b)=>(a.second??-1)-(b.second??-1);
+
+function show(i,auto){takes.forEach(t=>{t.m.pause();t.m.removeAttribute('src');t.m.load()});summary=false;at=i;box=null;cur=null;
+ const item=set.items[at],list=samplesOf(item),pair=list.length>1;takes=list.map(Take);
+ const scores=[1,2,3,4,5].map(n=>key(String(n),'',()=>score(n))),tags=set.tags.map(t=>key(T(t),TAGKEY[t].toUpperCase(),()=>tag(t)));
+ const choice=pair?[key(T('A is better'),'←',()=>choose(list[0].id)),key(T('B is better'),'→',()=>choose(list[1].id)),key(T('both good'),'↑',()=>choose(set.both[0])),key(T('both bad'),'↓',()=>choose(set.both[1]))]:[];
+ const notes=$('ul'),remark=$('textarea',{placeholder:T('What do you hear? Enter saves, Esc drops it.'),hidden:true});remark.setAttribute('aria-label',T('Remark on the recording'));remark.maxLength=2000;
+ msg=$('div',{id:'msg',role:'status'});
+ const next=key(T('Next'),'Enter',()=>go(1),'go'),film=list[0].publish&&!pair;if(film)next.className='';
+ const git=film&&key(T('Go, publish: {0}',list[0].publish.when),'G',()=>decide(),'go'),fix=film&&key(T('Fix'),'T',()=>open_());
+ const speeds=SPEEDS.map(v=>key(v+'x','',()=>setSpeed(v))),speedRow=$('div',{className:'speed'},$('small',{},T('Speed')),...speeds,$('kbd',{title:T('slower')},'['),$('kbd',{title:T('faster')},']'));
+ speedRow.setAttribute('role','group');speedRow.setAttribute('aria-label',T('Playback speed'));
+ if(film){takes[0].box.append(speedRow);speedRow.append(key(T('Full screen'),'F',fullscreen))}
+ const fixed=film&&list[0].publish.fixed,fixedCard=fixed&&$('section',{className:'fixed'},$('h3',{},T('What was fixed since the last version')),
+  $('ul',{},...[...fixed].sort(inTime).map(f=>$('li',{},place(list[0],f.second,f.remark,$('small',{},T('Done: {0}',f.done)))))));
+ const withdrawn=set.state==='withdrawn'?[$('p',{className:'warn'},T('This question was withdrawn, nobody waits for the answer. '),$('a',{href:'/'},T('The current list')))]:[];
+ main.replaceChildren(...withdrawn,$('nav',{},$('small',{},T('{0} of {1}',at+1,set.items.length)),...(at?[key(T('Previous'),'P',()=>go(-1))]:[])),$('h1',{},set.question),
+  $('small',{},[T('Space: play or pause.'),T(pair?'A and B: listen to that one.':'← → by 5 s.'),list[0].video?T(', . by one frame when paused.'):'',T('[ ] speed. All are equally loud.')].filter(Boolean).join(' ')),
+  ...(film?[]:[$('div',{className:'takes',style:'margin-top:14px'},...takes.map(t=>t.box)),speedRow]),
+  ...(pair?[$('h3',{},T('Which one is better?')),$('div',{className:'keys'},...choice)]:[]),
+  ...(film?[$('div',{className:'desk'},$('div',{className:'takes'},takes[0].box),$('div',{},...(fixedCard?[fixedCard]:[]),filmCard(list[0]),$('h3',{},T('What about this film?')),$('div',{className:'keys'},git,fix,next),remark,msg,notes))]:[$('h3',{},T(pair?'Mark for the highlighted one (if you like)':'Mark from 1 (bad) to 5 (great)')),$('div',{className:'keys'},...scores),
+  $('h3',{},T('What you hear')),$('div',{className:'keys'},...tags,key(T('own remark'),'T',()=>open_())),remark,msg,notes,$('nav',{},next)]));
+ paint=()=>{if(film)git.firstChild.textContent=T(rowsOf(list[0].id).some(r=>r.kind==='decision')?'Agreed, take it back: {0}':'Go, publish: {0}',list[0].publish.when);
+  speeds.forEach((b,n)=>press(b,SPEEDS[n]===speed));
+  const mine=cur?rowsOf(cur.s.id):[],picked=rowsOf(item).find(r=>r.kind==='choice');
+  scores.forEach((b,n)=>press(b,mine.some(r=>r.kind==='score'&&r.verdict===n+1)));tags.forEach((b,n)=>press(b,mine.some(r=>r.kind==='tag'&&r.verdict===set.tags[n])));
+  choice.forEach((b,n)=>press(b,!!picked&&picked.verdict===[list[0]?.id,list[1]?.id,...set.both][n]));
+  notes.replaceChildren(...list.flatMap(s=>rowsOf(s.id).filter(r=>r.kind==='remark').map(r=>({s,...r}))).sort(inTime).map(r=>$('li',{},(pair?letter(r.s)+' · ':''),place(r.s,r.second,r.remark),
+   $('button',{onclick:async()=>{if(await mark({sample:r.s.id,kind:'remove',value:r.remark,time:r.time}))paint()}},T('Remove')))));takes.forEach(t=>t.draw())};
+ // leaving full screen drops the focus, so the box takes it again once the screen is back
+ function open_(){if(document.fullscreenElement)document.exitFullscreen().then(()=>{if(box)box.el.focus()});
+   if(box&&remark.value.trim())return remark.focus();   // a started remark keeps its recording and its second
+   cur.m.pause();const second=cur.second(),whose=cur.s.id;remark.hidden=false;remark.focus();box={el:remark,save:async()=>{const v=remark.value.trim();
+   if(remark.readOnly)return false;remark.readOnly=true;
+   while(busy)await new Promise(r=>setTimeout(r,30));   // an Enter right after a mark must not be dropped
+   const saved=!v||await mark({sample:whose,kind:'remark',value:v,second});remark.readOnly=false;if(!saved)return false;remark.value='';remark.hidden=true;remark.blur();box=null;if(v)say(T('Saved: {0}',(second!=null?mmss(second)+' ':'')+v));paint();return true},
+   drop:()=>{remark.value='';remark.hidden=true;remark.blur();box=null}};say(second!=null?T('Remark at {0}',mmss(second)):T('Remark on the whole recording'))}
+ show.note=open_;pick(takes[0]);if(auto)cur.start(true)}
+function press(b,on){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
+
+// a finished film: he agrees to this file at this time, or says what to fix
+function filmCard(s){const p=s.publish;return $('section',{className:'film'},...(p.cover?[$('img',{src:'/cover/'+set.id+'/'+s.id,alt:T('Cover of the film')})]:[]),
+ $('div',{},$('h2',{},p.title),$('p',{},T('When: {0}',p.when)),$('details',{},$('summary',{},T('Description under the film')),$('p',{},p.description))))}
+async function decide(){const t=cur;if(!t.s.publish)return;
+ // the time he agrees to stands beside the button: it has to be in sight
+ if(document.fullscreenElement){document.exitFullscreen();return say(T('Check the time beside the button and press G again.'))}
+ // saved after the consent it would cancel it without a word
+ if(box){if(box.el.value.trim()){box.el.focus();return say(T('There is an unsaved remark: Enter saves, Esc drops it. Nothing agreed yet.'),true)}box.drop()}if(await mark({sample:t.s.id,kind:'decision',value:'publish'})){paint();
+ const on=rowsOf(t.s.id).some(r=>r.kind==='decision');say(on?T('Saved: to be published {0}',t.s.publish.when):T('Taken back, nothing will be published'));if(on)go(1)}}
+
+const single=()=>takes.length===1;
+async function score(n){const t=cur;if(await mark({sample:t.s.id,kind:'score',value:n})){paint();say(T('{0}: {1} of 5',nameOf(t.s),n));if(single())go(1)}}
+async function tag(v){const t=cur,second=v==='super'?null:t.second();if(await mark({sample:t.s.id,kind:'tag',value:v,second})){paint();
+ const on=rowsOf(t.s.id).some(r=>r.kind==='tag'&&r.verdict===v);say(nameOf(t.s)+': '+(on?T(v)+(second!=null?' @ '+mmss(second):''):T('taken back: {0}',T(v))));if(on&&v==='super'&&single())go(1)}}
+async function choose(v){if(await mark({sample:set.items[at],kind:'choice',value:v})){paint();go(1)}}
+async function go(step){if(box&&!await box.save())return;const i=at+step;if(fixing)return end();if(i<0)return;if(i<set.items.length)return show(i,step>0);end()}
+
+const words=r=>r.kind==='remark'?r.remark:r.kind==='decision'?T('Agreed, to be published {0}',set.samples.find(s=>s.id===r.sample).publish.when):r.kind==='score'?T('{0} of {1}',r.verdict,5):r.kind==='choice'&&set.samples.some(s=>s.id===r.verdict)?T('better: {0}',nameOf(set.samples.find(s=>s.id===r.verdict))):T(r.verdict);
+async function end(){const ok=await mark({kind:'done'});if(!ok)return;takes.forEach(t=>t.m.pause());results()}
+function results(){summary=true;fixing=false;const left=set.items.filter(i=>!rowsOf(i).length);msg=$('div',{id:'msg',role:'status'});
+ main.replaceChildren($('h1',{},T(left.length===set.items.length?'Nothing judged yet':left.length?'Saved, but not everything has a verdict':'Done, everything is judged')),$('p',{},T(left.length===set.items.length?'The question still waits for you.':'Whoever asked reads it from here. You can still change a verdict.')),
+  $('small',{},set.question),$('ul',{},...set.items.map((item,i)=>{const list=samplesOf(item),all=[...(list.length>1?rowsOf(item):[]),...list.flatMap(s=>rowsOf(s.id).map(r=>({...r,who:list.length>1?letter(s)+' ':''})))];
+   all.sort(inTime);
+   return $('li',{},(list.length>1?item:nameOf(list[0]))+': '+(all.map(r=>(r.who||'')+words(r)+(r.second!=null?' ('+mmss(r.second)+')':'')).join(', ')||T('no verdict')),$('button',{onclick:()=>{fixing=true;show(i,false)}},T(all.length?'Change':'Judge')))})),msg,
+  $('p',{},$('a',{href:'/'},T('Other recordings to judge'))));offerNext(!left.length)}
+// many short films in a row: the next waiting one is one Enter away, a film after a film
+async function offerNext(ready){const film=!!set.samples[0].publish,wait=(await call('/api/sets').catch(()=>[])).filter(s=>s.state==='waiting'&&s.id!==set.id);
+ const next=wait.find(s=>!!s.film===film)||wait[0];if(!next||!summary||document.getElementById('next'))return;
+ const a=$('a',{id:'next',href:'/s/'+next.id,className:'go'},T('Next: {0}',next.question));main.querySelector('ul').before($('p',{},a,$('small',{},' '+T('waiting: {0}',wait.length))));if(ready)a.focus()}
+
+window.addEventListener('beforeunload',e=>{if(box&&box.el.value.trim()){e.preventDefault();e.returnValue=''}});
+window.addEventListener('keydown',e=>{if(!set||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;
+ if(box&&document.activeElement===box.el){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();box.save()}if(e.key==='Escape'){e.preventDefault();box.drop()}return}
+ if(summary)return;if(e.repeat&&!['ArrowLeft','ArrowRight',',','.'].includes(e.key))return;const k=e.key.toLowerCase(),pair=!single(),onButton=document.activeElement?.tagName==='BUTTON';
+ const arrows={arrowleft:takes[0]?.s.id,arrowright:takes[1]?.s.id,arrowup:set.both[0],arrowdown:set.both[1]},t=Object.keys(TAGKEY).find(x=>TAGKEY[x]===k);
+ let hit=true;if(e.code==='Space')toggle();else if(k==='enter'&&!onButton)go(1);else if(k==='p')go(-1);else if(k==='t')show.note();else if(k==='['||k===']')faster(k===']'?1:-1);
+ else if(!pair&&(k==='arrowleft'||k==='arrowright')){if(!e.repeat||!cur.m.seeking)cur.seek(cur.m.currentTime+(k==='arrowright'?JUMP:-JUMP))}
+ else if((k===','||k==='.')&&cur.s.video){if(cur.m.paused&&(!e.repeat||!cur.m.seeking))cur.seek(cur.m.currentTime+(k==='.'?FRAME:-FRAME))}
+ else if(takes[0]?.s.publish){if(k==='g')decide();else if(k==='f')fullscreen();else hit=false}else if(k>='1'&&k<='5')score(+k);else if(t)tag(t);
+ else if(pair&&(k==='a'||k==='b'))listen(k==='a'?0:1);else if(pair&&k in arrows)choose(arrows[k]);else hit=false;if(hit)e.preventDefault()},true);
+
+// the list keeps itself fresh, so one open tab is enough; drawn again only when something changed
+let shown='';
+const day=t=>t?new Date(t).toLocaleString(LOCALE,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+// the queue of work: what is made now and next, with the reference to watch or the text to read before it is made; a remark goes to the session
+let draft={},only='',where='';
+function work(q,plan){
+ const all=[...new Set((plan?q.calendar:q.items).map(i=>i.series).filter(Boolean))];if(!all.includes(only))only='';
+ const chip=name=>name?$('span',{className:'chip'},name):'',mine=i=>!only||i.series===only;
+ const pickSeries=['',...all].map(name=>{const b=$('button',{onclick:()=>{only=name;shown='';home()}},name||T('All series'));press(b,only===name);return b});
+ const line=(i,n)=>{const more=[];
+  if(i.link)more.push($('p',{},T('Reference: '),$('a',{href:i.link,target:'_blank',rel:'noopener noreferrer'},i.link_title||i.link)));
+  if(i.text){const d=$('details',{open:!!draft[i.id]?.open},$('summary',{},T('Text to read')),$('p',{className:'read'},i.text));d.ontoggle=()=>{(draft[i.id]??={}).open=d.open};more.push(d)}
+  i.remarks.forEach(r=>more.push($('p',{className:'mine'},T('Your remark: {0}',r.remark))));
+  const field=$('textarea',{placeholder:T('What to change before it is made?'),value:draft[i.id]?.text||''}),out=$('span',{className:'dim'});field.setAttribute('aria-label',T('Remark: {0}',i.title));
+  field.oninput=()=>{(draft[i.id]??={}).text=field.value};
+  const send=$('button',{onclick:async()=>{if(!field.value.trim())return field.focus();send.disabled=true;
+   try{await call('/api/queue',{id:i.id,remark:field.value});draft[i.id].text='';field.value='';shown='';await home()}catch(e){out.textContent=T('Not saved: {0}',e.message)}send.disabled=false}},T('Send the remark'));
+  const w=$('details',{open:!!draft[i.id]?.write},$('summary',{},T('Add a remark')),field,$('p',{},send,' ',out));w.ontoggle=()=>{(draft[i.id]??={}).write=w.open};more.push(w);
+  return $('li',{},chip(i.series),$('strong',{},n+1+'. '+i.title),$('small',{},' · '+i.state+(i.eta?' · '+i.eta:'')),...more)};
+ const dates=q.calendar.filter(d=>mine(d)&&(!where||d.place===where)),works=q.items.map((i,n)=>[i,n]).filter(([i])=>mine(i));
+ if(plan)return [$('h1',{},T('Planned: {0}',dates.length)),$('div',{className:'keys'},...pickSeries),$('div',{className:'keys'},...['',...new Set(q.calendar.map(d=>d.place))].map(name=>{const b=$('button',{onclick:()=>{where=name;shown='';home()}},name||T('All places'));press(b,where===name);return b})),
+  ...[...new Set(dates.map(d=>d.when.slice(0,10)))].flatMap(on=>[$('h3',{},new Date(on+'T12:00').toLocaleDateString(LOCALE,{weekday:'long',day:'numeric',month:'long'})),
+   $('ul',{},...dates.filter(d=>d.when.startsWith(on)).map(d=>$('li',{},$('span',{className:'place '+(d.place==='LinkedIn'?'li':'yt')},d.place),$('small',{},d.when.slice(11)+' · '+d.kind+' '),d.title,' ',chip(d.series))))]),
+  $('p',{className:'dim'},T('As of {0}',day(q.updated)))];
+ return [$('h1',{},T('Queue of work')),$('p',{className:'dim'},T('In order: what is made now and what comes next. As of {0}',day(q.updated))),$('div',{className:'keys'},...pickSeries),...[['now',T('Being made now')],['next',T('Up next')],['later',T('Not started')]].flatMap(([stage,title])=>{const part=works.filter(([i])=>i.stage===stage);
+  return part.length?[$('h3',{className:'stage '+stage},title+': '+part.length),$('ul',{className:'work '+stage},...part.map(([i,n])=>line(i,n)))]:[]})]}
+// the week: the moments that need a person stand out, the machines are quiet
+function week(q){const days=[...new Set(q.week.map(r=>r.day))];
+ return [$('h1',{},T('Plan of the week')),$('p',{className:'dim'},T('The hours are an estimate. As of {0}',day(q.updated))),
+  ...days.flatMap(on=>[$('h3',{},new Date(on+'T12:00').toLocaleDateString(LOCALE,{weekday:'long',day:'numeric',month:'long'})),
+   $('ul',{},...q.week.filter(r=>r.day===on).map(r=>$('li',{className:r.lane==='you'?'you':''},$('span',{className:'lane'},r.lane==='you'?T('You'):r.lane),$('small',{},(r.lane==='you'?T('from {0}',r.time):r.time)+' · '),$('strong',{},r.title),' · '+r.what)))])]}
+// the bar on top is on every page, also beside a film: the current view, and how much waits
+const VIEWS=['judge','queue','week','planned','judged'],view=()=>VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'judge';
+function topBar(waiting){document.querySelectorAll('#top a[data-view]').forEach(a=>{const name=a.dataset.view;
+ if(!sid&&name===view())a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+ if(name==='judge'){a.querySelector('b')?.remove();if(waiting)a.append($('b',{},waiting))}})}
+addEventListener('hashchange',()=>{if(!sid){shown='';home()}});
+let version;
+async function home(){const [all,q]=await Promise.all([call('/api/sets'),call('/api/queue')]);version??=q.page;if(q.page!==version&&!Object.values(draft).some(d=>d.text))return void location.reload();
+ const now=JSON.stringify([view(),all,q]);if(now===shown||(shown&&document.activeElement?.tagName==='TEXTAREA'))return;shown=now;
+ const wait=all.filter(s=>s.state==='waiting'),done=all.filter(s=>s.state==='done').sort((a,b)=>String(b.judged).localeCompare(String(a.judged)));
+ document.title=(wait.length?'('+wait.length+') ':'')+T('Review desk');
+ const row=(s,more)=>$('li',{},$('a',{href:'/s/'+s.id},s.question),$('small',{},more));
+ const group=(title,list,more)=>list.length?[$('h3',{},title),$('ul',{},...list.map(s=>row(s,more(s))))]:[];
+ const waiting=s=>' · '+T('recordings: {0}',s.count)+(s.remarks?' · '+T('remarks saved, not handed in yet: {0}',s.remarks):'');
+ topBar(wait.length);if(view()==='queue'||view()==='planned')return void main.replaceChildren(...work(q,view()==='planned'));
+ if(view()==='week')return void main.replaceChildren(...week(q));
+ if(view()==='judged')return void main.replaceChildren($('h1',{},T('Judged')),$('ul',{},...done.map(s=>row(s,' · '+T(s.result,s.remarks)+' · '+day(s.judged)))));
+ main.replaceChildren($('h1',{},T(wait.length?'To judge':'Nothing waits for you')),
+  ...group(T('Films waiting for a go'),wait.filter(s=>s.film),waiting),...group(T('Samples of voice and picture'),wait.filter(s=>!s.film),waiting),
+  ...(wait.length?[]:[$('p',{},$('a',{href:'/#queue'},T('See what is being made now')))]))}
+const keepFresh=()=>setInterval(()=>home().catch(()=>{shown='';main.replaceChildren($('h1',{},T('The desk does not answer')),$('p',{},T('Trying again, the list comes back by itself.')))}),5000);
+(async()=>{try{if(!sid){await home();return void keepFresh()}call('/api/sets').then(l=>topBar(l.filter(x=>x.state==='waiting').length)).catch(()=>{});set=await call('/api/'+sid);document.title=T('To judge')+': '+set.question;
+ if(set.state==='done')return results();const first=set.items.findIndex(i=>!rowsOf(i).length);show(Math.max(first,0),false)}
+ catch(e){main.replaceChildren($('h1',{},T('Could not open it')),$('p',{},e.message),$('a',{href:'/'},T('List of recordings')))}})();
+</script></html>
