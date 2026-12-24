@@ -59,8 +59,10 @@ def read(data: dict) -> tuple[Rules, list[dict]]:
             if not re.fullmatch(r"[A-Za-z0-9-]{1,40}", film["id"]) or film["id"] in seen:
                 raise WrongList(f"{film['id']}: an id is letters, digits and dashes, and stands once in the list")
             seen.add(film["id"])
-            if not film["title"] or not all(step["lane"] and step["what"] and (step["lane"] == YOU or step["hours"] > 0) for step in film["steps"]):
-                raise WrongList(f"{film['id']}: needs a title, and every step a lane, what, and hours above 0")
+            if len(film["title"]) > 200 or len(film.get("series", "")) > 60 or any(len(step["what"]) > 200 or len(step["lane"]) > 200 for step in film["steps"]):
+                raise WrongList(f"{film['id']}: a title, a lane and what have 200 characters at most, a series 60")
+            if not film["title"] or not all(step["lane"] and step["what"] and (step["lane"] == YOU or 0 < step["hours"] <= 1000) for step in film["steps"]):
+                raise WrongList(f"{film['id']}: needs a title, and every step a lane, what, and hours above 0 (1000 at most)")
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise WrongList(f"the list of films: {error!r}" if not isinstance(error, WrongList) else str(error)) from None
     if not all(type(n) in (int, float) for n in (rules.day_from, rules.day_to, rules.days, rules.buffer, rules.answer_h)) or rules.days <= 0 or rules.answer_h < 0:
@@ -171,8 +173,12 @@ def main(argv: list[str]) -> int:
     shown = week(rows, rules)
     for r in shown:
         print(r["day"], f"{r['time']:18}", f"{r['lane']:12}", r["title"], "·", r["what"])
-    if a.out:
-        a.out.write_text(json.dumps({"items": queue(films, rows, now), "calendar": json.loads(a.films.read_text(encoding="utf-8")).get("calendar", []), "week": shown}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    try:
+        if a.out:
+            a.out.write_text(json.dumps({"items": queue(films, rows, now), "calendar": json.loads(a.films.read_text(encoding="utf-8")).get("calendar", []), "week": shown}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    except OSError as error:
+        print(f"plan: {error}", file=sys.stderr)
+        return 2
     return 0
 
 

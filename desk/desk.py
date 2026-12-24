@@ -60,6 +60,10 @@ class Refused(ValueError):
     """A request that cannot be carried out; the text goes to the person or session that asked."""
 
 
+class Unknown(Refused):
+    """a set that is not there; the page says it in its own words"""
+
+
 class Damaged(Refused):
     """a state file that cannot be read; the text names it, so it goes to the command line and the log, never to the page"""
 
@@ -131,6 +135,9 @@ def read_input(sources: list[str], as_pair: bool) -> list[dict]:
         path = Path(r["file"])
         if path.suffix.lower() not in TYPES or not path.is_file():
             raise Refused(f"Cannot play {path}: no such file, or a format browsers do not know.")
+        start, end = r.get("start"), r.get("end")
+        if any(x is not None and not (type(x) in (int, float) and 0 <= x < 1e6) for x in (start, end)) or (end is not None and end <= (start or 0)):
+            raise Refused(f"{path.name}: start and end are seconds (numbers), and end comes after start.")
         if r.get("publish") is not None:
             r["publish"] = publishing(r["publish"], first.parent)
             if r.get("pair"):
@@ -249,7 +256,7 @@ def write_set(sid: str, question: str, samples: list[dict]) -> None:
 
 def load(sid: str) -> dict:
     if not re.fullmatch(r"[0-9a-f]{8}", sid) or not (STATE / sid / "set.json").exists():
-        raise Refused(f"No set {sid}. All of them: desk.py list")
+        raise Unknown(f"No set {sid}. All of them: desk.py list")
     data = json.loads((STATE / sid / "set.json").read_text(encoding="utf-8"))
     try:
         data["results"] = json.loads((STATE / sid / "results.json").read_text(encoding="utf-8"))
@@ -545,6 +552,8 @@ class Page(BaseHTTPRequestHandler):
         except Damaged as error:
             print(f"desk: {self.path}: {error}", file=sys.stderr, flush=True)
             self.answer(400, {"error": "not saved, see the log of the desk"})
+        except Unknown:
+            self.answer(404, {"error": "This question is not here, see the list"})
         except Refused as error:
             self.answer(400, {"error": str(error)})
         except (ValueError, KeyError, TypeError, AttributeError) as error:   # a damaged file or a request the page never sends

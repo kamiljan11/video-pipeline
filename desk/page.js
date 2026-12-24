@@ -410,7 +410,6 @@ function openRemark(remark) {
   say(second != null ? T('Remark at {0}', mmss(second)) : T('Remark on the whole recording'));
 }
 
-// one question: a sample, a pair or a finished film
 // what a person can say about a sample or a pair; paint() shows what was said already
 function sampleControls(item, list) {
   const pair = list.length > 1;
@@ -484,6 +483,7 @@ function leaveQuestion() {
   cur = null;
 }
 
+// one question: a sample, a pair or a finished film
 function show(i, auto) {
   leaveQuestion();
   at = i;

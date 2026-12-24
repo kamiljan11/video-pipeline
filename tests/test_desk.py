@@ -267,6 +267,13 @@ class Sets(Base):
         self.assertEqual(desk.make_set([str(self.dir)], "Which voice?"), self.sid)
         self.assertEqual(len(desk.load(self.sid)["results"]["rows"]), 1)
 
+    def test_a_part_is_given_in_seconds(self):
+        plan = self.dir.parent / "part.json"
+        for part in ({"start": "0:00.2"}, {"end": "1"}, {"start": 1, "end": 0.5}, {"start": -1}, {"end": True}, {"start": float("nan")}):
+            plan.write_text(json.dumps({"samples": [{"file": "samples/02.wav", **part}]}))
+            with self.assertRaises(desk.Refused, msg=part):
+                desk.make_set([str(plan)], "?")
+
     def test_a_corrected_note_is_shown(self):
         plan = self.dir.parent / "note.json"
         for note in ("first", "corrected"):
@@ -567,7 +574,7 @@ class Week(unittest.TestCase):
 
     def test_a_wrong_list_is_named(self):
         good = self.film("a", ("editor", 1))
-        for films in (["a"], [good, good], [{**good, "after": "nobody"}], [self.film("a", ("editor", 0))], [{"id": "a"}]):
+        for films in (["a"], [good, good], [{**good, "after": "nobody"}], [self.film("a", ("editor", 0))], [self.film("a", ("editor", 1e9))], [self.film("a", ("editor", 1), series="s" * 61)], [{"id": "a"}]):
             with self.assertRaises(planner.WrongList, msg=films):
                 self.rows(films)
         for key, wrong in (("day", [20, 8]), ("day", [8.5, 20]), ("days", "8"), ("buffer", 0), ("zone", "Nowhere")):
