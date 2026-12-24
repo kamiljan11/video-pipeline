@@ -27,7 +27,7 @@ flowchart LR
 
 ## What it does
 
-**Which path a film follows** (podcast, Kamil's shorts, Kamil's longs, monthly AI news in `news/`, style clone, future AI-clone shorts), its palette and what it must never borrow from another path: [docs/PATHS.md](docs/PATHS.md). Read it before touching a film.
+**Which path a film follows** (podcast, Kamil's shorts, Kamil's longs, monthly AI news in `news/`, style clone, future AI-clone shorts), its palette and what it must never borrow from another path: [docs/PATHS.md](docs/PATHS.md). Read it before touching a film. What went wrong before and what catches it now: [docs/SCARS.md](docs/SCARS.md).
 
 | Stage | Script | Notes |
 |---|---|---|
@@ -35,6 +35,7 @@ flowchart LR
 | Edit moments | `beats.py`, `beatfx.py` | hooks, numbers, contrasts, punchlines, lists, questions -> zooms, cards, cuts, by the rules in `style/grammar.json` |
 | Edit decision list | `build_edl.py`, `edges.py` | cuts on word boundaries, dead-air trimming, cut-edge repair (`edge_fix`) |
 | Framing | `face_track.py`, `head_check.py` | face tracking for 16:9 and 9:16 crops, zoom limits that keep the head in frame |
+| Decisions | `decisions/register.py` | each decision of the owner is tied to the line or the test that enforces it; a decision nobody wired fails the check instead of being forgotten; put the check in front of your render ([decisions/README.md](decisions/README.md)) |
 | Critic | `critic.py` | 13 checks: static stretches, overlay collisions, hook timing, choppy shots, caption length, end screen, loudness (-14 LUFS), clipped speech, unverified numbers on screen, editing grammar, b-roll, dead air and loud cuts at edges; `--fix` rewrites the plan |
 | Safety | `edl_guard.py` | an EDL may carry only numbers, local paths and allow-listed filters into ffmpeg ([ADR-0006](docs/adr/0006-edl-guard.md)) |
 | Motion cards | `gfx/render.mjs` | HTML/CSS cards (keywords, numbers, maxims, web pages, lists, explainer scenes with a camera) rendered by Chrome to ProRes 4444 with alpha; pages at once = free cores / 4, 1-6 (`gfx/pace_lib.mjs`; `GFX_PAGES=<n>` overrides, 1-16), a slow screenshot waits 30 / 90 / 240 s before the card fails (night 2026-11-10: 6 pages under another job's load timed out on every try) |
@@ -48,6 +49,7 @@ flowchart LR
 | Upload to YouTube | `yt_publish.py`, `yt_slots.py` | dry run first, then exactly what it showed goes out once; private by default; refuses the wrong channel, a Short without a cover and a day that already has a film; news at their own hour beside it. One profile per channel, no extra packages ([docs/youtube-upload.md](docs/youtube-upload.md)) |
 | Hook check | `hook_check.py` (`film_check` short.hook_lint, out.hooks), `style/hook_lint.json`, `style/hook_bank.json` | the 6 hook killers on a short's hook (greeting, list title, filler start, vague promise or hype, no stake, not on screen from frame one) and <= 12 words; every short that is made has >= 3 clean variants in clips.json `hooks`, `hook` among them, `hook_from` a bank row. `result` = the short's views / the channel's 28-day median views, written by hand from YouTube Studio in the weekly review (ADR-0016), null until then |
 | Count check | `count_check.py` (`film_check` long/short.counts) | the count he says (digits or Polish words, any case) from 3 s before to 4 s into a card equals its list items / largest group of scene elements, and every small number the card shows is said |
+| Daily headlines | `news/daily.py` | what is being written about this week, for shorts from the news: 10 open feeds, one story per subject, most outlets first; no AI model, no key ([news/DAILY.md](news/DAILY.md)) |
 | Render audit | `render_audit.py` | the finished film against its EDL: flashes < 0.5 s, picture changes the EDL does not explain (card fades allowed), a word doubled by a cut, cards < 1.5 s, a non-full card hiding the face (YuNet); rc 1 with each item and time -> `<film>.audit.json` |
 | Viewer review | `viewer_pack.py`, `review/viewer.md` | frame sheets + what is said + what is on screen, for an agent acting as a first-time viewer |
 | Bare face | `film_check.py` (`face_full`, checklist `long.face_full <= 0.35`, fails; the three states together: `long.layout_balance`, face 15-30 %) | share of the long with no EDL overlay (card, float, sticker, scene, lower, chap, end) and no b-roll on the face; the 0.35 comes from the course author study (n=1), to be revised after the wider creator study |
