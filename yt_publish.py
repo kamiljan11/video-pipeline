@@ -84,6 +84,7 @@ PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}|\[LINK:[^\]]*\]")  # {{LONG_URL}} (de
 LANGUAGE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 PLAYLIST_ID = re.compile(r"(PL|UU|FL|LL|OLAK5uy_)[A-Za-z0-9_-]{10,62}")
 REQUIRED = ("id", "name", "expected_handle", "client_secret_json_env", "refresh_token_env", "language")
+DECLARED = ("made_for_kids", "contains_synthetic_media")  # what you declare to YouTube about your films: said in the profile, never assumed
 log = logging.getLogger("yt_publish")
 
 
@@ -106,10 +107,20 @@ class Resp(NamedTuple):
 Http = Callable[[str, str, dict, bytes | None], Resp]  # (method, url, headers, body) -> Resp; replaced by a fake in the tests
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """these calls expect none, and following one would carry the access token to whatever host it names"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def urllib_http(method: str, url: str, headers: dict, body: bytes | None) -> Resp:
     req = urllib.request.Request(url, data=body, headers={"User-Agent": "video-pipeline", **headers}, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
+        with OPENER.open(req, timeout=120) as r:
             return Resp(r.status, {k.lower(): v for k, v in r.headers.items()}, r.read())
     except urllib.error.HTTPError as e:
         return Resp(e.code, {k.lower(): v for k, v in e.headers.items()}, e.read())
@@ -126,6 +137,7 @@ def profiles(path: Path = PROFILES) -> dict[str, dict]:
     for c in listed:
         missing = [k for k in REQUIRED if not c.get(k)]
         if missing: raise YtError(f"{path.name}: profile {c.get('id', '?')!r} lacks {', '.join(missing)}")
+        if wrong := [k for k in DECLARED if type(c.get(k)) is not bool]: raise YtError(f"{path.name}: profile {c['id']!r}: {', '.join(wrong)} has to be true or false")
         if c["id"] in out: raise YtError(f"{path.name}: profile id {c['id']!r} twice")
         out[c["id"]] = c
     return out
@@ -374,8 +386,8 @@ def build_plan(chan: dict, video: Path, meta: Meta, *, privacy: str = "private",
     if privacy not in PRIVACY: raise YtError(f"privacy {privacy!r}: one of {', '.join(PRIVACY)}")
     if not video.is_file() or video.stat().st_size == 0: raise YtError(f"video {video}: missing or empty")
     status = {"privacyStatus": privacy,
-              "selfDeclaredMadeForKids": chan.get("made_for_kids", False) if made_for_kids is None else made_for_kids,
-              "containsSyntheticMedia": chan.get("contains_synthetic_media", False) if synthetic is None else synthetic}
+              "selfDeclaredMadeForKids": chan["made_for_kids"] if made_for_kids is None else made_for_kids,
+              "containsSyntheticMedia": chan["contains_synthetic_media"] if synthetic is None else synthetic}
     if publish_at:
         if privacy == "public": raise YtError("publishAt needs a private video: drop --privacy public")
         status["privacyStatus"], status["publishAt"] = "private", check_publish_at(publish_at, now)

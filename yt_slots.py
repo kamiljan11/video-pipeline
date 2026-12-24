@@ -22,11 +22,11 @@ def of(profile: dict) -> Slots | None:
         return None
     try:
         rule = Slots(**profile["slots"])
-        good = bool(ZoneInfo(rule.zone)) and all(type(h) is int and 0 <= h <= 23 for h in (rule.hour, rule.news_hour)) and rule.news_gap_h >= 0
+        good = bool(ZoneInfo(rule.zone)) and all(type(h) is int and 0 <= h <= 23 for h in (rule.hour, rule.news_hour)) and rule.news_gap_h > 0
     except (TypeError, ValueError, LookupError, OSError) as error:
         raise ValueError(f"slots of channel {profile.get('id', '?')}: {error}") from None
     if not good or abs(rule.hour - rule.news_hour) < rule.news_gap_h:
-        raise ValueError(f"slots of channel {profile.get('id', '?')}: hours are 0..23, and hour and news_hour at least news_gap_h apart")
+        raise ValueError(f"slots of channel {profile.get('id', '?')}: hours are 0..23, news_gap_h is above 0, and hour and news_hour are at least that far apart")
     return rule
 
 

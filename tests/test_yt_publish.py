@@ -280,6 +280,10 @@ class Rules(Base):
         p.write_text(json.dumps({"channels": [dict(CHAN), dict(CHAN)]}))
         with self.assertRaises(Y.YtError) as c: Y.profiles(p)
         self.assertIn("twice", str(c.exception))
+        for declared in ({k: v for k, v in CHAN.items() if k != "made_for_kids"}, {**CHAN, "contains_synthetic_media": "no"}):
+            p.write_text(json.dumps({"channels": [declared]}))
+            with self.assertRaises(Y.YtError) as c: Y.profiles(p)
+            self.assertIn("true or false", str(c.exception))
         p.write_text(json.dumps({"channels": [{k: v for k, v in CHAN.items() if k != "expected_handle"}]}))
         with self.assertRaises(Y.YtError) as c: Y.profiles(p)
         self.assertIn("lacks expected_handle", str(c.exception))
@@ -437,6 +441,18 @@ class Send(Base):
         with quiet(): self.assertEqual(Y.finish(Y.Client(CHAN, ENV, fake, sleeps.append), "V", self.jpg, None, True), 0)
         self.assertEqual(sleeps, [10])
         self.assertEqual([c[0] for c in fake.calls], ["GET", "GET", "POST"])
+
+    def finish_args(self):
+        return argparse.Namespace(channel="t", video_id="V1", thumb=str(self.jpg), playlist="main", short=False, send=True)
+
+    def test_finish_sends_thumbnail_and_playlist_to_the_right_channel_only(self):
+        fake = Fake(self.script(extra=[("POST", "thumbnails/set", ok({})), ("GET", "playlistItems?part=id", ok({"items": []})), ("POST", "playlistItems", ok({}))]))
+        with quiet(): self.assertEqual(Y.run_finish(self.finish_args(), ENV, fake, lambda s: None), 0)
+        self.assertIn("videoId=V1", next(c[1] for c in fake.calls if "thumbnails/set" in c[1]))
+        fake = Fake(self.script(handle="someoneelse"))
+        with self.assertRaises(Y.YtError) as c: Y.run_finish(self.finish_args(), ENV, fake, lambda s: None)
+        self.assertIn("@someoneelse", str(c.exception))
+        self.assertEqual([m for m, *_ in fake.calls], ["POST", "GET"])  # the token and the question whose channel it is, nothing else
 
     def test_finish_is_a_dry_run_without_send(self):
         a = argparse.Namespace(channel="t", video_id="V", thumb=str(self.jpg), playlist="main", short=False, send=False)
@@ -636,12 +652,19 @@ class Network(unittest.TestCase):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
 
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", "http://localhost:1/elsewhere")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
             def log_message(self, format, *args): pass
         srv = HTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=srv.handle_request, daemon=True).start()
+        threading.Thread(target=lambda: [srv.handle_request() for _ in range(2)], daemon=True).start()
         url = f"http://127.0.0.1:{srv.server_port}/"
         got = Y.urllib_http("PUT", url, {}, b"x")
         self.assertEqual((got.status, got.headers["range"]), (308, "bytes=0-9"))
+        self.assertEqual(Y.urllib_http("GET", url, {"Authorization": "Bearer MADE-UP"}, None).status, 302)  # said, not followed: the token stays here
         srv.server_close()
         self.assertEqual(Y.urllib_http("PUT", url, {}, b"x").status, 0)
 

@@ -51,7 +51,7 @@ class Rule(unittest.TestCase):
 
     def test_a_wrong_rule_is_named_with_its_channel(self):
         good = RULE._asdict()
-        for bad in ({"zone": "Europe/Warsaw", "hour": 17}, {**good, "zone": "Europe/Nowhere"}, {**good, "hour": 25}, {**good, "news_hour": 16}, {**good, "extra": 1}):
+        for bad in ({"zone": "Europe/Warsaw", "hour": 17}, {**good, "zone": "Europe/Nowhere"}, {**good, "hour": 25}, {**good, "news_hour": 16}, {**good, "extra": 1}, {**good, "news_gap_h": 0}):
             with self.assertRaises(ValueError) as c: S.of({"id": "mine", "slots": bad})
             self.assertIn("mine", str(c.exception))
         self.assertEqual(S.of({"slots": good}), RULE)
