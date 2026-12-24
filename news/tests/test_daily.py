@@ -79,6 +79,22 @@ class Collect(unittest.TestCase):
         self.assertEqual(z.parse("Feed", RSS.replace(b"OpenAI ships GPT-6 mini &amp;amp; cuts prices", b"Garden news").replace(b"AI without", b"Item without"), False), [])
         self.assertEqual(len(z.parse("Feed", ATOM.replace(b"GPT-6 mini from OpenAI: prices cut in half", b"Weekly notes").replace(b"<published>", b"<summary>All about OpenAI</summary><published>"), False)), 1)
 
+    def test_the_story_and_not_its_comments_is_linked(self):
+        entry = ATOM.replace(b'<link href="https://d"/>', b'<link rel="replies" href="https://comments"/><link rel="alternate" href="https://story"/>')
+        self.assertEqual(z.parse("Feed", entry, True)[0]["link"], "https://story")
+
+    def test_a_date_without_a_weekday_counts(self):
+        self.assertEqual(len(z.parse("Feed", RSS.replace(b"Wed, 23", b"23"), True)), 2)
+
+    def test_a_long_picture_address_does_not_hide_the_subject(self):
+        for summary in (b"&lt;img src='" + b"x" * 500 + b"'&gt; OpenAI ships", b"<![CDATA[<img src='" + b"x" * 500 + b"'> OpenAI ships]]>"):
+            raw = RSS.replace(b"<title>Phone review</title>", b"<title>Notes</title><description>" + summary + b"</description>")
+            self.assertIn("Notes", [i["title"] for i in z.parse("Feed", raw, False)])
+
+    def test_a_feed_that_trickles_is_given_up(self):
+        with mock.patch.object(z, "FEED_S", -1), mock.patch.object(z.urllib.request, "urlopen", side_effect=lambda *a, **k: io.BytesIO(RSS)), self.assertRaises(TimeoutError):
+            z.fetch("https://feed")
+
     def test_rank_without_saved_days_says_so(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)):
             self.assertEqual(z.main(["--rank"]), 1)

@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -34,6 +35,7 @@ UA = "video-pipeline-news-daily"  # an honest name, never a browser string
 MIN_FEEDS = CONFIG["min_feeds"]
 DAYS, SHARED = 7, 3
 MAX_BYTES = 10_000_000            # a feed is under 1 MB; more is not a feed
+SILENCE_S, FEED_S = 15, 25        # all ten feeds at their worst still fit into the 300 s of the timer in DAILY.md
 
 
 def parse(name: str, raw: bytes, all_ai: bool) -> list[dict]:
@@ -44,23 +46,36 @@ def parse(name: str, raw: bytes, all_ai: bool) -> list[dict]:
         if entry.tag.split("}")[-1] not in ("item", "entry"):
             continue
         fields: dict[str, str] = {}
-        for child in entry:
+        for child in sorted(entry, key=lambda c: c.attrib.get("rel", "alternate") != "alternate"):    # Atom: the page before its comments
             fields.setdefault(child.tag.split("}")[-1], (child.text or "").strip() or child.attrib.get("href", ""))
         when = fields.get("pubDate") or fields.get("published") or fields.get("updated") or fields.get("date") or ""
         try:
-            at = parsedate_to_datetime(when) if "," in when[:5] else datetime.fromisoformat(when.replace("Z", "+00:00"))
+            at = datetime.fromisoformat(when.replace("Z", "+00:00")) if re.match(r"\d{4}-", when) else parsedate_to_datetime(when)
             at = (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
         except (TypeError, ValueError, OverflowError):
             continue
         dated += 1
         outlet = fields.get("source", "") or name
         title = re.sub(r"\s+", " ", html.unescape(html.unescape(fields.get("title", "")))).strip().removesuffix(" - " + outlet)
-        summary = fields.get("description") or fields.get("summary") or fields.get("content") or ""
+        summary = re.sub(r"<[^>]*>", " ", html.unescape(fields.get("description") or fields.get("summary") or fields.get("content") or ""))
         if title and (all_ai or ABOUT.search(title + " " + summary[:400])):
             out.append({"title": title, "outlet": outlet, "link": fields.get("link", ""), "at": at.isoformat(timespec="minutes")})
     if not dated:
         raise ValueError("no dated entries")
     return out
+
+
+def fetch(url: str) -> bytes:
+    """a whole feed within FEED_S seconds; the timeout of urlopen counts only the silence between two pieces"""
+    end, raw = time.monotonic() + FEED_S, b""
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=SILENCE_S) as r:
+        while piece := r.read1(1 << 16):
+            raw += piece
+            if len(raw) > MAX_BYTES:
+                raise ValueError(f"over {MAX_BYTES} bytes")
+            if time.monotonic() > end:
+                raise TimeoutError(f"not read in {FEED_S} s")
+    return raw
 
 
 def words(title: str) -> set[str]:
@@ -106,11 +121,7 @@ def main(argv: list[str]) -> int:
     items, failed = [], []
     for name, (url, all_ai) in FEEDS.items():
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=25) as r:
-                raw = r.read(MAX_BYTES + 1)
-            if len(raw) > MAX_BYTES:
-                raise ValueError(f"over {MAX_BYTES} bytes")
-            items += [i for i in parse(name, raw, all_ai) if i["at"] >= (now - timedelta(days=DAYS + 1)).isoformat(timespec="minutes")]      # some feeds carry years
+            items += [i for i in parse(name, fetch(url), all_ai) if i["at"] >= (now - timedelta(days=DAYS + 1)).isoformat(timespec="minutes")]      # some feeds carry years
         except (OSError, http.client.HTTPException, ValueError, LookupError, ET.ParseError) as error:      # one broken feed must not cost the day, but it is said
             failed.append(name)
             print(f"feed {name}: {error!r}", file=sys.stderr)
