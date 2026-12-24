@@ -130,10 +130,14 @@ class ReviewRound2Test(unittest.TestCase):
         self.assertEqual(D.not_shown(wide, [{"k": "text", "t": "18 000–26 900 zł, zus"}]), [])
 
     def test_the_shorter_form_is_the_same_number(self):
-        for value, shown in (("19 500 zł netto", "19,5 tys. zł"), ("19 500 zł", "20 tys. zł"), ("18 000–26 900 zł", "do 26,9 tys. zł"), ("1 200 000 osób", "1,2 mln")):
+        for value, shown in (("19 500 zł netto", "19,5 tys. zł"), ("19 500 zł", "20 tys. zł"), ("18 000–26 900 zł", "do 26,9 tys. zł"), ("1 200 000 osób", "1,2 mln"), ("12 000 zł", "12 tys. zł w 2025"), ("19 500 zł", "20 tys. zł/mies. (B2B)"), ("500 zł", "500zł")):
             self.assertTrue(D.same_number(value, shown), shown)
-        for value, shown in (("5 000 zł", "15 tys. zł"), ("5 000 zł", "dużo"), ("19 500 zł", "19,5 zł")):
+        for value, shown in (("5 000 zł", "15 tys. zł"), ("5 000 zł", "dużo"), ("19 500 zł", "19,5 zł"), ("19 500 zł", "20 mln zł")):
             self.assertFalse(D.same_number(value, shown), shown)
+        it = {"found": [{"value": "19 500 zł", "shown": "20 tys.", "source": "GUS"}]}
+        self.assertTrue(D.not_shown(it, [{"t": "20 mln zł", "s": "GUS"}]))  # the same digits, another number
+        self.assertEqual(D.not_shown(it, [{"t": "20 tys. zł", "s": "GUS"}]), [])
+        self.assertEqual(D.not_shown(it, [{"t": "20", "u": "tys. zł", "s": "GUS"}]), [])  # the unit on its own label
 
     def test_a_finding_that_is_no_object_or_has_no_number_is_named(self):
         self.assertIn("not an object", D.not_shown({"found": ["x"]}, [])[0])

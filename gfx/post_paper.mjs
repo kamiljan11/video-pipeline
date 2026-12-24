@@ -33,7 +33,7 @@ export function checkArt(svg, at = '"art"') {
   if (/<[!?]/.test(s)) return [`${at}: no comment, CDATA, DOCTYPE or processing instruction in a drawing`];
   const tags = [...s.matchAll(/<\/?\s*([^\s/>]+)/g)].map(m => m[1]).filter(t => !ART_TAGS.has(t));
   if (tags.length) return [`${at}: <${tags[0]}> is not allowed in a drawing (shapes and words only: ${[...ART_TAGS].slice(0, 11).join(', ')}, ...)`];
-  if (/<[^>]*&#/.test(s)) return [`${at}: no character reference (&#...;) in the attributes of a drawing`];
+  if ([...s.matchAll(/<(?:"[^"]*"|'[^']*'|[^>"'])*/g)].some(t => t[0].includes('&#'))) return [`${at}: no character reference (&#...;) in the attributes of a drawing`];
   const m = ART_BAD.exec(s);
   if (m) return [`${at}: "${m[0]}" is not allowed in a drawing (no script, link, style or outside url)`];
   return [];

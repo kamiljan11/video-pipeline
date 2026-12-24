@@ -62,14 +62,29 @@ def _digits(s: str) -> list[str]:
     return [re.sub(r"[\s  ]", "", m) for m in re.findall(r"\d(?:[\d\s  ,]*\d)?", s)]
 
 
+UNITS = {"tys": 1_000, "mln": 1_000_000, "mld": 1_000_000_000}
+NUMBER = re.compile(r"(?<![^\W_])(?P<n>\d(?:[\d\s,]*\d)?)\s*(?:(?P<unit>tys|mln|mld)\b)?", re.IGNORECASE)  # not the 2 of "B2B"
+
+
+def _written(s: str) -> list[tuple[str, str]]:
+    """the numbers of a text, each with its unit: "18–26,9 tys. zł w 2025" -> [("18", "tys"), ("26,9", "tys"), ("2025", "")]"""
+    found = [(m, (m["unit"] or "").lower()) for m in NUMBER.finditer(s)]
+    out = []
+    for k, (m, unit) in enumerate(found):
+        if not unit and k + 1 < len(found) and re.fullmatch(r"\s*(?:[-–—]|do)\s*", s[m.end():found[k + 1][0].start()]):
+            unit = found[k + 1][1]  # one unit for both ends of a range
+        out.append((re.sub(r"\s", "", m["n"]), unit))
+    return out
+
+
 def _amounts(s: str) -> list[float]:
-    unit = 1000 if re.search(r"\btys\b", s, re.IGNORECASE) else 1_000_000 if re.search(r"\bmln\b", s, re.IGNORECASE) else 1
-    return [float(n.replace(",", ".")) * unit for n in _digits(s) if n.count(",") <= 1]
+    return [float(n.replace(",", ".")) * UNITS.get(unit, 1) for n, unit in _written(s) if n.count(",") <= 1]
 
 
 def same_number(value: str, shown: str) -> bool:
     """is every number of "shown" one of "value", written shorter or rounded (19 500 -> 19,5 tys., 20 tys.)?"""
     real, short = _amounts(value), _amounts(shown)
+    short = [a for a in short if a in real or not 1990 <= a <= 2100] or short  # a year beside the number is no second number
     return bool(short) and all(any(abs(a - b) <= ROUNDED * max(abs(b), 1e-9) for b in real) for a in short)
 
 
@@ -111,15 +126,16 @@ def not_shown(it: dict, pieces: list[dict]) -> list[str]:
     """the findings whose number or source name the thought's pieces do not write"""
     strings = _strings(pieces)
     low = " ".join(strings).lower()
-    seen = {n for t in strings for n in _digits(t)}  # whole numbers only: "500" is not written by "1500" or "500,5"
+    seen = {n for t in strings for n in _written(t)}  # whole numbers only: "500" is not written by "1500" or "500,5"
     out = []
     for f in it.get("found", []):
         if not isinstance(f, dict):
             out.append(f"a finding that is not an object: {f!r}"); continue
         val = f.get("shown") or f.get("value", "")  # "shown": the same number as the scene writes it ("19,5 tys. zł netto")
-        nums = _digits(str(val))
+        nums = _written(str(val))
         if not nums: out.append(f"{val!r} holds no number to look for")
-        elif not all(n in seen for n in nums): out.append(f"{val!r} is not written")
+        # the unit may stand on another label (a big "20", "tys. zł" under it), but never another unit: "20 mln" is not "20 tys."
+        elif not all((n, u) in seen or ((n, "") in seen and not any(m == n and v for m, v in seen)) for n, u in nums): out.append(f"{val!r} is not written")
         elif str(f.get("source", "")).lower() not in low: out.append(f"{val!r} stands without its source {f.get('source')!r}")
     return out
 

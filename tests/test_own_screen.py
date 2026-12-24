@@ -365,7 +365,9 @@ class AllowTest(unittest.TestCase):
                 elif self.path == "/r":
                     self.send_response(302); self.send_header("Location", f"http://127.0.0.1:{port[0]}/off"); self.end_headers()
                 else:
-                    self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(b"<p>page</p>")
+                    off = f"http://127.0.0.1:{port[0]}/off"
+                    page = {"/frame": f"<p>tool</p><iframe src='{off}'></iframe><iframe src='data:text/html,x'></iframe>", "/window": f"<script>window.open('{off}')</script>"}
+                    self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(page.get(self.path, "<p>page</p>").encode())
 
             def log_message(self, format, *args):
                 pass
@@ -381,7 +383,11 @@ class AllowTest(unittest.TestCase):
             self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("left the allow-list", r.stderr)
             self.assertNotIn("127.0.0.1/off", asked)  # refused before it is asked, not after
             self.assertEqual(run("/ok").returncode, 0)  # the same host without the hop is measured
-            r = run("/hop"); self.assertEqual(r.returncode, 0, r.stderr)  # and so is one that only moves inside the list
+            for _ in range(3):  # and so is one that only moves inside the list, every time (an aborted hop raced the next one)
+                r = run("/hop"); self.assertEqual(r.returncode, 0, r.stderr)
+            r = run("/frame"); self.assertEqual(r.returncode, 0, r.stderr)  # an embed from elsewhere stays empty, the tool is measured
+            r = run("/window"); self.assertEqual(r.returncode, 2, r.stdout); self.assertIn("left the allow-list", r.stderr)
+            self.assertNotIn("127.0.0.1/off", asked)  # neither of them was asked
         finally:
             srv.shutdown()
 

@@ -3024,7 +3024,7 @@
    "token": "thought_problem",
    "kind": "other"
   },
-  "fixed": "2026-12-14: own_screen.py (OWN_CUES, thought_problem, record with fit), source_window.py demo entries, gfx/source_rec.mjs frameJob, scene_map.problems calls it, docs/RUNBOOK.md step, tests/test_own_screen.py; film: the calculator built and recorded in kalk0/kalk1/kalk2. The phone with the workshop app's real screens is NOTES_LOG 212 (open: needs Kamil's login)"
+  "fixed": "2026-12-14: own_screen.py (OWN_CUES, thought_problem, record with fit), source_window.py demo entries, gfx/source_rec.mjs frameJob, scene_map.problems calls it, docs/RUNBOOK.md step, tests/test_own_screen.py"
  },
  {
   "id": "K164",
@@ -3039,5 +3039,19 @@
    "kind": "other"
   },
   "fixed": "2026-12-14: gfx/page_fit.mjs + own_screen.fit_problem/fit_verdict/shape_problem called in record() before and after the first take; tests/test_own_screen.py FrameTest"
+ },
+ {
+  "id": "K165",
+  "quote": "Kamil: \"narysuj telefon i na nim niech sie pojawiaja ekrany z real aplikacji ... blurruj dane klientow\"",
+  "date": "2026-12-14",
+  "notes_log": 212,
+  "scope": "both",
+  "requirement": "his app is shown as a drawn phone with real captures of it, never a drawn screen. Client data on a capture is blurred when it is taken and looked at by the editor",
+  "gate": {
+   "file": "gfx/scene_lib.mjs",
+   "token": "a phone never shows a drawn screen",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: gfx/scene_lib.mjs phone (checkScene), gfx/test/scene.test.mjs"
  }
 ]

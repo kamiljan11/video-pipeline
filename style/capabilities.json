@@ -4330,6 +4330,17 @@
    }
   },
   {
+   "id": "plan.sfx_source",
+   "kind": "plan",
+   "name": "sfx_source",
+   "owner": "dzwiekowiec",
+   "check": "gate:music/make_beds.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   }
+  },
+  {
    "id": "plan.sfx_density",
    "kind": "plan",
    "name": "sfx_density",

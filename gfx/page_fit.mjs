@@ -50,29 +50,35 @@ export function urlAllowed(url, allowAll) {
 const MAX_HOPS = 10;
 const LEFT = 'the page left the allow-list for ';
 // opens url and holds every address on the way to the list BEFORE it is asked: the browser follows an HTTP redirect by itself
-// and page.route sees only the first request of such a chain, so each answer is read here without following it, and the next
-// address is opened as a page of its own
+// and a route sees only the first request of such a chain, so each answer is read here without following it, and the next
+// address is opened as a page of its own. A frame outside the list stays empty (an embed, a counter); the page itself or a
+// window it opens outside the list ends the check. The route sits on the context, so windows the page opens pass it too
 async function openAllowed(page, url, allow) {
   let next = null, left = null;
-  await page.route('**/*', async route => {
+  const EMPTY = { status: 200, contentType: 'text/html', body: '' };  // not an abort: Chrome's error page would race the next goto
+  await page.context().route('**/*', async route => {
     const q = route.request();
     if (q.resourceType() !== 'document') return route.continue();
-    if (!urlAllowed(q.url(), allow)) { left ??= q.url(); return route.abort(); }
+    let frame = null;
+    try { frame = q.frame(); } catch { /* a window so new that it has no frame yet */ }
+    const top = !frame || !frame.parentFrame();
+    if (!urlAllowed(q.url(), allow)) { if (top) left ??= q.url(); return route.fulfill(EMPTY); }
     if (q.url().startsWith('file:')) return route.continue();
     let res;
     try { res = await route.fetch({ maxRedirects: 0 }); } catch { return route.abort('failed'); }
     const to = res.status() >= 300 && res.status() < 400 && res.headers().location;
     if (!to) return route.fulfill({ response: res });
     const at = new URL(to, q.url()).href;
-    if (!urlAllowed(at, allow)) left ??= at;
-    else if (q.frame() === page.mainFrame()) next = at;
-    return route.abort();  // a frame that redirects inside the list stays empty: only the page itself is measured
+    if (top && !urlAllowed(at, allow)) left ??= at;
+    else if (frame === page.mainFrame()) next = at;
+    return route.fulfill(EMPTY);  // a frame or a window that redirects stays empty: only the page itself is measured
   });
   for (let hop = 0, at = url; hop <= MAX_HOPS; hop++, at = next) {
     next = null;
     const failed = await page.goto(at, { waitUntil: 'load', timeout: 30000 }).then(() => null, e => e);
     if (!failed) await page.waitForTimeout(800);  // a redirect the page makes after its load (meta refresh, script) is caught too
-    left ??= page.frames().map(f => f.url()).find(u => u && !/^(about:|chrome-error:)/.test(u) && !urlAllowed(u, allow)) ?? null;
+    const now = page.url();
+    if (!/^(about:|chrome-error:)/.test(now) && !urlAllowed(now, allow)) left ??= now;
     if (left) throw new Error(LEFT + left.slice(0, 120));
     if (next) continue;
     if (failed) throw failed;

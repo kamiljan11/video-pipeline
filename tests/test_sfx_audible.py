@@ -190,8 +190,18 @@ def test_the_render_folder_of_a_long_is_judged_as_a_long(tmp_path):
 def test_a_sound_nobody_knows_in_a_cans_map_is_named_with_its_drawing():
     can = lambda s: {"k": "prop", "id": "pudelko", "can": [{"sfx": {"enter": s}}]}
     assert scene_sfx.material(can("swoosh!")) == "swoosh"
-    with TestCase().assertRaisesRegex(ValueError, "pudelko.*'metalic'.*metal"):
+    with TestCase().assertRaisesRegex(scene_sfx.UnknownSound, "pudelko.*'metalic'.*metal"):
         scene_sfx.material(can("metalic"))
+    drawn = {"type": "scene", "els": [{"k": "prop", "id": "pudelko", "at": 1, "can": {"sfx": {"enter": "metalic"}}, "acts": [{"do": "enter", "at": 2}]}]}
+    with TestCase().assertRaisesRegex(scene_sfx.UnknownSound, "pudelko"):  # the film stops, the drawing does not go out silent
+        scene_sfx.events(drawn)
+
+
+def test_a_wrong_sound_name_stops_make_beds_by_name(tmp_path):
+    (tmp_path / "specs.json").write_text(json.dumps([{"id": "w", "type": "scene", "dur": 2, "els": [
+        {"k": "prop", "id": "pudelko", "at": 0, "can": {"sfx": {"enter": "metalic"}}, "acts": [{"do": "enter", "at": 1}]}]}]))
+    r = beds(tmp_path, tmp_path / "gone", sfx_source="synth", sfx_style="v2", gfx_specs=str(tmp_path / "specs.json"))
+    assert r.returncode == 1 and "card w: drawing pudelko" in r.stderr and "Traceback" not in r.stderr
 
 
 def beds(tmp_path, library, **edl):

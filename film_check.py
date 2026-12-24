@@ -649,7 +649,8 @@ class Film:
         if str(ROOT / "music") not in sys.path: sys.path.insert(0, str(ROOT / "music"))
         sfx = importlib.import_module("scene_sfx")
         sparse = self.plan.get("sfx_density") == "sparse"
-        names = [n for _o, sp in self.scene_specs() for _t, n in sfx.events(sp, sparse=sparse)]
+        try: names = [n for _o, sp in self.scene_specs() for _t, n in sfx.events(sp, sparse=sparse)]
+        except sfx.UnknownSound as e: return False, str(e)
         if len(names) < min_events: return False, f"{len(names)} sounds over {len(self.scene_specs())} drawn scenes (want >= {min_events})"
         cnt = {n: names.count(n) for n in set(names)}
         top = max(cnt, key=lambda n: cnt[n])
@@ -1657,13 +1658,15 @@ class Film:
             return False, 'sfx_density "sparse": the short is near silent (want the full sound, Kamil 2026-12-13)'
         mute, silent = [], []
         for o, sp in self.scene_specs():
+            try: heard = sfx.events(sp)  # first: it names a sound nobody knows
+            except sfx.UnknownSound as err: return False, f"{o['id']}: {err}"
             for e in sp.get("els") or []:
                 if not isinstance(e, dict): continue
                 can = e.get("can")
                 names = {k for c in (can if isinstance(can, list) else [can]) if isinstance(c, dict) for k in (c.get("acts") or {})}
                 mute += [f"{o['id']}/{e.get('id', '?')}.{a['do']}" for a in e.get("acts") or []
                          if isinstance(a, dict) and a.get("do") in names and sfx.nature_sound(a["do"], can) is None]
-            if not sfx.events(sp) and not sp.get("sfx"): silent.append(o["id"])
+            if not heard and not sp.get("sfx"): silent.append(o["id"])
         ok = not mute and not silent
         return ok, (f"{len(mute)} act(s) without a sound of their nature ({', '.join(mute[:6])}; give the can an \"sfx\" map), "
                     f"{len(silent)} silent scene(s) {silent[:4]}" if not ok else f"{len(self.scene_specs())} scenes, every act sounds")

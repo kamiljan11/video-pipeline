@@ -288,7 +288,9 @@ CARD_SFX = {**BEAT_SFX, "pen": pen_sfx, "pencil": sfx_of(pencil, 0.5), "tick": s
 SCENE_EV = []  # (film t, name, the scene's first sound) of every drawn piece's sound, thinned below before it is played
 for o in edl.get("overlays", []):
     if v2:  # every element, act and mark of a drawn scene makes its sound (sfx_auto: false in the spec = none)
-        SCENE_EV += [(o["at"] + t, name, k == 0) for k, (t, name) in enumerate(scene_sfx.events(specs.get(o["id"], {}), sparse=SPARSE))]
+        try: heard = scene_sfx.events(specs.get(o["id"], {}), sparse=SPARSE)
+        except scene_sfx.UnknownSound as err: sys.exit(f"make_beds: card {o['id']}: {err}")
+        SCENE_EV += [(o["at"] + t, name, k == 0) for k, (t, name) in enumerate(heard)]
     for e in specs.get(o["id"], {}).get("sfx") or []:  # a malformed entry is skipped: a sound never stops the render
         if isinstance(e, list) and len(e) == 2 and isinstance(e[0], (int, float)) and np.isfinite(e[0]) and isinstance(e[1], str) and e[1] in CARD_SFX:
             sig, g, dt = CARD_SFX[e[1]]()

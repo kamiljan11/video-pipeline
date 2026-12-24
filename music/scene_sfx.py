@@ -107,11 +107,16 @@ SOUNDS = frozenset(("pop", "whoosh", "ding", "pen", "pencil", "tick", "type", "c
                     "question", "stack", "glass", "lock", "metal", "wood"))
 
 
+class UnknownSound(Exception):
+    """a drawing asks for a sound that does not exist: a wrong name in the plan stops the film. Not a ValueError: events()
+    skips a malformed element, and the drawing would go out silent"""
+
+
 def known(sound: str, e: dict) -> str:
     """a sound named in a drawing's own "sfx" map: "swoosh!" is a whoosh on purpose, an unknown name is said with the drawing"""
     sound = "swoosh" if sound == "swoosh!" else sound
     if sound not in SOUNDS:
-        raise ValueError(f"drawing {e.get('id') or e.get('name') or '?'}: its \"sfx\" map names {sound!r}; known sounds: {', '.join(sorted(SOUNDS))}")
+        raise UnknownSound(f"drawing {e.get('id') or e.get('name') or '?'}: its \"sfx\" map names {sound!r}; known sounds: {', '.join(sorted(SOUNDS))}")
     return sound
 
 

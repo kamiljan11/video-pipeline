@@ -29,6 +29,7 @@ test('a drawing that could load, run or link anything is refused, by name', () =
     [inside('<rect fill="u\\72l(x)"/>'), '\\']])
     assert.ok(checkArt(x)[0]?.includes(want), `${want}: ${checkArt(x)}`);
   assert.match(checkArt(inside('<rect mask="url&#40;https://e.example/x)"/>'))[0], /character reference/);
+  assert.match(checkArt(inside('<path data-a=">" mask="url&#40;https://e.example/x)"/>'))[0], /character reference/);
   assert.match(checkArt(inside('<rect mask="url&#x28;https://e.example/x)"/>'))[0], /character reference/);
   assert.deepEqual(checkArt(inside('<text font-style="italic" x="1">a &#38; b</text>')), []);  // words may carry one, and font-style is no style
   assert.deepEqual(checkArt(inside('<rect fill="url(#grad)"/>')), []);  // a gradient inside the drawing is fine
