@@ -27,9 +27,10 @@ LETTERS_FROM_W = 540                      # a narrower film blurs small letters 
 TIMEOUT_S = 1800
 
 
-def frames(film: Path, fps: float, w: int, h: int, colour: bool = False, count: int | None = None) -> np.ndarray:
-    limit = ["-frames:v", str(count)] if count else []
-    rate = "" if count else f"fps={fps}:round=up,"        # the picture at a moment, never one that comes after it
+def frames(film: Path, fps: float, w: int, h: int, colour: bool = False, count: int | None = None, every: int = 0) -> np.ndarray:
+    """pictures of the film: fps a second, or its first `count` frames, or exactly every n-th frame"""
+    limit = ["-frames:v", str(count)] if count else ["-fps_mode", "passthrough"] if every else []
+    rate = "" if count else f"select=not(mod(n\\,{every}))," if every else f"fps={fps},"
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(film), "-vf", f"{rate}scale={w}:{h}:flags=area", *limit, "-pix_fmt",
                           "rgb24" if colour else "gray", "-f", "rawvideo", "-"], check=True, capture_output=True, timeout=TIMEOUT_S).stdout
     shape = (-1, h, w, 3) if colour else (-1, h, w)
@@ -125,42 +126,36 @@ def contrast(px: np.ndarray) -> float:
     return float((b + 0.05) / (a + 0.05))
 
 
-def words_to_judge(track: dict) -> tuple[list[tuple[float, str, list]], list[str]]:
-    """([(second, id, [[word, x0, y0, x1, y1], ...])], ids of texts of which no word could be judged).
-
-    A word is judged when it already stood on the page at the reading before (0.1 s), because the film has its own frames, and when
-    it is not in fast flight (more than its own height since then). A text that is fading is left for the moment at which it stands;
-    one that never stops fading is judged at its clearest."""
-    seen: dict[str, list[tuple[dict, dict]]] = {}
-    for moment in track["frames"]:
+def words_to_judge(track: dict) -> list[tuple[int, str, list]]:
+    """[(reading, id, [word, x0, y0, x1, y1]), ...]: every word that is ever shown, at every reading at which it is not
+    clearer just before or just after. A word that fades in is judged when it is there, one that pulses at each of its peaks."""
+    shows: dict[tuple[str, str], list[tuple[int, float, list]]] = {}
+    for k, moment in enumerate(track["frames"]):
         for x in moment["texts"]:
-            seen.setdefault(x["id"], []).append((moment, x))
-    out, never = [], []
-    for name, shows in seen.items():
-        steady, fading = [], []
-        for (m0, before), (m1, now) in pairwise(shows):
-            if m1["t"] - m0["t"] > 0.15:
-                continue                             # it was away in between
-            old: dict[str, list] = {}
-            for word, *place in before["words"]:
-                old.setdefault(word, []).append(place)
-            words = [w for w in now["words"] if any(max(abs(w[1] - p[0]), abs(w[2] - p[1])) <= p[3] - p[1] for p in old.get(w[0], []))]
-            if words:
-                (steady if abs(now["opacity"] - before["opacity"]) < 0.02 else fading).append((now["opacity"], m1["t"], name, words))
-        chosen = steady or sorted(fading, key=lambda f: f[0])[-1:]
-        out += [c[1:] for c in chosen]
-        if not chosen:
-            never.append(name)
-    return out, never
+            for box in x["words"]:
+                shows.setdefault((x["id"], box[0]), []).append((k, x["opacity"], box))
+    out = []
+    for (name, _), readings in shows.items():
+        run: list[tuple[int, float, list]] = []
+        for reading in [*readings, None]:
+            if run and (reading is None or reading[0] - run[-1][0] > 1):       # it was away in between: a show of its own
+                clear = [0.0, *(opacity for _, opacity, _ in run), 0.0]
+                out += [(k, name, box) for i, (k, opacity, box) in enumerate(run, start=1) if opacity >= max(clear[i - 1], clear[i + 1]) - 0.01]
+                run = []
+            if reading is not None:
+                run.append(reading)
+    return out
 
 
 def text_clear(film: Path, track: dict, signs: dict | None, warp: list, letters: bool = True) -> list[str]:
     """headlines and cards never over a sign of the 3D set, and every word, captions too, readable in the finished picture.
     letters=False: the film is too small to judge its letters (under LETTERS_FROM_W wide), only the signs are compared"""
-    scale, step = 2, track["step"]
-    f = frames(film, 1 / step, 1080 // scale, 1920 // scale)
+    scale = 2
+    f = frames(film, 0, 1080 // scale, 1920 // scale, every=track["every"])
+    if abs(len(f) - len(track["frames"])) > 1:
+        raise ValueError(f"{film.name} and the page do not belong together: {len(f)} pictures, {len(track['frames'])} readings")
     found: dict[tuple[str, str], str] = {}
-    for moment in track["frames"]:
+    for moment in track["frames"] if signs else []:
         t = moment["t"]
         for x in moment["texts"]:
             if signs and x["id"] != "caption":
@@ -168,15 +163,12 @@ def text_clear(film: Path, track: dict, signs: dict | None, warp: list, letters:
                 for name, x0, y0, x1, y1 in signs["frames"][plate]:
                     if min(x["x1"], x1) > max(x["x0"], x0) and min(x["y1"], y1) > max(x["y0"], y0):
                         found.setdefault((x["id"], name), f"{t:.1f} s: #{x['id']} lies over the sign {name!r} of the 3D set")
-    judged, never = words_to_judge(track) if letters else ([], [])
-    for name in never:
-        found[(name, "contrast")] = f"#{name} never stands long enough to be read"
-    for t, name, words in judged:
-        k = min(round(t / step), len(f) - 1)
-        for word, x0, y0, x1, y1 in words:
+    for k, name, (word, x0, y0, x1, y1) in words_to_judge(track) if letters else []:
+        if k < len(f):
             box = f[k][max(0, y0 // scale):y1 // scale, max(0, x0 // scale):x1 // scale]
             if box.size and (c := contrast(box)) < CONTRAST_MIN:
-                found.setdefault((name, "contrast"), f"{t:.1f} s: {word!r} in #{name} has a contrast of {c:.1f} (at least {CONTRAST_MIN}), or something lies over it")
+                found.setdefault((name, "contrast"), f"{track['frames'][k]['t']:.1f} s: {word!r} in #{name} has a contrast of {c:.1f} "
+                                                     f"(at least {CONTRAST_MIN}), or something lies over it")
     return list(found.values())
 
 

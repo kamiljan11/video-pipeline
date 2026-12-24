@@ -306,7 +306,7 @@ class Picture(unittest.TestCase):
         for x in range(120, 400, 20):
             img[160:200, x:x + 8] = ink
         film_of([img] * 10, self.film)
-        return {"step": 0.1, "frames": [moment(k / 10, texts=[box("title", 230, 310, 810, 410)]) for k in range(10)]}
+        return {"every": 1, "frames": [moment(k / 10, texts=[box("title", 230, 310, 810, 410)]) for k in range(10)]}
 
     def test_letters_need_contrast(self):
         self.assertEqual(gates.text_clear(self.film, self.screen(20, 240), None, [[0, 0], [1, 1]]), [])
@@ -337,7 +337,7 @@ class Picture(unittest.TestCase):
                 img[160 + k:200 + k, x:x + 8] = 240
             frames.append(img)
         film_of(frames, self.film)
-        track = {"step": 0.1, "frames": [moment(k / 10, texts=[box("title", 230, 310 + 2 * k, 810, 410 + 2 * k)]) for k in range(20)]}
+        track = {"every": 1, "frames": [moment(k / 10, texts=[box("title", 230, 310 + 2 * k, 810, 410 + 2 * k)]) for k in range(20)]}
         self.assertIn("1.0 s: 'word' in #title has a contrast", " ".join(gates.text_clear(self.film, track, None, [[0, 0], [2, 2]])))
 
     def test_a_caption_under_something_is_caught(self):
@@ -348,11 +348,38 @@ class Picture(unittest.TestCase):
         film_of([np.full((960, 540), 90.0)] * 10, self.film)       # a layer over it, whatever drew it
         self.assertIn("in #caption", gates.text_clear(self.film, track, None, [[0, 0], [1, 1]])[0])
 
-    def test_a_text_nobody_could_judge_is_no_pass(self):
-        track = self.screen(20, 240)
-        for k, m in enumerate(track["frames"]):    # it flies past, three times its height at every look
-            m["texts"][0]["words"] = [["word", 230, 300 * k, 810, 300 * k + 100]]
-        self.assertEqual(gates.text_clear(self.film, track, None, [[0, 0], [1, 1]]), ["#title never stands long enough to be read"])
+    def judged(self, readings):
+        """film and page together: per reading the ground, and the texts [(id, word, opacity, ink, x)]"""
+        pictures, moments = [], []
+        for k, (ground, texts) in enumerate(readings):
+            img = np.full((960, 540), float(ground))
+            for _, _, _, ink, x in texts:
+                for stripe in range(x + 10, x + 90, 20):
+                    img[160:200, stripe:stripe + 8] = ink
+            pictures.append(img)
+            boxes = [{**box(name, 2 * x, 310, 2 * x + 200, 410), "opacity": opacity, "words": [[word, 2 * x, 310, 2 * x + 200, 410]]}
+                     for name, word, opacity, _, x in texts]
+            moments.append(moment(k / 10, texts=boxes))
+        return " | ".join(gates.text_clear(film_of(pictures, self.film), {"every": 1, "frames": moments}, None, [[0, 0], [9, 9]]))
+
+    def test_every_word_that_is_shown_is_judged(self):
+        good = (20, [("caption", "first", 1, 240, 60)])
+        cases = {"a caption read only once": [good] * 5 + [(20, [("caption", "second", 1, 20, 60)])] + [good] * 4,
+                 "a text that later only pulses": [(20, [("log", "wait", 1, 240, 60)])] * 4 + [(240, [("log", "wait", 0.5 + 0.1 * (k % 3), 240, 60)]) for k in range(6)],
+                 "a number beside its label": [(240, [("log", "count", 1, 20, 60), ("log", str(k), 1, 240, 300)]) for k in range(10)],
+                 "a word that flies past": [(240, [("log", "fast", 1, 240, 40 * k + 10)]) for k in range(10)]}
+        for name, readings in cases.items():
+            with self.subTest(name):
+                self.assertIn("has a contrast of", self.judged(readings))
+
+    def test_good_texts_pass_whatever_they_do(self):
+        cases = {"a counter": [(20, [("count", str(k), 1, 240, 60)]) for k in range(10)],
+                 "a fade": [(20, [("title", "hello", o, 20 + 220 * o, 60)]) for o in (0.5, 0.6, 0.8, 1, 1, 1, 0.8, 0.6, 0.5, 0.5)],
+                 "a flight": [(20, [("title", "fast", 1, 240, 40 * k + 10)]) for k in range(10)],
+                 "one reading": [(20, [])] * 4 + [(20, [("title", "blink", 1, 240, 60)])] + [(20, [])] * 5}
+        for name, readings in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.judged(readings), "")
 
     def test_no_headline_over_a_sign_of_the_set(self):
         track = self.screen(20, 240)

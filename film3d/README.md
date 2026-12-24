@@ -20,8 +20,8 @@ sudo apt install blender espeak-ng
 .venv/bin/python film3d/make_film.py film3d/example --out /tmp/lighthouse                 # the whole film: 26 minutes on 16 busy processor cores
 ```
 
-The first run downloads the speech recognition model (about 0.5 GB). For a quick look add `--size 270x480` (too small to judge the
-contrast of letters, the receipt says so). The result is
+The first run downloads the speech recognition model (about 0.5 GB). For a quick look add `--size 270x480` (too small to judge
+whether every text can be read, the receipt says so). The result is
 `film.mp4`, and `film.receipt.json` next to it says which checks it passed.
 
 Without a voice program, write `{"narrator": {"engine": "murmur"}}` under `voices` in `film.json`: a hum takes the place of the
@@ -182,4 +182,5 @@ form that others can run. It is not the project those films were rendered in, an
 
 Known limits: checked with Blender 5.0; an older version renders without the glow around lights and says so. Speech recognition
 writes some numbers as digits, and the voice gate may then miss that word. Contrast is measured in the box of each word: a strong
-pattern behind an unreadable word, or another text lying exactly over it, can still pass. The gates find faults that can be measured. Whether a film is good is still yours to judge.
+pattern behind an unreadable word, or another text lying exactly over it, can still pass; so can a fault that lasts under a tenth
+of a second. The gates find faults that can be measured. Whether a film is good is still yours to judge.

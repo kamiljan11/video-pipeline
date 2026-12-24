@@ -1,6 +1,6 @@
 """Captions: short pieces of the script at the times the words were heard, and the gate that reads them off the page.
 
-The page itself is the source of what the viewer can read (`browser.mjs read` writes it every 0.1 s), so the gate also
+The page itself is the source of what the viewer can read (`browser.mjs read` writes it about ten times a second), so the gate also
 catches a caption that never appears, wrapped onto two lines or pushed to the edge. Whether something lies over it is seen in the finished picture (picture_gates.text_clear).
 """
 from __future__ import annotations

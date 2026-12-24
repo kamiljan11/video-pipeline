@@ -1,5 +1,6 @@
 // The drawn layer of a film (texts, cards, screens): an HTML page, asked for one moment after another.
-//   node browser.mjs read   <scene.html> <voice.json> <track.json>       what can be read on screen every 0.1 s, the events, the cuts
+//   node browser.mjs read   <scene.html> <voice.json> <track.json> --fps 30   what can be read on screen about ten times a second,
+//                                                                        always at the time of a film frame; the events, the cuts
 //   node browser.mjs render <scene.html> <voice.json> <out.mov|out.mp4> --fps 30 --size 1080x1920 [--from 0] [--to S]
 // .mov keeps the background transparent, to lie on the 3D plate; .mp4 is the whole picture of a film without a plate.
 import fs from 'node:fs';
@@ -73,14 +74,15 @@ function readFrame(t) {
     cards: seen.map(x => x.text), texts: [...(cap ? [cap] : []), ...seen, ...other].map(({ text, lines, ...box }) => box) };
 }
 
-async function read(scene, voiceFile, out) {
+async function read(scene, voiceFile, out, opts) {
+  const fps = Number(opts.fps ?? 30), every = Math.max(1, Math.round(fps / 10));   // every n-th frame of the film
   const { browser, page, errors } = await open(scene, voiceFile);
   try {
     const { length, events, cuts } = await page.evaluate(() => ({ length: window.FILM.length, events: window.FILM.events, cuts: window.FILM.cuts }));
     const frames = [];
-    for (let i = 0; i / 10 < length; i++) frames.push(await page.evaluate(readFrame, i / 10));
+    for (let i = 0; i < Math.round(length * fps); i += every) frames.push(await page.evaluate(readFrame, i / fps));
     if (errors.length) throw new Error(`${scene}: ${errors[0]}`);
-    fs.writeFileSync(out, JSON.stringify({ length, step: 0.1, events, cuts, frames }));
+    fs.writeFileSync(out, JSON.stringify({ length, every, events, cuts, frames }));
     console.log(`${frames.length} moments, ${events.length} events, ${cuts.length} cuts -> ${out}`);
   } finally {
     await browser.close();
@@ -123,5 +125,5 @@ if (!['read', 'render'].includes(mode) || !out) {
 }
 const opts = {};
 for (let i = 0; i < rest.length; i += 2) opts[rest[i].replace(/^--/, '')] = rest[i + 1];
-await (mode === 'read' ? read(scene, voiceFile, out) : render(scene, voiceFile, out, opts))
+await (mode === 'read' ? read(scene, voiceFile, out, opts) : render(scene, voiceFile, out, opts))
   .catch(e => { console.error(`browser: ${e.message}`); process.exit(1); });

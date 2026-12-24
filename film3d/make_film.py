@@ -161,7 +161,8 @@ def made_from(film: dict, script: dict, folder: Path, own_plate: bool) -> dict[s
     for i, beat in enumerate(script["beats"]):
         engine = film["voices"][beat.get("voice", "narrator")]
         files += [voice.recording(engine, i, folder)] if engine["engine"] == "files" else []
-    return {str(p.relative_to(folder)) if p.is_relative_to(folder) else str(p): sha(p) for p in files}
+    # a file from elsewhere by its name only: a receipt is passed on, the folders of this computer are not
+    return {str(p.relative_to(folder)) if p.is_relative_to(folder) else p.name: sha(p) for p in files}
 
 
 def render_plate(film: dict, script: dict, folder: Path, out: Path) -> tuple[Path, dict | None]:
@@ -247,7 +248,7 @@ def check_picture(film: dict, folder: Path, part: Path, track: dict, signs: dict
         require("colours", gates.colours(part, film["colours"]), passed)
     letters = int(film["size"].split("x")[0]) >= gates.LETTERS_FROM_W
     if not letters:
-        skip(f"contrast: letters cannot be judged in a film under {gates.LETTERS_FROM_W} pixels wide", unchecked)
+        skip(f"readable texts: contrast and covered words cannot be judged in a film under {gates.LETTERS_FROM_W} pixels wide", unchecked)
     if letters or signs:
         require("text_clear", gates.text_clear(part, track, signs, warp, letters), passed)
 
@@ -284,7 +285,7 @@ def make(folder: Path, out: Path, size: str | None, until: str, plate: Path | No
         spoken = say_and_listen(film, script, folder, out, passed, unchecked)
         print("what the screen shows")
         scene, times = str(folder / film["scene"]), str(out / "voice.json")
-        run(["node", str(HERE / "browser.mjs"), "read", scene, times, str(out / "track.json")], out / "browser.log")
+        run(["node", str(HERE / "browser.mjs"), "read", scene, times, str(out / "track.json"), "--fps", str(film["fps"])], out / "browser.log")
         track = json.loads((out / "track.json").read_text(encoding="utf-8"))
         require("captions", captions.problems(track["frames"], spoken["words"]), passed)
         print("sound")
