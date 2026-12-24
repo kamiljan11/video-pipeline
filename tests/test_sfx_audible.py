@@ -231,6 +231,8 @@ def test_one_missing_file_stops_it_too_and_a_whole_library_does_not(tmp_path, mo
     sfx_lib.reset()
     with TestCase().assertRaisesRegex(SystemExit, "cannot read"):  # there, but no sound: not replaced in silence either
         sfx_lib.sample("pop")
+    with TestCase().assertRaisesRegex(SystemExit, "no recorded sound for 'gong'"):
+        sfx_lib.sample("gong")
 
 
 def test_synthetic_effects_only_when_the_plan_asks(tmp_path):

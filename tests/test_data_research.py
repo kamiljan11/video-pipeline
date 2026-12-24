@@ -130,12 +130,16 @@ class ReviewRound2Test(unittest.TestCase):
         self.assertEqual(D.not_shown(wide, [{"k": "text", "t": "18 000–26 900 zł, zus"}]), [])
 
     def test_the_shorter_form_is_the_same_number(self):
-        for value, shown in (("19 500 zł netto", "19,5 tys. zł"), ("19 500 zł", "20 tys. zł"), ("18 000–26 900 zł", "do 26,9 tys. zł"), ("1 200 000 osób", "1,2 mln"), ("12 000 zł", "12 tys. zł w 2025"), ("19 500 zł", "20 tys. zł/mies. (B2B)"), ("500 zł", "500zł")):
+        for value, shown in (("19 500 zł netto", "19,5 tys. zł"), ("19 500 zł", "20 tys. zł"), ("18 000–26 900 zł", "do 26,9 tys. zł"), ("1 200 000 osób", "1,2 mln"), ("12 000 zł", "12 tys. zł w 2025"), ("19 500 zł", "20 tys. zł/mies. (B2B)"), ("500 zł", "500zł"), ("19 500 zł", "20 tysięcy zł"), ("1 200 000", "1,2 miliona"), ("12 000 zł", "12 tys. zł (2025)"), ("3 mld", "3 miliardy")):
             self.assertTrue(D.same_number(value, shown), shown)
-        for value, shown in (("5 000 zł", "15 tys. zł"), ("5 000 zł", "dużo"), ("19 500 zł", "19,5 zł"), ("19 500 zł", "20 mln zł")):
+        for value, shown in (("5 000 zł", "15 tys. zł"), ("5 000 zł", "dużo"), ("19 500 zł", "19,5 zł"), ("19 500 zł", "20 mln zł"), ("19 500 zł", "20 tys. zł, czyli 2000 zł na rękę"), ("8 000 zł", "8 000 zł, w tym 2050 zł premii")):
             self.assertFalse(D.same_number(value, shown), shown)
         it = {"found": [{"value": "19 500 zł", "shown": "20 tys.", "source": "GUS"}]}
-        self.assertTrue(D.not_shown(it, [{"t": "20 mln zł", "s": "GUS"}]))  # the same digits, another number
+        for wrong in ({"t": "20 mln zł"}, {"t": "20 zł"}, {"t": "20 milionów zł"}, {"t": "20", "u": "mln zł"}, {"t": "20"}, {"t": "20", "u": "tys. zł", "v": "mln zł"}):
+            self.assertTrue(D.not_shown(it, [{**wrong, "s": "GUS"}]), wrong)  # the same digits, another number
+        self.assertTrue(D.not_shown({"found": [{"value": "20 zł", "source": "GUS"}]}, [{"t": "20", "u": "mln zł", "s": "GUS"}]))
+        self.assertEqual(D.not_shown({"found": [{"value": "19 500 zł", "source": "GUS"}]}, [{"t": "Mediana: 19 500, 2025 r.", "s": "GUS"}]), [])
+        self.assertEqual(D.not_shown(it, [{"t": "20 tysięcy zł", "s": "GUS"}]), [])
         self.assertEqual(D.not_shown(it, [{"t": "20 tys. zł", "s": "GUS"}]), [])
         self.assertEqual(D.not_shown(it, [{"t": "20", "u": "tys. zł", "s": "GUS"}]), [])  # the unit on its own label
 

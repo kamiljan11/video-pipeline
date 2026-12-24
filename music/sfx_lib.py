@@ -85,7 +85,7 @@ def pick(role: str, seed: int = 0) -> str | None:
     """the next file of a role: round-robin from a seeded start, never the previous file again"""
     fs = pools().get(role) or []
     if not fs:
-        _warn(f"no files for role {role!r} under {ROOT}: the synthesised sound plays")
+        _warn(f"no files for role {role!r} under {ROOT}")
         return None
     i = _next.get(role, seed % len(fs))
     _next[role] = (i + 1) % len(fs)
@@ -99,8 +99,8 @@ def sample(role: str, k: float = 1.0, seed: int = 0) -> np.ndarray | None:
     if not pools():
         return None  # use_synth()
     rel = pick(role, seed)
-    if rel is None:
-        return None
+    if rel is None:  # the library is there, the catalogue has no such role: the synth would play unnoticed
+        sys.exit(f"sfx_lib: no recorded sound for {role!r} in {CATALOG.name}: add it to RULES in music/sfx_catalog.py")
     try:
         y = _load(rel)
     except (OSError, subprocess.CalledProcessError) as e:  # a synthetic sound in its place would go out unheard by anybody
