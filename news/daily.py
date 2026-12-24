@@ -35,7 +35,8 @@ UA = "video-pipeline-news-daily"  # an honest name, never a browser string
 MIN_FEEDS = CONFIG["min_feeds"]
 DAYS, SHARED = 7, 3
 MAX_BYTES = 10_000_000            # a feed is under 1 MB; more is not a feed
-SILENCE_S, FEED_S = 15, 25        # all ten feeds at their worst still fit into the 300 s of the timer in DAILY.md
+SILENCE_S, FEED_S = 15, 25        # one feed: silence between two pieces, and the time after which no further piece is read
+RUN_S = 200                       # no new feed is begun later; with the last one still under way that stays below the 300 s of the timer in DAILY.md
 
 
 def parse(name: str, raw: bytes, all_ai: bool) -> list[dict]:
@@ -118,9 +119,11 @@ def main(argv: list[str]) -> int:
         last = json.loads(days[-1].read_text(encoding="utf-8"))
         print("stories", rank(now, last["collected"], last["failed"]))
         return 0
-    items, failed = [], []
+    items, failed, end = [], [], time.monotonic() + RUN_S
     for name, (url, all_ai) in FEEDS.items():
         try:
+            if time.monotonic() > end:
+                raise TimeoutError(f"not begun, the {RUN_S} s of this run are over")
             items += [i for i in parse(name, fetch(url), all_ai) if i["at"] >= (now - timedelta(days=DAYS + 1)).isoformat(timespec="minutes")]      # some feeds carry years
         except (OSError, http.client.HTTPException, ValueError, LookupError, ET.ParseError) as error:      # one broken feed must not cost the day, but it is said
             failed.append(name)

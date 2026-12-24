@@ -95,6 +95,22 @@ class Collect(unittest.TestCase):
         with mock.patch.object(z, "FEED_S", -1), mock.patch.object(z.urllib.request, "urlopen", side_effect=lambda *a, **k: io.BytesIO(RSS)), self.assertRaises(TimeoutError):
             z.fetch("https://feed")
 
+    def test_a_run_that_takes_too_long_keeps_what_it_has(self):
+        """slow feeds must not take the run past the limit of the timer: the rest is named as failed, what was read is saved"""
+        clock = iter([0, *[0] * 6, *[z.RUN_S + 1] * 50])
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)), mock.patch.object(z.time, "monotonic", side_effect=lambda: next(clock)), \
+                mock.patch.object(z, "fetch", return_value=RSS):
+            self.assertEqual(z.main([]), 0)
+            self.assertEqual(len(json.loads((Path(d) / "latest.json").read_text())["failed"]), len(z.FEEDS) - 6)
+
+    def test_rank_again_keeps_the_date_and_the_failed_feeds(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)):
+            item = {"title": "New AI story today", "outlet": "A", "link": "", "at": datetime.now(timezone.utc).isoformat(timespec="minutes")}
+            z.paths.write_json(Path(d) / "2026-12-24.json", {"collected": "then", "failed": ["B"], "items": [item]})
+            self.assertEqual(z.main(["--rank"]), 0)
+            got = json.loads((Path(d) / "latest.json").read_text())
+        self.assertEqual((got["collected"], got["failed"], len(got["stories"])), ("then", ["B"], 1))
+
     def test_rank_without_saved_days_says_so(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)):
             self.assertEqual(z.main(["--rank"]), 1)

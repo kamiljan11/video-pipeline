@@ -39,12 +39,17 @@ a general feed), `skip_words` (too common to join two headlines) and `min_feeds`
 ```ini
 [Unit]
 Description=Daily headlines from open feeds (read only)
+StartLimitIntervalSec=2h
+StartLimitBurst=4
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 %h/video-pipeline/news/daily.py
 Nice=15
 TimeoutStartSec=300
+# right after a start or a wake-up the network may not be there yet
+Restart=on-failure
+RestartSec=10min
 ```
 
 `~/.config/systemd/user/vp-news-daily.timer`:
