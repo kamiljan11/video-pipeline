@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The lamp that waited: the drawn layer</title>
+<!-- What is drawn over the 3D plate: the title, the keeper's log, the captions. The page has no background of its own,
+     so the plate shows through. All times are the written times of script.json. -->
+<style>
+@font-face { font-family: Montserrat; src: url('../../fonts/Montserrat-VF.ttf'); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; font-family: Montserrat, sans-serif; color: #F2F6F8; }
+#title { position: absolute; left: 110px; right: 110px; top: 230px; font-weight: 800; font-size: 96px; line-height: 1.05; }
+#log { position: absolute; left: 120px; width: 680px; top: 1290px; padding: 38px 44px; border-radius: 26px; background: #0B1A26;
+  border: 3px solid #22D3EE; font-size: 46px; font-weight: 600; line-height: 1.45; }
+#log b { display: block; font-size: 30px; letter-spacing: 4px; color: #7FE3F2; }
+#caption { position: absolute; left: 50%; top: 1060px; transform: translateX(-50%); white-space: nowrap; padding: 16px 30px;
+  border-radius: 18px; background: rgba(6, 16, 26, .88); font-weight: 700; font-size: 60px; color: #8FA6B4; }
+#caption .said { color: #FFFFFF; }
+</style>
+</head>
+<body>
+<div id="title">The lamp<br>that waited</div>
+<div id="log"><b>KEEPER'S LOG</b><span id="entry"></span></div>
+<div id="caption"></div>
+<script src="../film.js"></script>
+<script>
+const byId = id => document.getElementById(id);
+const LATE = '02:14  no boat', SEEN = '02:31  boat home', LOG_OPENS = 7.6, LOG_CHANGES = 14.4, KEY = 0.07;
+const typed = (text, t, from) => text.slice(0, Math.max(0, Math.floor((t - from) / KEY)));
+
+function draw(t) {
+  byId('title').style.opacity = 1 - Film.move(t, 2.7, 0.5);
+  const open = Film.move(t, LOG_OPENS, 0.35);
+  byId('log').style.opacity = open;
+  byId('log').style.transform = `translateY(${(1 - open) * 40}px)`;
+  byId('entry').textContent = t < LOG_CHANGES ? typed(LATE, t, LOG_OPENS + 0.4) : typed(SEEN, t, LOG_CHANGES);
+}
+
+const keys = (text, from) => [...text].map((_, i) => [from + (i + 1) * KEY, 'key', 'a letter in the log']);
+Film.start({
+  end: 17, draw, texts: ['title', 'log'],
+  events: [
+    [0.15, 'lamp on', 'the lamp starts'],
+    ...[2, 6, 10, 14].map(t => [t, 'beam passes', 'the beam sweeps over the camera']),
+    [LOG_OPENS, 'card opens', 'the log'],
+    ...keys(LATE, LOG_OPENS + 0.4),
+    [13.6, 'boat seen', 'the light of the boat'],
+    ...keys(SEEN, LOG_CHANGES),
+  ],
+});
+</script>
+</body>
+</html>

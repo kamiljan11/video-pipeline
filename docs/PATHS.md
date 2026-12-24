@@ -14,6 +14,7 @@ another unless this table says the step is shared.
 | 4 | Monthly AI news ("Nowości ze świata AI") | no camera: news collected from sources, cloned voice (VoxCPM, `~/Dane/avatar-test`), browser screen recordings and cards | `news/STYLE.md`, `news/AUTOMAT.md`, own gates B1-B3 and G1-G6, ADR-0050 | `news/new_episode.sh YYYY-MM`, then `pre_gates.sh` and `gates.sh` in the episode folder | in use since 2026-12 |
 | 5 | Style clone (a short drawn in another creator's frame) | Kamil's recording + a reference film | ADR-0035 (proposed), `docs/designs/2026-12-05-clone-test.md` | shorts loop with the clone plan keys | proposed, tests only |
 | 6 | Shorts by Kamil's AI clone (avatar) | cloned voice + avatar video | not built (`~/Dane/avatar-test`) | none | future |
+| 7 | Films drawn from a script (9:16), with a 3D set or without | no recording: a script in beats, a generated or recorded voice, a set in Blender or pictures, a page with the texts | `film3d/README.md`, ADR-0061, own gates (voice heard against the script, captions read off the page, sound on its event, picture) | `film3d/make_film.py <film folder> --out <folder>` | public version with a runnable example since 2026-12; the author's own films still come from the project it was taken from |
 
 ## What a path never takes from another
 
@@ -22,6 +23,7 @@ another unless this table says the step is shared.
 | 1 podcast | solo framing (`face_track.py` single speaker), Kamil's shorts look (`accepted.py`) on Arek's channel |
 | 2, 3 Kamil | `podcast.py`, theme `dworak`, anything in `news/` |
 | 4 news | `content_kind`, `build_edl`, `face_track`, `critic`, `film_check` long/short items, the teleprompter. Nothing in the repo root imports `news/`, and `news/` imports nothing from the root (test: `news/tests/test_isolation.py`). It runs two shared root tools as separate programs only: `whisper_bin.py` (speech to text) and `music/make_beds.py` (music bed) |
+| 7 script | `build_edl`, `face_track`, `critic`, `film_check`, `accepted.py`, the plan keys of paths 1-3. `film3d/` imports one thing from the rest of the repo: the sound library (`music/sfx_lib.py`) |
 | 5, 6 | not decided yet: add a row here before the first film |
 
 ## Shared outputs (same tool for every path that makes them)

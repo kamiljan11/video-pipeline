@@ -1,0 +1,17 @@
+{
+  "title": "The lamp that waited",
+  "language": "en",
+  "script": "script.json",
+  "scene": "scene.html",
+  "length_s": 18,
+  "fps": 24,
+  "size": "540x960",
+  "plate": {"set": "set.py", "engine": "cycles", "samples": 16},
+  "signs": ["harbour_sign"],
+  "voices": {"narrator": {"engine": "command", "command": ["espeak-ng", "-v", "en-us", "-s", "150", "-w", "{out}", "{text}"]}},
+  "listen": {"model": "small"},
+  "sounds": "sounds.json",
+  "sfx_source": "synth",
+  "music": "synth",
+  "colours": [165, 240]
+}
