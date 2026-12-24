@@ -52,6 +52,11 @@ def rules(path: Path = RULES) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def utc_now() -> datetime.datetime:
+    """the clock, in one place: a test sets it to the day of its fixture"""
+    return datetime.datetime.now(datetime.UTC)
+
+
 def instant(s: str) -> datetime.datetime:
     """an ISO time with a zone (YouTube publishAt) -> aware datetime; no zone = a named stop, never a guessed one"""
     t = datetime.datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
@@ -101,7 +106,7 @@ def linkedin_items(queue: Path | None = None, now: datetime.datetime | None = No
     "error", so the check names it instead of calling the short missing; "dead" = the item will not publish by itself"""
     q = queue or linkedin.QUEUE
     if not q.is_file(): return []
-    now = now or datetime.datetime.now(datetime.UTC)
+    now = now or utc_now()
     attempts = queue_attempts(q)
     out = []
     for n, line in enumerate(q.read_text(encoding="utf-8").splitlines(), 1):
@@ -237,10 +242,10 @@ def main(argv: list[str]) -> int:
             print(f"FAIL crosspost: {p}" if p else f"crosspost short {argv[1]}: OK (LinkedIn video post queued)")
             return 1 if p else 0
         if "shorts" not in rule["linkedin"]: print("crosspost channel: shorts are not in the LinkedIn rule, nothing to check"); return 0
-        bad, n = channel_problems(channel_videos(_access()), items, datetime.datetime.now(datetime.UTC), rule)
+        bad, n = channel_problems(channel_videos(_access()), items, utc_now(), rule)
     except (OSError, ValueError, KeyError, IndexError, urllib.error.URLError) as ex:  # no network, token, queue: named, exit 2 (the check could not run)
         print(f"FAILED crosspost {argv[0]}: {type(ex).__name__}: {ex}", file=sys.stderr); return 2
-    if off := queue_timer_off(items, datetime.datetime.now(datetime.UTC)): bad.append(off)
+    if off := queue_timer_off(items, utc_now()): bad.append(off)
     for b in bad: print(f"FAIL crosspost: {b}")
     print(f"crosspost channel: {n} short(s) in the window, {len(bad)} problem(s): {'FAIL' if bad else 'OK'}")
     return 1 if bad else 0

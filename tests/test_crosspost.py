@@ -25,6 +25,7 @@ def video(vid, duration, privacy, publish_at=None, published=None, title="t"):
 
 class Short(unittest.TestCase):
     def setUp(self):
+        clock = mock.patch.object(cp, "utc_now", return_value=NOW); clock.start(); self.addCleanup(clock.stop)
         t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
         self.d = Path(t.name); self.queue = self.d / "queue.jsonl"; self.lines = []
 
