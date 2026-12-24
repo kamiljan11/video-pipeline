@@ -1,0 +1,141 @@
+{
+ "_about": "Feeds of news/daily.py. all_ai true = the whole feed is about AI; false = titles and summaries are filtered with `about`. skip_words are too common to say that two titles tell the same story. Another subject or language: copy this file and set NEWS_DAILY_CONFIG.",
+ "min_feeds": 5,
+ "feeds": [
+  {
+   "name": "OpenAI",
+   "url": "https://openai.com/news/rss.xml",
+   "all_ai": true
+  },
+  {
+   "name": "Google",
+   "url": "https://blog.google/technology/ai/rss/",
+   "all_ai": true
+  },
+  {
+   "name": "Hugging Face",
+   "url": "https://huggingface.co/blog/feed.xml",
+   "all_ai": true
+  },
+  {
+   "name": "TechCrunch",
+   "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+   "all_ai": true
+  },
+  {
+   "name": "The Verge",
+   "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+   "all_ai": true
+  },
+  {
+   "name": "The Rundown AI",
+   "url": "https://www.therundown.ai/feed",
+   "all_ai": true
+  },
+  {
+   "name": "Ars Technica",
+   "url": "https://feeds.arstechnica.com/arstechnica/technology-lab",
+   "all_ai": false
+  },
+  {
+   "name": "Spider's Web",
+   "url": "https://spidersweb.pl/feed",
+   "all_ai": false
+  },
+  {
+   "name": "Google News PL",
+   "url": "https://news.google.com/rss/search?hl=pl&gl=PL&ceid=PL:pl&q=%22sztuczna%20inteligencja%22%20when:2d",
+   "all_ai": true
+  },
+  {
+   "name": "Google News",
+   "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=(Anthropic%20OR%20OpenAI%20OR%20Gemini%20OR%20%22AI%20model%22)%20when:2d",
+   "all_ai": true
+  }
+ ],
+ "about": "\\b(AI|A\\.I\\.|GPT|LLM|OpenAI|Anthropic|Claude|Gemini|Copilot|ChatGPT|sztuczn\\w+ inteligencj\\w+|chatbot\\w*|deepfake\\w*)\\b",
+ "skip_words": [
+  "a",
+  "about",
+  "after",
+  "ai",
+  "ale",
+  "an",
+  "and",
+  "are",
+  "artificial",
+  "as",
+  "at",
+  "be",
+  "by",
+  "będzie",
+  "can",
+  "co",
+  "czy",
+  "dla",
+  "do",
+  "for",
+  "from",
+  "gets",
+  "has",
+  "have",
+  "how",
+  "i",
+  "ich",
+  "in",
+  "inteligencja",
+  "inteligencji",
+  "inteligencję",
+  "intelligence",
+  "into",
+  "is",
+  "it",
+  "its",
+  "jak",
+  "jego",
+  "jej",
+  "jest",
+  "just",
+  "już",
+  "które",
+  "który",
+  "ma",
+  "more",
+  "może",
+  "na",
+  "new",
+  "nie",
+  "now",
+  "o",
+  "od",
+  "of",
+  "on",
+  "oraz",
+  "over",
+  "po",
+  "przez",
+  "says",
+  "się",
+  "sztuczna",
+  "sztucznej",
+  "sztuczną",
+  "są",
+  "than",
+  "that",
+  "the",
+  "this",
+  "to",
+  "tylko",
+  "w",
+  "was",
+  "what",
+  "why",
+  "will",
+  "with",
+  "you",
+  "your",
+  "z",
+  "ze",
+  "że"
+ ]
+}

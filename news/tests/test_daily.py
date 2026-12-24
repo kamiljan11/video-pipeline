@@ -1,0 +1,66 @@
+"""news/daily.py: feeds -> stories, no network."""
+import http.client
+import io
+import json
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest import mock
+
+import daily as z
+
+RSS = b"""<rss><channel><item><title>OpenAI ships GPT-6 mini &amp;amp; cuts prices - Reuters</title><link>https://a</link><source>Reuters</source>
+<pubDate>Wed, 23 Dec 2026 10:00:00 GMT</pubDate></item><item><title>Phone review</title><link>https://b</link><pubDate>Wed, 23 Dec 2026 11:00:00 GMT</pubDate></item>
+<item><title>AI without a date</title><link>https://c</link></item></channel></rss>"""
+ATOM = b"""<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>GPT-6 mini from OpenAI: prices cut in half</title><link href="https://d"/>
+<published>2026-12-23T12:00:00+01:00</published></entry></feed>"""
+
+
+class Collect(unittest.TestCase):
+    def test_rss_atom_dates_and_filter(self):
+        got = z.parse("Feed", RSS, all_ai=False)
+        self.assertEqual([(i["title"], i["outlet"], i["at"]) for i in got], [("OpenAI ships GPT-6 mini & cuts prices", "Reuters", "2026-12-23T10:00+00:00")])
+        self.assertEqual(z.parse("The Verge", ATOM, True)[0] | {"title": ""}, {"title": "", "outlet": "The Verge", "link": "https://d", "at": "2026-12-23T11:00+00:00"})
+
+    def test_same_story_counts_outlets_and_ranks_first(self):
+        other = {"title": "Town opens a new library", "outlet": "Local Paper", "link": "", "at": "2026-12-24T01:00+00:00"}
+        got = z.group(z.parse("Feed", RSS, False) + z.parse("The Verge", ATOM, True) + [other])
+        self.assertEqual([s["outlets"] for s in got], [["Reuters", "The Verge"], ["Local Paper"]])
+
+    def test_too_few_feeds_keep_the_old_list(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)), mock.patch.object(z.urllib.request, "urlopen", side_effect=OSError("down")):
+            (Path(d) / "latest.json").write_text('{"collected": "old", "stories": []}')
+            self.assertEqual(z.main([]), 1)
+            self.assertEqual(json.loads((Path(d) / "latest.json").read_text())["collected"], "old")
+
+    def test_old_stories_leave_the_list(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)):
+            z.paths.write_json(Path(d) / "2026-12-10.json", {"items": [{"title": "Old AI story here", "outlet": "A", "link": "", "at": "2026-12-09T10:00+00:00"}]})
+            z.paths.write_json(Path(d) / "2026-12-24.json", {"items": [{"title": "New AI story today", "outlet": "A", "link": "", "at": "2026-12-23T10:00+00:00"}]})
+            self.assertEqual(z.rank(datetime(2026, 12, 24, 9, tzinfo=timezone.utc), "x"), 1)
+
+    def test_a_day_is_saved_and_a_broken_feed_is_named(self):
+        def answer(req, timeout):
+            if "openai.com" in req.full_url:
+                raise OSError("down")
+            if "huggingface" in req.full_url:
+                raise http.client.IncompleteRead(b"")   # not an OSError
+            return io.BytesIO(fresh)
+        fresh = RSS.replace(b"23 Dec 2026", f"{datetime.now(timezone.utc):%d %b %Y}".encode()).replace(b"10:00:00", b"00:00:00")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)), mock.patch.object(z.urllib.request, "urlopen", side_effect=answer):
+            self.assertEqual(z.main([]), 0)
+            day = json.loads(next(Path(d).glob("????-??-??.json")).read_text())
+            self.assertEqual(day["failed"], ["OpenAI", "Hugging Face"])
+            self.assertEqual(json.loads((Path(d) / "latest.json").read_text())["collected"], day["collected"])
+            self.assertIn("Reuters", {i["outlet"] for i in day["items"]})
+
+    def test_an_endless_feed_is_cut_off_and_counts_as_failed(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(z, "DATA", Path(d)), mock.patch.object(z, "MAX_BYTES", 50), \
+                mock.patch.object(z.urllib.request, "urlopen", side_effect=lambda *a, **k: io.BytesIO(RSS)):
+            self.assertEqual(z.main([]), 1)
+            self.assertEqual(list(Path(d).iterdir()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
