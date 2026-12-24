@@ -22,5 +22,16 @@
       "f673992ec6540744050045f05e4f1a71b2cbc40df70c70b1f1a77aeed42b7fe6"
     ]
   },
-  "_doc_cetus_logo": "cetus_logo (Kamil 2026-10-31, ZASADY-KAMILA-SHORTY: the Cetus logo is the whale with a gear from automation.cetuspro.com, never the star from cetus-automation-logo.zip): accepted.py r_brand_logo judges a file by its bytes, never its name. Any file a card shows (end-card logo, file: prop) whose sha256 is in forbidden_sha256 (the 5 SVGs of that zip) fails; an end-card logo passes only when its sha256 is in approved_sha256 (fail closed: Kamil's whale file, or any other brand logo, is hashed in on purpose: sha256sum <file>)"
+  "_doc_cetus_logo": "cetus_logo (Kamil 2026-10-31, ZASADY-KAMILA-SHORTY: the Cetus logo is the whale with a gear from automation.cetuspro.com, never the star from cetus-automation-logo.zip): accepted.py r_brand_logo judges a file by its bytes, never its name. Any file a card shows (end-card logo, file: prop) whose sha256 is in forbidden_sha256 (the 5 SVGs of that zip) fails; an end-card logo passes only when its sha256 is in approved_sha256 (fail closed: Kamil's whale file, or any other brand logo, is hashed in on purpose: sha256sum <file>)",
+  "cta_ambiguous": [
+    "rachunk",
+    "koszt",
+    "wydatk",
+    "faktur",
+    "dług",
+    "problem",
+    "błęd",
+    "strat"
+  ],
+  "_doc_cta_ambiguous": "cta_ambiguous (Kamil 2026-12-14 on 'Subskrybuj · więcej rachunków': 'tekst bez sensu ... mozna wziac dwuznacznie', NOTES_LOG 194): word stems the line under a subscribe button may not promise 'more of' (the viewer does not want more bills). film_check subscribe_mid fails a subscribe card whose 'sub' holds one of them; the line says what the viewer gets (films, the topic)."
 }

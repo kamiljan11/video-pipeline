@@ -16,6 +16,8 @@ lips_ok() {
 music_ok() {
   [ "$2" = long ] || return 0
   tl "check music $1"; python3 $VP/music_check.py "$R/$1/assemble.audio.args.json" >> "$R/render.log" 2>&1 || { echo "FAILED music_check $1" >> "$R/render.log"; return 1; }
+  # the SFX heard in the long's mix (Kamil 2026-12-14 "na longu tez nie ma fx wogole": 3 % heard, median 51 dB under the voice)
+  tl "check sfx $1"; $VP/.venv/bin/python $VP/sfx_audible.py "$R/$1" >> "$R/render.log" 2>&1 || { echo "FAILED sfx_audible $1" >> "$R/render.log"; return 1; }
 }
 # words_check: no word lost by the cut (plan text vs rough) or by the sound (rough vs film). Kamil 2026-11-08 "0:04 uciales
 # moje gadanie ... juz ktorys raz". WORDS_CHECK=off skips it, logged (a quick preview render)
@@ -53,6 +55,9 @@ post_checks() {
   pids+=($!)
   tl "check smooth $n"
   { $PY $VP/smooth_check.py "$R/$n/$f" >> "$R/render.log" 2>&1 || { echo "FAILED smooth_check $n" >> "$R/render.log"; exit 1; }; } &
+  pids+=($!)
+  tl "check switches $n"  # no layer cut in or out in one frame at a screen switch (the circle, a window: switches.py frames)
+  { python3 $VP/switches.py frames "$R/$n/$f" "edl_$n.json" >> "$R/render.log" 2>&1 || { echo "FAILED switch_frames $n" >> "$R/render.log"; exit 1; }; } &
   pids+=($!)
   sound_key "$n" "$R/$n/$f"
   if [ "$SAME" != 1 ]; then
@@ -114,6 +119,13 @@ fi
 # fail-fast for every film (ADR-0002): a failed step never renders a stale or unclamped EDL, the film gets no DONE
 # scenes laid out in Chrome first: two pieces covering each other on screen (labels run together) stop the run, named.
 # timeout: a hung Chrome must not hold the run without a log line. SCENE_CHECK=off (logged) only for a clash judged false
+# no drawing ahead (Kamil 2026-12-14): pieces placed before their thought move onto their words before anything is checked;
+# what the mover cannot place, film_check scene_map names and fails
+for n in "$@"; do
+  if grep -q '"scene_map"' "plan_$n.json" 2>/dev/null; then
+    python3 $VP/scene_map.py "plan_$n.json" --on-word >> "$R/render.log" 2>&1 || echo "WARN on_word $n: not run (see above); scene_map will name early pieces" >> "$R/render.log"
+  fi
+done
 if [ -f gfx_specs.json ] && grep -q '"type": *"scene"' gfx_specs.json; then
   if [ "${SCENE_CHECK:-on}" = off ]; then echo "WARN scene_check off" >> "$R/render.log"
   else
@@ -167,6 +179,10 @@ for n in "$@"; do
   done
   # the final EDL against edl_guard.py (ADR-0006) before the heavy steps: a refused value fails now, named, not after behind.py
   python3 $VP/edl_guard.py edl_$n.json >> "$R/render.log" 2>&1 || { echo "FAILED edl_guard $n" >> "$R/render.log"; failed="$failed $n"; continue; }
+  # one soft switch between two screens, no face flash under a second (switches.py; Kamil 2026-12-14 "zostaja jakies czesci")
+  python3 $VP/switches.py check "edl_$n.json" >> "$R/render.log" 2>&1 || { echo "FAILED switches $n" >> "$R/render.log"; failed="$failed $n"; continue; }
+  # a word the cut keeps in two goes (edges.py C15: a false start whisper wrote into one word; Kamil 2026-12-14 at 2:51, 6:12)
+  python3 $VP/edges.py --words "plan_$n.json" "edl_$n.json" >> "$R/render.log" 2>&1 || { echo "FAILED broken_words $n" >> "$R/render.log"; failed="$failed $n"; continue; }
   # source windows (source_window.py): each cited page recorded live with its marks; a clip of the same job is kept
   if grep -q '"srcwin"' "edl_$n.json"; then
     python3 $VP/source_window.py record "edl_$n.json" >> "$R/render.log" 2>&1 || { echo "FAILED source_window $n" >> "$R/render.log"; failed="$failed $n"; continue; }

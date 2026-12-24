@@ -160,12 +160,19 @@ class GraphTest(unittest.TestCase):
         args = sw.inputs(es)
         self.assertEqual(args.count("-i"), 4)
         self.assertEqual(args[args.index("-i") + 1], "/w/sources/a.frame.png")
-        self.assertEqual(args[4:6], ["-f", "matroska"])  # the clip is read as matroska/webm, whatever its bytes say
+        self.assertEqual(args[:9], ["-loop", "1", "-framerate", "30", "-itsoffset", "2.000", "-t", "5.000", "-i"])  # the still: on only with its window
+        self.assertEqual(args[10:12], ["-f", "matroska"])  # the clip is read as matroska/webm, whatever its bytes say
         fc, last = sw.filters(es, 7, sw.layout(), "v0")
         self.assertEqual(last, "swv1")
         self.assertTrue(fc[0].startswith("[8:v]setpts=PTS-STARTPTS,trim=start=1.500:duration=5.000"))
-        self.assertIn("[v0][7:v]overlay=enable=between(t\\,2.000\\,7.000)", fc[1])
-        self.assertTrue(fc[3].startswith("[10:v]"))
+        self.assertIn("fade=t=in:st=2.000:d=0.35:alpha=1,fade=t=out:st=6.650:d=0.35:alpha=1", fc[2])  # one layer, faded like a card
+        self.assertIn("[v0][swl0]overlay=enable=between(t\\,2.000\\,7.000)", fc[3])
+        self.assertTrue(fc[4].startswith("[10:v]"))
+        # held for the next screen (switches.join): longer on screen than its page clip, no fade under the card that covers it
+        held = [{**es[0], "end": 8.4, "fade_out": False, "fade_in": False}]
+        self.assertEqual(sw.inputs(held)[7], "6.400")
+        fh, _ = sw.filters(held, 7, sw.layout(), "v0")
+        self.assertIn("duration=5.000", fh[0]); self.assertNotIn("fade=", fh[2]); self.assertIn("between(t\\,2.000\\,8.400)", fh[3])
         spans = sw.pip_spans(es)
         self.assertEqual([(s["at"], s["dur"], s["pip"]) for s in spans], [(2.0, 5.0, True), (9.0, 4.0, True)])
 
@@ -192,6 +199,23 @@ class GraphTest(unittest.TestCase):
             r, gg, b = at(5, 5)
             self.assertTrue(r < 30 and gg < 40, (r, gg, b))  # the window layer covers the face picture
 
+            def corner(t, entry):  # green of the face picture left at the frame's corner at film second t
+                fc, last = sw.filters([entry], 1, g, "0:v")
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-t", "4", "-i", "color=c=green:s=1280x720:r=30",
+                                *sw.inputs([entry]), "-filter_complex", ";".join(fc), "-map", f"[{last}]", "-ss", f"{t}", "-frames:v", "1",
+                                "-f", "rawvideo", "-pix_fmt", "rgb24", str(out)], check=True)
+                return out.read_bytes()[(5 * 1280 + 5) * 3 + 1]
+            # Kamil 2026-12-14 "zostaja jakies czesci na mili sekundy": the window cut in hard. Now it comes in and leaves
+            # over SWITCH_S as one layer: half-way it is half there, before and after it is not there at all
+            self.assertGreater(corner(0.4, e), 110)  # before its start: the face picture alone
+            self.assertTrue(40 < corner(0.5 + 0.17, e) < 100, corner(0.67, e))  # half-way in
+            self.assertLess(corner(1.0, e), 40)  # in
+            self.assertTrue(40 < corner(2.5 - 0.17, e) < 100, corner(2.33, e))  # half-way out
+            self.assertGreater(corner(2.6, e), 110)
+            held = {**e, "end": 3.2, "fade_out": False}  # held for the next screen: the page's last frame stays, no fade
+            self.assertLess(corner(3.1, held), 40)
+            self.assertGreater(corner(3.3, held), 110)
+
 
 class CacheTest(unittest.TestCase):
     def test_a_clip_is_kept_only_for_its_own_job(self):
@@ -202,17 +226,17 @@ class CacheTest(unittest.TestCase):
             self.assertFalse(sw.clip_ok(e, g))
             Path(e["file"]).write_bytes(b"x"); Path(sw.frame_of(e)).write_bytes(b"x")
             key = sw.job_key(sw.job(e, g))
-            Path(d, "a.json").write_text(json.dumps({"key": key, "trim": 3.2}))
+            Path(d, "a.json").write_text(json.dumps({"key": key, "trim": 3.2, "blank": 0.05}))
             self.assertTrue(sw.clip_ok(e, g))
             self.assertEqual(sw.trim_of(e), 3.2)
             self.assertFalse(sw.clip_ok({**e, "marks": [{"text": "$20", "t": 2.5}]}, g))  # the word moved: record again
             self.assertFalse(sw.clip_ok(e, g, {"acc": "#EF8F76", "ink": "#102A43"}))  # another theme: another layer
-            Path(d, "a.json").write_text(json.dumps({"key": key, "trim": 3.2, "marks": [{"text": "$20", "found": False}]}))
+            Path(d, "a.json").write_text(json.dumps({"key": key, "trim": 3.2, "blank": 0.05, "marks": [{"text": "$20", "found": False}]}))
             self.assertFalse(sw.clip_ok(e, g))  # the fact was not found on the page: not a finished clip
             self.assertEqual(sw.not_marked({"marks": [{"text": "$20", "found": False}, {"text": "x", "found": True}]}), ["$20"])
             Path(d, "a.json").write_text("[]")
             self.assertFalse(sw.clip_ok(e, g))  # valid JSON, not an object: not a clip of this job
-            Path(d, "a.json").write_text(json.dumps({"key": key, "trim": 99}))
+            Path(d, "a.json").write_text(json.dumps({"key": key, "trim": 99, "blank": 0.05}))
             with self.assertRaises(ValueError):
                 sw.trim_of(e)
 
@@ -226,9 +250,9 @@ if (mode === 'crash') { console.error('HTTP 503'); process.exit(1); }
 if (mode === 'hang') { const c = spawn('sleep', ['30'], { stdio: 'ignore' }); fs.writeFileSync(process.env.FAKE_PID, String(c.pid)); setInterval(() => {}, 1000); }
 else {
   fs.writeFileSync(job.out, 'x'); fs.writeFileSync(job.frame.out, 'x');
-  const marks = job.marks.map(m => ({ text: m.text, found: mode !== 'nomark' }));
+  const marks = job.marks.map(m => ({ text: m.text, found: mode !== 'nomark', seen: mode !== 'nomark' }));
   if (mode === 'nomark') console.error('nomark', job.marks[0].text);
-  fs.writeFileSync(job.out.replace(/\.webm$/, '.json'), JSON.stringify({ key: job.key, trim: 1.5, url: job.url, marks }));
+  fs.writeFileSync(job.out.replace(/\.webm$/, '.json'), JSON.stringify({ key: job.key, trim: 1.5, blank: 0.04, url: job.url, marks }));
 }
 """
 
@@ -306,8 +330,8 @@ class WiringTest(unittest.TestCase):
                 sw.for_assemble(edl, 2560, 1440)  # no recording yet
             Path(e["file"]).parent.mkdir(); Path(e["file"]).write_bytes(b"x"); Path(sw.frame_of(e)).write_bytes(b"x")
             key = sw.job_key(sw.job(e, sw.layout(2560, 1440, 600)))
-            Path(e["file"]).with_suffix(".json").write_text(json.dumps({"key": key, "trim": 2.5,
-                                                                         "marks": [{"text": "$20", "found": True}]}))
+            Path(e["file"]).with_suffix(".json").write_text(json.dumps({"key": key, "trim": 2.5, "blank": 0.05,
+                                                                         "marks": [{"text": "$20", "found": True, "seen": True}]}))
             self.assertEqual(sw.for_assemble(edl, 2560, 1440)[0]["ss"], 2.5)
             with self.assertRaises(SystemExit):
                 sw.for_assemble({"srcwin": [e]}, 2560, 1440)  # no head_track: the circle would be cut from the window
@@ -323,5 +347,55 @@ class CheckCliTest(unittest.TestCase):
             self.assertEqual(sw.check(str(p)), 0)
 
 
+class RecordKeyErrorTest(unittest.TestCase):
+    def test_a_window_that_cannot_be_keyed_fails_alone_and_the_next_is_recorded(self):
+        # pg-review r5: own_screen.KeyError_ (a tool folder over KEY_FILES_MAX files) failed the whole record loop
+        import contextlib
+        import io
+        from unittest import mock
+
+        import own_screen
+        with tempfile.TemporaryDirectory() as d:
+            edl = Path(d) / "edl.json"
+            edl.write_text(json.dumps({"srcwin": [{"id": "big", "file": f"{d}/big.mp4"}, {"id": "ok", "file": f"{d}/ok.mp4", "dur": 5.0, "marks": []}]}))
+            recorded = []
+
+            def key(j):
+                if j["id"] == "big":
+                    raise own_screen.KeyError_("tool folder has over 2000 files")
+                return "k"
+
+            def rec(jf, timeout=None):
+                recorded.append(Path(jf).stem.split(".")[0]); return 0, ""
+
+            err = io.StringIO()
+            with mock.patch.object(sw, "clip_ok", side_effect=lambda e, g, t=None: e["id"] in recorded), \
+                 mock.patch.object(sw, "job", side_effect=lambda e, g, t=None: {"id": e["id"], "view": {}}), \
+                 mock.patch.object(sw, "job_key", side_effect=key), \
+                 mock.patch.object(sw, "run_recorder", side_effect=rec), contextlib.redirect_stderr(err):
+                rc = sw.record(str(edl))
+            self.assertEqual(rc, 1)
+            self.assertIn("FAILED source_window big (own tool): tool folder has over 2000 files", err.getvalue())
+            self.assertEqual(recorded, ["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class ViewTest(unittest.TestCase):
+    """Kamil 2026-12-14 (the TechRadar window of the koszt AI long, NOTES_LOG 200): "artykulu nie przewijales jak gadales
+    ladnie z podkreslaniem rzeczy i tez jest biale miejsce nad brzydkie". The clip's meta said found: true for both facts"""
+    MARKS = ("including company source code", "Samsung has banned its employees from using ChatGPT")
+
+    def test_the_real_clip_fails_and_the_fixed_one_passes(self):
+        old = {"key": "k", "trim": 15.57, "marks": [{"text": t, "found": True} for t in self.MARKS]}  # the meta as recorded 03:44
+        bad = sw.view_problems(old)
+        self.assertEqual(sum("did not scroll" in b for b in bad), 2, bad)
+        self.assertTrue(any("did not measure" in b for b in bad), bad)
+        locked = {**old, "blank": 0.324, "marks": [{"text": t, "found": True, "seen": False} for t in self.MARKS]}  # measured, the page locked
+        bad = sw.view_problems(locked)
+        self.assertTrue(any("32% of the window" in b for b in bad) and sum("did not scroll" in b for b in bad) == 2, bad)
+        fixed = {**old, "blank": 0.053, "marks": [{"text": t, "found": True, "seen": True} for t in self.MARKS]}  # the new recorder
+        self.assertEqual(sw.view_problems(fixed), [])
+        self.assertEqual(sw.view_problems({"blank": True, "marks": []})[0][:12], "the recorder")  # a bool is no measure

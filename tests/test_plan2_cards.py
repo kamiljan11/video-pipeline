@@ -164,7 +164,7 @@ class PartTagSoundTest(unittest.TestCase):
         specs = [{"id": "w", "type": "lower", "text": "Kamil", "sub": "MAS", "dur": 3}, {"id": "c", "type": "chap", "dur": 3, **chap}]
         (d / "gfx_specs.json").write_text(json.dumps(specs))
         edl = {"segments": [{"src": "A", "in": 0.0, "out": 8.0, "zoom": 1.0}], "overlays": [{"id": "w", "at": 1.0, "dur": 3}, {"id": "c", "at": 5.0, "dur": 3}],
-               "gfx_specs": str(d / "gfx_specs.json"), **({"sfx_style": style} if style else {})}
+               "gfx_specs": str(d / "gfx_specs.json"), "sfx_source": "synth", **({"sfx_style": style} if style else {})}
         (d / "edl.json").write_text(json.dumps(edl))
         r = subprocess.run([sys.executable, str(ROOT / "music" / "make_beds.py"), str(d / "edl.json"), str(d / "beds")], capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode, 0, r.stderr)

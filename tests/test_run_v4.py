@@ -51,7 +51,7 @@ class RunV4GateTest(unittest.TestCase):
         for rel in ("build_edl.py", "face_track.py", "critic.py", "assemble.py", "music/make_beds.py", "to_otio.py",
                     "beatfx.py", "behind.py", "edl_guard.py", "film_check.py", "av_check.py", "sync_check.py", "lip_check.py", "words_check.py",
                     "research_gate.py", "retake_check.py", "music_check.py", "manifest.py", "capabilities.py", "design_ledger.py", "waivers.py", "dry_run.py", "accept.py", "sound_seen.py",
-                    "review_player.py", "ingest_check.py", "content_kind.py", "color_ref.py", "smooth_check.py", "disk_room.py"):
+                    "review_player.py", "ingest_check.py", "content_kind.py", "color_ref.py", "smooth_check.py", "disk_room.py", "sfx_audible.py", "switches.py", "edges.py"):
             (vp / rel).parent.mkdir(parents=True, exist_ok=True)
             (vp / rel).write_text(STUB)
         (vp / "gfx").mkdir()
@@ -329,6 +329,13 @@ class RunV4GateTest(unittest.TestCase):
         _, calls = self.run_v4(film="x")  # a short (plan "vertical") is not judged by the long's range
         self.assertEqual(calls.count("music_check.py"), 1)  # the call log keeps both runs: only the long's
 
+    def test_a_long_whose_sfx_are_not_heard_is_not_done(self):  # Kamil 2026-12-14 "na longu tez nie ma fx wogole"
+        (self.work / "edl_long.json").write_text(json.dumps({"out_name": "film.mp4"}))
+        render, calls = self.run_v4(rc=1, film="long", FAIL_sfx_audible="1")
+        self.assertIn("FAILED sfx_audible long", render)
+        self.assertNotIn("DONE long", render)
+        self.assertLess(calls.index("music_check.py"), calls.index("sfx_audible.py"))
+
     def test_the_final_render_does_not_hear_the_cut_again(self):  # same cut as the dry run (dry_run.py digest)
         _, calls = self.run_v4()
         self.assertNotIn("retake_check.py", calls)
@@ -398,8 +405,8 @@ class RunV4GateTest(unittest.TestCase):
         self.run_v4(DRY="1")
         marks = [ln.split(" ", 1) for ln in (self.work / "timeline.log").read_text().splitlines()]
         self.assertEqual([m[1] for m in marks], ["run dry x", "gfx", "plan x", "check ingest x", "beds x", "assemble x", "checks x",  # each check timed apart (2026-11-15: where the hours go)
-                                                  "check av x", "check smooth x", "check sync x", "check lips x", "check words_cut x", "check retake x",
-                                                  "check words_sound x", "check music x", "end "])
+                                                  "check av x", "check smooth x", "check switches x", "check sync x", "check lips x", "check words_cut x", "check retake x",
+                                                  "check words_sound x", "check music x", "check sfx x", "end "])
         for when, _ in marks:
             self.assertRegex(when, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
 

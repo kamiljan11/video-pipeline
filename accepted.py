@@ -464,10 +464,11 @@ def r_end_card(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     # placed but cut to nothing (D3 2026-12-05: framing.snap_to_cuts took its "at" rounded to ms as past the talk, dur 0)
     short = [f"{o['id']} {o.get('dur', 0)} s" for o in edl.get("overlays", []) if o.get("id") in ends and float(o.get("dur") or 0) < 1.0]
     out = [f"end card on screen under 1 s in the cut ({', '.join(short)}): nobody reads it"] if short else []
-    # orch-reopen-black-end-card 2026-12-06 (NOTES_LOG 149): the ref shorts end on the face with the call over it; a dark
-    # board over the whole 9:16 frame for the last seconds reads as the film already over
-    board = [s.get("id") for s in specs if s.get("type") == "end" and s.get("canvas") == "v" and not s.get("over_face")]
-    return out + [f"end card {i!r} covers the whole frame: set \"over_face\": true (the call over the last face frame, as the refs end)" for i in board]
+    # Kamil 2026-12-13 (S1 koszt AI, NOTES_LOG 185): the end card is its own screen after the words, as the published
+    # 02/03 ("tak jak bylo ... osobny ekran"); the face under it (over_face, orch-reopen-black-end-card 2026-12-06,
+    # NOTES_LOG 149) is out
+    face = [s.get("id") for s in specs if s.get("type") == "end" and s.get("canvas") == "v" and s.get("over_face")]
+    return out + [f"end card {i!r} lies over his face: drop \"over_face\", the end screen is its own screen (as the published 02/03)" for i in face]
 
 
 def r_moving_bg(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
@@ -477,8 +478,12 @@ def r_moving_bg(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
 
 
 MUSIC_DB_MAX = -12  # dB: short "bramka" i5 at -9 was "trochę rozpraszająca, lekko za głośna" (Kamil 2026-12-05)
-# words of an ACE caption that ask for a busy bed (notes that move, hits that pull the ear off the voice)
-BUSY = ("arpeggio", "glitch", "percussion", "drum", "beat", "lead", "melody", "plucked", "upbeat", "energetic", "bass drop", "hi-hat", "snare")
+# words of an ACE caption that ask for a busy bed (a tune on top, hits and drops that pull the ear off the voice).
+# Kamil 2026-12-13 (NOTES_LOG 188, S1 koszt AI): "styl muzyki tez mega slaby ... jakosci produkcji jak stockowe muzyki":
+# the 2026-12-05 list also banned drums, percussion, beat, plucks and hats, so every bed came out a drone of pads. A stock
+# underscore keeps a soft groove under the voice; what distracts is a melody on top, glitches, drops and hype. The level
+# rule (MUSIC_DB_MAX) stays.
+BUSY = ("glitch", "lead", "melody", "solo", "energetic", "bass drop", "drop", "hype", "aggressive", "epic")
 
 
 def r_calm_music(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
@@ -488,10 +493,12 @@ def r_calm_music(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
         out.append(f"music_db {db!r}: at most {MUSIC_DB_MAX} dB (a quiet bed under the voice)")
     eng = plan.get("music_engine") or {}
     cap = str(eng.get("caption", "")).lower() if isinstance(eng, dict) else ""
-    cap = re.sub(r"\b(no|without|bez)\s+[\w-]+", "", cap)  # "no drums" asks for less, not for drums
+    # "no drums" asks for less, not for drums; "no lead melody" rules out both words (the A/B captions Kamil accepted 2026-12-14)
+    cap = ", ".join(c for c in (x.strip() for x in cap.split(",")) if not re.match(r"(no|without|bez)\b", c))
+    cap = re.sub(r"\b(no|without|bez)\s+[\w-]+", "", cap)
     busy = [w for w in BUSY if w in cap]
     if busy:
-        out.append(f"music_engine caption asks for a busy bed ({', '.join(busy)}): soft pads, slow, no rhythm or melody up front")
+        out.append(f"music_engine caption asks for a busy bed ({', '.join(busy)}): a soft groove under the voice, no tune or drops on top")
     return out
 
 

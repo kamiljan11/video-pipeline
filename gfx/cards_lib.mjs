@@ -180,6 +180,45 @@ export function noteHtml(sp) {
   return `${NOTE_CSS}<div class="note">${sp.icon ? `<span class="ni">${icon(sp.icon)}</span>` : ''}<div class="t">${text}</div></div>`;
 }
 
+// ---- cta "channel": the subscribe card as the channel row of a YouTube page (Kamil 2026-12-14, 17:16 of the koszt AI long:
+// "kamil jan miniaturka subscribe i dzwoneczek sie wlacza"): avatar, channel name, the Subscribe button pressed (it turns into
+// "Subskrybujesz"), then the bell comes in and rings. {"type": "cta", "text": "Subskrybuj", "sub": "...", "channel":
+// {"name": "Kamil Jan", "avatar": "<image file>", "done": "Subskrybujesz"}}; without "avatar" the initials in the accent
+export const CHANNEL = { min_dur: 4, press_at: 1.25, bell_at: 1.75 };
+const CHAN_CSS = '<style>.cta.chan{gap:26px;padding:22px 30px 22px 22px}'
+  + '.cta.chan .av{width:150px;height:150px;border-radius:50%;overflow:hidden;flex:none;background:var(--acc);color:var(--ink);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:64px;animation:pop .45s .05s cubic-bezier(.2,1.6,.4,1) both}'
+  + '.cta.chan .av img{width:100%;height:100%;object-fit:cover}'
+  + '.cta.chan .who{display:flex;flex-direction:column;gap:2px;margin-right:14px;animation:fade .4s .2s both}'
+  + '.cta.chan .who .n{font-weight:800;font-size:62px;color:#fff;line-height:1.1}.cta.chan .who .s{font-size:38px;font-weight:600;opacity:.8;animation:none}'
+  + `.cta.chan .btn{font-size:54px;padding:22px 44px;animation:pop .5s .3s cubic-bezier(.2,1.6,.4,1) both,chdone .3s ${CHANNEL.press_at + 0.15}s both}`
+  + `.cta.chan .btn .pr{display:grid;animation:chpress .3s ${CHANNEL.press_at}s ease-in-out both}`
+  + `.cta.chan .btn .a,.cta.chan .btn .b{grid-area:1/1;display:flex;align-items:center;justify-content:center;gap:14px;white-space:nowrap}`
+  + `.cta.chan .btn .a{animation:chout .2s ${CHANNEL.press_at + 0.15}s both}.cta.chan .btn .b{animation:fade .25s ${CHANNEL.press_at + 0.2}s both}`
+  + '.cta.chan .btn .b svg{width:48px;height:48px;animation:none}'
+  + `.cta.chan .bellb{width:112px;height:112px;border-radius:50%;flex:none;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;animation:pop .4s ${CHANNEL.bell_at}s cubic-bezier(.2,1.6,.4,1) both}`
+  + `.cta.chan .bellb svg{width:60px;height:60px;stroke:#fff;stroke-width:2.4;transform-origin:50% 10%;animation:ring 1s ${CHANNEL.bell_at + 0.3}s ease-in-out 2}`
+  + '@keyframes chpress{0%,100%{transform:scale(1)}45%{transform:scale(.88)}}@keyframes chout{to{opacity:0}}'
+  + '@keyframes chdone{to{background:rgba(255,255,255,.16);color:#fff}}'
+  + '.paper .cta.chan .who .n{color:var(--paper-ink)}.paper .cta.chan .bellb{background:rgba(22,24,29,.08)}.paper .cta.chan .bellb svg{stroke:var(--paper-ink)}'
+  + '.paper .cta.chan .btn{animation:pop .5s .3s cubic-bezier(.2,1.6,.4,1) both,chdonep .3s ' + (CHANNEL.press_at + 0.15) + 's both}'
+  + '@keyframes chdonep{to{background:rgba(22,24,29,.1);color:var(--paper-ink)}}.paper .cta.chan .btn .b svg{stroke:var(--paper-ink)}</style>';
+export function checkChannel(sp) {
+  const ch = sp.channel;
+  if (!(ch && typeof ch === 'object' && typeof ch.name === 'string' && ch.name.trim())) fail(sp, '"channel" = {"name": the channel name, "avatar": an image file}');
+  if (ch.avatar !== undefined && !(typeof ch.avatar === 'string' && ch.avatar.trim())) fail(sp, '"channel.avatar" = an image file in the work dir');
+  if (!(typeof sp.text === 'string' && sp.text.trim())) fail(sp, '"text" = the button, e.g. "Subskrybuj"');
+  if (sp.dur !== undefined && sp.dur < CHANNEL.min_dur) fail(sp, `a channel card plays its button and bell: "dur" >= ${CHANNEL.min_dur} s, got ${sp.dur}`);
+}
+// avatarHref: the avatar as a URL the page can load (render.mjs resolves the file), or null for the initials
+export function channelCtaHtml(sp, avatarHref) {
+  checkChannel(sp);
+  const ch = sp.channel, ini = words(ch.name).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+  const av = avatarHref ? `<img src="${String(avatarHref).replace(/"/g, '%22')}">` : prose(ini);
+  return `${CHAN_CSS}<div class="cta chan"><div class="av">${av}</div><div class="who"><div class="n">${prose(ch.name)}</div>${sp.sub ? `<div class="s">${prose(sp.sub)}</div>` : ''}</div>`
+    + `<div class="btn"><span class="pr"><span class="a">${prose(sp.text)}</span><span class="b">${icon('check')}${prose(ch.done ?? 'Subskrybujesz')}</span></span></div>`
+    + `<div class="bellb">${icon('bell')}</div></div>`;
+}
+
 // ---- "look": "paper" (Kamil 2026-12-06 on the long's DRY: "naleciałość w starym stylu" on a dark keyword box): the light paper
 // card of the drawn scenes (scene_lib .scene.side.paper: light board, serif title in the pen colour, dark ink) for the text cards
 // that were dark panels. Opt-in per card; film_check long.card_look fails a long whose text card has no paper look.
@@ -190,7 +229,9 @@ function checkLook(sp) {
 const SERIF = "Georgia,'DejaVu Serif',serif";
 const PAPER_CSS = '<style>.paper .kw,.paper .lower .box,.paper .cta{background:rgba(250,250,248,.94);box-shadow:0 24px 70px rgba(0,0,0,.28);border:2px solid rgba(22,24,29,.08)}'
   + `.paper .kw .t{font-family:${SERIF};font-weight:700;color:var(--pen);letter-spacing:-1px;text-shadow:none}`
-  + '.paper .kw .s{color:var(--paper-ink);text-shadow:none}.paper .kw .bar,.paper .lower .acc,.paper .endc .bar{background:var(--pen)}'
+  // the bar under a pen-coloured title is a light see-through tint of the pen, never the title's own colour (Kamil 2026-12-14:
+  // "napis na niebiesko i podkreslasz na niebiesko ... sie zlewaja", NOTES_LOG 189; the same rule as scene_lib .qch)
+  + '.paper .kw .s{color:var(--paper-ink);text-shadow:none}.paper .kw .bar,.paper .lower .acc,.paper .endc .bar{background:color-mix(in srgb,color-mix(in srgb,var(--pen) 45%,#fff) 50%,transparent)}'
   + '.paper .ic{background:var(--pen)}.paper .ic svg{stroke:#fff}'
   + `.paper .lower .n{font-family:${SERIF};color:var(--paper-ink)}.paper .lower .r{color:var(--paper-ink)}.paper .lower.define .n{color:var(--pen)}`
   + '.paper .cta .btn{background:var(--pen);color:#fff}.paper .cta .btn svg{stroke:#fff}.paper .cta .s{color:var(--paper-ink)}'

@@ -33,11 +33,14 @@ if grep -q 'card_clock' gen.py; then
   step edl1 nice python3 "$P/build_edl.py" plan.json
   step gen2 python3 gen.py
 fi
+# no drawing ahead (Kamil 2026-12-14): a piece gen.py placed before its thought is moved onto its word, then everything is checked
+step on_word python3 "$P/scene_map.py" plan.json --on-word
 step scene_check timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json
 # scene_map: the drawing held to the words (sync, one thought per piece, the real source screen, NOTES_LOG 104); a short whose
 # plan has no map fails here (required since phase C 2026-12-05; film_check short.scene_map fails too)
 step scene_map python3 "$P/scene_map.py" plan.json  # required: a short draws from its thoughts (K28 K29 K39, phase C)
 step edl nice python3 "$P/build_edl.py" plan.json
+step cut_edges python3 "$P/edges.py" plan.json edl.json  # no cut inside a word (Kamil 2026-12-14 14:03 "rynek prac-", 16:42 a letter left)
 step accepted python3 "$P/accepted.py" .  # Kamil's accepted look (style/NOTES_LOG rows): no regression before the render
 # film_check (style/checklist.json "short.*": hook killers, reading time, held pieces, gfx lead, every card read for meaning,
 # capabilities): it ran only in the long's loop, so 26 creator lessons and Kamil's short rules failed nothing here (phase A
@@ -47,7 +50,9 @@ step film_check python3 "$P/film_check.py" . short
 ln -sf edl.json edl_short.json  # review_player.py / review_gate.py read edl_<film>.json
 # no full render Kamil has not watched as a preview (2026-11-15, NOTES_LOG 122): the dry run opens it below, this waits for it
 [ -n "${2:-}" ] || step review_gate python3 "$P/review_gate.py" . short
-step beds systemd-run --user --scope -q -p MemoryMax=6G nice python3 "$P/music/make_beds.py" edl.json .
+# the beds step may wait for the graphics card inside: its limit is ace_bed's own (wait + run), not the generic 5400 s
+STEP_TIMEOUT=$(python3 -c "import sys; sys.path.insert(0, '$P/music'); import ace_bed; print(ace_bed.BEDS_STEP_LIMIT_S)") \
+  step beds systemd-run --user --scope -q -p MemoryMax=6G nice python3 "$P/music/make_beds.py" edl.json .
 step gfx env STILLS=off systemd-run --user --scope -q -p MemoryMax=12G nice node "$P/gfx/render.mjs" gfx_specs.json gfx
 step asm systemd-run --user --scope -q -p MemoryMax=8G nice python3 "$P/assemble.py" edl.json . ${2:+--dry}
 out=$(python3 -c 'import json; print(json.load(open("edl.json")).get("out_name", "final.mp4"))')
@@ -77,6 +82,7 @@ fi
 # on the render itself: the bed heard under the voice and not over it (Kamil 2026-12-05 "muzyka rozprasza"), the head inside
 # the frame, no retake the cut kept (whisper over the cut's own utterances)
 step music_check python3 "$P/music_check.py" assemble.audio.args.json
+step sfx_audible "$P/.venv/bin/python" "$P/sfx_audible.py" .  # the SFX heard in the mix, not one sound over and over (NOTES_LOG 190)
 step loudness_check python3 "$P/loudness_check.py" "$out"  # -14 +- 1 LUFS, true peak <= -1 dBTP (ref lesson R58)
 step head_check python3 "$P/head_check.py" "$out" edl.json
 # on the voice-only cut: the render has the bed under the voice, so no pause splits it (NOTES_LOG 120, short 1)

@@ -75,7 +75,8 @@ class SceneMapTest(unittest.TestCase):
 
     def test_a_piece_in_with_the_card_lands_when_it_changes_on_its_word(self):  # K107 2026-12-06: big word in as a question, "set" to the answer
         stat = lambda **kw: specs(a_els=[{"id": "h", "k": "head", "at": 0.1}, {"id": "s", "k": "stat", "at": 3.0, **kw}, {"id": "st", "k": "stamp", "at": 4.0}])
-        names_s = lambda sp: [b for b in scene_map.problems(beats(b1_w=[35, 36]), sp, PLAN, TIMES)[0] if "piece 's'" in b]
+        # the sync rule alone: a piece this far before its thought is also named as drawn ahead (NoDrawingAheadTest)
+        names_s = lambda sp: [b for b in scene_map.problems(beats(b1_w=[35, 36]), sp, PLAN, TIMES)[0] if "piece 's'" in b and "before the first word" not in b]
         self.assertEqual(names_s(stat(set=[[25.2, "40"]])), [])  # changes on its words (said at 25-26 s of card a, which starts on word 10)
         self.assertEqual(names_s(stat(verb_at=25.4)), [])
         self.assertEqual(names_s(stat(acts=[{"do": "pop", "at": 25.0}])), [])
@@ -182,6 +183,72 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class NoDrawingAheadTest(unittest.TestCase):
+    """Kamil 2026-12-14: "nie rysowac do przodu tylko wtedy maja elementy wchodzic jak jest na to moment bo o tym mowie"
+    (long koszt AI: 36 of 144 pieces in before their thought, the table of ch3_warsztat 15.8 s early)"""
+
+    def ahead(self, smap, sp):
+        return [b for b in scene_map.problems(smap, sp, PLAN, TIMES)[0] if "before the first word" in b]
+
+    def test_a_piece_in_before_its_thought_is_named(self):  # thought 1 = words 12-14 = seconds 2-4 of card a
+        early = specs(a_els=[{"id": "h", "k": "head", "at": 0.1}, {"id": "s", "k": "stat", "at": 0.0, "set": [[2.2, "40"]]}, {"id": "st", "k": "stamp", "at": 4.0}])
+        bad = self.ahead(beats(), early)
+        self.assertEqual(len(bad), 1); self.assertIn("piece 's' comes in at 0.00 s, 2.0 s before", bad[0])
+        self.assertEqual(self.ahead(beats(), specs()), [])  # stat at 3.0 s, said from 2.0 s
+        on_time = specs(a_els=[{"id": "h", "k": "head", "at": 0.1}, {"id": "s", "k": "stat", "at": 2.0 - scene_map.AHEAD}, {"id": "st", "k": "stamp", "at": 4.0}])
+        self.assertEqual(self.ahead(beats(), on_time), [])  # the entrance may lead its word by AHEAD
+
+    def test_on_word_moves_an_early_piece_and_its_enter_act(self):
+        sp = specs(a_els=[{"id": "h", "k": "head", "at": 0.1}, {"id": "st", "k": "stamp", "at": 4.0},
+                          {"id": "s", "k": "prop", "at": 0.0, "acts": [{"do": "enter", "at": 0.0}, {"do": "strike", "at": 2.5}]}])
+        smap = beats()
+        self.assertEqual(scene_map.on_word(smap, sp, PLAN, TIMES), [("a", "s", 0.0, 1.7)])
+        s = sp[0]["els"][2]
+        self.assertEqual((s["at"], s["acts"][0]["at"], s["acts"][1]["at"]), (1.7, 1.7, 2.5))
+        self.assertEqual(sp[0].get("cam"), "grow")  # the board is framed on what is there, never bare
+        self.assertIs(sp[0].get("grow_alone"), True)  # the piece that waits alone fills the free area until this one's word
+        self.assertEqual(self.ahead(smap, sp), [])
+        self.assertEqual(scene_map.on_word(smap, sp, PLAN, TIMES), [])  # nothing left to move
+
+    def test_on_word_frames_a_card_beside_the_speaker_too_and_keeps_an_authored_camera(self):
+        early = [{"id": "h", "k": "head", "at": 0.1}, {"id": "st", "k": "stamp", "at": 4.0}, {"id": "s", "k": "prop", "at": 0.0}]
+        side = specs(a_els=[dict(e) for e in early]); side[0]["layout"] = "side"
+        self.assertEqual(len(scene_map.on_word(beats(), side, PLAN, TIMES)), 1)
+        self.assertEqual((side[0].get("cam"), side[0].get("grow_alone")), ("grow", True))
+        own = specs(a_els=[dict(e) for e in early]); own[0]["canvas_zoom"] = [{"t": 0, "on": "h"}]
+        self.assertEqual(len(scene_map.on_word(beats(), own, PLAN, TIMES)), 1)
+        self.assertNotIn("cam", own[0]); self.assertNotIn("grow_alone", own[0])  # the editor's camera stops stay
+        still = specs()  # nothing moved: the card is not touched
+        self.assertEqual(scene_map.on_word(beats(), still, PLAN, TIMES), [])
+        self.assertNotIn("cam", still[0]); self.assertNotIn("grow_alone", still[0])
+
+    def test_on_word_moves_the_parts_that_came_in_with_the_piece(self):
+        # a chat in at 0.0 with its first bubble at 0.0 and a second at 2.5: the first bubble comes in with the moved chat
+        sp = specs(a_els=[{"id": "h", "k": "head", "at": 0.1}, {"id": "st", "k": "stamp", "at": 4.0},
+                          {"id": "s", "k": "chat", "at": 0.0, "msgs": [{"t": "a", "at": 0.0}, {"t": "b", "at": 2.5}]}])
+        self.assertEqual(scene_map.on_word(beats(), sp, PLAN, TIMES), [("a", "s", 0.0, 1.7)])
+        self.assertEqual([m["at"] for m in sp[0]["els"][2]["msgs"]], [1.7, 2.5])
+        e = {"at": 0.5, "rows": [{"at": 0.5, "on": True}, {"at": 0.9}], "n": 0.5}
+        scene_map.with_piece(e, 0.5, 2.0)
+        self.assertEqual((e["rows"][0]["at"], e["rows"][1]["at"], e["n"], e["rows"][0]["on"]), (2.0, 0.9, 0.5, True))
+
+    def test_a_piece_that_draws_an_earlier_thought_is_mapped_there(self):
+        # a table mapped to the thought of its last row (words 24-26 of card b = 4-6 s) fills its first row on words 20-22
+        sp = specs(b_els=[{"id": "f", "k": "form", "at": 0.1}, {"id": "c", "k": "prop", "at": 0.0, "acts": [{"do": "strike", "at": 1.0}, {"do": "strike", "at": 5.0}]}])
+        smap = beats()
+        self.assertEqual(len(self.ahead(smap, sp)), 1)
+        self.assertEqual(scene_map.on_word(smap, sp, PLAN, TIMES), [])  # in at 0.0, its first thought starts at 0.0: no move
+        self.assertEqual(smap["thoughts"][3]["pieces"], ["f", "c"]); self.assertEqual(smap["thoughts"][4]["pieces"], [])
+        self.assertEqual(self.ahead(smap, sp), [])
+
+    def test_a_piece_changing_before_any_thought_of_its_own_is_left_for_the_editor(self):
+        sp = specs(a_els=[{"id": "h", "k": "head", "at": 0.1}, {"id": "st", "k": "stamp", "at": 4.0},
+                          {"id": "s", "k": "stat", "at": 0.0, "set": [[0.3, "40"]]}])  # a stat does not draw the title thought
+        smap = beats()
+        self.assertEqual(scene_map.on_word(smap, sp, PLAN, TIMES), [])
+        self.assertEqual(len(self.ahead(smap, sp)), 1)
+
+
 class SourceScreenTest(unittest.TestCase):
     """NOTES_LOG 104 (Kamil 2026-12-05, KFC clone): a thing the speaker saw or read is shown by its REAL screenshot."""
     WORDS = [" w"] * 40
@@ -232,6 +299,23 @@ class FactAndWayBackTest(unittest.TestCase):
         self.assertTrue(any("action on a screen" in b and "napisz w komentarzu" in b for b in bad), bad)
         post = [{"id": "f", "k": "post", "at": 0.1, "name": "Ty", "t": "Mam swój sposób"}, {"id": "c", "k": "prop", "at": 5.0}]
         self.assertEqual([b for b in self.run_(words, {}, post) if "action on a screen" in b], [])
+
+    def test_comments_under_the_film_are_the_youtube_page(self):  # Kamil 2026-12-14, 20:41 of the koszt AI long (NOTES_LOG 211)
+        words = list(self.WORDS); words[21] = " podzielić"; words[22] = " w komentarzach"
+        slips = [{"id": "f", "k": "post", "at": 0.1, "name": "Ty", "t": "Mój koszt"}, {"id": "c", "k": "prop", "at": 5.0}]  # the long's DRY: drawn slips
+        bad = self.run_(words, {}, slips)
+        self.assertTrue(any("comments under the film" in b and "w komentarzach" in b and '"yt"' in b for b in bad), bad)
+        page = [{"id": "f", "k": "yt", "at": 0.1, "title": "Film", "channel": "Kamil Jan", "scroll_at": 1.0, "t": "Mój koszt", "type_at": 2.0}, {"id": "c", "k": "prop", "at": 5.0}]
+        self.assertEqual([b for b in self.run_(words, {}, page) if "comments under the film" in b or "action on a screen" in b], [])
+
+    def test_together_means_two_moves_in_the_same_moment(self):  # Kamil 2026-12-14, 15:57 of the koszt AI long (NOTES_LOG 206)
+        words = list(self.WORDS); words[21] = " działa"; words[22] = " równolegle"
+        acts = lambda a, b: [{"id": "f", "k": "stat", "at": 0.1}, {"id": "c", "k": "prop", "at": 5.0, "acts": [{"do": "roll_a", "at": a}, {"do": "roll_b", "at": b}]}]
+        mine = lambda bad: [x for x in bad if "happen together" in x]
+        bad = mine(self.run_(words, {"pieces": ["c"]}, acts(6.48, 8.74)))  # the long's DRY: one cart, then the other
+        self.assertTrue(bad and "'równolegle'" in bad[0] and "1.5 s apart" in bad[0], bad)
+        self.assertEqual(mine(self.run_(words, {"pieces": ["c"]}, acts(6.5, 6.5))), [])
+        self.assertEqual(mine(self.run_(list(self.WORDS), {"pieces": ["c"]}, acts(6.48, 8.74))), [])  # no such word: any order
 
     def test_an_excuse_naming_an_outside_source_fails(self):  # Kamil 2026-12-06: research / GitHub shown as a screen, a gate
         for why in ("his summary of a Princeton paper (arXiv 2610.06522)", "Lemkin's own posts on X; no screenshot in the work dir",
@@ -284,3 +368,10 @@ def test_ui_cue_is_an_instruction_not_a_story():  # pg-review r2 2026-12-06: a c
     for said in ("ktoś zostawił komentarz pod filmem", "piszą w komentarzach pod tym filmem", "napisałem komentarz pod postem",
                  "kliknięcie nic nie dało"):
         assert not scene_map.UI_CUES.search(said), said
+
+
+def test_yt_cue_is_the_comments_of_the_film():  # NOTES_LOG 211
+    for said in ("możesz się podzielić w komentarzach", "napisz w komentarzu", "komentarze pod tym filmem", "czytam wasze komentarze"):
+        assert scene_map.YT_CUES.search(said), said
+    for said in ("dodał komentarz do kodu", "w komentarzach na LinkedInie piszą", "bez komentarza"):
+        assert not scene_map.YT_CUES.search(said), said

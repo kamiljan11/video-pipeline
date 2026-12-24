@@ -13,6 +13,8 @@ Checks (exit 1 on any):
     in a contrast/compare thought any kind drawn twice fits: a pair of the same thing is the comparison)
   - every piece of every mapped scene belongs to exactly one thought (nothing drawn that nobody said)
   - sync: a piece comes in within SYNC_EARLY..SYNC_LATE s of a word of its thought (card time = word time - card start)
+  - no drawing ahead: a piece comes in at most AHEAD s before the first word of its thought (Kamil 2026-12-14);
+    `scene_map.py plan.json --on-word` moves early pieces onto their words in the specs file (run after gen, before the checks)
   - variety: at least MIN_KINDS main piece kinds per film, no two thoughts in a row with the same shape and main kind
   - every drawn thought names its "picture" (what the sentence makes you see) and "device" (object/comparison/metaphor/literal)
   - a drawn thought about a thing the speaker saw or read (SOURCE_CUES: "widziałem", "post", "artykuł", "zrzut"...) shows the
@@ -29,10 +31,14 @@ any sentence: bars, stat, chip...; lower = drawn from the story), devices, main 
 """
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import sys
 from pathlib import Path
+
+import data_research  # next to this script: numbers a thought calls for, researched and shown with their sources
+import own_screen  # next to this script: his own tool is shown as the real, recorded screen
 
 # thought shape -> main piece kinds that draw it (gfx/scene_lib.mjs kinds)
 SHAPES = {
@@ -44,8 +50,8 @@ SHAPES = {
     "compare": {"bars", "table", "quiz"},
     "time": {"timeline", "steps"},
     "choice": {"quiz", "toggle"},
-    "thing": {"form", "panel", "post", "win", "file", "code", "chat", "term", "table"},
-    "proof": {"panel", "quote", "file", "post", "chat", "table", "code", "stat"},
+    "thing": {"form", "panel", "post", "win", "file", "code", "chat", "term", "table", "yt"},
+    "proof": {"panel", "quote", "file", "post", "chat", "table", "code", "stat", "yt"},
     "contrast": {"chip", "bars", "text", "check", "say", "big"},
 }
 # chart/diagram templates: they draw ANY sentence of a shape; the rest draw a thing from the story (a filing, a chat, a quote)
@@ -55,6 +61,10 @@ PAIR_SHAPES = {"contrast", "compare"}  # two pieces of one kind, side by side, d
 HELPERS = {"stamp", "ring", "tag", "line", "check", "cursor", "arrow"}  # mark another piece, fit any shape
 ANY_SHAPE = {"prop"}  # a metaphor object (gfx/prop_lib.mjs) draws whatever the sentence pictures: its "picture" line decides
 SYNC_EARLY, SYNC_LATE = 0.6, 1.2  # s before / after a word of the thought
+# no drawing ahead (Kamil 2026-12-14 "nie rysowac do przodu tylko wtedy maja elementy wchodzic jak jest na to moment bo o tym
+# mowie"; long koszt AI: 36 of 144 pieces came in before their thought, a table 15.8 s early): a piece comes in at most
+# AHEAD s before the first word of its own thought; on_word() moves an early one to ON_WORD_LEAD s before that word
+AHEAD, ON_WORD_LEAD = 1.0, 0.3
 # timed lists whose rows start with the second they show on screen (grid fill, flow lit / fail / packet, timeline head,
 # table state / set_cell, read-along, big "set", code "mark")
 TIMED_ROWS = frozenset({"set", "mark", "fill", "lit", "fail", "packet", "head", "show", "state", "set_cell", "read_along"})
@@ -113,7 +123,51 @@ OUTSIDE_WHY = re.compile(r"arxiv|https?://|\b(?:a|the|his|its|their|\w+'s) (?:\w
 # action asked of the viewer, pg-review r2 2026-12-06)
 UI_CUES = re.compile(r"\b(?:napisz|wpisz|zostaw)(?:cie)? (?:\w+ ){0,3}(?:w |pod )?(?:komentarz\w*|czac\w*|okienk\w*|okn\w*)|"
                      r"\bkliknij(?:cie)?\b|\b(?:za)?subskrybuj(?:cie)?\b", re.IGNORECASE)
-UI_KINDS = {"post", "chat", "form", "term", "code", "win"}
+UI_KINDS = {"post", "chat", "form", "term", "code", "win", "yt"}
+
+
+# comments under the film (Kamil 2026-12-14, 20:41 of the koszt AI long, NOTES_LOG 211: "te komentarze ... mogles zasymulowac
+# wyglad youtuba pod filmem czyli ze jest filmik ... przewija sie ekran na dol i sa komentarze ... to moze byc inna bramka
+# bo czasami mowie o tych komentarzach"): the thought shows the watch page (scene piece "yt": the film on top, the page
+# scrolls down to the comments), not drawn slips of paper. A comment on someone else's post or repo is that post, not YouTube
+YT_CUES = re.compile(r"\b(?:w|pod|do|z|na|wasz\w*|twoi\w*|swoi\w*) komentarz(?:u|ach|e|y|em|ami)?\b(?! (?:na|w|pod) (?:linkedin\w*|github\w*|x\b|reddit\w*|facebook\w*))|"
+                     r"\bkomentarz\w* pod (?:tym |moim |naszym |każdym )?(?:film\w*|odcink\w*|materiał\w*|wideo)", re.IGNORECASE)
+
+
+def yt_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
+    """the words speak of the comments under the film and the thought is drawn: one of its pieces is the YouTube page"""
+    if not (cue := YT_CUES.search(said)):
+        return None
+    pieces = [els[p] for p in b.get("pieces", []) if p in els]
+    if not pieces or any(e.get("k") == "yt" for e in pieces):
+        return None
+    return (f"{tag}: the words speak of the comments under the film ({cue.group(0)!r}): show the YouTube page (piece \"yt\": the film "
+            f"on top, the page scrolls down to the comments, the comment typed), not a drawing of {'/'.join(sorted({str(e.get('k')) for e in pieces}))}")
+
+
+# "at the same time" (Kamil 2026-12-14, 15:57 of the koszt AI long, NOTES_LOG 206: "mowisz rownolegle ale nie rozumiesz slowa
+# rownolegle bo rownolegle znaczy ze te autka sie razem ruszaja w tym samym czasie na tej samej plaszczyznie"; the two carts
+# rolled one after the other, 2.3 s apart): when the words say things happen together, two of the thought's moves start
+# together (within TOGETHER_S): two acts of a drawing, two pieces coming in, two rows changing
+TOGETHER_CUES = re.compile(r"\brównoleg\w+|\bjednocześnie\b|\bnaraz\b|\bw tym samym (?:czasie|momencie)\b|\bw tej samej chwili\b", re.IGNORECASE)
+TOGETHER_S = 0.12
+
+
+def together_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
+    """the words say "at the same time": two moves of the thought's pieces start in the same moment"""
+    if not (cue := TOGETHER_CUES.search(said)):
+        return None
+    pieces = [els[p] for p in b.get("pieces", []) if p in els]
+    if not pieces:
+        return None
+    # each piece's entrance once (a prop's "enter" act is that entrance), then what it does after
+    ts = sorted(t for e in pieces for t in [float(e.get("at") or 0.0), *later_changes(e)])
+    if any(y - x <= TOGETHER_S for x, y in itertools.pairwise(ts)):
+        return None
+    gap = min((y - x for x, y in itertools.pairwise(ts)), default=None)
+    return (f"{tag}: the words say things happen together ({cue.group(0)!r}) and nothing in the picture starts together "
+            f"({'its moves are ' + format(gap, '.1f') + ' s apart at the closest' if gap is not None else 'one move only'}): start two of "
+            f"them in the same moment (two acts with one \"at\"), side by side")
 
 
 def ui_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
@@ -190,6 +244,8 @@ def fact_problem(tag: str, b: dict, els: dict, said: str) -> str | None:
     cue = FACT_CUES.search(said)
     if not cue or (b.get("source") is None and isinstance(b.get("source_why"), str) and b["source_why"].strip()):
         return None
+    if isinstance(b.get("data"), str):  # researched numbers written with their sources (data_research.thought_problem checks them)
+        return None
     pieces = [els[p] for p in b.get("pieces", []) if p in els]
     src = b.get("source")
     shot = [e for e in pieces if e.get("k") in SOURCE_KINDS and isinstance(src, str) and src and src in str(e.get("img") or e.get("src") or "")]
@@ -227,8 +283,10 @@ def card_second(under: list[float], s: float, step: float = 0.5) -> float | None
 
 
 def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
-             words: list[str] | None = None, under: dict[str, list[float]] | None = None) -> tuple[list[str], dict]:
-    """under: card id -> film-to-source clock of the last cut (build_edl); without it a card is timed in source seconds"""
+             words: list[str] | None = None, under: dict[str, list[float]] | None = None,
+             research: dict[str, dict] | None = None) -> tuple[list[str], dict]:
+    """under: card id -> film-to-source clock of the last cut (build_edl); without it a card is timed in source seconds.
+    research: the work folder's data research items (data_research.load): numbers a thought's words call for"""
     out: list[str] = []
     by_id = {s["id"]: s for s in specs}
     start = {}  # card id -> source second of its first frame (word + lead, as build_edl times it)
@@ -239,10 +297,11 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
                 out.append(f"plan gfx {g['id']!r}: word {g['word']} is not in the transcript ({len(times)} words)"); continue
             start[g["id"]] = times[g["word"]] + g.get("lead", lead)
     owner: dict[tuple[str, str], int] = {}
+    demos = own_screen.demos_of(plan)  # his own tools recorded as demo source windows
     cues = name_cues() if words is not None else {}
     raw_logos = plan.get("logos")
     logos: dict = raw_logos if isinstance(raw_logos, dict) else {}
-    synced = timed = 0
+    synced = timed = ahead = 0
     mains: list[str] = []
     thoughts = smap.get("thoughts", [])
     for n, b in enumerate(thoughts):
@@ -254,7 +313,14 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
         by_card = {e.get("id"): e for e in by_id[card].get("els", []) if e.get("id")} if card in by_id else {}
         if words is not None and (lp := logo_problem(tag, b, by_card, "".join(words[w[0]:w[1] + 1]), logos, cues)):
             out.append(lp)
-        if card is None:
+        if card is None:  # said to the camera: words that call for data still need it on a screen (or "data_why")
+            if words is not None and b.get("data") is None and (dp := data_research.thought_problem(tag, b, {}, "".join(words[w[0]:w[1] + 1]), {})):
+                out.append(dp)
+            if b.get("data") is not None:  # a research id with no scene to write it: the number would never be shown
+                out.append(f"{tag}: \"data\" {b['data']!r} on a thought said to the camera: no piece writes it "
+                           "(give the thought a card that shows the numbers, or \"data\": null with \"data_why\")")
+            if words is not None and (op := own_screen.thought_problem(tag, b, {}, "".join(words[w[0]:w[1] + 1]), demos)):
+                out.append(op)
             mains.append("face"); continue
         if b.get("shape") not in SHAPES:
             out.append(f"{tag}: \"shape\" = one of {', '.join(SHAPES)}, got {b.get('shape')!r}"); mains.append(""); continue
@@ -270,7 +336,9 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
             out.append(op)
         if words is not None:
             said = "".join(words[w[0]:w[1] + 1])
-            out += [p for p in (fact_problem(tag, b, els, said), back_problem(tag, b, els, said), ui_problem(tag, b, els, said)) if p]
+            out += [p for p in (fact_problem(tag, b, els, said), back_problem(tag, b, els, said), ui_problem(tag, b, els, said), yt_problem(tag, b, els, said),
+                                    together_problem(tag, b, els, said), data_research.thought_problem(tag, b, els, said, research or {}),
+                                    own_screen.thought_problem(tag, b, els, said, demos)) if p]
         main = ""
         # a pair of the same thing side by side (two quotes, two forms) draws any contrast/compare: the thought decides, not a menu
         kinds = [els[p].get("k") for p in b.get("pieces", []) if p in els]
@@ -296,6 +364,12 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
                 # a piece in with the card that changes on its word (K107: the big word in as a question, "set" to the answer)
                 # lands when it changes: its entrance, each "set", its verb, an act, an item or a mark is a moment it can meet its thought
                 lands = change_times(e)
+                if said and e["at"] < min(said) - AHEAD:
+                    ahead += 1
+                    out.append(f"{tag}: piece {pid!r} comes in at {e['at']:.2f} s, {min(said) - e['at']:.1f} s before the first word of its "
+                               f"thought ({min(said):.2f} s): bring it in on its word (at most {AHEAD:g} s before; scene_map.py --on-word "
+                               f"moves it) or map it to the thought whose words it first draws; a board bare until then is framed by "
+                               f"\"cam\": \"grow\" or starts later")
                 if any(-SYNC_LATE <= s - t <= SYNC_EARLY for s in said for t in lands):
                     synced += 1
                 else:
@@ -317,7 +391,7 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
     drawn = [m for m in mains if m and m != "face"]
     metrics = {"template_pct": round(100 * sum(m in TEMPLATE_KINDS for m in drawn) / len(drawn), 1) if drawn else None,
                "devices": sorted({b.get("device") for b in thoughts if b.get("card") and b.get("device") in DEVICES}),
-               "thoughts": len(thoughts), "ideas": len(ideas), "sync_pct": round(100 * synced / timed, 1) if timed else None,
+               "thoughts": len(thoughts), "ideas": len(ideas), "sync_pct": round(100 * synced / timed, 1) if timed else None, "ahead": ahead,
                "main_kinds": sorted(kinds), "face_thoughts": sum(1 for m in mains if m == "face")}
     return out, metrics
 
@@ -350,6 +424,78 @@ def film_clock(d: Path, plan: dict, specs: list[dict], times: list[float]) -> tu
         raise ValueError(f"{edl_p.name} does not fit plan.json ({type(e).__name__}: {e}): run build_edl again") from e
 
 
+def said_at(b: dict, card: str, times: list[float], start: dict, under: dict | None) -> list[float]:
+    """card seconds at which the words of thought b are said (film clock when the cut exists, else source seconds)"""
+    w = b["w"]
+    if under and card in under: return [t for i in range(w[0], w[1] + 1) if (t := card_second(under[card], times[i])) is not None]
+    return [times[i] - start[card] for i in range(w[0], w[1] + 1)] if card in start else []
+
+
+def later_changes(e: dict) -> list[float]:
+    """the seconds a piece does something after it came in: its changes without the entrance and its "enter" act"""
+    enter = {e.get("at")} | {a.get("at") for a in e.get("acts") or [] if isinstance(a, dict) and a.get("do") == "enter"}
+    return sorted(t for t in change_times(e) if t not in enter)
+
+
+def with_piece(e: dict, old: float, new: float) -> None:
+    """the parts of a piece that came in WITH it (a chat's first bubble, a list's first item: their "at" is the piece's old
+    entrance) come in with it at its new one; left behind they are on before their piece (long koszt AI ch2_skala: the first
+    bubble at 0.05 s of a chat moved to 4.41 s, read by scene_check as on screen from 0.05)"""
+    def walk(v) -> None:
+        if isinstance(v, dict):
+            if isinstance(v.get("at"), (int, float)) and not isinstance(v["at"], bool) and v["at"] == old: v["at"] = new
+            for x in v.values(): walk(x)
+        elif isinstance(v, list):
+            for x in v: walk(x)
+    for x in e.values(): walk(x)
+
+
+def on_word(smap: dict, specs: list[dict], plan: dict, times: list[float], under: dict | None = None) -> list[tuple]:
+    """Move every piece that comes in more than AHEAD s before its thought to ON_WORD_LEAD s before the thought's first word
+    (specs and smap changed in place; its "enter" act and the parts that came in with it move with it). A piece that already does something on the words of an
+    earlier thought of the same card (a table filled row by row, mapped to the thought of its last row) belongs to that
+    thought: it is mapped there first. A piece still changing before its thought is left: the gate names it. A card that
+    got a late piece and names no camera is framed by "cam": "grow" with "grow_alone" (full frame or beside him), so the
+    piece that waits alone fills the free area (scene_check EMPTY) and eases back to its place when the late one comes in on
+    its word. Returns [(card, piece, old, new)]"""
+    by_id = {s["id"]: s for s in specs}
+    start = {g["id"]: times[g["word"]] + g.get("lead", plan.get("gfx_lead", 0.0)) for g in plan.get("gfx", [])
+             if isinstance(g.get("word"), int) and 0 <= g["word"] < len(times)}
+    ok = lambda b: (b.get("card") in by_id and isinstance(b.get("w"), list) and len(b["w"]) == 2
+                    and all(isinstance(i, int) for i in b["w"]) and 0 <= b["w"][0] <= b["w"][1] < len(times))
+    thoughts = [b for b in smap.get("thoughts", []) if ok(b)]
+    said = {id(b): said_at(b, b["card"], times, start, under) for b in thoughts}
+    moved = []
+    for b in thoughts:
+        card = b["card"]
+        els = {e.get("id"): e for e in by_id[card].get("els", []) if e.get("id")}
+        for pid in list(b.get("pieces", [])):
+            e = els.get(pid); mine = said[id(b)]
+            if e is None or not mine or not isinstance(e.get("at"), (int, float)) or e["at"] >= min(mine) - AHEAD: continue
+            home = b; later = later_changes(e)
+            if later and later[0] < min(mine) - ON_WORD_LEAD:  # it already draws an earlier thought of this card: its home
+                first = [t for t in thoughts if t is not b and t["card"] == card and said[id(t)] and min(said[id(t)]) < min(mine)
+                         and any(-SYNC_LATE <= x - later[0] <= SYNC_EARLY for x in said[id(t)])]
+                k = e.get("k")  # only a thought this kind of piece can draw (the shape rule of problems())
+                first = [t for t in first if k in HELPERS or k in ANY_SHAPE or k in SHAPES.get(t.get("shape"), ())]
+                if not first: continue
+                home = min(first, key=lambda t: min(said[id(t)]))
+                b["pieces"].remove(pid); home.setdefault("pieces", []).append(pid)
+            anchor = min(said[id(home)])
+            if e["at"] >= anchor - AHEAD: continue
+            new = round(max(0.0, anchor - ON_WORD_LEAD), 2)
+            if later and later[0] < new: continue
+            for a in e.get("acts") or []:
+                if isinstance(a, dict) and a.get("do") == "enter": a["at"] = new
+            with_piece(e, e["at"], new)
+            moved.append((card, pid, e["at"], new)); e["at"] = new
+            sp = by_id[card]
+            if "cam" not in sp and "canvas_zoom" not in sp: sp["cam"] = "grow"
+            # the piece left alone until this one's word fills the free area and eases back to make room (scene_lib GROW_ALONE)
+            if sp.get("cam") == "grow": sp["grow_alone"] = True
+    return moved
+
+
 def untimed(smap: dict, specs: list[dict], under: dict | None, name: str) -> list[str]:
     """the cut exists: every drawn scene card has its film clock, or it is timed for nothing"""
     if under is None: return []
@@ -358,6 +504,8 @@ def untimed(smap: dict, specs: list[dict], under: dict | None, name: str) -> lis
 
 
 def main(argv: list[str]) -> int:
+    fix = "--on-word" in argv  # move early pieces onto their words in the specs file, then check
+    argv = [a for a in argv if a != "--on-word"]
     if len(argv) != 2:
         print((__doc__ or "").strip().splitlines()[0]); return 2
     plan_p = Path(argv[1]); d = plan_p.parent
@@ -372,7 +520,15 @@ def main(argv: list[str]) -> int:
         print(f"scene_map: {e}"); return 1
     if under is None:  # said out loud, not silent: before the first cut there is no film clock (pg-review smap code-1)
         print(f"scene_map: no {tf.name} yet: cards timed in source seconds (a card over several keeps may read off; run build_edl first)")
-    bad, m = problems(smap, specs, plan, word_times(cw), word_texts(cw), under)
+    if fix:
+        moved = on_word(smap, specs, plan, word_times(cw), under)
+        for card, pid, old, new in moved: print(f"scene_map: {card}/{pid} in at {old:.2f} -> {new:.2f} s (on its word)")
+        if moved:
+            (d / plan["gfx_specs"]).write_text(json.dumps(specs, ensure_ascii=False, indent=1))
+            (d / plan["scene_map"]).write_text(json.dumps(smap, ensure_ascii=False, indent=1))  # a piece may have moved to its first thought
+        print(f"scene_map: {len(moved)} pieces moved onto their words")
+        return 0
+    bad, m = problems(smap, specs, plan, word_times(cw), word_texts(cw), under, data_research.load(d))
     bad += untimed(smap, specs, under, tf.name)
     for b in bad: print("SCENE_MAP", b)
     print(f"scene_map: {m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, template drawings {m['template_pct']} %, "

@@ -17,8 +17,8 @@ def test_not_a_scene_or_off():
 
 
 def test_enter_sounds_by_kind():
-    ev = scene_sfx.events(sc([{"k": "chip", "at": 1.0}, {"k": "file", "at": 2.0}, {"k": "big", "at": 3.0}]))
-    assert ev == [(1.0, "click"), (2.0, "paper"), (3.0, "drop")]
+    ev = scene_sfx.events(sc([{"k": "chip", "at": 1.0}, {"k": "file", "at": 2.0}, {"k": "big", "at": 3.0, "t": "3 osoby"}]))
+    assert ev == [(1.0, "click"), (2.0, "card"), (3.0, "drop")]  # a file is dealt in as a card (2026-12-14: one family per kind)
 
 
 def test_prop_acts_land_on_hit():
@@ -30,7 +30,7 @@ def test_marks_and_fields():
     e = {"k": "form", "at": 0.1, "fields": [{"set": [[2.0, "Stripe"]]}], "note": {"at": 4.0},
          "rows": [{"mark_at": 5.0, "hl_at": 6.0}], "strike_at": 7.0}
     names = [n for _, n in scene_sfx.events(sc([e]))]
-    assert names == ["paper", "type", "pop", "pen", "pencil", "pencil"]
+    assert names == ["window", "type", "pop", "pen", "pencil", "pencil"]  # a form opens as a window
 
 
 def test_gap_and_bounds():
@@ -70,11 +70,11 @@ def test_constants_match_renderer_and_mixer():
     card = (root / "music/make_beds.py").read_text()
     names = {n for n in scene_sfx.ENTER.values() if n} | {n for _, n in scene_sfx.ACT_AT.values()} | {"pen", "pencil", "type", "click", "pop"}
     for n in names:  # every emitted name is a CARD_SFX key (make_beds would KeyError otherwise)
-        assert re.search(rf'"{n}": ', card), n
+        assert re.search(rf'"{n}": |\("{n}", ', card), n  # a CARD_SFX entry or a FAMILY one (spread into CARD_SFX)
 
 
 def test_sparse_keeps_opening_pop_and_hits_only():
-    els = [{"k": "chip", "at": 1.0}, {"k": "file", "at": 2.0}, {"k": "big", "at": 3.0},
+    els = [{"k": "chip", "at": 1.0}, {"k": "file", "at": 2.0}, {"k": "big", "at": 3.0, "t": "3 osoby"},
            {"k": "prop", "at": 4.0, "acts": [{"do": "enter", "at": 4.0}, {"do": "strike", "at": 5.0}]}]
     assert scene_sfx.events(sc(els), sparse=True) == [(1.0, "pop"), (3.0, "drop"), (5.35, "impact")]
     assert scene_sfx.events(sc([]), sparse=True) == []
@@ -98,7 +98,8 @@ def test_a_pulse_makes_no_sound():  # gfx/prop_acts.mjs lazyMotion: a pulse is n
 
 def test_nature_matches_whole_words_not_their_starts():  # pg-review code-3 2026-12-06
     assert scene_sfx.nature_sound("set_down", None) == "drop"
-    assert scene_sfx.nature_sound("dropped", None) == "drop" and scene_sfx.nature_sound("door-opening", None) == "swoosh"
+    assert scene_sfx.nature_sound("dropped", None) == "drop" and scene_sfx.nature_sound("fly-in", None) == "swoosh"
+    assert scene_sfx.nature_sound("door-opening", None, {"id": "drzwi"}) == "wood"  # 2026-12-14: moved by hand = its material, no whoosh
     assert scene_sfx.nature_sound("light_on", None) == "tick"
     for act in ("one_shot", "online", "ledge", "tipsy_idle"):
         assert scene_sfx.nature_sound(act, None) is None, act

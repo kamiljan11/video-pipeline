@@ -80,3 +80,51 @@ test('html: a one-letter word or a short preposition never ends a line (keepToge
     cols: [{ head: 'Tabliczka', lines: ['Zasady w pliku z instrukcjami'] }, { head: 'Szlaban', lines: ['Sprawdzenie w systemie'] }] });
   assert.match(h, /pliku z instrukcjami/); assert.match(h, /w systemie/); assert.match(h, /nie zatrzyma/);
 });
+
+// "look": "paper" (post_paper.mjs, Kamil 2026-12-11: the cut-out look for posts too, not the poor text card)
+const ART = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><path d="M10 10 H390 V390 H10 Z" fill="#fffdf7" stroke="#16181d" stroke-width="6"/>'
+  + '<text x="200" y="220" text-anchor="middle" font-family="Montserrat, Arial, sans-serif" font-weight="800" font-size="60" fill="#16181d">RACHUNEK</text></svg>';
+const paper = (more = {}) => list({ look: 'paper', title: 'Trzy drobiazgi, które *oszczędzają nerwy*', hl: 'good', art: ART, ...more });
+
+test('paper: a spec with its own drawing passes; no drawing, a drawing on the card look, a bad look or tone are named', () => {
+  assert.deepEqual(checkPostGfx(paper()), []);
+  assert.ok(checkPostGfx(paper({ art: undefined })).some(b => b.includes('"art"')));
+  assert.ok(checkPostGfx(paper({ art: '<svg viewBox="0 0 1 1"><script>x</script></svg>' })).some(b => b.includes('script')));
+  assert.ok(checkPostGfx(list({ art: ART })).some(b => b.includes('only with "look": "paper"')));
+  assert.ok(checkPostGfx(paper({ look: 'glow' })).some(b => b.includes('"look"')));
+  assert.ok(checkPostGfx(paper({ hl: 'red' })).some(b => b.includes('"hl"')));
+  assert.ok(checkPostGfx(paper({ title: 'Trzy *drobiazgi bez pary' })).some(b => b.includes('without its pair')));
+});
+
+test('the card look keeps a literal "*" as before: no pair needed, the word keeps its star (old films)', () => {
+  const g = list({ title: 'Wynik 5*3 bez pary' });
+  assert.deepEqual(checkPostGfx(g), []);
+  assert.ok(gfxWords(g).includes('5*3'));
+});
+
+test('paper: the words drop the stars and take the drawing\'s words (OCR and the numbers rule see them too)', () => {
+  const w = gfxWords(paper());
+  assert.ok(w.includes('oszczędzają') && !w.some(x => x.includes('*')));
+  assert.equal(w.at(-1), 'RACHUNEK');
+  assert.ok(!gfxWords(list({ art: ART })).includes('RACHUNEK'));  // a card look draws no art, so it counts none
+});
+
+test('paper html: the flow page, the drawing, the block; the card look stays the old dark card', () => {
+  const h = postHtml(paper());
+  assert.match(h, /class="flowbg"/); assert.match(h, /<div class="art"><svg/); assert.match(h, /<span class="hkb">oszczędzają nerwy<\/span>/);
+  assert.match(h, /background:#f4f3ee/);
+  const old = postHtml(list());
+  assert.doesNotMatch(old, /flowbg|class="art"|hkb/); assert.match(old, /background:var\(--ink\)/);
+});
+
+test('a paper render writes grafika.png and grafika.txt with the drawing\'s word', { skip: !fs.existsSync('/usr/bin/google-chrome') }, async () => {
+  const { spawnSync } = await import('child_process');
+  const cli = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../post_gfx.mjs');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'post-gfx-paper-'));
+  fs.writeFileSync(path.join(d, 'grafika.json'), JSON.stringify(paper()));
+  const r = spawnSync('node', [cli, d], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /body scale/);
+  assert.ok(fs.statSync(path.join(d, 'grafika.png')).size > 10000);
+  assert.match(fs.readFileSync(path.join(d, 'grafika.txt'), 'utf8'), /oszczędzają nerwy .*RACHUNEK\n$/);
+});

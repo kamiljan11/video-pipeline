@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_beds.py edl.json outdir -> outdir/music.wav (own generated bed), outdir/sfx.wav (synth SFX timed to graphics/zooms)
+"""make_beds.py edl.json outdir -> outdir/music.wav (own generated bed), outdir/sfx.wav (sound effects timed to graphics/zooms, from the sound library: docs/sfx-library.md)
 Adds edl["music"], edl["sfx"] in place."""
 import fcntl
 import json
@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import scene_sfx  # music/ = the script's own dir, on sys.path when run as a script
+import sfx_lib
 
 SR = 44100
 edl_p, od = sys.argv[1], sys.argv[2]; os.makedirs(od, exist_ok=True)
@@ -20,6 +21,11 @@ edl = json.loads(Path(edl_p).read_text())
 segs = edl["segments"]; body = sum(s["out"] - s["in"] for s in segs); total = body + edl.get("tail", 0)
 specs = {s["id"]: s for s in json.loads(Path(edl["gfx_specs"]).read_text())} if edl.get("gfx_specs") else {}
 rng = np.random.default_rng(3)
+if edl.get("sfx_source", "library") not in ("library", "synth"): sys.exit(f'sfx_source: "library" or "synth", got {edl["sfx_source"]!r}')
+if edl.get("sfx_source") == "synth":
+    sfx_lib.use_synth(); print("sfx: synthetic effects, as the plan asks (sfx_source)")
+elif why := sfx_lib.missing():
+    sys.exit(f"make_beds: {why}")
 MOODS = ("tension", "story", "upbeat", "resolve", "drop")  # = music/gen_music.py
 v2 = edl.get("sfx_style") == "v2"  # sounds by motion type (typing ticks, list clicks, riser + impact...); absent or "v1" = the classic set
 # "sfx_density": "sparse" = the refs' grammar (ref study 2026-12-05 cause 10): no card whoosh, no punch whoosh, per scene one pop + hits
@@ -135,12 +141,71 @@ def roar(d=1.2):
     env = np.clip(t / 0.05, 0, 1) * np.exp(-np.maximum(t - 0.35, 0) * 2.2) * np.clip((d - t) / 0.15, 0, 1)
     return pk(np.tanh(2.5 * pk(mouth, 1.0) * (0.65 + 0.35 * np.sin(2 * np.pi * 30 * t)) * env), 0.8)
 
+# recorded sounds from the CC0 library replace the synthesised ones (Kamil 2026-12-14, NOTES_LOG 190: "sciagnij sobie
+# biblioteke i dopasowuj do danej sytuacji"). Without the library the run stops; "sfx_source": "synth" asks for the synth.
+# The k of a pop/click/tick (its pitch variation) pitches the recording; d/up of a whoosh are the synth's own.
+
+
+def _lib(role, synth, pitch=False):
+    def f(*a, **kw):
+        k = (a[0] if a else kw.get("k", 1.0)) if pitch else 1.0
+        y = sfx_lib.sample(role, k if isinstance(k, (int, float)) else 1.0)
+        return y if y is not None else synth(*a, **kw)
+    return f
+
+
+def _typing(d=0.6):
+    """keys typed over d: library key ticks 0.07-0.12 s apart, each a little different"""
+    out = np.zeros(int((d + 0.4) * SR)); t = 0.0
+    while t < d:
+        y = sfx_lib.sample("keytick", 2 ** (vr.uniform(-1.5, 1.5) / 12))
+        if y is None: return _synth_typing(d)
+        s = int(t * SR); e = min(len(out), s + len(y)); out[s:e] += y[:e - s] * vr.uniform(0.85, 1.0); t += vr.uniform(0.07, 0.12)
+    return out
+
+
+_synth_typing = typing
+pop, click, keytick = _lib("pop", pop, True), _lib("click", click, True), _lib("keytick", keytick, True)
+whoosh, swoosh, paper, impact, thud = _lib("swoosh", whoosh), _lib("swoosh", swoosh), _lib("paper", paper), _lib("impact", impact), _lib("drop", thud)
+ding, pencil, pen, scatter, typing = _lib("ding", ding), _lib("pencil", pencil), _lib("pencil", pen), _lib("scatter", scatter), _typing
+coins, error, toggle, glitch = (_lib(r, click) for r in ("coins", "error", "toggle", "glitch"))
+# one family per kind of thing (music/sfx_catalog.py RULES, scene_sfx.ENTER / MATERIAL); with "sfx_source": "synth" each is
+# the nearest synthesised sound
+_synth_pop, _synth_paper, _synth_click, _synth_thud = pop, paper, click, thud
+FAMILY = {r: _lib(r, syn) for r, syn in (
+    ("window", _synth_pop), ("window_close", _synth_pop), ("card", _synth_paper), ("select", _synth_click), ("scroll", _synth_paper),
+    ("question", _synth_pop), ("stack", _synth_thud), ("glass", _synth_click), ("lock", _synth_click), ("metal", _synth_thud),
+    ("wood", _synth_thud))}
+
 sfx = np.zeros(int(total * SR) + SR * 2)
+# a recorded sound is never put softer than LIB_FLOOR of the loudest (the synth gains of 0.12-0.2 for ticks made 89 % of
+# S7's sounds 17-38 dB under the voice, sfx_audible 2026-12-14): the level spread of a film stays within ~2.5 dB
+# and never louder than LIB_CEIL (a 0.9 whoosh sat 9-12 dB over the speech peaks, S7 2026-12-14): recorded sounds are already
+# even (peak-normalised), so the synth-era gains only need a narrow window
+LIB_FLOOR, LIB_CEIL = 0.45, 0.6
+def _g(g):
+    return min(max(g, LIB_FLOOR), LIB_CEIL) if sfx_lib.pools() else g
+EVENTS = []  # (t, gain, role:file) of every sound put: sfx.events.json, read when sfx_audible names a quiet event
+WHOOSH_GAP = 4.0 if edl.get("vertical") else 8.0  # s between two whooshes: one per cut made 13 in a 48 s short (S7 2026-12-14)
+
+
+def _skip(t):
+    """a recorded whoosh this soon after the last one stays silent (sfx_audible PER_MIN_MAX, Kamil 2026-12-14 "jak duzo")"""
+    if not (sfx_lib.last or "").startswith("swoosh:"): return False
+    if any((e[2] or "").startswith("swoosh:") and abs(e[0] - t) < WHOOSH_GAP for e in EVENTS):
+        sfx_lib.last = None; return True
+    return False
+
+
+def _log(t, g):
+    EVENTS.append([round(t, 3), round(g, 3), sfx_lib.last]); sfx_lib.last = None
 def put(t, sig, g=1.0):
-    s = max(0, int(t * SR)); e = min(len(sfx), s + len(sig)); sfx[s:e] += sig[:e - s] * g
+    if _skip(t): return
+    g = _g(g); _log(t, g); s = max(0, int(t * SR)); e = min(len(sfx), s + len(sig)); sfx[s:e] += sig[:e - s] * g
 
 def put2(t, sig, g=1.0):  # put() that keeps the sound's own start when it begins before 0
-    s = round(t * SR); a = max(0, -s); e = min(len(sfx), s + len(sig))
+    if _skip(t): return
+    g = _g(g); _log(t, g); s = round(t * SR); a = max(0, -s); e = min(len(sfx), s + len(sig))
     if e > s + a: sfx[s + a:e] += sig[a:e - s] * g
 vr = np.random.default_rng(11)  # v2 variation (pitch, level), apart from rng so the classic draws stay as they were
 def maxim_ticks(sp, dur):
@@ -171,7 +236,12 @@ def card_v2(o, sp, ty):
             if type(dl) in (int, float) and np.isfinite(dl):
                 put2(at + dl - 0.05, swoosh(0.16), 0.2); put2(at + dl, click(2 ** (vr.uniform(-1, 1) / 12)), 0.5)
     if ty == "chap": put2(at - 0.9, riser(0.9), 0.55); put2(at, impact(), 0.7)
-    if ty in ("slide", "web", "scene") and not SPARSE: put2(at - 0.3, whoosh(0.8), 0.9)
+    # a screen comes in with the sound of what it is (Kamil 2026-12-14 "same szzz"): a paper scene on paper, a source
+    # window as a window opening, only a slide still flies in on a whoosh
+    # (a drawn scene has no entrance sound of its own: its first piece is what appears, and that piece's sound is kept
+    # through any thinning below; one paper slide per scene made 52 % of S7's sounds)
+    if ty == "web" and not SPARSE: put2(at - 0.1, FAMILY["window"](), 0.6)
+    if ty == "slide" and not SPARSE: put2(at - 0.3, whoosh(0.8), 0.9)
     if ty == "end": put2(at - 0.3, whoosh(0.9, False), 0.8)
     if ty == "cta": put2(at + 0.1, ding(), 0.6)
     if ty == "maxim":  # a soft key press per letter, under the voice; no whoosh. ("float": only its own "sfx" moments)
@@ -212,21 +282,45 @@ def pen_sfx():  # a card sound only, not an editing-grammar moment sound (those 
     return pen(), 0.6, 0.0
 def sfx_of(fn, g, dt=0.0):  # a card sound for CARD_SFX
     return lambda: (fn(), g, dt)
-CARD_SFX = {**BEAT_SFX, "pen": pen_sfx, "pencil": sfx_of(pencil, 0.5), "tick": sfx_of(keytick, 0.4), "type": sfx_of(typing, 0.4), "click": sfx_of(click, 0.5), "riser": sfx_of(riser, 0.55), "impact": sfx_of(impact, 0.7), "paper": sfx_of(paper, 0.6), "scatter": sfx_of(scatter, 0.6), "roar": sfx_of(roar, 0.8), "swoosh": sfx_of(swoosh, 0.45), "drop": sfx_of(thud, 0.8)}
+CARD_SFX = {**BEAT_SFX, "pen": pen_sfx, "pencil": sfx_of(pencil, 0.5), "tick": sfx_of(keytick, 0.4), "type": sfx_of(typing, 0.4), "click": sfx_of(click, 0.5), "riser": sfx_of(riser, 0.55), "impact": sfx_of(impact, 0.7), "paper": sfx_of(paper, 0.6), "scatter": sfx_of(scatter, 0.6), "roar": sfx_of(roar, 0.8), "swoosh": sfx_of(swoosh, 0.45), "drop": sfx_of(thud, 0.8),
+            "coins": sfx_of(coins, 0.7), "error": sfx_of(error, 0.6), "ok": sfx_of(ding, 0.5), "toggle": sfx_of(toggle, 0.5), "glitch": sfx_of(glitch, 0.4),
+            **{r: sfx_of(f, 0.55) for r, f in FAMILY.items()}}
+SCENE_EV = []  # (film t, name, the scene's first sound) of every drawn piece's sound, thinned below before it is played
 for o in edl.get("overlays", []):
     if v2:  # every element, act and mark of a drawn scene makes its sound (sfx_auto: false in the spec = none)
-        for t, name in scene_sfx.events(specs.get(o["id"], {}), sparse=SPARSE):
-            sig, g, dt = CARD_SFX[name]()
-            put2(o["at"] + t + dt, sig, g * 0.7)
+        try: heard = scene_sfx.events(specs.get(o["id"], {}), sparse=SPARSE)
+        except scene_sfx.UnknownSound as err: sys.exit(f"make_beds: card {o['id']}: {err}")
+        SCENE_EV += [(o["at"] + t, name, k == 0) for k, (t, name) in enumerate(heard)]
     for e in specs.get(o["id"], {}).get("sfx") or []:  # a malformed entry is skipped: a sound never stops the render
         if isinstance(e, list) and len(e) == 2 and isinstance(e[0], (int, float)) and np.isfinite(e[0]) and isinstance(e[1], str) and e[1] in CARD_SFX:
             sig, g, dt = CARD_SFX[e[1]]()
             put(o["at"] + e[0] + dt, sig, g)
 
-sfx /= max(1e-9, np.abs(sfx).max()) / 0.8
+# at most sfx_max_per_min drawn sounds in any minute (Kamil 2026-12-14 "jak duzo ich moze byc zeby nie przeszkadzaly w
+# odbiorze"; sfx_audible PER_MIN_MAX: long 12, short 24): the weightiest stay (scene_sfx.RANK: a hit, coins, an error
+# before a pop or a tick), the rest of a crowded minute goes silent
+CAP = float(edl.get("sfx_max_per_min", 24 if edl.get("vertical") else 12)) * 0.75  # a quarter under the gate's limit: sounds put later count too
+kept: list[tuple[float, str]] = []
+for t, name, first in sorted(SCENE_EV, key=lambda e: (-1 if e[2] else scene_sfx.RANK.get(e[1], 6), e[0])):  # a scene's first sound stays
+    near = sum(1 for k, _ in kept if abs(k - t) < 15) + sum(1 for e in EVENTS if abs(e[0] - t) < 15)  # any 30 s: cut whooshes, beats, card sounds count too
+    if near < CAP / 2 and all(abs(k - t) >= 0.25 for k, _ in kept):
+        kept.append((t, name))
+for t, name in sorted(kept):
+    sig, g, dt = CARD_SFX[name]()
+    put2(t + dt, sig, g * 0.7)
+if len(kept) < len(SCENE_EV): print(f"sfx: {len(SCENE_EV) - len(kept)} of {len(SCENE_EV)} drawn sounds left out (<= {CAP:.0f}/min)")
+
+# synth: scaled so the loudest sound peaks at 0.8 (its gains are relative). Recorded sounds are peak-normalised with absolute
+# gains: dividing by the loudest one made every other sound's level hang on one event (S7 2026-12-14), so they are only
+# scaled down when sounds stacked over full scale
+_pk = np.abs(sfx).max()
+sfx /= (_pk / 0.8) if not sfx_lib.pools() else max(1.0, _pk / 0.95)
 d16 = (np.stack([sfx, sfx], 1) * 32767).astype(np.int16)
 with wave.open(os.path.join(od, "sfx.wav"), "wb") as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(d16.tobytes())
+Path(od, "sfx.events.json").write_text(json.dumps(sorted(EVENTS, key=lambda e: e[0])))
+if os.environ.get("MAKE_BEDS_ONLY") == "sfx":  # a new SFX stem only (the music bed and the edl stay as they are)
+    sys.exit(0)
 # "music_palette": {"name": "lofi"|"drive"|"cinematic"|"tech"|"bright"|"ambient", "key": -6..6} = another piece of music per film
 # (gen_music.py PALETTES); without it the old bed
 pal = edl.get("music_palette")
@@ -241,10 +335,31 @@ eng, ace_ok = edl.get("music_engine"), False
 if isinstance(eng, dict) and eng.get("name") == "ace":
     sys.path.insert(0, os.path.dirname(__file__))
     import ace_bed  # next to this script; its plan half needs no torch
+    if eng.get("card"):  # the style card (music/brief.py, Kamil 2026-12-13): caption, bpm, key, structure from the channel palette
+        import brief
+        try:
+            eng = brief.resolve(eng, total + 1, edl)
+        except ValueError as e:
+            sys.exit(f"make_beds: music_engine.card: {e}")
     ace_ok = ace_bed.bed_or_stop(eng, total + 1, os.path.join(od, "music.wav"))
 if not ace_ok:
     subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "gen_music.py"), os.path.join(od, "music.wav"), f"{total + 1:.2f}",
                     str(edl.get("music_seed", 7)), *([json.dumps(moods)] if moods else []), *pal_args], check=True)
+if not ace_ok:  # the synth bed is one piece: a joins file of an older ACE bed must not judge it (music_check.py)
+    Path(od, "music.joins.json").unlink(missing_ok=True)
+else:
+    # the generated bed on the scale of the music Kamil accepted (bed_scale.py, NOTES_LOG 192): a drone or a swelling bed
+    # stops here, before it is mixed under the film; another seed (or card) makes another bed
+    import bed_scale
+    jf = Path(od, "music.joins.json")
+    try: off = bed_scale.bed_problems(os.path.join(od, "music.wav"), json.loads(jf.read_text())["joins"] if jf.exists() else [])
+    except (ValueError, KeyError, TypeError) as e:
+        sys.exit(f"make_beds: the bed could not be measured ({e})")
+    if off and os.environ.get("BED_SCALE") == "off":
+        print("make_beds: BED_SCALE=off, this bed is let through although it is off the scale of accepted music: " + "; ".join(off))
+    elif off:
+        sys.exit("make_beds: the bed is off the scale of accepted music: " + "; ".join(off) + ". Give music_engine another \"seed\" or card "
+                 "(BED_SCALE=off only after Kamil heard this bed and accepted it)")
 edl["music_source"] = "ace" if ace_ok else "synth"  # what the viewer hears, for the report and the ledger
 # the palette this project used: film_check.py keeps the next film from reusing it (Kamil: a new music every film). A fragment
 # test (FRAGMENT.json, fragment.py) is a piece of a film, not a film: 2026-11-14 its entry made the whole long "the same
@@ -261,7 +376,7 @@ if pal and not (Path(edl_p).resolve().parent / "FRAGMENT.json").exists():
             work = str(Path(edl_p).resolve().parent)
             led[f"{work}::{edl.get('name', '')}"] = {"work": work, "film": edl.get("name", ""), "name": pal["name"],
                                                      "key": pal.get("key", 0), "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                                                     "source": edl["music_source"], **({"caption": eng["caption"]} if ace_ok else {})}
+                                                     "source": edl["music_source"], **({"caption": eng["caption"], **({"card": eng["card"]} if eng.get("card") else {})} if ace_ok else {})}
             tmp.write_text(json.dumps(led, indent=1, ensure_ascii=False)); os.replace(tmp, led_p)  # whole file or none
     except (OSError, ValueError, TypeError) as e:  # the ledger only guards the next film; the bed itself is done
         tmp.unlink(missing_ok=True)

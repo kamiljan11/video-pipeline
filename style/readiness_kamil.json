@@ -2155,10 +2155,10 @@
   "inbox": [
    "orch-reopen-black-end-card"
   ],
-  "requirement": "A 9:16 end card lies over the last face frame (\"over_face\"), the call 'Obejrzyj pełny odcinek' + @kamiljan11 kept (K12)",
+  "requirement": "SUPERSEDED 2026-12-13 by K139 (Kamil: own screen, no face under it); kept as history of NOTES_LOG 149",
   "gate": {
    "file": "tests/test_accepted.py",
-   "token": "test_a_vertical_end_card_lies_over_the_face",
+   "token": "test_a_vertical_end_card_is_its_own_screen",
    "kind": "test",
    "covers": "accepted.py"
   }
@@ -2445,13 +2445,13 @@
   "quote": "Kamil: \"bramka przestala pilnowac tych napisow za glowa tylko jeden sie pojawia\"",
   "date": "2026-12-06",
   "notes_log": 168,
-  "requirement": "words behind the head: one per 180 s, no stretch > 300 s without one (film_check long.behind_spread, no_skip; a long.behind skip with a reason waives it)",
+  "requirement": "RETIRED 2026-12-14 (NOTES_LOG 196, K145): no words behind the head (film_check long.no_behind, no_skip); strong lines are bottom quotes instead (long.maxim_quotes)",
   "gate": {
    "file": "style/checklist.json",
-   "token": "long.behind_spread",
+   "token": "long.no_behind",
    "kind": "other"
   },
-  "fixed": "2026-12-06 long hard gates: style/checklist.json long.behind_spread",
+  "fixed": "2026-12-06 long.behind_spread; 2026-12-14 replaced by long.no_behind (Kamil: 'wywalmy calkowicie te logike z tymi napisami za glowa')",
   "scope": "long",
   "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
  },
@@ -2672,5 +2672,386 @@
   "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
   "defer_phase": "B",
   "scope": "long"
+ },
+ {
+  "id": "K138",
+  "quote": "Kamil: \"nie ma efektow dzwiekowych nie przypilnowales FX - umocnij to niektore powinny byc jednolite ale tez powinny byc unikatowe dla elementow wdl ich natury\"",
+  "date": "2026-12-13",
+  "notes_log": 184,
+  "requirement": "a short plays its full sound (no sparse grammar); every act of a drawing sounds by its nature (can \"sfx\" map or the act's verb), no silent scene; >= 4 sounds, one <= 50 %",
+  "gate": {
+   "file": "film_check.py",
+   "token": "sfx_nature",
+   "kind": "film_check"
+  },
+  "fixed": "2026-12-13: film_check short.sfx_nature + short.sfx_variety (no_skip), R56 sparse rule replaced; tests/test_film_check_round2.py"
+ },
+ {
+  "id": "K139",
+  "quote": "Kamil: \"zrob tak jak bylo w shorcie tym co zawsze mial byc osoby ekran sprawdz se na yt jak robione bylo i zapisz to w zasadzie systemu\" (2026-12-13, replaces his earlier choice \"jak w longu\")",
+  "date": "2026-12-13",
+  "notes_log": 185,
+  "requirement": "the short's end card is its own dark screen after the last word (as the published 02/03): whole frame, no over_face, no paper, tail 1.5-3 s",
+  "gate": {
+   "file": "film_check.py",
+   "token": "ends_on_the_last_word",
+   "kind": "film_check"
+  },
+  "fixed": "2026-12-13: film_check short.end ends_on_the_last_word + accepted r_end_card; tests test_end_card_in_kamils_words_is_its_own_screen_after_the_words, test_a_vertical_end_card_is_its_own_screen"
+ },
+ {
+  "id": "K140",
+  "quote": "Kamil: \"troche wyzej mozna podciagnac mnie, do gory bo za nisko jest ta broda ... jest miejsce jeszcze w kompozycji\"",
+  "date": "2026-12-13",
+  "notes_log": 186,
+  "requirement": "in a breakout tile the chin stays >= 60 px above the tile's bottom edge: pull the face up (face_anchor) and the captions with it",
+  "gate": {
+   "file": "build_edl.py",
+   "token": "CHIN_AIR",
+   "kind": "other"
+  },
+  "fixed": "2026-12-13: build_edl.py chin check (face point + CHIN vs tile bottom - CHIN_AIR); tests/test_vertical_web.py test_a_chin_at_the_tiles_bottom_edge_is_a_named_error"
+ },
+ {
+  "id": "K141",
+  "quote": "Kamil: \"no muzyka musi byc zdecydowanie robiona czyms mocnym ... styl muzyki tez mega slaby musimy ulepszyc to w calym systemie\"; \"trzeba dojsc do poziomu raz dopasowania stylu a dwa takiej jakosci produkcji jak stockowe muzyki\"",
+  "date": "2026-12-13",
+  "notes_log": 188,
+  "requirement": "every film's bed comes from a channel style card (music/brief.py) or a caption that passes its lint (no drone words, >= 2 instruments, BPM/key in their fields); the engine tier is a plan choice",
+  "gate": {
+   "file": "film_check.py",
+   "token": "music_engine_ace",
+   "kind": "film_check"
+  },
+  "fixed": "2026-12-13: music/brief.py + style_cards.json, ace_bed tiers/lm/structure/gpu, film_check music_engine_ace lints the caption, short.music_engine; accepted.py BUSY narrowed"
+ },
+ {
+  "id": "K142",
+  "quote": "Kamil: \"jak podkreslasz slowa i podkreslasz je ta sama barwa co tekst to musisz duzo jasniej i przezroczysciej to robic ... sie zlewa\"",
+  "date": "2026-12-14",
+  "notes_log": 189,
+  "requirement": "a word marker is a light see-through tint of the tone (45 % in white, <= 50 % opacity), never the text colour; the paper card's title bar too",
+  "gate": {
+   "file": "gfx/test/explain.test.mjs",
+   "token": "a word marker is a light see-through tint, never the text colour itself",
+   "kind": "test",
+   "covers": "gfx/scene_lib.mjs"
+  },
+  "fixed": "2026-12-14 2b68ebe + 707c91e: scene_lib .qch / ring underline, template .maxim .mk, cards_lib PAPER_CSS"
+ },
+ {
+  "id": "K143",
+  "quote": "Kamil: \"ani jednego FX dalej nie slysze bramka wgl tego nie pilnuje ... sciagnij sobie biblioteke i dopasowuj do danej sytuacji\"; \"na longu tez nie ma fx wogole\"",
+  "date": "2026-12-14",
+  "notes_log": 190,
+  "requirement": "SFX measured in the finished mix: >= 85 % heard, >= 6/min, >= 4 distinct, one sound <= 40 %; sounds from a CC0 library picked by the event's nature",
+  "gate": {
+   "file": "sfx_audible.py",
+   "token": "HEARD_MIN",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14 707c91e: sfx_audible.py in run_short.sh and run_v4.sh (music_ok), music/sfx_lib.py, tests/test_sfx_audible.py"
+ },
+ {
+  "id": "K144",
+  "quote": "Kamil: \"na full screenie mnie mialo pilnowac lekkiego pulsowania ekranu 0%-5%-7% w te i spowrotem to nie jest bramka zoom to jest osobna bramka\"",
+  "date": "2026-12-14",
+  "notes_log": 193,
+  "requirement": "the long's full-screen face breathes 0-5-7 % back and forth (build_edl BREATH); >= 60 % of the long pieces move",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.zoom_breath",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14 707c91e: build_edl BREATH, film_check zoom_breath, tests/test_zoom_breath.py",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K145",
+  "quote": "Kamil: \"wywalmy calkowicie te logike z tymi napisami za glowa ... tylko sensowne mocne wnioski zlote mysli itp pisz pode mna w formie cytatu jak kiedys\"; \"nie mozemy go zamienic na ten pod nami bo by wprowadzil chaos\"",
+  "date": "2026-12-14",
+  "notes_log": 196,
+  "requirement": "no text behind the head; strong conclusions are bottom quotes typed on the words, >= 90 s apart, never over another card (style/QUOTES-long.md)",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.maxim_quotes",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14 f0b598e: film_check no_behind + maxim_quotes, style/QUOTES-long.md",
+  "scope": "long",
+  "skip": "a long's gate: film_check long items (style/checklist.json, no_skip) and check_ch.py run in the long loop (run_v4.sh), not in run_short.sh; readiness measures the shorts loop"
+ },
+ {
+  "id": "K146",
+  "quote": "Kamil: \"trzeba wydluzyc jak juz narysujesz wszystko na danym ekranie i to znika ... czasami znika za szybko\"; 18:51 \"znikaja elementy tak szybko ... nawet nie dorysowales do konca a juz ekran sie przemienia\"",
+  "date": "2026-12-14",
+  "notes_log": 197,
+  "requirement": "a drawn screen stays whole >= 2.5 s (SCENE_HOLD) after its last drawing move",
+  "gate": {
+   "file": "film_check.py",
+   "token": "scene_hold",
+   "kind": "film_check"
+  },
+  "fixed": "2026-12-14 68fd524: film_check scene_hold + scene_last_in, tests/test_scene_finished_hold.py"
+ },
+ {
+  "id": "K147",
+  "quote": "Kamil: \"niech bramka fx tez pilnuje ich glosnosci ... jak glosne moga byc i jak duzo ich moze byc zeby nie przeszkadzaly\"; \"te FX troche ciszej bo za mocne sa glosne - przekaz do bramki\"",
+  "date": "2026-12-14",
+  "notes_log": 202,
+  "requirement": "long <= 12 SFX/min, short <= 24/min; the median SFX >= 7 dB under the voice, none louder than the voice; default -10 dB",
+  "gate": {
+   "file": "sfx_audible.py",
+   "token": "MEDIAN_MAX",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14 b399507 + 190a0af: sfx_audible PER_MIN_MAX / MEDIAN_MAX / REL_MAX, assemble SFX_DB, make_beds thinning"
+ },
+ {
+  "id": "K148",
+  "quote": "Kamil: \"mysl jakie fx do jakiego elementu\"; \"masz realnie na krzyz 3 fx, same szzz ... masz uboga biblioteke albo nie masz zmapowane co kiedy w bramce dokladnie\"",
+  "date": "2026-12-14",
+  "notes_log": 203,
+  "requirement": "each kind of element has its own sound family; a drawn thing sounds of its material; one family <= 30 % of a film's sounds, >= 6 families from 12 sounds",
+  "gate": {
+   "file": "sfx_audible.py",
+   "token": "ROLE_SHARE_MAX",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14 190a0af: music/sfx_catalog.py (25 families), scene_sfx ENTER / MATERIAL, film_check sfx_variety 30 % / 6 kinds"
+ },
+ {
+  "id": "K149",
+  "quote": "Kamil: \"14:03 nie dales slowa dokonczyc rynek pracy i uciete jest za mocno ... sprawdzaj czemu bramka tak źle obciela\"; \"16:42 jest uciete jakos ultra mocno i jest jedna litera zostawione i jest takie ciecie slyszalne mocne - napraw to poprawiaj bramke\"",
+  "date": "2026-12-14",
+  "notes_log": 201,
+  "requirement": "a cut edge lies in silence relative to the room (<= 8 dB over the local floor); in running speech at the quietest frame between the two words; a cut in speech (C13) fails the film, long and short",
+  "gate": {
+   "file": "edges.py",
+   "token": "C13",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14 e61445d + this commit: edges quiet_db / snap_loud / reach, edge_fix on by default, run_short.sh cut_edges, critic C13 = error; tests/test_edges_floor.py, tests/test_edges_running_speech.py"
+ },
+ {
+  "id": "K150",
+  "quote": "Kamil: \"mielismy pilnowac tez tak zeby nie rysowac do przodu tylko wtedy maja elementy wchodzic jak jest na to moment bo o tym mowie\"",
+  "date": "2026-12-14",
+  "notes_log": 205,
+  "requirement": "a piece comes in at most 1 s before the first word of its own thought; the loop moves early pieces onto their words (scene_map.py --on-word)",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "AHEAD",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: scene_map.problems (ahead), on_word in run_short.sh and run_v4.sh, tests/test_scene_map.py NoDrawingAheadTest"
+ },
+ {
+  "id": "K151",
+  "quote": "Kamil: \"ta muzyczka na poczatku taka wycie ... jak w kosciele na kobzie ... nie uzywajmy takich stylow, bardziej cos rytmicznego ... korpo muzyczek prosze nie rob ... kosmiczne dzwieki i medytacyjne tez raczej nie\"; A/B 2026-12-14: T1 \"fajna\", T2 \"tez fajna\", T3 \"troche chaotyczny ale w miare ok\", T4 \"tez okej\", T5 \"ciekawe fajne takie technologiczne\", T6 \"troche korpo a ja nie lubie korpo\"",
+  "date": "2026-12-14",
+  "notes_log": 191,
+  "requirement": "a bed plays only a style card Kamil heard and accepted; a caption asking for a sound on the never-list (organ, choir, pads, corporate, ambient ...) fails; a long may play several accepted cards, one per part",
+  "gate": {
+   "file": "music/make_beds.py",
+   "token": "brief.resolve",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: music/style_cards.json verdicts + never, music/brief.py build / lint / resolve, tests/test_music_brief.py"
+ },
+ {
+  "id": "K152",
+  "quote": "Kamil: \"S7 short tragiczna muzyka, ... musisz sobie miec jakas skale porownania do stockowych muzyk wysoko ocenianych, i duzy research ... albo robic nowa albo jak dalej nie pewny to utrzymuj muzyke ciszej\"",
+  "date": "2026-12-14",
+  "notes_log": 192,
+  "requirement": "a generated bed is measured against the scale of the reference channels and the accepted beds (note starts a second, level swing); off the scale stops the film: another seed or card",
+  "gate": {
+   "file": "music/make_beds.py",
+   "token": "bed_scale",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: music/bed_scale.py, make_beds, tests/test_bed_scale.py"
+ },
+ {
+  "id": "K153",
+  "quote": "Kamil: \"jak muzyke zmieniasz to musi byc bramka co pilnuje poziomu glosnosci muzyki w tle bo ... 9:20 ... wlaczyla inna muzyka i byla podglosniona na poczatku\"",
+  "date": "2026-12-14",
+  "notes_log": 199,
+  "requirement": "the parts of a bed are matched in loudness before they are joined; the bed's level under the voice differs at most 4 dB across a join",
+  "gate": {
+   "file": "music_check.py",
+   "token": "JOIN_STEP_DB",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: music/ace_bed.py part_gains / joins, music_check.join_steps, tests/test_music_check.py JoinStepTest"
+ },
+ {
+  "id": "K154",
+  "quote": "Kamil: \"mowie zapraszam go obserwowac to moglbys wtedy wlaczyc ta animacje ... kamil jan miniaturka subscribe i dzwoneczek sie wlacza ... drugie subscription ... jak mowie o tym z malym odstepem czasu to nie wlaczaj subscription pod rzad\"",
+  "date": "2026-12-14",
+  "notes_log": 207,
+  "requirement": "every spoken invitation to subscribe or follow gets a subscribe card on the words, unless one was up less than 180 s before; two cards never closer than 180 s; the card shows the channel (avatar, name, the button pressed, the bell)",
+  "gate": {
+   "file": "film_check.py",
+   "token": "subscribe_mid",
+   "kind": "film_check"
+  },
+  "scope": "long",
+  "fixed": "2026-12-14: film_check.subscribe_said / subscribe_mid, gfx/cards_lib.mjs channelCtaHtml, tests test_every_spoken_invitation_gets_its_subscribe_card + cards.test.mjs; long film_cards subskrybuj2 / subskrybuj3",
+  "skip": "long only: gated in the long by film_check long.subscribe_mid (style/checklist.json), a short has no mid subscribe card"
+ },
+ {
+  "id": "K155",
+  "quote": "Kamil: \"ladny przycisk ale tekst bez sensu wiecej rachunków ? to mozna wziac dwuznacznie\"",
+  "date": "2026-12-14",
+  "notes_log": 194,
+  "requirement": "the line under a subscribe button says what the viewer gets and holds no word that reads two ways (style/brand.json cta_ambiguous)",
+  "gate": {
+   "file": "film_check.py",
+   "token": "subscribe_mid",
+   "kind": "film_check"
+  },
+  "scope": "long",
+  "fixed": "2026-12-14: film_check.subscribe_mid reads brand.json cta_ambiguous, test_the_line_under_subscribe_is_not_read_two_ways",
+  "skip": "long only: gated in the long by film_check long.subscribe_mid (style/checklist.json), a short has no mid subscribe card"
+ },
+ {
+  "id": "K156",
+  "quote": "Kamil: \"te komentarze ... mogles zasymulowac wyglad youtuba pod filmem czyli ze jest filmik ... przewija sie ekran na dol i sa komentarze ... to moze byc inna bramka bo czasami mowie o tych komentarzach\"",
+  "date": "2026-12-14",
+  "notes_log": 211,
+  "requirement": "a drawn thought whose words speak of the comments under the film shows the YouTube watch page (the film on top, the page scrolls down to the comments), not drawn slips",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "yt_problem",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: scene_map.yt_problem + YT_CUES, gfx/scene_lib.mjs piece yt, tests test_comments_under_the_film_are_the_youtube_page + gfx/test/scene.test.mjs; long ch10 redrawn"
+ },
+ {
+  "id": "K157",
+  "quote": "Kamil: \"mowisz rownolegle ale nie rozumiesz slowa rownolegle bo rownolegle znaczy ze te autka sie razem ruszaja w tym samym czasie na tej samej plaszczyznie ... moze brakujace rozumienie masz w bramce?\"",
+  "date": "2026-12-14",
+  "notes_log": 206,
+  "requirement": "when the words say things happen together (równolegle, naraz, jednocześnie, w tym samym czasie), two moves of the drawn thought start in the same moment, side by side",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "together_problem",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: scene_map.together_problem + TOGETHER_CUES, test_together_means_two_moves_in_the_same_moment; long ch8_rownolegle (both carts on one \"at\", equal stops), ch5_sufit"
+ },
+ {
+  "id": "K158",
+  "quote": "Kamil: \"tam te boksy na prawo są zawieszone w powietrzu ... nie ma fizyki\"",
+  "date": "2026-12-14",
+  "notes_log": 204,
+  "requirement": "a part of a drawing that falls into place does not wait, seen, in the air before it falls; a label lies on its box",
+  "gate": {
+   "file": "gfx/prop_acts.mjs",
+   "token": "hangs",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: prop_acts.hangs + checkActs (HANG_PX 60, HANG_S 0.6), gfx/test/prop.test.mjs; long ch6_grube, shorts 07 and 11 art"
+ },
+ {
+  "id": "K159",
+  "quote": "Kamil: \"2.51 tam sie zaciąlem przy wyb/..\" ; \"6:12 pomylka źle uciete ... no ale AI zna ty... no ale ai zna tylko - sprawdz caly kontekst i usun powtorzenie\"",
+  "date": "2026-12-14",
+  "notes_log": 195,
+  "requirement": "a false start or a repeat that whisper wrote into one transcript word is not kept in the cut: each half of a stretched word is heard alone",
+  "gate": {
+   "file": "edges.py",
+   "token": "broken_words",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: edges.broken_words + two_goes (C15), run_short.sh cut_edges, run_v4.sh broken_words, tests/test_edges_floor.py on the real times; long keeps start at the second go"
+ },
+ {
+  "id": "K160",
+  "quote": "Kamil: \"tutaj artykulu nie przewijales jak gadales ladnie z podkreslaniem rzeczy i tez jest biale miejsce nad brzydkie\"",
+  "date": "2026-12-14",
+  "notes_log": 200,
+  "scope": "long",
+  "skip": "long only: source windows are a 16:9 plan key, gated in the long by source_window.py record (run_v4.sh)",
+  "requirement": "a source window scrolls to each quoted fact and marks it in view; no empty band over the page",
+  "gate": {
+   "file": "source_window.py",
+   "token": "view_problems",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: gfx/source_rec.mjs (scroll lock lifted, scroll checked, seen + blank measured, empty slots collapsed), source_window.view_problems + BLANK_MAX, tests ViewTest + source_rec.test.mjs"
+ },
+ {
+  "id": "K161",
+  "quote": "Kamil: \"jak przelaczasz sie na longu miedzy ekranami to rob to jakos plynniej ... nie w tym samym czasie sie rzeczy przenosza i zostaja jakies czesci na mili sekundy ... bramke postawic\"",
+  "date": "2026-12-14",
+  "notes_log": 198,
+  "scope": "long",
+  "skip": "long only: a short's cards follow its own formats (split, corner) and their cuts; switches.py says so and passes a 9:16 EDL",
+  "requirement": "one soft switch between two screens: every layer of a screen (card, source window, corner circle) in and out together, no face flash under 1 s, no layer cut in one frame",
+  "gate": {
+   "file": "switches.py",
+   "token": "frame_problems",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: switches.py (join, circle_spans, alpha_expr, problems, frame_problems), build_edl.py join, assemble.py circle layer + held cards, source_window.filters fades, run_v4.sh FAILED switches + FAILED switch_frames, tests/test_switches.py"
+ },
+ {
+  "id": "K162",
+  "quote": "Kamil: \"mowie ile taka osoba zarabia to moglbys zrobic research ... zamiast rysowac cos bez sensu byle rysowac to pisac jakies liczby oparte na roznych ofertach\" ; \"bramka co robi sobie research ... na danych prawdziwych i trusted z neta z jakas sensowna liczba badawcza ... przekaze do rysownika\"",
+  "date": "2026-12-14",
+  "notes_log": 208,
+  "scope": "both",
+  "requirement": "words that call for data (pay, averages, statistics) are drawn with researched numbers, each with its source on screen and a stated sample, not with a decorative drawing",
+  "gate": {
+   "file": "data_research.py",
+   "token": "thought_problem",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: data_research.py (need, check, thought_problem), scene_map.problems calls it for card and face thoughts, docs/RUNBOOK.md step, tests/test_data_research.py; film: data_research.json ai_pay + ch9_zrodla redrawn"
+ },
+ {
+  "id": "K163",
+  "quote": "Kamil: \"mowie o narzedziu a masz przeciez dostep do wszystkich artefaktow to czemu nie pokazesz tego artefaktu nagranego ekranu i nie przeklikasz tego jak o tym gadasz\" ; \"musisz rozpoznawac jak mowie ze cos przygotowalem to inna bramka przejmuje robote\"",
+  "date": "2026-12-14",
+  "notes_log": 210,
+  "scope": "both",
+  "requirement": "his own tool, artifact or app is shown as the real thing, recorded and clicked through on his words (client data blurred), never as a drawing of it",
+  "gate": {
+   "file": "own_screen.py",
+   "token": "thought_problem",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: own_screen.py (OWN_CUES, thought_problem, record with fit), source_window.py demo entries, gfx/source_rec.mjs frameJob, scene_map.problems calls it, docs/RUNBOOK.md step, tests/test_own_screen.py"
+ },
+ {
+  "id": "K164",
+  "quote": "Kamil: \"upenwij sie ze dobrze nagrywasz i ze ci nie ucina polowy ekranu przez potencjalnie blede wyswietlanie\"",
+  "date": "2026-12-14",
+  "notes_log": 213,
+  "scope": "both",
+  "requirement": "a recorded tool shows its whole width: no page wider than the view, no element cut by the right edge, no silent crop of a take of another shape",
+  "gate": {
+   "file": "own_screen.py",
+   "token": "fit_problem",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: gfx/page_fit.mjs + own_screen.fit_problem/fit_verdict/shape_problem called in record() before and after the first take; tests/test_own_screen.py FrameTest"
+ },
+ {
+  "id": "K165",
+  "quote": "Kamil: \"narysuj telefon i na nim niech sie pojawiaja ekrany z real aplikacji ... blurruj dane klientow\"",
+  "date": "2026-12-14",
+  "notes_log": 212,
+  "scope": "both",
+  "requirement": "his app is shown as a drawn phone with real captures of it, never a drawn screen. Client data on a capture is blurred when it is taken and looked at by the editor",
+  "gate": {
+   "file": "gfx/scene_lib.mjs",
+   "token": "a phone never shows a drawn screen",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: gfx/scene_lib.mjs phone (checkScene), gfx/test/scene.test.mjs"
  }
 ]

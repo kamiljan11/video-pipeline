@@ -1,5 +1,7 @@
 # RUNBOOK
 
+Bramki dźwięku i cięć (`sfx_audible`, `cut_edges`, `broken_words`): co zrobić po FAIL -> [sfx-library.md](sfx-library.md).
+
 ## LinkedIn: kolejka i timer (`linkedin.py`, ADR-0009, ADR-0027)
 
 Wszystko na laptopie (`kamil-jan`); token `~/.config/linkedin/token.json`, stan `~/.local/state/vp-linkedin/`.
@@ -141,6 +143,30 @@ Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_s
   logo w katalogu roboczym, `"logos": {"obsidian": "logos/obsidian.svg"}` w planie i element z tym plikiem (img/src/icon)
   w tej myśli, albo `logo_why`; nowa nazwa produktu = wpis w `style/names.json` (pisownie Whispera). `the words state a fact`
   -> zrzut źródła (`source` na panel/post) z `crop` albo ring/tag/arrow/stamp, albo `source: null` + `source_why`.
+- **Własne narzędzie = prawdziwy ekran (Kamil 2026-12-14, `own_screen.py`):** gdy mówi o czymś, co sam zrobił („przygotowałem”, „moja
+  aplikacja”, „w tym kalkulatorze”), scena nie rysuje tego narzędzia. `python3 own_screen.py need plan_long.json` wypisuje takie myśli ->
+  w `source_windows` wpis z `"demo": {allow, address, steps}` zamiast `url` (kroki screen-demo: goto, click, type, highlight…; krok z
+  `"word"` trafia na to słowo, nagrywarka sama dopasowuje pauzy) -> myśl dostaje `"screen": "<id okna>"`. Dane klientów: `privacy.blur`.
+  Strona wymagająca logowania: Kamil raz uruchamia `screen-demo login <profil> <url>` (`"profile"` = sama nazwa profilu, nigdy ścieżka; każdy `goto` musi leżeć w `allow`, inaczej plan nie przechodzi). Przed pierwszym ujęciem `gfx/page_fit.mjs` mierzy, czy strona mieści się w kadrze. `"screen": null` + `"screen_why"` tylko gdy nie ma
+  czego nagrać. Narzędzia, które obiecuje, a którego nie ma, nie rysujemy: budujemy je albo zgłaszamy Kamilowi.
+- **Krok researchu danych (Kamil 2026-12-14, `data_research.py`):** gdy mowa wymaga danych (zarobki, średnie, statystyki, „źródła podają”), scena
+  nie rysuje ozdobnika. `python3 data_research.py need plan_long.json` wypisuje takie myśli -> researcher czyta liczby U ŹRÓDŁA (min. 2 różne
+  serwisy, jedno z próbą: ile ofert / osób) i zapisuje `<work>/data_research.json` (value, what, source, url, period, sample, quote, checked)
+  -> myśl dostaje `"data": "<id>"`, a scena pisze każdą liczbę z nazwą źródła. `scene_map.py` blokuje film, gdy myśl nie ma danych albo scena ich
+  nie pokazuje; `"data": null` + `"data_why"` tylko gdy słowa jedynie brzmią jak dane.
+- **Komentarze pod filmem = strona YouTube (Kamil 2026-12-14, `scene_map.py` `yt_problem`):** gdy mowa o komentarzach pod filmem, jeden z
+  elementów myśli to `yt` (strona filmu: tytuł, kanał, pole komentarza, które się wpisuje i wysyła). `FAIL SCENE_MAP … speaks of the comments`
+  -> zamień rysunek na element `yt` w tej myśli.
+- **„Równocześnie” = dwa ruchy naraz (`scene_map.py` `together_problem`):** gdy słowa mówią „jednocześnie / w tym samym czasie”, dwa ruchy
+  elementów tej myśli startują w tym samym momencie. FAIL -> ustaw oba `at` / kroki na to samo słowo.
+- **Miękkie przełączenie ekranów (`switches.py`):** `switches.py check edl.json` przed renderem (każda warstwa wchodzi i wychodzi razem, jedno
+  przejście na zmianę ekranu), `switches.py frames film.mp4 edl.json` po renderze (żadna warstwa nie wskakuje w jednej klatce). FAIL podaje
+  sekundę: popraw `at`/`end` warstw w planie i zbuduj EDL od nowa, nie tnij przejścia.
+- **Dźwięk wg natury (`film_check` `sfx_nature`):** każdy ruch rysunku brzmi po swojemu (mapa `sfx` propa albo czasownik aktu), każda
+  narysowana scena wydaje min. jeden dźwięk. FAIL nazywa akt bez dźwięku: dopisz go do mapy `sfx` propa.
+- **Element sam na karcie (`"cam": "grow"` + `"grow_alone": true`):** `scene_map.py --on-word` przesuwa element na jego słowo i sam włącza
+  kadrowanie: samotny element jest duży i na środku, kamera wraca łagodnie, gdy wchodzi następny. `CLASH … near empty` na karcie bez tego
+  -> dodaj oba pola albo zacznij kartę później (twarz do tego słowa). Po każdej zmianie cięcia: `gen` -> `--on-word` -> `build_edl` -> `gen`.
   `the words go back` -> flow z `back`, albo `back_why`.
 - `FAIL film_check` na `short.hook_lint` z `flat:` (NOTES_LOG 56): hook bez konfliktu; dodaj stratę / „nie” / kontrast,
   pytanie albo „przed -> po”. Słowa: `style/hook_lint.json` `tension`.

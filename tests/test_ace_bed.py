@@ -52,8 +52,20 @@ def test_a_long_bed_is_made_in_parts_that_cover_it():
 
 def test_parts_are_joined_by_crossfades():
     cmd = " ".join(ace_bed.stitch_cmd([Path("a.flac"), Path("b.flac"), Path("c.flac")], Path("o.flac")))
-    assert "[0:a][1:a]acrossfade=d=6:c1=qsin:c2=qsin[x1]" in cmd and "[x1][2:a]acrossfade" in cmd and "-map [x2]" in cmd
+    assert "[g0][g1]acrossfade=d=6:c1=qsin:c2=qsin[x1]" in cmd and "[x1][g2]acrossfade" in cmd and "-map [x2]" in cmd
     assert "acrossfade" not in " ".join(ace_bed.stitch_cmd([Path("a.flac")], Path("o.flac")))
+
+
+def test_parts_play_at_one_loudness_before_they_are_joined():
+    """Kamil 2026-12-14, 9:20 of the long: the second part of the bed came in louder ("podglosniona na poczatku")"""
+    gains = ace_bed.part_gains([-11.8, -17.8, -14.8, -40.0])
+    assert gains == [-3.0, 3.0, 0.0, ace_bed.GAIN_MAX_DB]  # each to LUFS; a near-silent part is not blown up
+    cmd = " ".join(ace_bed.stitch_cmd([Path("a.flac"), Path("b.flac")], Path("o.flac"), gains[:2]))
+    assert "[0:a]volume=-3dB[g0]" in cmd and "[1:a]volume=3dB[g1]" in cmd
+
+    class R:
+        stderr = "[Parsed_ebur128_0 @ 0x1] Summary:\n\n  Integrated loudness:\n    I:         -16.4 LUFS\n    Threshold: -26.5 LUFS\n"
+    assert ace_bed.loudness(Path("a.flac"), run=lambda *a, **k: R()) == -16.4
 
 
 def test_a_failed_ace_bed_stops_the_film(tmp_path, monkeypatch):
@@ -96,3 +108,52 @@ def test_a_generation_error_stops_and_a_good_run_says_ace(tmp_path, monkeypatch)
 def test_ace_own_run_limit_fits_a_part_on_cpu():  # 2026-12-06: part 1/5 (540 s) died at ACE-Step's default 600 s
     assert ace_bed.gen_timeout(ace_bed.PART_S) >= ace_bed.PART_S * 3 * 2
     assert ace_bed.gen_timeout(30) == 600
+
+
+def test_the_engine_tier_lm_and_structure_are_plan_choices():  # Kamil 2026-12-13 "czyms mocnym"
+    old = ace_bed.request(OK, 60)
+    assert "tier" not in old and "lm" not in old  # the old request (and its cache key) unchanged
+    xl = ace_bed.request({**OK, "tier": "xl-sft", "lm": "acestep-5Hz-lm-1.7B", "structure": "[Intro - sparse]  [Main Theme] [Outro - fade out]"}, 60)
+    assert (xl["tier"], xl["lm"], xl["structure"]) == ("xl-sft", "acestep-5Hz-lm-1.7B", "[Intro - sparse] [Main Theme] [Outro - fade out]")
+    assert xl["steps"] == ace_bed.TIERS["xl-sft"]["steps"]  # in the cache key
+    assert ace_bed.cache_key(xl) != ace_bed.cache_key(old)
+    for bad in ({"tier": "xxl"}, {"lm": "gpt"}, {"device": "cuda"}, {"structure": "intro then drop"}, {"structure": "[Intro] la la"}):
+        with unittest.TestCase().assertRaises(ValueError):
+            ace_bed.request({**OK, **bad}, 60)
+    assert ace_bed.gen_timeout(47, "xl-sft") >= 876 * 1.5  # the A/B's XL bed must fit ACE's own limit
+
+
+def test_a_gpu_bed_runs_in_the_rocm_venv_through_gpu_job(tmp_path, monkeypatch):
+    py = tmp_path / ".venv-rocm" / "bin" / "python"
+    py.parent.mkdir(parents=True); py.write_text("")
+    monkeypatch.setattr(ace_bed, "ACE_HOME", tmp_path)
+    seen = {}
+    assert ace_bed.bed_or_stop({**OK, "device": "gpu", "tier": "xl-sft"}, 47, str(tmp_path / "m.wav"), run=lambda c, **k: seen.update(cmd=c), environ={})
+    c = seen["cmd"]
+    assert c[0] == "gpu-job" and "ACE_DEVICE=cuda" in c and str(py) in c and '"device"' not in c[-1] and "-w" in c
+
+
+def test_a_failed_gpu_bed_kills_its_scope_names_the_reason_and_stops(tmp_path, monkeypatch):  # pg-review 2026-12-13 ops
+    import subprocess
+    py = tmp_path / ".venv-rocm" / "bin" / "python"
+    py.parent.mkdir(parents=True); py.write_text("")
+    monkeypatch.setattr(ace_bed, "ACE_HOME", tmp_path)
+    calls = []
+
+    def slow(cmd, **kw):
+        calls.append(cmd)
+        if cmd[0] == "gpu-job":
+            raise subprocess.TimeoutExpired(cmd, 1)
+
+    gpu = {**OK, "device": "gpu"}
+    with unittest.TestCase().assertRaises(SystemExit):
+        ace_bed.bed_or_stop(gpu, 47, str(tmp_path / "m.wav"), run=slow, environ={})
+    assert calls[-1][:3] == ["systemctl", "--user", "kill"] and calls[-1][-1].startswith("gpu-ace-bed-")
+
+    def held(cmd, **kw):
+        raise subprocess.CalledProcessError(71, cmd)
+
+    with unittest.TestCase().assertRaises(SystemExit) as stop:
+        ace_bed.bed_or_stop(gpu, 47, str(tmp_path / "m.wav"), run=held, environ={})
+    assert "HOLD" in str(stop.exception.code)
+    assert ace_bed.bed_or_stop(gpu, 47, str(tmp_path / "m.wav"), run=held, environ={"ACE_FALLBACK": "synth"}) is False

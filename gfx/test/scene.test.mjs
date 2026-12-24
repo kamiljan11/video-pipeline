@@ -401,7 +401,61 @@ test('a big "set" writes each value on when it is said, in one cell, with its ma
   assert.match(html, /<span class="wro" style="animation:scfade \.12s linear 1\.20s both">Jak<\/span>/);  // the first with the piece
   assert.match(html, /class="qch" style="--qc:[^;]+;animation:scsweep \.4s .*\) 6\.58s both"/);  // marker once "Poproś o dowód" is written (14 letters / 24 cps)
   assert.equal(html.match(/class="swf"/g).length, 2);  // the lime flash of each change, as in every swap
+  assert.ok(!big({ set: [[3, 'kiedy pisze gotowe?']], flash: false }).includes('class="swf"'));  // "flash": false: none (S1 2026-12-13)
   const whole = big({ set: [[3, 'kiedy pisze gotowe?']], write: false, write_why: 'a label read at once' });
   assert.ok(!whole.includes('class="wro"'));  // "write": false keeps each value whole (pg-review code-1)
   assert.match(whole, />kiedy pisze gotowe\?<\/span>/);
+});
+
+test('yt: the watch page of the film, scrolled down to the comments (Kamil 2026-12-14, NOTES_LOG 211)', async () => {
+  const { checkScene, scene, pieceTimes, shiftPiece, plComments, YT, KINDS } = await import('../scene_lib.mjs');
+  const yt = { k: 'yt', id: 'strona', x: 0, y: 0, at: 0, title: 'Ile kosztuje AI?', channel: 'Kamil Jan', scroll_at: 2, t: 'Nagraj film o *AI w biurze*', type_at: 3.2, send_at: 4.5,
+    msgs: [{ name: 'Marta', t: 'Ja też: *AI w biurze*', at: 6, likes: '14' }] };
+  const sp = { id: 'y', type: 'scene', look: 'paper', dur: 10, els: [yt] };
+  assert.ok(KINDS.includes('yt'));
+  assert.deepEqual(checkScene(sp), []);
+  const html = scene(sp, s => String(s), () => '<svg></svg>');
+  assert.match(html, /class="ytp" style="width:1100px;height:880px"/);
+  assert.match(html, /ytscroll 0\.9s[^"]* 2\.00s both/, 'the page scrolls on scroll_at');
+  assert.ok(html.indexOf('class="ytv"') < html.indexOf('class="ytk"'), 'the film is above the comments');
+  assert.match(html, /Dodaj komentarz…/); assert.match(html, /ytnew \.4s ease-out 4\.50s both/, 'the sent comment lands as a row');
+  assert.match(html, /<span class="ytq"[^>]*>AI w biurze<\/span>/);
+  // placeholder and typed comment are two values of one cell (.swv): scene_check reads them one after another, not as an overprint
+  assert.match(html, /<span class="ph swv" style="animation:scfadeout \.1s 3\.20s forwards">Dodaj komentarz…<\/span><span class="swv"/);
+  assert.match(html, /<b><span>[^<]+<\/span><small>[^<]*<\/small><\/b>/, 'likes sit on the name line, so three rows fit at 40 px');
+  assert.doesNotMatch(html.match(/\.yt[a-z]*\{[^}]*\}/g).join(''), /font(-size)?:[^;}]*\b([1-3]\d)px/, 'no text of the page under 40 px');
+  assert.deepEqual(pieceTimes(yt).sort((a, b) => a - b), [0, 2, 3.2, 4.5, 6]);
+  const moved = shiftPiece(yt, 1);
+  assert.deepEqual([moved.at, moved.scroll_at, moved.type_at, moved.send_at, moved.msgs[0].at], [1, 3, 4.2, 5.5, 7]);
+  const bad = over => checkScene({ ...sp, els: [{ ...yt, ...over }] }).join('; ');
+  assert.match(bad({ scroll_at: 0.1 }), /the film is seen first/);
+  assert.match(bad({ type_at: 2.3 }), /after the page has scrolled/);
+  assert.match(bad({ send_at: 3.4 }), /after the comment is typed/);
+  assert.match(bad({ msgs: [yt.msgs[0], yt.msgs[0], yt.msgs[0]] }), /do not fit the page/);
+  assert.match(bad({ title: '' }), /"title"/);
+  assert.match(bad({ msgs: [{ ...yt.msgs[0], avatar: 'https://x.example/a.png' }] }), /"avatar" = a file/);
+  assert.equal(bad({ msgs: [{ ...yt.msgs[0], avatar: 'file:///w/a.png' }] }), '');
+  assert.deepEqual([1, 2, 5, 12, 22, 104].map(plComments), ['komentarz', 'komentarze', 'komentarzy', 'komentarzy', 'komentarze', 'komentarze']);
+  assert.equal(YT.max_msgs, 3);
+});
+
+test('phone: a drawn phone with real screenshots of his app, swiped on his words (Kamil 2026-12-14, NOTES_LOG 212)', async () => {
+  const { checkScene, scene, pieceTimes, shiftPiece, PHONE, KINDS } = await import('../scene_lib.mjs');
+  const ph = { k: 'phone', id: 'telefon', x: 0, y: 0, at: 0, shots: ['file:///w/shots/tablica.png', 'file:///w/shots/kalendarz.png', 'file:///w/shots/ai.png'], show: [[1.2, 1], [2.4, 2]] };
+  const sp = { id: 'p', type: 'scene', look: 'paper', dur: 6, els: [ph] };
+  assert.ok(KINDS.includes('phone'));
+  assert.deepEqual(checkScene(sp), []);
+  const html = scene(sp, s => String(s), () => '<svg></svg>');
+  assert.match(html, new RegExp(`class="phn" style="width:${PHONE.w}px;height:${Math.round(PHONE.w * PHONE.ratio)}px"`));
+  assert.equal((html.match(/<img src="file:\/\/\/w\/shots\//g) ?? []).length, 3, 'three real screens, none drawn');
+  assert.match(html, /kalendarz\.png" alt="" style="animation:phswipe 0\.45s[^"]* 1\.20s both"/, 'the second screen swipes in on its word');
+  assert.deepEqual(pieceTimes(ph).filter(Number.isFinite).sort((a, b) => a - b), [0, 1.2, 2.4]);
+  assert.deepEqual(shiftPiece(ph, 1).show, [[2.2, 1], [3.4, 2]]);
+  const bad = over => checkScene({ ...sp, els: [{ ...ph, ...over }] }).join('; ');
+  assert.match(bad({ shots: [] }), /real screenshots of the app/);
+  assert.match(bad({ shots: ['tablica.png'] }), /real screenshots of the app/);
+  assert.match(bad({ show: [[1.2, 3]] }), /shot index/);
+  assert.match(bad({ show: [[1.2, 1], [1.3, 2]] }), /apart or more/);
+  assert.match(bad({ show: [[1.2, 2], [2.4, 1]] }), /growing/);  // the first of the two would never be seen: it lies under the second
+  assert.match(bad({ w: 200 }), /nobody can read/);
 });

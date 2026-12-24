@@ -2,6 +2,8 @@
 ran only in the long's loop, so the short rules and 26 creator lessons failed nothing). A gate is a `step` line outside a
 comment; the checks before the render come before the render, the checks on the render after it."""
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -35,6 +37,13 @@ class RunShortGatesTest(unittest.TestCase):
 
     def test_a_gate_left_in_a_comment_does_not_count(self):
         self.assertEqual(steps("# step film_check python3 film_check.py . short\nstep gen python3 gen.py"), ["step gen python3 gen.py"])
+
+
+    def test_the_beds_step_outlasts_the_wait_for_the_graphics_card(self):
+        limit = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(ROOT / 'music')!r}); import ace_bed as a; print(a.BEDS_STEP_LIMIT_S - a.GPU_LOCK_WAIT_S)"],
+                               capture_output=True, text=True, check=True).stdout
+        self.assertGreaterEqual(int(limit), 3600)
+        self.assertRegex((ROOT / "run_short.sh").read_text(), r"STEP_TIMEOUT=\$\(python3 -c \"[^\n]*ace_bed\.BEDS_STEP_LIMIT_S[^\n]*\n\s*step beds ")
 
 
 if __name__ == "__main__":

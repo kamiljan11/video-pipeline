@@ -1,7 +1,12 @@
 """music_check.py: the music is heard under the voice (2026-11-14 fragment: the bed sat 48 dB under it)."""
+import contextlib
+import io
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -37,6 +42,51 @@ class MusicCheckTest(unittest.TestCase):
         m = music_check.measure(voice, tone(-30, 6), SR)
         self.assertAlmostEqual(m["bed_pause"], -30, delta=0.5)
         self.assertEqual(music_check.judge(music_check.measure(np.zeros(SR, np.float32), tone(-30, 1), SR)), "no speech measured")
+
+
+
+class JoinStepTest(unittest.TestCase):
+    """Kamil 2026-12-14 (9:20 of the long): "jak muzyke zmieniasz to musi byc bramka co pilnuje poziomu glosnosci muzyki w tle" """
+
+    def test_a_bed_louder_after_its_join_is_named(self):
+        voice = tone(-18, 120)
+        steps = music_check.join_steps(voice, np.concatenate([tone(-40, 60), tone(-33, 60)]), SR, [60.0])
+        self.assertEqual(len(steps), 1); self.assertIn("jumps up 7.0 dB", steps[0]); self.assertIn("1:00.0", steps[0])
+        self.assertIn("drops", music_check.join_steps(voice, np.concatenate([tone(-33, 60), tone(-40, 60)]), SR, [60.0])[0])
+
+    def test_a_level_held_across_the_join_passes(self):
+        voice = tone(-18, 120)
+        self.assertEqual(music_check.join_steps(voice, np.concatenate([tone(-40, 60), tone(-38, 60)]), SR, [60.0]), [])
+        self.assertEqual(music_check.join_steps(voice, tone(-40, 120), SR, []), [])  # a one-part bed has no join
+        self.assertEqual(music_check.join_steps(voice, tone(-40, 120), SR, [118.0]), [])  # the film ends: nothing after it to compare
+
+
+class JoinsFileTest(unittest.TestCase):
+    """make_beds.py writes the bed and its list of joins in one folder, assemble.py its audio graph in another (run_v4.sh)"""
+
+    def run_main(self, d: str, bed_steps: bool, joins: bool) -> tuple[int, str]:
+        beds, work = Path(d) / "beds_long", Path(d) / "long"
+        beds.mkdir(); work.mkdir()
+        if joins: (beds / "music.joins.json").write_text(json.dumps({"joins": [60.0]}))
+        args = work / "assemble.audio.args.json"
+        args.write_text(json.dumps({"audio": ["ffmpeg", "-i", str(work / "voice.wav"), "-i", str(beds / "music.wav"), "-filter_complex", "x"]}))
+        bed = np.concatenate([tone(-40, 60), tone(-33 if bed_steps else -40, 60)])
+        out = io.StringIO()
+        with mock.patch.object(music_check.words_check, "stems", return_value=(tone(-18, 120), bed)), \
+                mock.patch.object(music_check.words_check, "SR", SR), contextlib.redirect_stdout(out):
+            return music_check.main([str(args)]), out.getvalue()
+
+    def test_a_jump_at_a_join_stops_the_film(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc, said = self.run_main(d, bed_steps=True, joins=True)
+        self.assertEqual(rc, 1, said); self.assertIn("jumps up", said)
+
+    def test_a_level_bed_passes_and_a_missing_list_is_said(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.run_main(d, bed_steps=False, joins=True)[0], 0)
+        with tempfile.TemporaryDirectory() as d:
+            rc, said = self.run_main(d, bed_steps=True, joins=False)
+        self.assertEqual(rc, 0); self.assertIn("no list of joins", said)
 
 
 if __name__ == "__main__":

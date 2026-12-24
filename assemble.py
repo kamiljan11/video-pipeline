@@ -24,6 +24,7 @@ import framing  # next to this script: the speaker tile's tall crop (breakout)
 import gfx_types  # next to this script: where a 9:16 split card puts the face box
 import ingest_check  # next to this script: the recording's content key (segment names)
 import source_window  # next to this script: a cited page in a window beside the PiP circle
+import switches  # next to this script: one soft switch between screens (the circle with its screen, a held card)
 import themes  # next to this script (sys.path[0])
 import timeline  # next to this script: film length of each piece (seg_exact = whole frames)
 import video_enc  # next to this script: the stage-2 video encoder (VAAPI when the GPU is usable, libx264 fallback)
@@ -82,6 +83,10 @@ TY = edl.get("face_target_y", 0.40 if edl.get("vertical") else None)
 SW, SH = edl.get("src_w", 2560), edl.get("src_h", 1440)
 E = "\\"
 FX0, FY0 = fx, fy
+# SFX under the voice: -5 read 5.5 dB under his speech peaks and Kamil found it "za mocne ... troche ciszej" (2026-12-14);
+# -10 sits ~9 dB under (pro range 6-12 under dialogue, 2026-12-14-sfx-research.md); sfx_audible holds the window
+SFX_DB = -10
+
 def vf_for(z, face=None, track=None):
     fx, fy = face if face else (FX0, FY0)
     TX = track_expr(track) if (vertical and track) else None
@@ -281,6 +286,8 @@ HT = edl.get("head_track") is True
 # source windows (source_window.py): a cited page in a window; the speaker's PiP circle is drawn over each one
 SRCWIN = source_window.for_assemble(edl, W, H)
 pips = [o for o in edl.get("overlays", []) if o.get("pip")] + source_window.pip_spans(SRCWIN)
+# when the circle is on and how it fades: with its screens, not 0.25 s after them (switches.py, Kamil 2026-12-14)
+PIP_SPANS = switches.circle_spans({"overlays": edl.get("overlays", []), "srcwin": SRCWIN})
 PIP_INPUTS = 3 if HT else 2  # stage 2 inputs after the cards when the film has a window: mask, frame (+ pip.mkv); b-roll numbers count on it
 PS = edl.get("pip_size", 600)
 # 9:16 corner circle (layout "corner", build_edl.py): cut from the recording around the head the same way, head and shoulders
@@ -384,7 +391,7 @@ def head_track(name, wins, size, fill):
     return track
 
 
-pip_track = head_track("pip", [(o["at"] + 0.25, o["at"] + o["dur"] - 0.3) for o in pips], PS, 0.62) if pips and HT else None
+pip_track = head_track("pip", [(a, b) for a, b, _ in PIP_SPANS], PS, 0.62) if pips and HT else None
 corner_track = head_track("corner", [(o["at"], o["at"] + o["dur"]) for o in corners], CN["size"], CN["fill"]) if corners and HT else None
 
 # stage 2
@@ -484,7 +491,7 @@ if pips and not HT:  # an old EDL: the window from the picture before the cards
     fc.append(f"[pipsrc]crop={cs}:{cs}:{px0}:{py0},scale={PS}:{PS}:flags=lanczos,format=yuva444p[pf]")
 if pips:
     M = 72
-    pip_en = "+".join(f"between(t{E},{o['at'] + 0.25:.3f}{E},{o['at'] + o['dur'] - 0.3:.3f})" for o in pips)
+    pip_en = "+".join(f"between(t{E},{a:.3f}{E},{b:.3f})" for a, b, _ in PIP_SPANS)
     pip_x, pip_y = W - PS - M, H - PS - M - 20
 def card_frames(f):
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
@@ -501,6 +508,12 @@ for k, o in enumerate(edl.get("overlays", [])):
     # up to the frame, as before the drafts (the picture is scaled to 640x360 at the end); a full-size card passes unscaled
     hold = framing.card_hold(o["dur"], card_frames(o["file"]), chunks.FPS) if "dur" in o else 0.0  # framing.card_hold: a card moved
     hd = f"tpad=stop_mode=clone:stop_duration={hold:.3f}," if hold else ""  # onto its cut ends with its window, not before
+    if o.get("switch"):  # switches.join: the file's own fade-out is dropped and its last full frame held to the new end; cut
+        keep = max(1, card_frames(o["file"]) - switches.TAIL_FRAMES)  # there under the next screen, or faded while that one comes
+        total = max(1, round(o["dur"] * chunks.FPS)); pad = max(0.0, (total - keep) / chunks.FPS)
+        hd = f"trim=end_frame={keep}," + (f"tpad=stop_mode=clone:stop_duration={pad:.3f}," if pad else "") + f"trim=end_frame={total},"
+        if o["switch"] == "with":
+            hd += f"format=yuva444p10le,fade=t=out:st={o['at'] + o['dur'] - switches.SWITCH_S:.3f}:d={switches.SWITCH_S}:alpha=1,"
     fc.append(f"[{k+1}:v]{sc}{hd}format=yuva444p10le[g{k}]")
     fc.append(f"[{last}][g{k}]overlay=eof_action=pass:format=auto[v{k+1}]"); last = f"v{k+1}"
 if pips:
@@ -519,8 +532,17 @@ if pips:
     frame_in = f"{i_frame}:v"
     if fsize != 680:
         fc.append(f"[{frame_in}]scale={fsize}:{fsize}:flags=lanczos[pfr]"); frame_in = "pfr"
-    fc.append(f"[{last}][{frame_in}]overlay={pip_x - fpad}:{pip_y - fpad}:enable={pip_en}:shortest=1[vpf]")
-    fc.append(f"[vpf][pip]overlay={pip_x}:{pip_y}:enable={pip_en}:" + ("eof_action=pass" if HT else "shortest=1") + "[vpp]"); last = "vpp"
+    # the frame and the window are one layer on the window's own clock, and that layer fades with its screen (switches.py:
+    # the circle popped in 0.25 s after its card and out 0.3 s before it, Kamil 2026-12-14 "nie w tym samym czasie")
+    fc.append("[pip]split=3[pipa][pipb][pipc]")
+    fc.append(f"[pipb]scale=4:4,format=gray,geq=lum=255*({switches.alpha_expr(PIP_SPANS, E)}),scale={fsize}:{fsize}:flags=neighbor[pfade]")
+    fc.append(f"[pipc]scale={fsize}:{fsize},format=yuva444p,lutyuv=a=0[pcv]")
+    fc.append(f"[pcv][{frame_in}]overlay=0:0:format=auto:shortest=1[pcv1]")
+    fc.append(f"[pcv1][pipa]overlay={fpad}:{fpad}:format=auto[pcv2]")
+    fc.append("[pcv2]format=yuva444p,split[pc0][pc1]")
+    fc.append("[pc1]alphaextract[pca]"); fc.append("[pca][pfade]blend=all_mode=multiply[pca2]")
+    fc.append("[pc0][pca2]alphamerge[circ]")
+    fc.append(f"[{last}][circ]overlay={pip_x - fpad}:{pip_y - fpad}:enable={pip_en}:" + ("eof_action=pass" if HT else "shortest=1") + "[vpp]"); last = "vpp"
 for b in BROLL:
     # a downloaded file: only the MP4 demuxer and local reads (an HLS playlist named .mp4 could open other files/URLs)
     inputs += ["-protocol_whitelist", "file", "-f", "mov", "-t", f"{b.get('ss', 0.0) + b['dur']:.3f}", "-i", b["file"]]
@@ -609,10 +631,11 @@ if edl.get("music"):
     # ratio 2.5 let it back up to 3 dB under a quiet word at 201 s; 0.004 / 8 / mix 0.8 holds it 12-14 dB under its pause level)
     duck = {"threshold": 0.015, "ratio": 6, "mix": 1, **edl.get("music_duck", {})}
     afc.append(f"[mu][vsc]sidechaincompress=threshold={duck['threshold']:g}:ratio={duck['ratio']:g}:attack=30:release=500:makeup=1:mix={duck['mix']:g}[mud]")
-    # the SFX dip under the voice as the music does: a chapter riser landing on a sentence covered "to co się dzieje" by 3 dB
-    # (film 2026-11-04 long, 443 s, c4_dowod); in a pause they play at full level (edl_guard checks sfx_duck like music_duck)
-    sduck = {"threshold": 0.015, "ratio": 6, "mix": 1, **edl.get("sfx_duck", {})}
-    afc.append(f"[2:a]aresample=48000,volume={edl.get('sfx_db', -12)}dB[sxr]")
+    # SFX are not ducked by default (ratio 1): a duck keyed by the voice took about 12 dB off every sound exactly while he spoke
+    # loudest, and nobody heard them (2026-12-14, sfx_audible.py). They sit SFX_DB under full level; a film may set sfx_duck
+    # (edl_guard checks it like music_duck)
+    sduck = {"threshold": 0.05, "ratio": 1, "mix": 1, **edl.get("sfx_duck", {})}
+    afc.append(f"[2:a]aresample=48000,volume={edl.get('sfx_db', SFX_DB)}dB[sxr]")
     afc.append(f"[sxr][vss]sidechaincompress=threshold={sduck['threshold']:g}:ratio={sduck['ratio']:g}:attack=5:release=300:makeup=1:mix={sduck['mix']:g}[sx]")
     afc.append("[vm][mud][sx]amix=inputs=3:normalize=0:duration=first,alimiter=limit=0.89:latency=1[a]")  # latency=1: no 5 ms look-ahead delay
 else:

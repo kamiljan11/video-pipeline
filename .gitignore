@@ -16,6 +16,7 @@ gfx/test_out/
 panel/
 # project data and secrets never go public (ADR-0007): recordings, transcripts, plans, EDLs, captions, env files
 .env
+vp.env
 .env.*
 *.mkv
 *.m4a

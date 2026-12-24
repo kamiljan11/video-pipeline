@@ -115,7 +115,7 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 
 ## Objaśnienie jak u arjay (style/REF-shorts-arjay.md, ADR-0028)
 - **look paper** — jasna strona sceny (`"look": "paper"`): ciepła biel, białe karty, czarny tusz, jeden limonkowy zakreślacz (ton `lime`).
-- **cam grow** — kamera sceny kadruje tylko elementy już na ekranie; pierwszy wypełnia pole, kadr poszerza się z każdym wejściem (`grow_zmax`).
+- **cam grow** — kamera sceny kadruje tylko elementy już na ekranie; pierwszy wypełnia pole, kadr poszerza się z każdym wejściem (`grow_alone`: element sam na karcie wypełnia wolne pole, aż wejdzie następny; `grow_zmax`).
 - **set / set_cell / state** — zmiana w tym samym elemencie na słowo: nowa wartość pigułki, liczby, komórki tabeli; wiersz zapalony (bad/ok/hl/off).
 - **tag** — etykieta (osoba, rzecz) z linią prowadzącą do pudełka albo wiersza (`"tabela.1"`).
 - **kotwica wiersza** — `"<id>.<n>"`: n-ty wiersz okna, terminala, czatu, tabeli albo linia kodu, mierzone w Chrome (`gfx/anchor_lib.mjs`).
@@ -193,7 +193,7 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **web card opening** (gfx/render.mjs `web()`): a 9:16 web card is drawn on frame 0, no fade of the page background and no pop of the window; `WEB_CODE` puts web() and template.html in the web card's cache key (K106).
 
 ## Twarde bramki longa (ADR-0040 zmiana 2026-12-06)
-- **behind_spread** — napisy za głową rozłożone w całym longu: 1 na 180 s filmu, żadna przerwa > 300 s (`film_check long.behind_spread`).
+- **behind_spread** — WYCOFANE 2026-12-14 (Kamil: „wywalmy calkowicie te logike z tymi napisami za glowa”): zamiast niej `long.no_behind` (zero napisów za głową) i `long.maxim_quotes` (cytaty na dole, `style/QUOTES-long.md`).
 - **zoom pulse** — kamera cofa zoom i zaraz znów wjeżdża (spadek, potem wzrost w ciągu 1,5 s); zakazane (`long.zoom_pulse`); kolejne pchnięcia na słowa dodaje `framing.push_on`, zawsze w górę, do `ZOOM_CAP`.
 - **tail live** — koniec filmu gra nagranie do końca zamiast zamrożonej ostatniej klatki (`tail` w EDL <= 0,6 s).
 - **paper look** — karta tekstowa longa (kw, count, lower, cta, end, chap) na jasnej kartce jak rysowane sceny, `"look": "paper"`; ciemne panele starego szablonu nie przechodzą (`long.card_look`). Karta końcowa leży na jego ostatnich słowach (`"over_face": true`), nie po filmie.
@@ -210,6 +210,12 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **klucz treści** — `ingest_check.content_key`: rozmiar + 3 próbki po 8 MB; kopia pliku = ten sam klucz, naprawione nagranie = nowy
 - **preflight dipów** — `words_check.py mix`: każde wypowiedziane słowo ≥ 10 dB nad muzyką+sfx, z grafu audio przed obrazem
 
+- **karta stylu muzyki (style card)** — wpis w `music/style_cards.json` (gatunek, epoka, instrumenty, faktura, produkcja, nastrój, pasmo BPM, tonacje); `music_engine.card` zamiast ręcznego opisu, `music/brief.py` robi z niej zapytanie do ACE (ADR-0052)
+- **tier silnika muzyki** — `music_engine.tier`: `turbo` (2B, 8 kroków) albo `xl-sft` (4B); `lm` = planer 5Hz; `device: gpu` = przez `gpu-job` (ADR-0052)
+- **osobny ekran końcowy shorta** — ciemny ekran po ostatnim słowie (1,5-3 s), nie na twarzy (jak opublikowane 02/03; K139, NOTES_LOG 185)
+- **CHIN_AIR** — odstęp brody od dolnej krawędzi kafelka twarzy w shorcie (≥ 60 px; K140)
+- **dźwięki z natury (sfx_nature)** — dźwięk efektu wynika z tego, co robi dany element (≥ 4 rodzaje, żaden > 50 %; K138)
+
 ## Ścieżki produkcji i Nowości AI (ADR-0050)
 
 | Termin | Znaczenie |
@@ -223,3 +229,9 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | post wideo (LinkedIn) | post z plikiem shorta (`"video"` w `linkedin.json`), link do shorta i longa w pierwszym komentarzu |
 | karta artykułu (LinkedIn) | post `article`: link do artykułu na blogu z miniaturą (`grafika.png`), tytułem i opisem; inaczej niż „artykuł” na blogu |
 | podobieństwo postów | udział wspólnych 5-wyrazowych fraz z innym postem kolejki, bez ostatniego akapitu (stopki); od 10 % `queue add` odmawia (`style/linkedin.json` › `similar`) |
+| prawdziwy ekran (`own_screen`) | nagranie jego własnego narzędzia (screen-demo) w oknie obok PiP zamiast rysunku; myśl wskazuje okno polem `"screen"` (ADR-0053) |
+| `data_research` | krok researchu liczb u źródła (`<work>/data_research.json`); myśl wskazuje wpis polem `"data"`, scena pisze liczbę ze źródłem |
+| element `yt` | strona filmu na YouTube narysowana w scenie (tytuł, kanał, komentarze); wymagana, gdy mowa o komentarzach pod filmem |
+| element `phone` | narysowany telefon pokazujący prawdziwe zrzuty jego aplikacji (`shots`, `show`), nie rysowane ekrany |
+| miękkie przełączenie (switch) | jedno przejście na zmianę ekranu: wszystkie warstwy wchodzą i wychodzą razem (`switches.py`) |
+| „together” | słowa „jednocześnie / w tym samym czasie”: dwa ruchy myśli startują w tym samym momencie (`scene_map.py`) |
