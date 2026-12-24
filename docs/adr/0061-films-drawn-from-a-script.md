@@ -9,11 +9,11 @@ that are not out yet and measurements of other creators' films, so it cannot be 
 
 **Options:**
 - Copy the scripts and clean them line by line. Closest to what made the films, but most of the length is the author's own
-  process (approvals, comparison with one reference film, his queue), and a stranger could run none of it.
+  process (his approvals, the comparison with one reference film), and a stranger could run none of it.
 - Describe the method in a document. Nothing leaks, nothing runs.
 - **Write the method again as a small program with one settings file per film, and take over the measured limits and the gates.**
 
-**Decision:** the third. `film3d/make_film.py` runs the steps; a film is a folder with four files. The parts that change most are
+**Decision:** the third. `film3d/make_film.py` runs the steps; a film is a folder with five files. The parts that change most are
 data: the voice is any program that writes a wav file, the sound table is JSON, colours and lengths stand in `film.json`.
 Everything hard to change sits in one place each: the map between written and real time in `clock.py`, the look of the 3D set in
 `blender/kit.py`, the limits next to the gate that uses them.

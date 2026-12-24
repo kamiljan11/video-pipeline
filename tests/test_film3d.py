@@ -48,7 +48,7 @@ class Clock(unittest.TestCase):
 
 
 def said(text, start=0.0, end=4.0, heard=True):
-    return [{**w, "heard": heard} for w in voice.spread(text, start, end)]
+    return [{**w, "heard": heard, "hum": False} for w in voice.spread(text, start, end)]
 
 
 class Voice(unittest.TestCase):
@@ -82,6 +82,12 @@ class Voice(unittest.TestCase):
             w["heard"] = False
         self.assertIn("only 15 of 20", voice.missing_words(words)[0])
 
+    def test_only_the_hummed_beats_are_left_out_of_listening(self):
+        words = [*({**w, "hum": True} for w in said("one two three", 0, 2, heard=False)), *said("four five six", 3, 5, heard=False)]
+        got = voice.hear(words, [(3.1, 3.4, "four"), (3.5, 3.9, "five"), (4.0, 4.4, "six")])
+        self.assertEqual(([w["heard"] for w in got], voice.missing_words(got)), ([False] * 3 + [True] * 3, []))
+        self.assertEqual(voice.missing_words(voice.hear(words, []))[1], "not heard: 'four five six'")
+
     def test_silence_is_not_a_take(self):
         with self.assertRaisesRegex(ValueError, "silent"):
             voice.trim(np.zeros(SR))
@@ -92,11 +98,11 @@ class Voice(unittest.TestCase):
 
 
 def moment(t, caption="", cards=(), y=0.55, lines=1, texts=()):
-    return {"t": t, "caption": caption, "captionY": y if caption else None, "captionLines": lines if caption else 0, "cards": list(cards), "texts": list(texts)}
+    return {"t": t, "caption": caption, "captionY": y if caption else None, "captionLines": lines if caption else 0, "captionCovered": "", "cards": list(cards), "texts": list(texts)}
 
 
 def box(name, x0=200, y0=300, x1=800, y1=400, font=60):
-    return {"id": name, "x0": x0, "y0": y0, "x1": x1, "y1": y1, "font": font, "solid": True}
+    return {"id": name, "x0": x0, "y0": y0, "x1": x1, "y1": y1, "font": font, "opacity": 1, "words": [[x0, y0, x1, y1]]}
 
 
 class Captions(unittest.TestCase):
@@ -128,6 +134,7 @@ class Captions(unittest.TestCase):
             "band": ([moment(0, "a", y=0.9)], ()),
             "lines": ([moment(0, "a long one", lines=2)], ()),
             "twice": ([moment(0, "the boat", cards=["The boat is late"])], ()),
+            "covered": ([{**moment(0, "a"), "captionCovered": "card"}], ()),
             "margin": ([moment(0, texts=[box("title", x0=20)])], ()),
             "small": ([moment(0, texts=[box("title", font=18)])], ()),
             "overlap": ([moment(0, texts=[box("title"), box("log", y0=390, y1=500)])], ()),
@@ -228,7 +235,7 @@ class Mix(unittest.TestCase):
             write(v, np.r_[np.zeros(SR), 0.5 * hum, np.zeros(6 * SR - len(hum))])
             write(m, mix.pad_music(3.0))
             got = mix.mix(v, np.zeros(7 * SR), m, out, 7.0)
-            self.assertAlmostEqual(got["lufs"], mix.LUFS, delta=1.0)
+            self.assertAlmostEqual(got["lufs"], mix.LUFS, delta=0.5)
             self.assertLessEqual(got["true_peak_db"], mix.PEAK_DB + 0.3)
             y = decode(out)
             self.assertAlmostEqual(len(y) / SR, 7.0, places=2)
@@ -307,6 +314,22 @@ class Picture(unittest.TestCase):
         self.assertIn("contrast", gates.text_clear(self.film, self.screen(200, 240), None, [[0, 0], [1, 1]])[0])
         self.assertIn("contrast", gates.text_clear(self.film, self.screen(240, 240), None, [[0, 0], [1, 1]])[0])
 
+    def test_a_dark_patch_beside_it_does_not_make_a_word_readable(self):
+        track = self.screen(240, 240)
+        img = np.full((960, 540), 240.0)
+        img[155:205, 115:200] = 20                 # something dark of the set behind the first word only
+        film_of([img] * 10, self.film)
+        for m in track["frames"]:
+            m["texts"][0]["words"] = [[230, 310, 400, 410], [430, 310, 810, 410]]
+        self.assertIn("contrast", gates.text_clear(self.film, track, None, [[0, 0], [1, 1]])[0])
+
+    def test_see_through_and_fading_headlines_are_judged_too(self):
+        for opacity in (lambda k: 0.8, lambda k: 0.5 + 0.05 * k):
+            track = self.screen(240, 240)
+            for k, m in enumerate(track["frames"]):
+                m["texts"][0]["opacity"] = opacity(k)
+            self.assertIn("contrast", " ".join(gates.text_clear(self.film, track, None, [[0, 0], [1, 1]])))
+
     def test_no_headline_over_a_sign_of_the_set(self):
         track = self.screen(20, 240)
         clear, under = [["harbour", 100, 900, 500, 1000]], [["harbour", 700, 350, 900, 450]]
@@ -339,7 +362,7 @@ class WholeFilm(unittest.TestCase):
         shutil.copytree(ROOT / "fonts", self.work / "fonts")
         (self.work / "node_modules").symlink_to(ROOT / "node_modules")
         self.folder, self.out = self.work / "film3d" / "example", self.work / "out"
-        self.change("film.json", lambda f: f.update(voices={"narrator": {"engine": "murmur"}}, fps=8, size="270x480"))
+        self.change("film.json", lambda f: f.update(voices={"narrator": {"engine": "murmur"}}, fps=8))
 
     def change(self, name, edit):
         p = self.folder / name
@@ -365,10 +388,23 @@ class WholeFilm(unittest.TestCase):
         code, log = self.make("--plate", str(self.plate()))
         self.assertEqual(code, 0, log)
         receipt = json.loads((self.out / "film.receipt.json").read_text())
+        self.assertAlmostEqual(make_film.length_of(self.out / "film.mp4"), 18, delta=0.1)
         self.assertEqual(receipt["sha256"], make_film.sha(self.out / "film.mp4"))
         self.assertEqual(receipt["gates_passed"], ["fit", "speed", "captions", "sounds", "playable", "first_frame", "jumps", "standing", "colours", "text_clear"])
-        self.assertFalse(receipt["voice_listened_to"])      # a hum: said openly
-        self.assertAlmostEqual(make_film.length_of(self.out / "film.mp4"), 18, delta=0.1)
+        self.assertEqual([x.split(":")[0] for x in receipt["not_checked"]], ["voice", "signs"])      # a hum, and a plate without signs.json
+        self.assertIn("NOT CHECKED: signs", log)
+        self.assertNotIn("set.py", receipt["made_from"])
+        self.assertEqual(self.make("--until", "check")[0], 0)
+        self.assertTrue((self.out / "film.mp4").is_file())      # a quick check leaves the finished film alone
+
+        # with signs.json beside the pictures the headline is compared with the signs
+        (self.work / "plate" / "signs.json").write_text(json.dumps({"fps": 8, "frames": [[["harbour_sign", 100, 200, 600, 400]]] * 136}))
+        code, log = self.make("--plate", str(self.work / "plate"))
+        self.assertEqual(code, make_film.EXIT["text_clear"], log)
+        small, _ = self.make("--plate", str(self.work / "plate"), "--size", "270x480")
+        self.assertEqual(small, make_film.EXIT["text_clear"])      # a small preview still compares the signs
+        self.assertIn("lies over the sign 'harbour_sign'", (self.out / "refused.json").read_text())
+        (self.work / "plate" / "signs.json").write_text(json.dumps({"fps": 8, "frames": [[]] * 136}))
 
         # a later run that is refused leaves no finished film of the earlier one behind
         self.change("film.json", lambda f: f.update(colours=[0, 60]))
@@ -397,14 +433,25 @@ class WholeFilm(unittest.TestCase):
                 self.assertIn(f"REFUSED by {gate}", log)
                 (self.folder / name).write_text(before)
         page = self.folder / "scene.html"
-        page.write_text(page.read_text().replace("top: 1060px", "top: 1660px"))
+        good = page.read_text()
+        page.write_text(good.replace("top: 1060px", "top: 1660px"))
         self.assertEqual(self.make("--until", "check")[0], make_film.EXIT["captions"])
+        page.write_text(good.replace('<script src="../film.js">', '<div id="veil" style="position:absolute;inset:0;background:#123;pointer-events:none"></div>\n<script src="../film.js">'))
+        code, log = self.make("--until", "check")
+        self.assertEqual(code, make_film.EXIT["captions"])
+        self.assertIn("lies under #veil", log)
 
     def test_a_typo_in_the_settings_is_named(self):
         self.change("film.json", lambda f: f.update(colour=[1, 2]))
         code, log = self.make("--until", "check")
         self.assertEqual(code, 1)
         self.assertIn("unknown ['colour']", log)
+
+    def test_wrong_options_are_no_verdict_on_the_film(self):
+        self.assertEqual(self.make("--until", "tomorrow")[0], 1)
+        code, log = self.make("--size", "500x500", "--until", "check")
+        self.assertEqual(code, 1)
+        self.assertIn("must have the shape of 1080x1920", log)
 
     def test_a_scene_that_throws_is_no_film(self):
         page = self.folder / "scene.html"

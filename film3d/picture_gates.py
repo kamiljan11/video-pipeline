@@ -23,6 +23,7 @@ JUMP, NEAR_CUT_S = 25.0, 0.25             # grey levels between two frames; dist
 OTHER_SHOT = 12.0                         # mean difference of frames 0 and 5: a cut is about 36, motion about 1
 STILL_PIXEL, STILL_SHARE = 6, 0.0005      # a frame is still when under 0.05 % of its pixels change by over 6 levels
 CONTRAST_MIN = 3.0                        # WCAG 2, large text
+LETTERS_FROM_W = 540                      # a narrower film blurs small letters into their ground
 TIMEOUT_S = 1800
 
 
@@ -124,26 +125,46 @@ def contrast(px: np.ndarray) -> float:
     return float((b + 0.05) / (a + 0.05))
 
 
-def text_clear(film: Path, track: dict, signs: dict | None, warp: list) -> list[str]:
-    """headlines and cards never over a sign of the 3D set, and always readable against what lies behind them"""
+def standing_words(track: dict) -> list[tuple[float, str, list]]:
+    """(second, id, boxes of its words) whenever a text stands at its brightness instead of fading, and once at its clearest: a headline that never
+    stops fading, or one that is see-through on purpose, is judged as well. A word that has just been typed is left for the next
+    moment: the page is read every 0.1 s, the film has its own frames"""
+    seen: dict[str, list[tuple[dict, dict]]] = {}
+    for moment in track["frames"]:
+        for x in moment["texts"]:
+            if x["id"] != "caption":                 # the caption brings its own dark box
+                seen.setdefault(x["id"], []).append((moment, x))
+    out = []
+    for shows in seen.values():
+        clearest = max(shows, key=lambda s: s[1]["opacity"])
+        for before, now in pairwise([shows[0], *shows]):
+            steady = now is not before and now[0]["t"] - before[0]["t"] < 0.15 and abs(now[1]["opacity"] - before[1]["opacity"]) < 0.02
+            if steady or now is clearest:
+                there = [w for w in now[1]["words"] if w in before[1]["words"]]
+                out.append((now[0]["t"], now[1]["id"], there))
+    return out
+
+
+def text_clear(film: Path, track: dict, signs: dict | None, warp: list, letters: bool = True) -> list[str]:
+    """headlines and cards never over a sign of the 3D set, and every word readable against what lies behind it.
+    letters=False: the film is too small to judge its letters (under LETTERS_FROM_W wide), only the signs are compared"""
     scale, step = 2, track["step"]
     f = frames(film, 1 / step, 1080 // scale, 1920 // scale)
     found: dict[tuple[str, str], str] = {}
     for moment in track["frames"]:
         t = moment["t"]
-        k = round(t / step)
         for x in moment["texts"]:
-            if x["id"] == "caption":
-                continue                           # it brings its own dark box
-            if signs:
-                plate = clock.plate_frames(1 / signs["fps"], signs["fps"], len(signs["frames"]), [[0, clock.to_written(t, warp)], [1e9, 1e9]])[0]
-                for name, x0, y0, x1, y1 in signs["frames"][plate - 1]:
+            if signs and x["id"] != "caption":
+                plate = min(round(clock.to_written(t, warp) * signs["fps"]), len(signs["frames"]) - 1)
+                for name, x0, y0, x1, y1 in signs["frames"][plate]:
                     if min(x["x1"], x1) > max(x["x0"], x0) and min(x["y1"], y1) > max(x["y0"], y0):
                         found.setdefault((x["id"], name), f"{t:.1f} s: #{x['id']} lies over the sign {name!r} of the 3D set")
-            if k < len(f) and x["solid"]:          # letters that are still fading in are not judged
-                c = contrast(f[k][max(0, x["y0"] // scale):x["y1"] // scale, max(0, x["x0"] // scale):x["x1"] // scale])
-                if c < CONTRAST_MIN:
-                    found.setdefault((x["id"], "contrast"), f"{t:.1f} s: #{x['id']} has a contrast of {c:.1f} (at least {CONTRAST_MIN})")
+    for t, name, words in standing_words(track) if letters else []:
+        k = min(round(t / step), len(f) - 1)
+        for x0, y0, x1, y1 in words:
+            box = f[k][max(0, y0 // scale):y1 // scale, max(0, x0 // scale):x1 // scale]
+            if box.size and (c := contrast(box)) < CONTRAST_MIN:
+                found.setdefault((name, "contrast"), f"{t:.1f} s: a word of #{name} has a contrast of {c:.1f} (at least {CONTRAST_MIN})")
     return list(found.values())
 
 

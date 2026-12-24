@@ -6,7 +6,8 @@
     ... --until check         everything that costs seconds (voice, captions, sounds), stops before the first render
     ... --plate <folder>      use these plate frames (f_0001.png, ...) instead of rendering them
 
-A film that fails a gate is kept as film.FAILED.mp4 with the reason; film.mp4 and its receipt exist only after every gate.
+A gate that refuses the film writes the reason to refused.json; a picture made by then is kept as film.FAILED.mp4. film.mp4 and its
+receipt exist only after every gate.
 What each exit code means: film3d/README.md.
 """
 from __future__ import annotations
@@ -17,9 +18,11 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import typing
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -62,11 +65,26 @@ def load(folder: Path) -> tuple[dict, dict]:
     return film, script
 
 
+def check_size(size: str) -> str:
+    """upright 9:16 with even sides (the video format needs them), asked before anything is rendered"""
+    m = re.fullmatch(r"(\d+)x(\d+)", size)
+    w, h = (int(m[1]), int(m[2])) if m else (0, 0)
+    if not h or w % 2 or h % 2 or abs(w / h - 9 / 16) > 0.002:
+        raise ValueError(f"the size {size!r} must have the shape of 1080x1920 and even sides, for example 540x960 or 270x480")
+    return size
+
+
 def require(gate: str, problems: list[str], passed: list[str]) -> None:
     if problems:
         raise Refused(gate, problems)
     passed.append(gate)
     print(f"  passed: {gate}")
+
+
+def skip(what: str, unchecked: list[str]) -> None:
+    """a check that could not be made is said aloud and stands in the receipt; it never reads as passed"""
+    unchecked.append(what)
+    print(f"  NOT CHECKED: {what}")
 
 
 def run(cmd: list[str], log: Path) -> None:
@@ -84,19 +102,19 @@ def sha(*paths: Path) -> str:
     return h.hexdigest()
 
 
-def say_and_listen(film: dict, script: dict, folder: Path, out: Path, passed: list[str]) -> dict:
+def say_and_listen(film: dict, script: dict, folder: Path, out: Path, passed: list[str], unchecked: list[str]) -> dict:
     try:
         made = voice.make(film, script, folder, out / "voice.wav")
     except voice.NoFit as e:
         raise Refused("fit", [str(e)]) from e
     passed.append("fit")
-    murmurs = any(v["engine"] == "murmur" for v in film["voices"].values())
-    if film["listen"] and not murmurs:
-        heard = voice.listen(out / "voice.wav", film["listen"]["model"], film["language"])
-        made["words"] = voice.align(made["words"], heard)
+    if any(w["hum"] for w in made["words"]):
+        skip("voice: a hum stands in for words", unchecked)
+    if not film["listen"]:
+        skip('voice: nobody listened to it ("listen": null)', unchecked)
+    elif not all(w["hum"] for w in made["words"]):
+        made["words"] = voice.hear(made["words"], voice.listen(out / "voice.wav", film["listen"]["model"], film["language"]))
         require("voice", voice.missing_words(made["words"]), passed)
-    else:
-        print("  NOT CHECKED: nobody listened to the voice (a murmur, or \"listen\": null). The receipt says so")
     slow = clock.speeds(made["warp"])
     require("speed", [f"the picture would play at {s:.2f} of its speed (allowed {clock.SPEED_MIN} to {clock.SPEED_MAX}): "
                       "move the beats in script.json closer to the voice" for s in (min(slow), max(slow))
@@ -136,7 +154,8 @@ def render_plate(film: dict, script: dict, folder: Path, out: Path) -> tuple[Pat
     if not shutil.which(blender):
         raise ValueError(f"Blender not found ({blender}): install it or set BLENDER to its path")
     set_file, script_file = folder / plan["set"], folder / film["script"]
-    made_from = (set_file, HERE / "blender" / "kit.py", HERE / "blender" / "plate.py")
+    # every Python file beside the set (it may import them) and the files it names itself, for example pictures
+    made_from = (*sorted(folder.glob("*.py")), set_file, *(folder / f for f in plan.get("uses", [])), HERE / "blender" / "kit.py", HERE / "blender" / "plate.py")
     settings = [film["size"], str(film["fps"]), plan.get("engine", "cycles"), str(plan.get("samples", 16)), str(script["end"])]
     stamp = f"{sha(*made_from)} {' '.join(settings)}"
     marker = plate / "STAMP"
@@ -198,7 +217,7 @@ def length_of(film: Path) -> float:
                                 capture_output=True, text=True, check=True, timeout=60).stdout)
 
 
-def check_picture(film: dict, folder: Path, part: Path, track: dict, signs: dict | None, warp: list, passed: list[str]) -> None:
+def check_picture(film: dict, folder: Path, part: Path, track: dict, signs: dict | None, warp: list, passed: list[str], unchecked: list[str]) -> None:
     got = length_of(part)
     if abs(got - film["length_s"]) > 0.1:
         raise ValueError(f"the film is {got:.2f} s long, {film['length_s']} s were asked for")
@@ -209,20 +228,39 @@ def check_picture(film: dict, folder: Path, part: Path, track: dict, signs: dict
     require("standing", gates.standing(part, reference, film["max_still_s"]), passed)
     if film["colours"]:
         require("colours", gates.colours(part, film["colours"]), passed)
-    require("text_clear", gates.text_clear(part, track, signs, warp), passed)
+    letters = int(film["size"].split("x")[0]) >= gates.LETTERS_FROM_W
+    if not letters:
+        skip(f"contrast: letters cannot be judged in a film under {gates.LETTERS_FROM_W} pixels wide", unchecked)
+    if letters or signs:
+        require("text_clear", gates.text_clear(part, track, signs, warp, letters), passed)
+
+
+def given_plate(film: dict, plate: Path, unchecked: list[str]) -> dict | None:
+    """pictures somebody else rendered: their signs are known only when signs.json lies beside them"""
+    if not film["signs"]:
+        return None
+    if (plate / "signs.json").is_file():
+        return json.loads((plate / "signs.json").read_text(encoding="utf-8"))
+    skip("signs: the given plate has no signs.json, so no headline was compared with the signs of the set", unchecked)
+    return None
 
 
 def make(folder: Path, out: Path, size: str | None, until: str, plate: Path | None) -> int:
     film, script = load(folder)
-    film["size"] = size or film["size"]
+    film["size"] = check_size(size or film["size"])
     out.mkdir(parents=True, exist_ok=True)
     final, failed, part = out / "film.mp4", out / "film.FAILED.mp4", out / "film.UNCHECKED.mp4"
-    for old in (final, failed, part, out / "film.receipt.json"):
-        old.unlink(missing_ok=True)                # a film of an earlier run must not pass for this one
+    refused, receipt_file = out / "refused.json", out / "film.receipt.json"
+    refused.unlink(missing_ok=True)
+    if until != "check":                           # a film of an earlier run must not pass for this one; a quick check leaves it
+        for old in (final, failed, part, receipt_file):
+            old.unlink(missing_ok=True)
     passed: list[str] = []
+    unchecked: list[str] = []
+    own_plate = bool(film["plate"]) and plate is None
     try:
         print("voice")
-        spoken = say_and_listen(film, script, folder, out, passed)
+        spoken = say_and_listen(film, script, folder, out, passed, unchecked)
         print("what the screen shows")
         scene, times = str(folder / film["scene"]), str(out / "voice.json")
         run(["node", str(HERE / "browser.mjs"), "read", scene, times, str(out / "track.json")], out / "browser.log")
@@ -238,6 +276,8 @@ def make(folder: Path, out: Path, size: str | None, until: str, plate: Path | No
             print("3D plate")
             if plate is None:
                 plate, signs = render_plate(film, script, folder, out)
+            else:
+                signs = given_plate(film, plate, unchecked)
         else:
             plate = None
         print("drawn layer")
@@ -245,25 +285,31 @@ def make(folder: Path, out: Path, size: str | None, until: str, plate: Path | No
         run(["node", str(HERE / "browser.mjs"), "render", scene, times, str(layer), "--fps", str(film["fps"]), "--size", film["size"]], out / "browser.log")
         compose(film, script, out, plate, layer, spoken["warp"], part)
         print("finished picture")
-        check_picture(film, folder, part, track, signs, spoken["warp"], passed)
+        check_picture(film, folder, part, track, signs, spoken["warp"], passed, unchecked)
     except Refused as e:
-        if part.exists():
+        if part.exists() and until != "check":
             part.replace(failed)
+        refused.write_text(json.dumps({"gate": e.gate, "problems": e.problems, "passed_before": passed}, ensure_ascii=False, indent=1), encoding="utf-8")
         for problem in e.problems:
             print(f"REFUSED by {e.gate}: {problem}", file=sys.stderr)
         return EXIT[e.gate]
     part.replace(final)
     receipt = {"film": final.name, "title": film["title"], "sha256": sha(final), "made": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
-               "size": film["size"], "length_s": film["length_s"], "gates_passed": passed,
-               "voice_listened_to": "voice" in passed, "signs_checked": bool(signs), "sound": sound,
-               "made_from": {p: sha(folder / p) for p in ("film.json", film["script"], film["scene"], film["sounds"], *([film["plate"]["set"]] if film["plate"] else []))}}
-    (out / "film.receipt.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=1), encoding="utf-8")
+               "size": film["size"], "length_s": film["length_s"], "gates_passed": passed, "not_checked": unchecked, "sound": sound,
+               "plate": "rendered from the set" if own_plate else "given as pictures" if plate else None,
+               "made_from": {p: sha(folder / p) for p in ("film.json", film["script"], film["scene"], film["sounds"], *([film["plate"]["set"]] if own_plate else []))}}
+    receipt_file.write_text(json.dumps(receipt, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"done: {final}")
     return 0
 
 
+class Options(argparse.ArgumentParser):
+    def error(self, message: str) -> typing.NoReturn:
+        self.exit(1, f"{self.format_usage()}NOT MADE: {message}\n")      # argparse's own code is 2, which means "too long" here
+
+
 def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = Options(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("folder", type=Path, help="the folder with film.json")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--size", help="for example 270x480")

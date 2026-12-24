@@ -1,6 +1,6 @@
 """Voice, effects and music into one track: the music steps back under the voice, the whole is set to one loudness.
 
-The loudness is measured first and corrected with one gain. A single dynamic loudness pass makes clips this short about 2 LU
+The loudness is measured and corrected with one gain for the whole film. A single dynamic loudness pass makes clips this short about 2 LU
 too quiet, and it pumps the music between the sentences.
 """
 from __future__ import annotations
@@ -50,9 +50,14 @@ def mix(voice: Path, effects: np.ndarray, music: Path | None, out: Path, seconds
     if not np.isfinite(loudness):
         raise ValueError("the mix is silent")
     limit = 10 ** ((PEAK_DB - 0.5) / 20)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af",
-                    f"volume={LUFS - loudness:.2f}dB,alimiter=limit={limit:.4f}:attack=1:release=50:level=false:latency=1,aresample={SR},{end}",
-                    "-c:a", "pcm_s16le", str(out)], check=True, timeout=TIMEOUT_S)
+    gain, m = LUFS - loudness, {}
+    for _ in range(3):                             # holding back the peaks costs some loudness: measure again and give it back
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af",
+                        f"volume={gain:.2f}dB,alimiter=limit={limit:.4f}:attack=1:release=50:level=false:latency=1,aresample={SR},{end}",
+                        "-c:a", "pcm_s16le", str(out)], check=True, timeout=TIMEOUT_S)
+        m = measure(out)
+        if abs(LUFS - float(m["input_i"])) < 0.3:
+            break
+        gain += LUFS - float(m["input_i"])
     raw.unlink()
-    m = measure(out)
     return {"lufs": float(m["input_i"]), "true_peak_db": float(m["input_tp"])}

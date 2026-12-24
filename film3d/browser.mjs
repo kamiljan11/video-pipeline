@@ -41,7 +41,7 @@ function readFrame(t) {
   seek(t);
   const letters = el => {   // boxes of the visible letters, their smallest size, the text itself
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), range = document.createRange();
-    const rects = [], parts = [];
+    const rects = [], parts = [], each = [];
     let font = Infinity;
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       if (!n.textContent.trim() || !shown(n.parentElement)) continue;
@@ -49,6 +49,12 @@ function readFrame(t) {
       rects.push(...[...range.getClientRects()].filter(r => r.width > 0));
       font = Math.min(font, parseFloat(getComputedStyle(n.parentElement).fontSize));
       parts.push(n.textContent);
+      for (const m of n.textContent.matchAll(/\S+/g)) {   // the box of every word: contrast is measured where the letters are
+        range.setStart(n, m.index);
+        range.setEnd(n, m.index + m[0].length);
+        const b = range.getBoundingClientRect();
+        if (b.width) each.push([b.left, b.top, b.right, b.bottom].map(Math.round));
+      }
     }
     if (!rects.length) return null;
     const r = (f, k) => Math.round(f(...rects.map(x => x[k])));
@@ -56,13 +62,24 @@ function readFrame(t) {
     for (const x of rects.sort((a, b) => a.top - b.top)) if (x.top + x.height / 2 > bottom) { lines++; bottom = x.bottom; }
     let opacity = 1;
     for (let e = el; e && e.nodeType === 1; e = e.parentElement) opacity *= +getComputedStyle(e).opacity;
-    return { id: el.id, solid: opacity > 0.95, x0: r(Math.min, 'left'), y0: r(Math.min, 'top'), x1: r(Math.max, 'right'), y1: r(Math.max, 'bottom'), font, lines,
+    return { id: el.id, opacity: +opacity.toFixed(3), words: each, x0: r(Math.min, 'left'), y0: r(Math.min, 'top'), x1: r(Math.max, 'right'), y1: r(Math.max, 'bottom'), font, lines,
       text: parts.join(' ').replace(/\s+/g, ' ').trim() };
+  };
+  // what lies over the middle of an element and is painted: a card, a picture. '' = nothing
+  const covering = el => {
+    const r = el.getBoundingClientRect();
+    for (const e of document.elementsFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)) {
+      if (el.contains(e)) return '';
+      const s = getComputedStyle(e), [, a = '1'] = s.backgroundColor.match(/rgba\(.*,\s*([\d.]+)\)/) ?? [];
+      const painted = s.backgroundImage !== 'none' || +a > 0.3 || /^(img|canvas|video|svg|path|rect|circle)$/i.test(e.tagName);
+      if (painted && shown(e)) return e.id || e.tagName.toLowerCase();
+    }
+    return '';
   };
   const visible = ids => ids.map(id => document.getElementById(id)).filter(shown).map(letters).filter(Boolean);
   const c = document.getElementById('caption'), cap = shown(c) ? letters(c) : null;
   const seen = visible(cards), other = visible(texts);
-  return { t, caption: cap ? cap.text : '', captionLines: cap ? cap.lines : 0,
+  return { t, caption: cap ? cap.text : '', captionCovered: cap ? covering(c) : '', captionLines: cap ? cap.lines : 0,
     captionY: cap ? +((cap.y0 + cap.y1) / 2 / innerHeight).toFixed(4) : null,
     cards: seen.map(x => x.text), texts: [...(cap ? [cap] : []), ...seen, ...other].map(({ text, lines, ...box }) => box) };
 }
@@ -70,6 +87,7 @@ function readFrame(t) {
 async function read(scene, voiceFile, out) {
   const { browser, page, errors } = await open(scene, voiceFile);
   try {
+    await page.addStyleTag({ content: '* { pointer-events: auto !important; }' });   // else a layer can hide from elementsFromPoint
     const { length, events, cuts } = await page.evaluate(() => ({ length: window.FILM.length, events: window.FILM.events, cuts: window.FILM.cuts }));
     const frames = [];
     for (let i = 0; i / 10 < length; i++) frames.push(await page.evaluate(readFrame, i / 10));

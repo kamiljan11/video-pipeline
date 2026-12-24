@@ -1,7 +1,7 @@
 """Captions: short pieces of the script at the times the words were heard, and the gate that reads them off the page.
 
 The page itself is the source of what the viewer can read (`browser.mjs read` writes it every 0.1 s), so the gate also
-catches a caption hidden behind a card, wrapped onto two lines or pushed to the edge.
+catches a caption that lies under something else, wrapped onto two lines or pushed to the edge.
 """
 from __future__ import annotations
 
@@ -83,6 +83,8 @@ def problems(frames: list[dict], words: list[dict]) -> list[str]:
                 say("level", t, f"captions stand at two heights ({centres[0]:.3f} and {f['captionY']:.3f} of the frame)")
             if not BAND[0] <= f["captionY"] <= BAND[1]:
                 say("band", t, f"the caption's centre is at {f['captionY']:.2f} of the height, allowed {BAND[0]} to {BAND[1]}")
+            if f["captionCovered"]:
+                say("covered", t, f"the caption {f['caption']!r} lies under #{f['captionCovered']}")
             if f["captionLines"] > 1:
                 say("lines", t, f"the caption {f['caption']!r} stands on {f['captionLines']} lines")
         shown = {norm(x) for x in f["caption"].split()} - {""}

@@ -2,7 +2,7 @@
 
 You write a few sentences and describe a scene. The program speaks the text, puts captions at the words, renders the scene in
 Blender, adds a sound to everything that happens in the picture, and then checks the result. A film with a fault is not called
-finished: it is saved under another name, with the reason.
+finished: you get the reason instead, and the faulty picture under another name if there already is one.
 
 ![Four moments of the example: a lighthouse at night, its log on screen, a boat that comes home](example/lighthouse.jpg)
 
@@ -20,7 +20,8 @@ sudo apt install blender espeak-ng
 .venv/bin/python film3d/make_film.py film3d/example --out /tmp/lighthouse                 # the whole film: @@TIME@@
 ```
 
-The first run downloads the speech recognition model (about 0.5 GB). For a quick look add `--size 270x480`. The result is
+The first run downloads the speech recognition model (about 0.5 GB). For a quick look add `--size 270x480` (too small to judge the
+contrast of letters, the receipt says so). The result is
 `film.mp4`, and `film.receipt.json` next to it says which checks it passed.
 
 Without a voice program, write `{"narrator": {"engine": "murmur"}}` under `voices` in `film.json`: a hum takes the place of the
@@ -43,7 +44,8 @@ flowchart LR
   times --> film
   film --> gate3{picture<br/>gates}
   gate3 -->|all passed| done[film.mp4<br/>+ receipt]
-  gate3 -->|a fault| failed[film.FAILED.mp4<br/>+ the reason]
+  gate3 -->|a fault| failed[film.FAILED.mp4]
+  gate1 & gate2 & gate3 -->|a fault| why[refused.json<br/>the reason]
 ```
 
 **Two clocks.** You draw the picture on written times: the boat appears at 13.6 s. The voice has times of its own. The program
@@ -66,42 +68,109 @@ whoosh with its loudest one. Small sounds keep quiet while a word is spoken.
 | 2 | fit | the text is longer than the film. The voice is never sped up |
 | 3 | voice | speech recognition does not hear the script in the voice (under 85 % of the words, or three in a row missing) |
 | 4 | speed | the picture would have to play slower than 0.45 or faster than 1.55 of its speed |
-| 7 | captions | a spoken word can be read nowhere, a caption jumps in height, wraps, repeats a card, or a text is too small, too close to the side or on top of another |
+| 7 | captions | a spoken word can be read nowhere, a caption jumps in height, wraps, repeats a card, lies under something, or a text is too small, too close to the side or on top of another |
 | 13 | sounds | a sound is over 40 ms off its event, cannot be heard, is louder than the voice, or an important event is silent |
 | 14 | playable | the file would start late in a player |
 | 11 | first_frame | the film opens on a frame of another scene |
 | 5 | jumps | the light jumps where no cut is planned |
 | 10 | standing | the picture stands still for over a second (`max_still_s`), or where a reference film moves (`reference`) |
 | 6 | colours | the picture leaves the film's colours (`colours`) by more than one accent |
-| 12 | text_clear | a headline lies over a sign of the 3D set or has too little contrast |
+| 12 | text_clear | a headline lies over a sign of the 3D set or a word of it has too little contrast |
 
-Exit code 1 means that something is missing or broken. That is no verdict on the film, and never a pass.
+The reason is printed and kept in `refused.json`. Exit code 1 means that something is missing or broken: no verdict on the film, and
+never a pass. What was not checked, for example a hum instead of a voice, stands in the receipt under `not_checked`.
+
+`--plate <folder>` takes finished pictures `f_0001.png`, `f_0002.png` and so on instead of rendering the set. Put the `signs.json` of
+that render into the folder too, or nobody checks the headlines against the signs.
 
 ## Your own film
 
-Copy `example/`, then change four files:
+```bash
+cp -r film3d/example film3d/my-film        # inside film3d/: the page loads ../film.js and ../../fonts
+.venv/bin/python film3d/make_film.py film3d/my-film --out /tmp/my-film --until check
+```
 
-| file | what is in it |
+Change the five files, run the quick check until it passes, then leave `--until check` out.
+
+**`script.json`**: `end` is the length of the picture in seconds. Every sentence is a beat: `at` = the second at which its part of
+the picture starts, `text`, and `voice` if it is not the narrator. Write numbers as words, the way they are heard.
+
+**`film.json`**: unknown keys are refused, so a typo cannot pass unnoticed.
+
+| key | meaning |
 |---|---|
-| `script.json` | the sentences (`beats`), the written time of each, the end |
-| `scene.html` | what is drawn over the plate, as a function `draw(t)`, with its events and planned `cuts` |
-| `set.py` | the 3D set: `build(kit, fps, end)` with the blocks of `blender/kit.py` |
-| `film.json` | length, size, voices, colours, music, names of the signs in the set |
+| `title`, `script`, `scene`, `sounds` | the title and the names of the other files |
+| `length_s` | length of the finished film. Give the voice about a second more than it needs |
+| `voices` | one program per speaker, see below; `narrator` speaks beats without a `voice` |
+| `language`, `listen` | language of the speech and the recognition model, `{"model": "small"}`; `"listen": null` = nobody checks the voice |
+| `size`, `fps` | default `1080x1920` at 30 |
+| `plate` | `{"set": "set.py", "engine": "cycles", "samples": 16}`; `"engine": "eevee"` renders on the graphics card, faster. Leave it out for a film without 3D. Pictures the set loads: `"uses": ["map.png"]`, so that a new one is rendered again |
+| `signs` | names of the lettering in the 3D set that no headline may cover |
+| `sfx_source` | `"library"` (default) = recorded sounds, [how to get them](../docs/sfx-library.md); a missing file stops the film. `"synth"` = computed ones |
+| `music` | a file you may use, `"synth"` for a plain chord, or leave it out |
+| `colours` | the film's own colours as a range of hue in degrees: `[165, 240]` is teal to blue, `[0, 60]` red to yellow. Leave it out to skip the check |
+| `reference`, `max_still_s` | a film whose motion you like: yours may stand still only where that one does. Without it: no longer than `max_still_s` (1.0) |
 
-- **Your voice.** `"engine": "command"` runs any program that writes a wav file: put `{text}` and `{out}` where it expects them.
-  `"engine": "files"` takes your own recordings, `00.wav`, `01.wav` and so on, one per sentence. Two speakers: give a beat a
-  `"voice"` and add it under `voices`. Use a cloned voice only of a person who agreed to it.
-- **Without 3D.** Leave `plate` out and let the page paint the whole picture: drawn screens, photos, pictures from an image model.
-  Everything else stays the same.
-- **Better sounds.** `"sfx_source": "library"` plays recorded effects ([how to get the library](../docs/sfx-library.md)). If a file is
-  missing the film stops; computed effects are used only when you ask for them with `"synth"`.
-- **Music.** The path of a file you may use, `"synth"` for a plain chord, or leave it out.
-- **Faster.** `"engine": "eevee"` in `plate` renders on the graphics card. `cycles` works on every computer.
+Voices:
+
+```json
+"voices": {
+  "narrator": {"engine": "command", "command": ["espeak-ng", "-w", "{out}", "{text}"]},
+  "guest": {"engine": "files", "folder": "recordings"}
+}
+```
+
+`command` runs any program that writes a wav file: put `{text}` and `{out}` where it expects them. `files` takes your own
+recordings, named by the number of the beat, counted from 00: if the guest speaks the third one, `recordings/02.wav`. Use a cloned
+voice only of a person who agreed to it.
+
+**`scene.html`**: the page that is drawn over the 3D picture, 1080 x 1920. It needs an element `<div id="caption">` (the program
+fills it), the script `../film.js`, and one call:
+
+```js
+Film.start({
+  end: 17,                                          // as in script.json
+  draw(t) { ... },                                  // sets the whole page for second t; Film.move(t, start, length) goes 0 to 1
+  events: [[7.6, 'card opens', 'the log']],         // second, action (a row of sounds.json), what it is
+  cuts: [9.0],                                      // seconds at which the picture is meant to jump
+  cards: ['quote'],                                 // ids of texts that show the spoken words: the caption hides meanwhile
+  texts: ['title', 'log'],                          // ids of other texts, checked for size, place and contrast
+});
+```
+
+Without a 3D set the page paints the whole picture: drawn screens, photos, pictures from an image model. Give it a background then.
+
+**`sounds.json`**: one row per action. An action without a row stops the film.
+
+| key | meaning |
+|---|---|
+| `role` | which kind of sound. Computed: `click`, `toggle`, `keytick`, `card`, `ding`, `impact`, `swoosh`; the library has more (`music/sfx_lib.json`) |
+| `db` | level: -8 is clear, -18 is small |
+| `align` | `onset` = its first loud moment falls on the event (a click), `peak` = its loudest one does (a whoosh) |
+| `class` | `main` = must be heard; `side` = may stay silent, for example under a spoken word |
+| `limit`, `min_gap` | most sounds of this action in the film; seconds between two of them (optional) |
+
+**`set.py`**: `build(kit, fps, end)` makes the 3D set with the blocks of `blender/kit.py` (`solid`, `material`, `haze`, `sign`, `lamp`,
+`camera`). The example is the best guide.
+
+If something breaks, the logs are in the output folder: `browser.log`, `blender.log`, `ffmpeg.log`.
+
+## Words used here
+
+| word | meaning |
+|---|---|
+| beat | one sentence of the script and the part of the picture that belongs to it |
+| plate | the rendered pictures of the 3D set, without texts |
+| written time, real time | the seconds in `script.json`; the seconds of the finished film |
+| event | something that happens in the picture and should be heard |
+| gate | a check that can stop the film |
+| receipt | the file next to a finished film: what it was made from, which gates it passed, what was not checked |
 
 ## Where this comes from, and what is not here
 
 The method and the limits come from the author's own short films. One of them had a set in Blender, another had pictures from an
-image model inside drawn screens; both ran on the same clocks, sounds and gates. This folder is that method written again in a
+image model inside drawn screens; both ran on the same two
+clocks, the same way of placing sounds and most of these gates. This folder is that method written again in a
 form that others can run. It is not the project those films were rendered in, and it leaves out:
 
 - the author's voice, the model of it and the recordings it learned from;
@@ -109,5 +178,5 @@ form that others can run. It is not the project those films were rendered in, an
 - the pictures and the music of those films.
 
 Known limits: checked with Blender 5.0; an older version renders without the glow around lights and says so. Speech recognition
-writes numbers as digits, so spell them in the script the way they are heard, or the voice gate may not match them. The gates
+writes some numbers as digits, and the voice gate may then miss that word. The gates
 find faults that can be measured. Whether a film is good is still yours to judge.

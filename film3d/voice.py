@@ -57,7 +57,10 @@ def speak(engine: dict, text: str, index: int, folder: Path) -> np.ndarray:
     if kind == "murmur":
         return murmur(text)
     if kind == "files":
-        return decode(folder / engine["folder"] / f"{index:02d}.wav")
+        path = folder / engine.get("folder", "voice") / f"{index:02d}.wav"
+        if not path.is_file():
+            raise ValueError(f"there is no recording {path} for beat {index} (film.json, voices)")
+        return decode(path)
     if kind != "command":
         raise ValueError(f"unknown voice engine {kind!r}: command, files or murmur")
     with tempfile.TemporaryDirectory() as d:
@@ -151,8 +154,8 @@ def align(script: list[dict], heard: list[tuple[float, float, str]]) -> list[dic
 
 def missing_words(words: list[dict]) -> list[str]:
     """why the voice does not say the script, [] when it does"""
-    lost = [w for w in words if norm(w["word"]) and not w["heard"]]
-    said = [w for w in words if norm(w["word"])]
+    said = [w for w in words if norm(w["word"]) and not w.get("hum")]
+    lost = [w for w in said if not w["heard"]]
     problems = []
     if said and 1 - len(lost) / len(said) < HEARD_MIN:
         problems.append(f"only {len(said) - len(lost)} of {len(said)} words of the script were heard")
@@ -176,6 +179,12 @@ def listen(path: Path, model: str, language: str) -> list[tuple[float, float, st
     return [(w.start, w.end, w.word.strip()) for s in segments for w in s.words or []]
 
 
+def hear(words: list[dict], heard: list[tuple[float, float, str]]) -> list[dict]:
+    """align(), but only for the beats that a voice really speaks; a hum has no words to hear"""
+    aligned = iter(align([w for w in words if not w["hum"]], heard))
+    return [w if w["hum"] else next(aligned) for w in words]
+
+
 def make(film: dict, script: dict, folder: Path, out: Path) -> dict:
     """speak and lay out: writes voice.wav, returns {"length", "warp", "words"} with words not heard yet"""
     beats, voices = script["beats"], film["voices"]
@@ -187,7 +196,8 @@ def make(film: dict, script: dict, folder: Path, out: Path) -> dict:
     for beat, y, start in zip(beats, takes, starts, strict=True):
         a = round(start * SR)
         track[a:a + len(y)] += y * 0.7
-        words += spread(beat["text"], start, start + len(y) / SR)
+        hum = voices[beat.get("voice", "narrator")]["engine"] == "murmur"
+        words += [{**w, "hum": hum} for w in spread(beat["text"], start, start + len(y) / SR)]
     write(out, track)
     warp = clock.warp_points([b["at"] for b in beats], starts, script["end"], film["length_s"])
     return {"length": film["length_s"], "warp": warp, "words": words}
