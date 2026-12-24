@@ -5,6 +5,7 @@ Loads the model once, splits each segment into sentences, joins them with short 
 Skips segments whose WAV exists AND whose .txt sidecar matches the current text (edited segments are regenerated).
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -32,6 +33,22 @@ REF_TXT = _REF.with_suffix(".txt").read_text(encoding="utf-8").strip()
 SPELLED = {"HR": "ha er", "CV": "ce fał", "BP": "be pe", "PKO": "pe ka o", "AGH": "a gie ha", "API": "a pe i"}
 
 
+def tts_device(choice: str | None) -> str | None:
+    """Device for VoxCPM2. Default CPU: on 2026-12-12 a long generation on the GPU hung the whole GPU 5 times and
+    killed the desktop (amdgpu MES firmware); on the CPU the same text is slower but safe. NEWS_TTS_DEVICE=gpu
+    restores the library default."""
+    return None if choice == "gpu" else "cpu"
+
+
+def load_model():
+    """The one place that loads the voice, so tts.py and voice_check.py always use the same device."""
+    from voxcpm import VoxCPM
+    device = tts_device(os.environ.get("NEWS_TTS_DEVICE"))
+    # optimize = torch.compile plus a warm-up generation: on the CPU the load did not finish in 25 min (2026-12-23),
+    # without it 45 s
+    return VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, optimize=device is None, device=device)
+
+
 def speakable(text: str) -> str:
     text = re.sub(r"\b(" + "|".join(SPELLED) + r")\b", lambda m: SPELLED[m.group(1)], text)
     text = re.sub(r"(\d)\.(\d)", r"\1 kropka \2", text)   # model versions: 6.2 -> 6 kropka 2
@@ -44,8 +61,7 @@ def main() -> None:
         paths.segment_id(seg["id"])
     out_dir = Path(sys.argv[2])
     out_dir.mkdir(parents=True, exist_ok=True)
-    from voxcpm import VoxCPM
-    model = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False)
+    model = load_model()
     sr = model.tts_model.sample_rate
     # Re-read the script before every segment, so edits made while TTS runs are picked up.
     # A WAV counts as done only when its .txt sidecar holds exactly the current text.

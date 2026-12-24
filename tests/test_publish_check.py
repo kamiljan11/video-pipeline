@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -12,6 +13,8 @@ import publish_check as pc
 
 class PublishCheck(unittest.TestCase):
     def setUp(self):
+        clock = mock.patch.object(pc.crosspost, "utc_now", return_value=pc.instant("2026-12-19T12:00:00Z"))  # the fixture day
+        clock.start(); self.addCleanup(clock.stop)
         t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
         self.d = Path(t.name); self.out = self.d / "out"; (self.out / "publish").mkdir(parents=True)
         (self.out / "publish" / "ab.png").write_bytes(b"png")
