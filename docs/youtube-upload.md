@@ -44,7 +44,8 @@ It needs Python and ffprobe, which comes with ffmpeg (`install/ffmpeg.sh`, READM
 error page at `127.0.0.1:8771` (expected), they send you that whole address and you paste it. Keep the terminal open meanwhile.
 
 **Other places for the secrets.** An environment variable of the same name wins over the folder. `VP_YT_SECRETS` moves the folder.
-What was sent is written down in `~/.local/state/vp-youtube/sent.jsonl` (`VP_YT_SEEN`). `VP_INFISICAL_DIR` names a folder with an `infisical_bridge.py` when you keep secrets in an Infisical vault.
+What was sent is written down in `~/.local/state/vp-youtube/sent.jsonl` (`VP_YT_SEEN`). `VP_INFISICAL_DIR` names a folder with an `infisical_bridge.py` when you keep secrets in an Infisical vault, `INFISICAL_PROJECT` its
+project.
 
 ## Send a film
 
@@ -63,7 +64,7 @@ python3 yt_publish.py upload --channel mine out/long.mp4 --md out/youtube/long.m
 - `--synthetic` declares a generated voice or picture of a real person. A person decides that, not the program.
 - **Pinned comment:** the API cannot pin. The program prints the text; paste it in YouTube Studio.
 - The thumbnail or the playlist failed after the upload? The film is there. Finish with
-  `yt_publish.py finish --channel mine VIDEO_ID --thumb ... --send`.
+  `yt_publish.py finish --channel mine --thumb ... --send -- VIDEO_ID`, for a Short with `--short`.
 - The upload broke in the middle? Look in Studio whether the film exists, then repeat with `--again`. It starts from the beginning.
 
 ## The publishing rule (`slots`)
@@ -79,6 +80,7 @@ YouTube keeps no mark for news, so the program knows them by their hour. Another
 it by hand in Studio counts as news.
 
 A taken day, or a day inside the queue, is refused and the answer names the right time. On purpose: `--same-day REASON`.
+A film that already went out today has taken today. A later time than the rule gives is accepted with a `NOTE`.
 The schedule is read from the channel at `--send`, so a dry run cannot check it; `slots` can. A film without `--publish-at` and a
 profile without `slots` have no rule.
 

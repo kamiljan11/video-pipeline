@@ -11,11 +11,13 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
 import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -307,9 +309,9 @@ class Send(Base):
             self.assertEqual(fake.calls, [])
 
     def test_full_upload_sends_the_planned_body_and_the_same_code_once(self):
-        kw = {"thumb": str(self.jpg), "playlist": "main", "publish_at": "2027-01-01T10:00:00Z"}
+        kw = {"thumb": str(self.jpg), "playlist": "main", "publish_at": "2099-01-01T10:00:00Z"}
         code = self.code(**kw)
-        fake = Fake(self.script(extra=[session(), ("PUT", "up/s", ok({"id": "VID1", "status": {"privacyStatus": "private", "publishAt": "2027-01-01T10:00:00Z"}})),
+        fake = Fake(self.script(extra=[session(), ("PUT", "up/s", ok({"id": "VID1", "status": {"privacyStatus": "private", "publishAt": "2099-01-01T10:00:00Z"}})),
                                        ("POST", "thumbnails/set", ok({})), ("GET", "playlistItems?part=id", ok({"items": []})), ("POST", "playlistItems", ok({}))]))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -319,7 +321,7 @@ class Send(Base):
         self.assertIn("PINNED COMMENT", out.getvalue())
         self.assertNotIn("WARN", out.getvalue())
         body = json.loads(next(c for c in fake.calls if "uploadType=resumable" in c[1])[3])
-        self.assertEqual((body["status"]["privacyStatus"], body["status"]["publishAt"]), ("private", "2027-01-01T10:00:00Z"))
+        self.assertEqual((body["status"]["privacyStatus"], body["status"]["publishAt"]), ("private", "2099-01-01T10:00:00Z"))
         self.assertEqual(body["snippet"]["title"], "Kod pisze AI, a ja się wstydziłem")
         self.assertEqual(json.loads(fake.calls[-1][3])["snippet"]["playlistId"], "PL1234567890ab")
         with self.assertRaises(Y.YtError) as c:  # the same code a second time
@@ -348,6 +350,16 @@ class Send(Base):
         with self.assertRaises(Y.YtError): self.ledger.claim("c1", "t", "f1", False)
         self.ledger.claim("c1", "t", "f1", True)  # --again
         self.ledger.claim("c2", "t", "f2", False)
+
+    def test_a_line_cut_short_does_not_hide_the_next_claim(self):
+        self.ledger.path.write_text('{"code": "x", "ch')
+        self.ledger.claim("c1", "t", "f1", False)
+        with self.assertRaises(Y.YtError), self.assertLogs("yt_publish", "WARNING"): self.ledger.claim("c1", "t", "f1", False)
+
+    def test_a_film_youtube_cannot_process_is_not_waited_for(self):
+        fake = Fake([("GET", "videos?part=processingDetails", ok({"items": [{"processingDetails": {"processingStatus": "failed"}}]}))])
+        with self.assertRaises(Y.YtError) as c: Y.Client(CHAN, ENV, fake, lambda s: None).processed("V1")
+        self.assertIn("could not process", str(c.exception))
 
     def test_a_torn_ledger_line_is_skipped_with_a_warning(self):
         self.ledger.path.write_text('{"code": "de\n{"state": "done"}\n')
@@ -416,7 +428,7 @@ class Send(Base):
         with contextlib.redirect_stderr(err), self.assertLogs("yt_publish", "ERROR"):
             rc = self.send(fake, thumb=str(self.jpg))
         self.assertEqual(rc, 1)
-        self.assertIn("finish --channel t V3", err.getvalue())
+        self.assertIn("finish --channel t --send", err.getvalue())
 
     def test_a_short_waits_for_processing_before_its_thumbnail(self):
         sleeps = []
@@ -570,6 +582,22 @@ class Slots(Base):
         self.assertEqual(self.send(Fake(self.script(extra=[head, gone, session(), ("PUT", "up/s", ok({"id": "V1"}))])), publish_at="2099-01-07T16:00:00Z"), 0)
 
 
+    def test_a_film_that_went_out_today_has_taken_today(self):
+        self.chan = RULED
+        day = datetime.datetime(2099, 1, 5, 9, tzinfo=datetime.timezone.utc)
+        head = ("GET", "channels?part=contentDetails", ok({"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "UU1"}}}]}))
+        for published, refused in (("2099-01-05T07:00:00Z", True), ("2099-01-04T07:00:00Z", False)):
+            films = [("GET", "playlistItems?", ok({"items": [{"contentDetails": {"videoId": "v"}}]})),
+                     ("GET", "videos?part=status", ok({"items": [{"status": {"privacyStatus": "public"}, "snippet": {"title": "x", "publishedAt": published}}]}))]
+            cl = Y.Client(RULED, ENV, Fake([head, *films]), lambda s: None)
+            with self.subTest(published), self.assertRaises(Y.YtError) if refused else contextlib.nullcontext(), quiet():
+                Y.check_slot(cl, "2099-01-05T16:00:00Z", False, None, day)
+
+    def test_the_rule_flags_need_an_hour(self):
+        with self.assertRaises(Y.YtError): self.dry(news=True)
+        with self.assertRaises(Y.YtError): self.dry(same_day="why")
+
+
 class LostAnswers(Base):
     def client(self, *script):
         fake = Fake(script)
@@ -599,7 +627,33 @@ class LostAnswers(Base):
         self.assertIn("https://youtu.be/V1", out.getvalue())
 
 
+class Network(unittest.TestCase):
+    def test_the_real_transport_gives_back_every_status_and_no_answer_as_zero(self):
+        class H(BaseHTTPRequestHandler):
+            def do_PUT(self):
+                self.send_response(308)
+                self.send_header("Range", "bytes=0-9")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, format, *args): pass
+        srv = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.handle_request, daemon=True).start()
+        url = f"http://127.0.0.1:{srv.server_port}/"
+        got = Y.urllib_http("PUT", url, {}, b"x")
+        self.assertEqual((got.status, got.headers["range"]), (308, "bytes=0-9"))
+        srv.server_close()
+        self.assertEqual(Y.urllib_http("PUT", url, {}, b"x").status, 0)
+
+
 class Changes(Base):
+    def test_the_code_belongs_to_one_channel_and_the_dry_run_names_it(self):
+        before = self.code()
+        self.assertIn("@thandle", self.dry()[1])
+        self.chan = {**CHAN, "expected_handle": "another"}
+        self.assertNotEqual(self.code(), before)
+
+
     def test_a_film_that_changes_after_the_code_is_not_sent(self):
         real = Y.Client.verify
 
@@ -660,6 +714,9 @@ class Cover(Base):
         film = self.tmp / "real.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=90x160:d=1", str(film)], check=True)
         self.assertEqual(REAL_PROBE(film), (90, 160, 1.0))
+        turned = self.tmp / "turned.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-display_rotation", "90", "-i", str(film), "-c", "copy", str(turned)], check=True)
+        self.assertEqual(REAL_PROBE(turned), (160, 90, 1.0))
         with self.assertLogs("yt_publish", "WARNING"): self.assertIsNone(REAL_PROBE(self.video))
 
 

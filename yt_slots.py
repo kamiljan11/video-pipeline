@@ -41,6 +41,11 @@ def on(day: dt.date, hour: int, rule: Slots) -> dt.datetime:
     return dt.datetime(day.year, day.month, day.day, hour, tzinfo=ZoneInfo(rule.zone))
 
 
+def midnight(now: dt.datetime, rule: Slots) -> dt.datetime:
+    """the beginning of today in the channel's zone: a film that went out since then has taken today"""
+    return on(now.astimezone(ZoneInfo(rule.zone)).date(), 0, rule)
+
+
 def is_news(at: str, rule: Slots) -> bool:
     """by the hour alone: YouTube keeps no other mark, so a film set to that hour by hand in Studio counts as news"""
     t = parse(at, rule)

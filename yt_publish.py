@@ -180,12 +180,15 @@ class BridgeVault:
             b = importlib.import_module("infisical_bridge")  # lives outside the repo, in the vault folder
         except ImportError as e:
             raise YtError(f"vault bridge not found in {VAULT_DIR} (VP_INFISICAL_DIR): {e}") from None
-        tok = b.ua_login()
-        return b, tok, b.find_workspace(tok, os.environ.get("INFISICAL_PROJECT", b.DEFAULT_PROJECT))["id"]
+        try:
+            tok = b.ua_login()
+            return b, tok, b.find_workspace(tok, os.environ.get("INFISICAL_PROJECT", b.DEFAULT_PROJECT))["id"]
+        except SystemExit as e:
+            raise YtError(f"vault: no way in: {str(e)[:200]}") from None
 
     def get(self, name: str) -> str | None:
+        b, tok, wid = self._ids()
         try:
-            b, tok, wid = self._ids()
             return b.get_secret(tok, wid, self.env, name)
         except SystemExit as e:
             if "BRAK SEKRETU" in str(e) or " 404:" in str(e): return None
@@ -202,7 +205,7 @@ class BridgeVault:
                 if " 400:" not in str(e) and " 409:" not in str(e): raise
                 b._req("PATCH", path, token=tok, body=body)  # it exists: update
         except SystemExit as e:
-            raise YtError(f"vault write of {name} failed: {str(e)[:200]}") from None
+            raise YtError(f"vault write of {name} failed: {str(e).partition(':')[0][:80]}") from None  # not the whole answer: it may repeat what was sent
 
 
 def secret_store() -> Vault:
@@ -318,10 +321,13 @@ def fingerprint(path: Path) -> str:
 def probe(path: Path) -> tuple[int, int, float] | None:
     """(width, height, seconds) of the picture; None = ffprobe cannot read it"""
     try:
-        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", str(path)],
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation:format=duration", "-of", "json", str(path)],
                              capture_output=True, text=True, check=True, timeout=60).stdout
         d = json.loads(out)
-        return int(d["streams"][0]["width"]), int(d["streams"][0]["height"]), float(d["format"]["duration"])
+        film = d["streams"][0]
+        width, height = int(film["width"]), int(film["height"])
+        if any(round(float(x.get("rotation", 0))) % 180 for x in film.get("side_data_list", [])): width, height = height, width  # a phone's film, stored lying down
+        return width, height, float(d["format"]["duration"])
     except (OSError, subprocess.SubprocessError, ValueError, LookupError) as e:
         log.warning("ffprobe %s: %s", path, e)
         return None
@@ -344,6 +350,7 @@ def identity(st: os.stat_result) -> tuple[int, ...]:
 
 class Plan(NamedTuple):
     channel: str
+    handle: str
     file: Path
     size: int
     film: str                    # fingerprint
@@ -361,8 +368,9 @@ class Plan(NamedTuple):
 
 def build_plan(chan: dict, video: Path, meta: Meta, *, privacy: str = "private", publish_at: str | None = None,
                thumb: Path | None = None, playlist: str | None = None, short: bool = False, synthetic: bool | None = None,
-               made_for_kids: bool | None = None, now: datetime.datetime | None = None) -> Plan:
+               made_for_kids: bool | None = None, by_the_rule: bool = False, now: datetime.datetime | None = None) -> Plan:
     """everything that would be sent, validated; no network. Privacy is private unless asked, publishAt forces private"""
+    if by_the_rule and not publish_at: raise YtError("--news and --same-day are about the hour: they need --publish-at (`slots` shows the free ones)")
     if privacy not in PRIVACY: raise YtError(f"privacy {privacy!r}: one of {', '.join(PRIVACY)}")
     if not video.is_file() or video.stat().st_size == 0: raise YtError(f"video {video}: missing or empty")
     status = {"privacyStatus": privacy,
@@ -385,14 +393,14 @@ def build_plan(chan: dict, video: Path, meta: Meta, *, privacy: str = "private",
     thumb_id = hashlib.sha256(thumb_bytes).hexdigest()[:16] if thumb_bytes else None
     seen = identity(video.stat())
     film = fingerprint(video)
-    code = hashlib.sha256(json.dumps([chan["id"], film, body, thumb_id, mime, pl, short], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
-    return Plan(chan["id"], video, seen[2], film, seen, thumb_bytes, body, thumb, pl, short, quota, code, meta.pinned, list(meta.problems))
+    code = hashlib.sha256(json.dumps([chan["id"], chan["expected_handle"], chan.get("expected_channel_id"), film, body, thumb_id, mime, pl, short], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
+    return Plan(chan["id"], chan["expected_handle"], video, seen[2], film, seen, thumb_bytes, body, thumb, pl, short, quota, code, meta.pinned, list(meta.problems))
 
 
 def show(plan: Plan) -> str:
     sn, st = plan.body["snippet"], plan.body["status"]
     lines = [
-        f"DRY RUN: nothing was sent. channel {plan.channel}, file {plan.file.name} ({plan.size / 1e6:.1f} MB)",
+        f"DRY RUN: nothing was sent. channel {plan.channel} (@{plan.handle}), file {plan.file.name} ({plan.size / 1e6:.1f} MB)",
         f"  title       {sn['title']}  ({len(sn['title'])}/{TITLE_MAX} characters)",
         f"  description {len(sn['description'].encode())}/{DESC_MAX_BYTES} bytes:",
         *(f"    | {ln}" for ln in sn["description"].splitlines()),
@@ -462,8 +470,8 @@ class Client:
         if not items: raise YtError(f"channel {self.chan['id']}: this Google account has no YouTube channel")
         return {"id": items[0]["id"], "handle": (items[0]["snippet"].get("customUrl") or "").lstrip("@").lower(), "title": items[0]["snippet"]["title"]}
 
-    def scheduled(self) -> list[tuple[str, str]]:
-        """(publishAt, title) of every film of the channel that still waits for its hour"""
+    def scheduled(self, since: datetime.datetime | None = None) -> list[tuple[str, str]]:
+        """(time, title) of every film of the channel that still waits for its hour, and of those that went public after `since`"""
         ch = self.call("channels.list", "GET", f"{API}/channels?part=contentDetails&mine=true").json().get("items", [])
         if not ch: raise YtError(f"channel {self.chan['id']}: this Google account has no YouTube channel")
         uploads, out, page = ch[0]["contentDetails"]["relatedPlaylists"]["uploads"], [], ""
@@ -474,7 +482,10 @@ class Client:
             r = r.json()
             ids = ",".join(i["contentDetails"]["videoId"] for i in r.get("items", []))
             films = self.call("videos.list", "GET", f"{API}/videos?part=status,snippet&id={ids}").json().get("items", []) if ids else []
-            out += [(f["status"]["publishAt"], f["snippet"]["title"]) for f in films if f["status"].get("publishAt")]
+            for f in films:
+                at, status = f["status"].get("publishAt"), f["status"].get("privacyStatus")
+                if not at and since and status == "public" and yt_time(f["snippet"].get("publishedAt") or "1970-01-01T00:00:00Z") >= since: at = f["snippet"]["publishedAt"]
+                if at: out.append((at, f["snippet"]["title"]))
             page = r.get("nextPageToken", "")
             if not page: return sorted(out)
 
@@ -533,7 +544,9 @@ class Client:
         """Shorts: thumbnails.set only after processingDetails.processingStatus is succeeded (docs: else the thumbnail may not apply)"""
         for _ in range(tries):
             items = self.call("videos.list", "GET", f"{API}/videos?part=processingDetails&id={vid}").json().get("items", [])
-            if items and items[0].get("processingDetails", {}).get("processingStatus") == "succeeded": return
+            state = items[0].get("processingDetails", {}).get("processingStatus") if items else None
+            if state == "succeeded": return
+            if state in ("failed", "terminated"): raise YtError(f"film {self.film}, channel {self.chan['id']}: YouTube could not process {vid} ({state}); look in Studio, waiting does not help")
             self.sleep(10)
         raise YtError(f"film {self.film}, channel {self.chan['id']}, videos.list: {vid} not processed after {tries} checks; run `finish` later")
 
@@ -681,11 +694,18 @@ class Ledger:
     def __init__(self, path: Path | None = None):
         self.path = path or SEEN
 
+    def fresh_line(self) -> str:
+        """a line cut short by a full disk or a power loss must not swallow the next one"""
+        with self.path.open("rb") as f:
+            if not f.seek(0, os.SEEK_END): return ""
+            f.seek(-1, os.SEEK_END)
+            return "" if f.read(1) == b"\n" else "\n"
+
     def append(self, row: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
-            f.write(json.dumps({**row, "at": now_iso()}) + "\n")
+            f.write(self.fresh_line() + json.dumps({**row, "at": now_iso()}) + "\n")
             f.flush()
             os.fsync(f.fileno())
 
@@ -710,7 +730,7 @@ class Ledger:
             fcntl.flock(f, fcntl.LOCK_EX)
             f.seek(0)
             if not force: self.refuse_claimed(f, code, channel, film)
-            f.write(json.dumps({"code": code, "channel": channel, "film": film, "state": "started", "at": now_iso()}) + "\n")
+            f.write(self.fresh_line() + json.dumps({"code": code, "channel": channel, "film": film, "state": "started", "at": now_iso()}) + "\n")
             f.flush()
             os.fsync(f.fileno())
 
@@ -719,7 +739,10 @@ def check_slot(cl: Client, at: str | None, news: bool, same_day: str | None, now
     """one film a day, a new one at the end of the queue, news beside it (yt_slots.py); refused before anything is sent"""
     rule = yt_slots.of(cl.chan)
     if not at or not rule: return
-    why = yt_slots.refusal(at, [t for t, _ in cl.scheduled()], now or datetime.datetime.now(datetime.timezone.utc), rule, news)
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    taken = [t for t, _ in cl.scheduled(yt_slots.midnight(now, rule))]
+    why = yt_slots.refusal(at, taken, now, rule, news)
+    if not why and not news and yt_time(at) != yt_slots.next_free(taken, now, rule): print(f"NOTE the rule would give {yt_slots.show(yt_slots.next_free(taken, now, rule), rule)}", flush=True)
     if why and not same_day: raise YtError(why)
     if why: print(f"SAME DAY on purpose: {same_day} ({why})", flush=True)
 
@@ -731,7 +754,7 @@ def run_slots(a: argparse.Namespace, env: dict, http: Http = urllib_http, now: d
     cl = Client(chan, env, http)
     cl.authorise()
     cl.verify()
-    films = cl.scheduled()
+    films = cl.scheduled(yt_slots.midnight(now, rule))
     for at, title in films: print(f"{yt_slots.parse(at, rule):%a %Y-%m-%d %H:%M}  {title}")
     taken = [at for at, _ in films]
     print(f"next free: {yt_slots.show(yt_slots.next_free(taken, now, rule), rule)}\nnext news: {yt_slots.show(yt_slots.next_news(taken, now, rule), rule)}")
@@ -742,7 +765,7 @@ def run_upload(a: argparse.Namespace, env: dict, http: Http = urllib_http, sleep
     chan = profile(a.channel)
     meta = read_meta(Path(a.md).read_text(), a.variant)
     plan = build_plan(chan, Path(a.file), meta, privacy=a.privacy, publish_at=a.publish_at, thumb=Path(a.thumb) if a.thumb else None,
-                      playlist=a.playlist, short=a.short, synthetic=a.synthetic or None, made_for_kids=a.made_for_kids or None)
+                      playlist=a.playlist, short=a.short, synthetic=a.synthetic or None, made_for_kids=a.made_for_kids or None, by_the_rule=bool(a.news or a.same_day))
     plan.problems.extend(cover_problems(plan.file, a.short, plan.thumb, a.no_thumb))
     if not a.send or plan.problems:
         print(show(plan))
@@ -784,7 +807,7 @@ def finish(cl: Client, vid: str, thumb: Path | None, playlist: str | None, short
             cl.playlist(vid, playlist)
             print(f"OK playlist {playlist}", flush=True)
     except YtError as e:
-        print(f"FAILED after upload: {e}\nthe video exists ({vid}); retry the rest with: yt_publish.py finish --channel {cl.chan['id']} {vid} --send ...", file=sys.stderr)
+        print(f"FAILED after upload: {e}\nthe video exists ({vid}); retry the rest with: yt_publish.py finish --channel {cl.chan['id']} --send{' --short' if short else ''} [--thumb ...] [--playlist ...] -- {vid}", file=sys.stderr)
         return 1
     return 0
 
@@ -860,7 +883,7 @@ def main(argv: list[str]) -> int:
         print(f"FAILED: {e}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("FAILED: interrupted (an upload in progress is not resumable between runs: it starts again)", file=sys.stderr)
+        print("FAILED: interrupted. Was the address of the film printed? Then it is on the channel: use `finish`. If not, look in Studio; an upload that broke off starts again with --again", file=sys.stderr)
         return 1
     except (OSError, ValueError) as e:  # an unreadable --md or file, a malformed profile
         print(f"FAILED: {type(e).__name__}: {e}", file=sys.stderr)
