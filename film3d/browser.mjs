@@ -1,5 +1,5 @@
 // The drawn layer of a film (texts, cards, screens): an HTML page, asked for one moment after another.
-//   node browser.mjs read   <scene.html> <voice.json> <track.json> --fps 30   what can be read on screen about ten times a second,
+//   node browser.mjs read   <scene.html> <voice.json> <track.json> --fps 30   what can be read on screen at least ten times a second,
 //                                                                        always at the time of a film frame; the events, the cuts
 //   node browser.mjs render <scene.html> <voice.json> <out.mov|out.mp4> --fps 30 --size 1080x1920 [--from 0] [--to S]
 // .mov keeps the background transparent, to lie on the 3D plate; .mp4 is the whole picture of a film without a plate.
@@ -75,7 +75,7 @@ function readFrame(t) {
 }
 
 async function read(scene, voiceFile, out, opts) {
-  const fps = Number(opts.fps ?? 30), every = Math.max(1, Math.round(fps / 10));   // every n-th frame of the film
+  const fps = Number(opts.fps ?? 30), every = Math.max(1, Math.floor(fps / 10));   // every n-th frame of the film
   const { browser, page, errors } = await open(scene, voiceFile);
   try {
     const { length, events, cuts } = await page.evaluate(() => ({ length: window.FILM.length, events: window.FILM.events, cuts: window.FILM.cuts }));

@@ -129,18 +129,20 @@ def contrast(px: np.ndarray) -> float:
 def words_to_judge(track: dict) -> list[tuple[int, str, list]]:
     """[(reading, id, [word, x0, y0, x1, y1]), ...]: every word that is ever shown, at every reading at which it is not
     clearer just before or just after. A word that fades in is judged when it is there, one that pulses at each of its peaks."""
-    shows: dict[tuple[str, str], list[tuple[int, float, list]]] = {}
+    shows: dict[tuple[str, str, int], list[tuple[int, float, list]]] = {}
     for k, moment in enumerate(track["frames"]):
         for x in moment["texts"]:
+            times: dict[str, int] = {}               # "the boat and the sea": the second "the" is a word of its own
             for box in x["words"]:
-                shows.setdefault((x["id"], box[0]), []).append((k, x["opacity"], box))
+                times[box[0]] = times.get(box[0], 0) + 1
+                shows.setdefault((x["id"], box[0], times[box[0]]), []).append((k, x["opacity"], box))
     out = []
-    for (name, _), readings in shows.items():
+    for (name, _, _), readings in shows.items():
         run: list[tuple[int, float, list]] = []
         for reading in [*readings, None]:
             if run and (reading is None or reading[0] - run[-1][0] > 1):       # it was away in between: a show of its own
                 clear = [0.0, *(opacity for _, opacity, _ in run), 0.0]
-                out += [(k, name, box) for i, (k, opacity, box) in enumerate(run, start=1) if opacity >= max(clear[i - 1], clear[i + 1]) - 0.01]
+                out += [(k, name, box) for i, (k, opacity, box) in enumerate(run, start=1) if opacity >= min(0.95, max(clear[i - 1], clear[i + 1]) - 0.01)]
                 run = []
             if reading is not None:
                 run.append(reading)
@@ -164,8 +166,10 @@ def text_clear(film: Path, track: dict, signs: dict | None, warp: list, letters:
                     if min(x["x1"], x1) > max(x["x0"], x0) and min(x["y1"], y1) > max(x["y0"], y0):
                         found.setdefault((x["id"], name), f"{t:.1f} s: #{x['id']} lies over the sign {name!r} of the 3D set")
     for k, name, (word, x0, y0, x1, y1) in words_to_judge(track) if letters else []:
-        if k < len(f):
-            box = f[k][max(0, y0 // scale):y1 // scale, max(0, x0 // scale):x1 // scale]
+        left, top, right, bottom = max(0, x0), max(0, y0), min(1080, x1), min(1920, y1)
+        inside = max(0, right - left) * max(0, bottom - top)
+        if k < len(f) and inside >= 0.9 * (x1 - x0) * (y1 - y0):       # a word that is only coming in is judged when it is there
+            box = f[k][top // scale:bottom // scale, left // scale:right // scale]
             if box.size and (c := contrast(box)) < CONTRAST_MIN:
                 found.setdefault((name, "contrast"), f"{track['frames'][k]['t']:.1f} s: {word!r} in #{name} has a contrast of {c:.1f} "
                                                      f"(at least {CONTRAST_MIN}), or something lies over it")

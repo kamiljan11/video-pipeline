@@ -381,6 +381,26 @@ class Picture(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.judged(readings), "")
 
+    def test_a_word_that_stands_twice_and_fades_in(self):
+        words = [["the", 100, 300, 200, 350], ["boat", 210, 300, 300, 350], ["the", 310, 300, 400, 350]]
+        track = {"frames": [moment(k / 10, texts=[{**box("t"), "opacity": o, "words": words}]) for k, o in enumerate((0.5, 0.6, 0.8, 1, 1))]}
+        self.assertEqual(sorted({(k, w[1]) for k, _, w in gates.words_to_judge(track)}), [(k, x) for k in (3, 4) for x in (100, 210, 310)])
+
+    def test_a_headline_that_drops_in_from_above(self):
+        pictures, moments = [], []
+        for k in range(10):
+            y = min(160, -100 + 50 * k)
+            img = np.full((960, 540), 20.0)
+            for x in range(120, 400, 20):
+                img[max(0, y):max(0, y + 40), x:x + 8] = 240
+            pictures.append(img)
+            moments.append(moment(k / 10, texts=[box("title", 230, 2 * y - 10, 810, 2 * y + 90)]))
+        self.assertEqual(gates.text_clear(film_of(pictures, self.film), {"every": 1, "frames": moments}, None, [[0, 0], [1, 1]]), [])
+
+    def test_the_whole_time_at_full_strength_is_judged(self):
+        track = {"frames": [moment(k / 10, texts=[{**box("t"), "opacity": o}]) for k, o in enumerate((0.5, 0.7, 0.955, 0.97, 0.985, 1))]}
+        self.assertEqual([k for k, _, _ in gates.words_to_judge(track)], [2, 3, 4, 5])
+
     def test_no_headline_over_a_sign_of_the_set(self):
         track = self.screen(20, 240)
         clear, under = [["harbour", 100, 900, 500, 1000]], [["harbour", 700, 350, 900, 450]]
