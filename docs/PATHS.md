@@ -33,7 +33,7 @@ another unless this table says the step is shared.
 | Long thumbnails A/B/C | `gfx/thumbs.mjs`, `thumb_check.py` | 1, 3. Path 4 has ONE fixed series thumbnail (`news/thumb.mjs`, only the month changes; Kamil 2026-12-11) |
 | Short covers | `gfx/thumbs.mjs` (cover per short), `frame_pick.py` | 1, 2 |
 | LinkedIn post, Instagram carousel, blog article | `linkedin.py`, `ig_carousel.py`, `article_check.py` | 2, 3 (1 and 4: not yet decided) |
-| Upload to YouTube | YouTube Studio in Kamil's browser (2026-12-08 long, 2026-12 news); Data API tool `yt_publish.py` on branch `feat/yt-multi-channel` (not on main) | all |
+| Upload to YouTube | `yt_publish.py` with one profile per channel and `yt_slots.py` for the day and hour ([youtube-upload.md](youtube-upload.md)); YouTube Studio by hand works too | all |
 
 ## Palettes (themes) and channels
 
