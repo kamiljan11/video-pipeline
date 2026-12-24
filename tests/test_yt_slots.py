@@ -44,6 +44,18 @@ class Rule(unittest.TestCase):
     def test_a_film_that_is_not_news_cannot_take_the_hour_of_news(self):
         self.assertIn("hour of news", S.refusal("2027-01-14T11:00:00Z", QUEUE, NOW, RULE))  # it would leave the day open for a second film
 
+    def test_the_gap_to_news_holds_for_the_film_too(self):
+        queue = ["2027-01-13T16:00:00Z", "2027-01-14T11:00:00Z"]
+        self.assertIn("from news", S.refusal("2027-01-14T11:30:00Z", queue, NOW, RULE))
+        self.assertEqual(S.refusal("2027-01-14T16:00:00Z", queue, NOW, RULE), "")
+
+    def test_a_wrong_rule_is_named_with_its_channel(self):
+        good = RULE._asdict()
+        for bad in ({"zone": "Europe/Warsaw", "hour": 17}, {**good, "zone": "Europe/Nowhere"}, {**good, "hour": 25}, {**good, "news_hour": 16}, {**good, "extra": 1}):
+            with self.assertRaises(ValueError) as c: S.of({"id": "mine", "slots": bad})
+            self.assertIn("mine", str(c.exception))
+        self.assertEqual(S.of({"slots": good}), RULE)
+
     def test_the_hour_stays_when_the_clocks_change(self):
         self.assertEqual(S.next_free(["2027-03-27T16:00:00Z"], NOW, RULE).astimezone(dt.timezone.utc).hour, 15)
 

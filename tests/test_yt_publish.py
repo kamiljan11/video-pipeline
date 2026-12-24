@@ -166,7 +166,7 @@ class DryRun(Base):
 
     def test_quota_is_counted_per_call_and_a_short_counts_its_processing_polls(self):
         plan = Y.build_plan(CHAN, self.video, Y.read_meta(MD), thumb=self.jpg, playlist="main")
-        self.assertEqual(plan.quota, {"videos.insert": 1, "channels.list": 1, "thumbnails.set": 50, "playlistItems.insert": 50})
+        self.assertEqual(plan.quota, {"videos.insert": 1, "channels.list": 1, "thumbnails.set": 50, "playlistItems.list": 1, "playlistItems.insert": 50})
         self.assertEqual(plan.playlist, "PL1234567890ab")
         short = Y.build_plan(CHAN, self.video, Y.read_meta(MD), thumb=self.jpg, short=True)
         self.assertEqual(short.quota["videos.list"], 60)
@@ -344,14 +344,14 @@ class Send(Base):
         self.assertIn("--again", str(c.exception))
 
     def test_two_claims_of_one_code_cannot_both_pass(self):
-        self.ledger.claim("c1", "t", False)
-        with self.assertRaises(Y.YtError): self.ledger.claim("c1", "t", False)
-        self.ledger.claim("c1", "t", True)  # --again
-        self.ledger.claim("c2", "t", False)
+        self.ledger.claim("c1", "t", "f1", False)
+        with self.assertRaises(Y.YtError): self.ledger.claim("c1", "t", "f1", False)
+        self.ledger.claim("c1", "t", "f1", True)  # --again
+        self.ledger.claim("c2", "t", "f2", False)
 
     def test_a_torn_ledger_line_is_skipped_with_a_warning(self):
         self.ledger.path.write_text('{"code": "de\n{"state": "done"}\n')
-        with self.assertLogs("yt_publish", "WARNING") as lg: self.ledger.claim("c1", "t", False)
+        with self.assertLogs("yt_publish", "WARNING") as lg: self.ledger.claim("c1", "t", "f1", False)
         self.assertEqual(len(lg.output), 1)
         self.assertIn("line 1 is not JSON", lg.output[0])
 
@@ -550,6 +550,7 @@ class Slots(Base):
         for kw in ({"publish_at": "2099-01-07T16:00:00Z"}, {"publish_at": "2099-01-05T11:00:00Z", "news": True},
                    {"publish_at": "2099-01-05T18:00:00Z", "same_day": "two parts of one film"}):
             with self.subTest(kw):
+                self.video.write_bytes(repr(kw).encode())  # three films
                 self.assertEqual(self.send(Fake(self.schedule("2099-01-05T16:00:00Z", None, "2099-01-06T16:00:00Z")), **kw), 0)
 
     def test_the_slots_command_prints_the_queue_and_the_next_times(self):
@@ -596,6 +597,46 @@ class LostAnswers(Base):
             rc = Y.run_upload(self.args(send=True, approve=code), ENV, Fake(self.script(extra=[session(), ("PUT", "up/s", ok({"id": "V1"}))])), lambda s: None, ledger=self.ledger)
         self.assertEqual(rc, 0)
         self.assertIn("https://youtu.be/V1", out.getvalue())
+
+
+class Changes(Base):
+    def test_a_film_that_changes_after_the_code_is_not_sent(self):
+        real = Y.Client.verify
+
+        def swap(cl):
+            self.video.write_bytes(b"x" * 1000)
+            return real(cl)
+        fake = Fake(self.script(extra=[session()]))
+        with mock.patch.object(Y.Client, "verify", swap), self.assertRaises(Y.YtError) as c: self.send(fake)
+        self.assertIn("changed after the dry run", str(c.exception))
+        self.assertNotIn("PUT", [x[0] for x in fake.calls])
+
+    def test_the_same_film_under_another_title_or_time_needs_again(self):
+        sent = lambda: Fake(self.script(extra=[session(), ("PUT", "up/s", ok({"id": "V1", "status": {"privacyStatus": "private"}}))]))
+        self.assertEqual(self.send(sent()), 0)
+        with self.assertRaises(Y.YtError) as c: self.send(Fake([]), variant="B")
+        self.assertIn("video V1", str(c.exception))
+        self.assertEqual(self.send(sent(), variant="B", again=True), 0)
+
+    def test_two_uploads_to_one_channel_do_not_run_together(self):
+        with Y.one_upload("t", self.tmp), self.assertRaises(Y.YtError) as c: self.send(Fake([]))
+        self.assertIn("another upload is running", str(c.exception))
+
+    def test_what_youtube_did_not_confirm_is_said(self):
+        for answer, words in (({"id": "V1"}, "requested privacy"), ({"id": "V1", "status": {"privacyStatus": "private"}}, "asked for publishAt")):
+            fake = Fake(self.script(extra=[session(), ("PUT", "up/s", Y.Resp(0, {}, b"")), ("PUT", "up/s", ok(answer))]))
+            code = self.code(publish_at="2099-01-07T16:00:00Z")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                Y.run_upload(self.args(send=True, approve=code, publish_at="2099-01-07T16:00:00Z", again=True), ENV, fake, lambda s: None, ledger=self.ledger)
+            self.assertIn("WARN " + words, out.getvalue())
+
+    def test_a_malformed_list_of_channels_is_named(self):
+        path = self.tmp / "p.json"
+        for text in ("{}", "[]", "{"):
+            path.write_text(text)
+            with self.assertRaises(Y.YtError): Y.profiles(path)
+        with self.assertRaises(Y.YtError): Y.resolve_playlist(CHAN, "tutorialz-main")
 
 
 class Cover(Base):

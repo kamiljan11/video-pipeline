@@ -18,7 +18,16 @@ class Slots(NamedTuple):
 
 
 def of(profile: dict) -> Slots | None:
-    return Slots(**profile["slots"]) if profile.get("slots") else None
+    if not profile.get("slots"):
+        return None
+    try:
+        rule = Slots(**profile["slots"])
+        good = bool(ZoneInfo(rule.zone)) and all(type(h) is int and 0 <= h <= 23 for h in (rule.hour, rule.news_hour)) and rule.news_gap_h >= 0
+    except (TypeError, ValueError, LookupError, OSError) as error:
+        raise ValueError(f"slots of channel {profile.get('id', '?')}: {error}") from None
+    if not good or abs(rule.hour - rule.news_hour) < rule.news_gap_h:
+        raise ValueError(f"slots of channel {profile.get('id', '?')}: hours are 0..23, and hour and news_hour at least news_gap_h apart")
+    return rule
 
 
 def parse(at: str, rule: Slots) -> dt.datetime:
@@ -75,7 +84,9 @@ def refusal(at: str, taken: list[str], now: dt.datetime, rule: Slots, news: bool
     if is_news(at, rule):  # news are known by their hour: another film there would not count as the film of that day
         return f"{rule.news_hour}:00 is the hour of news (--news); next free: {show(free, rule)}"
     if want.date() >= free.date():
-        return ""
+        if not clash(want, [t for t in taken if is_news(t, rule)], rule):
+            return ""
+        return f"less than {rule.news_gap_h:g} h from news on {want:%Y-%m-%d}; the hour of the queue is {rule.hour}:00"
     busy = sum(parse(t, rule).date() == want.date() for t in taken)
     why = f"{want:%Y-%m-%d} already has {busy} film(s)" if busy else f"{want:%Y-%m-%d} is before the end of the queue"
     return f"{why}; one film a day, a new one at the end; next free: {show(free, rule)}; on purpose: --same-day REASON"

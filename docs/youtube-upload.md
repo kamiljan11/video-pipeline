@@ -1,14 +1,15 @@
 # Uploading a film to YouTube through the API
 
 Code: `yt_publish.py` (upload), `yt_slots.py` (when a film may go out). Decision: [ADR-0059](adr/0059-youtube-api-per-channel.md).
-Python's standard library only. It costs nothing: the YouTube Data API has a free daily quota.
+It needs Python and ffprobe, which comes with ffmpeg (`install/ffmpeg.sh`, README › Quick start), and no Python packages. It costs nothing: the YouTube Data API has a free daily quota.
 
 ## What the program holds you to
 
 - `upload` without `--send` is a **dry run**: no network, no secrets. It shows what would go out, every broken limit, the quota
   and a **confirmation code**.
 - `--send --approve CODE` sends exactly what the dry run showed, once. Any change (file, title, description, tags, privacy, time,
-  thumbnail, playlist) changes the code. The code says "this is the command I saw"; the decision to publish is still yours.
+  thumbnail, playlist) changes the code, and a film file that changes afterwards is not sent. The same film goes to a channel once, also
+  under another title or time; a second time needs `--again`. The code says "this is the command I saw"; the decision to publish is still yours.
 - A film is **private** unless you ask for something else.
 - The token has to belong to the channel in the profile. Another channel = refused before the first byte.
 - A Short needs its own cover (`--thumb`), or `--no-thumb REASON`.
@@ -43,7 +44,7 @@ Python's standard library only. It costs nothing: the YouTube Data API has a fre
 error page at `127.0.0.1:8771` (expected), they send you that whole address and you paste it. Keep the terminal open meanwhile.
 
 **Other places for the secrets.** An environment variable of the same name wins over the folder. `VP_YT_SECRETS` moves the folder.
-`VP_INFISICAL_DIR` names a folder with an `infisical_bridge.py` when you keep secrets in an Infisical vault.
+What was sent is written down in `~/.local/state/vp-youtube/sent.jsonl` (`VP_YT_SEEN`). `VP_INFISICAL_DIR` names a folder with an `infisical_bridge.py` when you keep secrets in an Infisical vault.
 
 ## Send a film
 

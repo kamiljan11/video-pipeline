@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import datetime
 import fcntl
 import hashlib
@@ -81,7 +82,7 @@ PROCESSING_TRIES = 60
 PRIVACY = ("private", "unlisted", "public")
 PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}|\[LINK:[^\]]*\]")  # {{LONG_URL}} (desc_check --fill-long) and [LINK: ...] gaps
 LANGUAGE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
-PLAYLIST_ID = re.compile(r"[A-Za-z0-9_-]{12,64}")
+PLAYLIST_ID = re.compile(r"(PL|UU|FL|LL|OLAK5uy_)[A-Za-z0-9_-]{10,62}")
 REQUIRED = ("id", "name", "expected_handle", "client_secret_json_env", "refresh_token_env", "language")
 log = logging.getLogger("yt_publish")
 
@@ -120,7 +121,9 @@ def urllib_http(method: str, url: str, headers: dict, body: bytes | None) -> Res
 
 def profiles(path: Path = PROFILES) -> dict[str, dict]:
     out: dict[str, dict] = {}
-    for c in json.loads(path.read_text())["channels"]:
+    try: listed = json.loads(path.read_text())["channels"]
+    except (ValueError, LookupError, TypeError) as e: raise YtError(f"{path}: not a list of channels ({e!r}); the example is {EXAMPLE.name}") from None
+    for c in listed:
         missing = [k for k in REQUIRED if not c.get(k)]
         if missing: raise YtError(f"{path.name}: profile {c.get('id', '?')!r} lacks {', '.join(missing)}")
         if c["id"] in out: raise YtError(f"{path.name}: profile id {c['id']!r} twice")
@@ -185,7 +188,7 @@ class BridgeVault:
             b, tok, wid = self._ids()
             return b.get_secret(tok, wid, self.env, name)
         except SystemExit as e:
-            if "BRAK SEKRETU" in str(e): return None
+            if "BRAK SEKRETU" in str(e) or " 404:" in str(e): return None
             raise YtError(f"vault read of {name} failed: {str(e)[:200]}") from None
 
     def put(self, name: str, value: str) -> None:
@@ -335,10 +338,17 @@ def cover_problems(video: Path, short: bool, thumb: Path | None, no_thumb: str |
     return bad
 
 
+def identity(st: os.stat_result) -> tuple[int, ...]:
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
 class Plan(NamedTuple):
     channel: str
     file: Path
     size: int
+    film: str                    # fingerprint
+    seen: tuple[int, ...]        # the file as it was when it was read for the fingerprint: another one is not sent
+    thumb_bytes: bytes | None
     body: dict
     thumb: Path | None
     playlist: str | None
@@ -369,11 +379,14 @@ def build_plan(chan: dict, video: Path, meta: Meta, *, privacy: str = "private",
             "status": status}
     quota = {"videos.insert": QUOTA["videos.insert"], "channels.list": QUOTA["channels.list"]}
     if thumb: quota["thumbnails.set"] = QUOTA["thumbnails.set"]
-    if pl: quota["playlistItems.insert"] = QUOTA["playlistItems.insert"]
+    if pl: quota |= {k: QUOTA[k] for k in ("playlistItems.list", "playlistItems.insert")}
     if short and thumb: quota["videos.list"] = QUOTA["videos.list"] * PROCESSING_TRIES  # worst case of the wait for processing (Client.processed)
-    thumb_id = hashlib.sha256(thumb.read_bytes()).hexdigest()[:16] if thumb else None
-    code = hashlib.sha256(json.dumps([chan["id"], fingerprint(video), body, thumb_id, mime, pl, short], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
-    return Plan(chan["id"], video, video.stat().st_size, body, thumb, pl, short, quota, code, meta.pinned, list(meta.problems))
+    thumb_bytes = thumb.read_bytes() if thumb else None
+    thumb_id = hashlib.sha256(thumb_bytes).hexdigest()[:16] if thumb_bytes else None
+    seen = identity(video.stat())
+    film = fingerprint(video)
+    code = hashlib.sha256(json.dumps([chan["id"], film, body, thumb_id, mime, pl, short], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
+    return Plan(chan["id"], video, seen[2], film, seen, thumb_bytes, body, thumb, pl, short, quota, code, meta.pinned, list(meta.problems))
 
 
 def show(plan: Plan) -> str:
@@ -470,10 +483,10 @@ class Client:
         verify_channel(self.chan, me)
         return me
 
-    def offset_on_server(self, session: str, size: int) -> tuple[int, str | None]:
+    def offset_on_server(self, session: str, size: int) -> tuple[int, Resp | None]:
         """resumable protocol: an empty PUT with `bytes */size` returns 308 + Range (what is stored; no Range = nothing) or 200/201 (finished)"""
         r = self.call("videos.insert (offset)", "PUT", session, {"Content-Length": "0", "Content-Range": f"bytes */{size}"}, b"", ok=(200, 201, 308), tries=PATIENT)
-        if r.status in (200, 201): return size, r.json().get("id")
+        if r.status in (200, 201): return size, r
         rng = r.headers.get("range", "")
         return (int(rng.rsplit("-", 1)[1]) + 1 if "-" in rng else 0), None
 
@@ -491,14 +504,15 @@ class Client:
             while True:
                 f.seek(offset)
                 chunk = f.read(CHUNK)
+                if identity(os.fstat(f.fileno())) != plan.seen: raise YtError(f"{where}: {plan.file} changed after the dry run; nothing more is sent")
                 r = self.http("PUT", session, {"Content-Length": str(len(chunk)), "Content-Range": f"bytes {offset}-{offset + len(chunk) - 1}/{plan.size}", **self.bearer()}, chunk)
                 if r.status in (200, 201): return self.finished(r)
                 if r.status in (404, 410): raise YtError(f"{where}: the upload session expired (HTTP {r.status}); start the upload again")
                 if r.status == 401: self.authorise()
                 elif r.status not in (308, 0, 429) and r.status < 500: raise self.fail("videos.insert (chunk)", r)
                 before = offset
-                offset, vid = self.offset_on_server(session, plan.size)  # the Range header is the truth, not what was sent
-                if vid: return vid, {}
+                offset, done = self.offset_on_server(session, plan.size)  # the Range header is the truth, not what was sent
+                if done: return self.finished(done)
                 stalls = stalls + 1 if offset <= before else 0
                 if stalls >= CHUNK_STALLS: raise YtError(f"{where}: the server holds {offset} of {plan.size} bytes and does not advance (HTTP {r.status})")
                 if stalls: self.sleep(BACKOFF_S * min(stalls, 4))
@@ -509,10 +523,11 @@ class Client:
         if "id" not in body: raise YtError(f"film {self.film}, channel {self.chan['id']}, videos.insert (chunk): the upload finished but the answer has no video id; look in Studio before sending again")
         return body["id"], body
 
-    def thumbnail(self, vid: str, path: Path) -> None:
+    def thumbnail(self, vid: str, path: Path, data: bytes | None = None) -> None:
+        """data = the picture as the dry run saw it"""
         mime = check_thumb(path)
         self.call("thumbnails.set", "POST", f"https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={vid}&uploadType=media",
-                  {"Content-Type": mime}, path.read_bytes())
+                  {"Content-Type": mime}, data or path.read_bytes())
 
     def processed(self, vid: str, tries: int = PROCESSING_TRIES) -> None:
         """Shorts: thumbnails.set only after processingDetails.processingStatus is succeeded (docs: else the thumbnail may not apply)"""
@@ -641,6 +656,20 @@ def run_auth(chan: dict, env: dict, vault: Vault, http: Http = urllib_http, remo
 
 # ---------- the commands ----------
 
+def yt_time(value: str) -> datetime.datetime:
+    return datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+@contextlib.contextmanager
+def one_upload(channel: str, folder: Path):
+    """one upload per channel at a time: two films asking for the same free day would both be told that it is free"""
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / f"{re.sub(r'[^A-Za-z0-9_-]', '_', channel)}.lock").open("a") as f:
+        try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError: raise YtError(f"channel {channel}: another upload is running; wait for it") from None
+        yield
+
+
 def now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
@@ -660,26 +689,28 @@ class Ledger:
             f.flush()
             os.fsync(f.fileno())
 
-    def refuse_claimed(self, lines: Iterable[str], code: str) -> None:
+    def refuse_claimed(self, lines: Iterable[str], code: str, channel: str, film: str) -> None:
+        last = None
         for n, ln in enumerate(lines, 1):
             try: row = json.loads(ln)
             except ValueError:
                 log.warning("%s line %d is not JSON, skipped", self.path, n)
                 continue
-            if isinstance(row, dict) and row.get("code") == code:
-                raise YtError(f"this confirmation code ({code}) was already claimed ({row.get('state')}, video {row.get('video')}); --again to send it a second time")
+            if isinstance(row, dict) and (row.get("code") == code or (row.get("channel"), row.get("film")) == (channel, film)): last = row
+        if last:
+            raise YtError(f"this film was already claimed for {channel} ({last.get('state')}, video {last.get('video')}, {last.get('at')}); --again to send it a second time")
 
-    def check(self, code: str) -> None:
+    def check(self, code: str, channel: str, film: str) -> None:
         """the early answer, before the network; claim() asks again under the lock"""
-        if self.path.is_file(): self.refuse_claimed(self.path.read_text().splitlines(), code)
+        if self.path.is_file(): self.refuse_claimed(self.path.read_text().splitlines(), code, channel, film)
 
-    def claim(self, code: str, channel: str, force: bool) -> None:
+    def claim(self, code: str, channel: str, film: str, force: bool) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a+") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             f.seek(0)
-            if not force: self.refuse_claimed(f, code)
-            f.write(json.dumps({"code": code, "channel": channel, "state": "started", "at": now_iso()}) + "\n")
+            if not force: self.refuse_claimed(f, code, channel, film)
+            f.write(json.dumps({"code": code, "channel": channel, "film": film, "state": "started", "at": now_iso()}) + "\n")
             f.flush()
             os.fsync(f.fileno())
 
@@ -720,30 +751,34 @@ def run_upload(a: argparse.Namespace, env: dict, http: Http = urllib_http, sleep
         return 1 if plan.problems else 0
     if a.approve != plan.code: raise YtError(f"--approve {a.approve!r} is not the code of this upload: run it without --send, look at what it shows, use the code from there")
     ledger = ledger or Ledger()
-    if not a.again: ledger.check(plan.code)
-    cl = Client(chan, env, http, sleep, film=Path(a.file).stem)
-    cl.authorise()
-    cl.verify()
-    check_slot(cl, plan.body["status"].get("publishAt"), a.news, a.same_day)
-    ledger.claim(plan.code, plan.channel, a.again)  # before the first byte: a crash after this leaves a 'started' line, --again is the owner's call
-    try: vid, resp = cl.upload(plan)
-    except YtError as e: raise YtError(f"{e} | the upload broke off: look in Studio whether the film is there; if not, the same command with --again sends it from the start") from None
+    if not a.again: ledger.check(plan.code, plan.channel, plan.film)
+    with one_upload(chan["id"], ledger.path.parent):
+        cl = Client(chan, env, http, sleep, film=Path(a.file).stem)
+        cl.authorise()
+        cl.verify()
+        check_slot(cl, plan.body["status"].get("publishAt"), a.news, a.same_day)
+        ledger.claim(plan.code, plan.channel, plan.film, a.again)  # before the first byte: a crash after this leaves a 'started' line, --again is the owner's call
+        try: vid, resp = cl.upload(plan)
+        except YtError as e: raise YtError(f"{e} | the upload broke off: look in Studio whether the film is there; if not, the same command with --again sends it from the start") from None
     status = resp.get("status", {})
     got, want = status.get("privacyStatus"), plan.body["status"]["privacyStatus"]
     print(f"OK uploaded https://youtu.be/{vid} privacy {got or '?'} publishAt {status.get('publishAt')}", flush=True)
-    try: ledger.append({"code": plan.code, "channel": plan.channel, "state": "done", "video": vid})
+    try: ledger.append({"code": plan.code, "channel": plan.channel, "film": plan.film, "state": "done", "video": vid})
     except OSError as e: log.warning("%s: the film is on the channel (%s) but this was not written down: %s", ledger.path, vid, e)
-    if got and got != want:
-        print(f"WARN requested privacy {want}, YouTube set {got}: the project or account setting forced it; change it in Studio (docs/youtube-upload.md, 'Privacy')", flush=True)
+    asked_at, set_at = plan.body["status"].get("publishAt"), status.get("publishAt")
+    if got != want:
+        print(f"WARN requested privacy {want}, YouTube set {got or 'nothing it told us'}: look in Studio (docs/youtube-upload.md, 'Privacy')", flush=True)
+    if asked_at and (not set_at or yt_time(set_at) != yt_time(asked_at)):
+        print(f"WARN asked for publishAt {asked_at}, YouTube says {set_at}: look in Studio whether the film is scheduled", flush=True)
     if plan.pinned: print("PINNED COMMENT to paste in Studio (the API cannot pin):\n" + "\n".join(f"  | {ln}" for ln in plan.pinned.splitlines()), flush=True)
-    return finish(cl, vid, plan.thumb, plan.playlist, plan.short)
+    return finish(cl, vid, plan.thumb, plan.playlist, plan.short, plan.thumb_bytes)
 
 
-def finish(cl: Client, vid: str, thumb: Path | None, playlist: str | None, short: bool) -> int:
+def finish(cl: Client, vid: str, thumb: Path | None, playlist: str | None, short: bool, thumb_bytes: bytes | None = None) -> int:
     try:
         if thumb:
             if short: cl.processed(vid)
-            cl.thumbnail(vid, thumb)
+            cl.thumbnail(vid, thumb, thumb_bytes)
             print("OK thumbnail", flush=True)
         if playlist:
             cl.playlist(vid, playlist)
