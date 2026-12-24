@@ -435,6 +435,8 @@ class Server(Base):
     def test_only_listed_files_and_no_paths_in_the_answer(self):
         for path in (f"/media/{self.sid}/04", f"/media/{self.sid}/../set.json", "/state/x", "/api/00000000/x"):
             self.assertEqual(self.ask("GET", path)[0], 404, path)
+        code, body, _ = self.ask("GET", "/api/0000abcd")   # looks like a question, is none: the page translates this line
+        self.assertEqual((code, json.loads(body)["error"]), (404, "This question is not here, see the list"))
         judged = self.ask("POST", f"/api/{self.sid}/mark", json.dumps({"sample": "03", "kind": "score", "value": 3}))[1]
         self.assertIn(b"score", judged)
         for answer in (judged, self.ask("GET", f"/api/{self.sid}")[1], self.ask("GET", "/api/sets")[1]):
@@ -577,11 +579,22 @@ class Week(unittest.TestCase):
         for films in (["a"], [good, good], [{**good, "after": "nobody"}], [self.film("a", ("editor", 0))], [self.film("a", ("editor", 1e9))], [self.film("a", ("editor", 1), series="s" * 61)], [{"id": "a"}]):
             with self.assertRaises(planner.WrongList, msg=films):
                 self.rows(films)
-        for key, wrong in (("day", [20, 8]), ("day", [8.5, 20]), ("days", "8"), ("buffer", 0), ("zone", "Nowhere")):
+        for key, wrong in (("day", [20, 8]), ("day", [8.5, 20]), ("days", "8"), ("buffer", 0), ("zone", "Nowhere"), ("days", 1e12), ("buffer", 1e12), ("answer_h", 1e12)):
             with self.assertRaises(planner.WrongList, msg=key):
                 planner.read({**RULES, key: wrong, "films": [good]})
         with self.assertRaises(planner.WrongList):
             self.rows([{**good, "id": "a_1"}])                 # the desk would refuse it later
+        long, step = "x" * 201, good["steps"][0]
+        for film in ({**good, "title": long}, {**good, "steps": [{**step, "lane": long}]}, {**good, "steps": [{**step, "what": long}]}):
+            with self.assertRaisesRegex(planner.WrongList, "200 characters"):
+                self.rows([film])
+        for series in (None, "", "s" * 60):                    # an empty series is no series
+            self.assertEqual(len(self.rows([{**good, "series": series}])), 1)
+
+    def test_a_queue_that_cannot_be_written_is_said(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(planner.main([str(ROOT / "desk/films.example.json"), "--out", str(Path(d) / "no" / "q.json")]), 2)
+        self.assertIn("plan: ", said.getvalue())
 
     def test_two_films_with_one_title_keep_their_own_stage(self):
         films = [{**self.film("a", ("editor", 1)), "title": "Same"}, {**self.film("b", ("editor", 1), after="2027-03-01"), "title": "Same"}]

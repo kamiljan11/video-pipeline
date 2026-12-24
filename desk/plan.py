@@ -59,7 +59,7 @@ def read(data: dict) -> tuple[Rules, list[dict]]:
             if not re.fullmatch(r"[A-Za-z0-9-]{1,40}", film["id"]) or film["id"] in seen:
                 raise WrongList(f"{film['id']}: an id is letters, digits and dashes, and stands once in the list")
             seen.add(film["id"])
-            if len(film["title"]) > 200 or len(film.get("series", "")) > 60 or any(len(step["what"]) > 200 or len(step["lane"]) > 200 for step in film["steps"]):
+            if len(film["title"]) > 200 or len(film.get("series") or "") > 60 or any(len(step["what"]) > 200 or len(step["lane"]) > 200 for step in film["steps"]):
                 raise WrongList(f"{film['id']}: a title, a lane and what have 200 characters at most, a series 60")
             if not film["title"] or not all(step["lane"] and step["what"] and (step["lane"] == YOU or 0 < step["hours"] <= 1000) for step in film["steps"]):
                 raise WrongList(f"{film['id']}: needs a title, and every step a lane, what, and hours above 0 (1000 at most)")
@@ -69,6 +69,8 @@ def read(data: dict) -> tuple[Rules, list[dict]]:
         raise WrongList('"day", "days", "buffer" and "answer_h" are numbers')
     if not (type(rules.day_from) is type(rules.day_to) is int) or not 0 <= rules.day_from < rules.day_to <= 23 or rules.buffer <= 0:
         raise WrongList('"day" is [from, to] with 0 <= from < to <= 23, "buffer" is above 0')
+    if not (rules.days <= 366 and rules.buffer <= 100 and rules.answer_h <= 1000):
+        raise WrongList('"days" is 366 at most, "buffer" 100, "answer_h" 1000')
     return rules, films
 
 
