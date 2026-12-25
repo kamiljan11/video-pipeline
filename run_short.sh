@@ -26,6 +26,8 @@ step readiness python3 "$P/readiness.py" --check
 step gen python3 gen.py
 # the recording before any cut (ingest_check.py: doubled frames in motion < 20, sound; cached by content, 2026-12-08)
 step ingest "$P/.venv/bin/python" "$P/ingest_check.py" gate . short
+# pops in the microphone: a recording with too many needs plan "voice_clean": "repair" (mic_repair.py; the limit: style/limits.json)
+step mic timeout "${MIC_TIMEOUT:-3600}" "$P/.venv/bin/python" "$P/mic_repair.py" --gate plan.json
 # card_clock (short "bramka" i1 2026-12-05): a gen.py that times its cards on the film needs the cut first: pass 1 (source
 # seconds) only builds that cut, the checks run on pass 2 (film seconds). Checking pass 1 failed scene_map on its own pauses
 # (D2/D3 dry 2026-12-05: "piece comes in at 1.23 s, no word said" on source time, green on the film)
@@ -41,6 +43,11 @@ step scene_check timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json
 step scene_map python3 "$P/scene_map.py" plan.json  # required: a short draws from its thoughts (K28 K29 K39, phase C)
 step edl nice python3 "$P/build_edl.py" plan.json
 step cut_edges python3 "$P/edges.py" plan.json edl.json  # no cut inside a word (Kamil 2026-12-14 14:03 "rynek prac-", 16:42 a letter left)
+step captions_continuity python3 "$P/captions_continuity.py" edl.json  # no caption blinks out and back (Kamil 2026-12-24)
+# no client data readable on a picture or a clip the short shows (privacy.py, gate privacy.ocr, NOTES_LOG 216). The pages of its
+# "web" cards are taken first, so they are read too; the render reuses these captures
+if grep -q '"type": *"web"' gfx_specs.json; then step webshot node "$P/gfx/webshot.mjs" gfx_specs.json gfx; fi
+step privacy timeout "${PRIVACY_TIMEOUT:-2400}" python3 "$P/privacy.py" check plan.json
 step accepted python3 "$P/accepted.py" .  # Kamil's accepted look (style/NOTES_LOG rows): no regression before the render
 # film_check (style/checklist.json "short.*": hook killers, reading time, held pieces, gfx lead, every card read for meaning,
 # capabilities): it ran only in the long's loop, so 26 creator lessons and Kamil's short rules failed nothing here (phase A

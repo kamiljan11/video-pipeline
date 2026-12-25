@@ -12,11 +12,13 @@ Kamil 2026-11-08: "do 1:27 sporo spoznien w roznym miejscu".
     python3 word_times.py error <words.cw.json> <audio.wav>
         how far word starts sit from the voice onsets (p10 / median / p90, share over 150 ms)
 """
+import bisect
 import difflib
 import json
 import re
 import sys
 import wave
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -83,6 +85,23 @@ def transfer(words: list[dict], dtw: list[dict]) -> int:
             if s != w["offsets"]["from"]: moved += 1
             w["offsets"]["from"] = s
             w["offsets"]["to"] = max(w["offsets"]["to"], s + 40)
+    return moved
+
+
+def voice_ends(words: list[dict], sil: Sequence[tuple[float, float]]) -> int:
+    """a word ends where the voice stops: the next word's start or the first silence after the word starts, whichever comes
+    first, never before whisper's own end. whisper-cli's token end often lies before the DTW start (31 % of the words of
+    a 2 h film, 2026-12-15): the end was clamped to start + 40 ms, so 34 % of the words lasted <= 50 ms, pauses read
+    longer than they are and captions flashed. sil = [(start, end)] s of the recording's silences, sorted"""
+    starts = [a for a, _ in sil]
+    moved = 0
+    for i, w in enumerate(words):
+        s, e = w["offsets"]["from"] / 1000, w["offsets"]["to"] / 1000
+        k = bisect.bisect_right(starts, s)
+        stop = starts[k] if k < len(starts) else float("inf")
+        if i + 1 < len(words): stop = min(stop, words[i + 1]["offsets"]["from"] / 1000)
+        if stop != float("inf") and stop > e:
+            w["offsets"]["to"] = round(stop * 1000); moved += 1
     return moved
 
 

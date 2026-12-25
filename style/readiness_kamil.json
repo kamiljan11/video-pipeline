@@ -397,7 +397,7 @@
   "requirement": "Known mis-hearings are corrected from style/terms.json before captions",
   "gate": {
    "file": "build_edl.py",
-   "token": "terms.fix",
+   "token": "terms.caption_texts",
    "kind": "build_edl"
   },
   "note": "auto-fix in build_edl (terms.fix), not a failing check; one row per Kamil spelling fix"
@@ -455,7 +455,7 @@
   "quote": "muzyka jest trochę rozpraszająca, może lekko za głośna",
   "date": "2026-12-05",
   "notes_log": 114,
-  "requirement": "Short bed at music_db <= -12 and a calm ACE caption (no busy words)",
+  "requirement": "Short bed at music_db <= -18 (-12 until 2026-12-24, still \"za glosno\") and a calm ACE caption (no busy words)",
   "gate": {
    "file": "accepted.py",
    "token": "r_calm_music",
@@ -2646,10 +2646,13 @@
   "date": "2026-12-07",
   "notes_log": 181,
   "requirement": "zoom pulse on beats and real FX per minute as film_check long gates",
-  "gate": null,
-  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
-  "defer_phase": "B",
-  "scope": "long"
+  "gate": {
+   "file": "sfx_audible.py",
+   "token": "silent_minutes",
+   "kind": "other"
+  },
+  "scope": "long",
+  "fixed": "2026-12-14: zoom pulse on beats = film_check long.zoom_breath; real FX = sfx_audible.silent_minutes (two heard sounds in every full minute of a long), its mix judged as a long; tests/test_sfx_audible.py"
  },
  {
   "id": "K136",
@@ -2657,10 +2660,13 @@
   "date": "2026-12-07",
   "notes_log": 182,
   "requirement": "one music level under speech; words-sound and music_check measured on the offline mix before DRY (audio preflight in run_v4)",
-  "gate": null,
-  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
-  "defer_phase": "B",
-  "scope": "long"
+  "gate": {
+   "file": "music_check.py",
+   "token": "def level_steps",
+   "kind": "other"
+  },
+  "scope": "long",
+  "fixed": "2026-12-14: music_check.level_steps (one level under the voice, blocks of 30 s), measured on the mix while the picture is drawn; tests/test_music_check.py"
  },
  {
   "id": "K137",
@@ -3053,5 +3059,198 @@
    "kind": "other"
   },
   "fixed": "2026-12-14: gfx/scene_lib.mjs phone (checkScene), gfx/test/scene.test.mjs"
+ },
+ {
+  "id": "K169",
+  "quote": "Kamil: \"styl trzeba dobierac do video zaleznie od tego co chcemy w tym video robic ... jaki klimat nadac\"",
+  "date": "2026-12-13",
+  "notes_log": 214,
+  "scope": "both",
+  "requirement": "the plan carries music_brief {style_reason, mood words from the script}; the chosen style card shares a mood word with it; no reason or no shared word stops the film",
+  "gate": {
+   "file": "film_check.py",
+   "token": "music_engine_ace",
+   "kind": "film_check"
+  },
+  "fixed": "2026-12-14: music/brief.py reason_problems, mood_tags and tags in music/style_cards.json, tests/test_music_brief.py"
+ },
+ {
+  "id": "K170",
+  "quote": "Kamil: \"musisz sobie miec jakas skale porownania do stockowych muzyk wysoko ocenianych ... jak nie pewny to utrzymuj muzyke ciszej\"",
+  "date": "2026-12-14",
+  "notes_log": 215,
+  "scope": "both",
+  "requirement": "every window of a generated bed (opening, after each join, every 5 min) is measured against p10-p90 of the references; both judged measures off = make_beds stops",
+  "gate": {
+   "file": "music/make_beds.py",
+   "token": "bed_quality.bed_problems",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: music/bed_quality.py, tests/test_bed_quality.py on the numbers of five beds"
+ },
+ {
+  "id": "K171",
+  "quote": "Kamil: \"narysuj telefon i na nim niech sie pojawiaja ekrany z real aplikacji ... blurruj dane klientow\"",
+  "date": "2026-12-14",
+  "notes_log": 216,
+  "scope": "both",
+  "requirement": "no client data is readable on any picture or clip a film shows (one list of the keys that carry one: privacy_shown.SHOWN); a film with captures and no list of client names (or its reasoned absence) fails, and so does a capture with no readable word",
+  "gate": {
+   "file": "privacy.py",
+   "token": "names_problem",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: privacy.py in run_v4.sh and run_short.sh, tests/test_privacy.py on drawn pictures with invented data"
+ },
+ {
+  "id": "K174",
+  "quote": "found in the work 2026-12-14: an edge moved into speech can eat the only copy of a sentence",
+  "date": "2026-12-14",
+  "notes_log": 217,
+  "scope": "long",
+  "requirement": "a keep edge moved into speech cuts only what is said again in the kept sound next to it",
+  "gate": {
+   "file": "tests/test_transcript_check.py",
+   "token": "test_an_edge_past_both_goes_fails",
+   "kind": "test",
+   "covers": "transcript_check.py"
+  },
+  "fixed": "2026-12-14: transcript_check.moved_edges"
+ },
+ {
+  "id": "K177",
+  "quote": "found in the work 2026-12-15: a second take in other words had to stay beside the first",
+  "date": "2026-12-15",
+  "notes_log": 218,
+  "scope": "long",
+  "requirement": "a retake said again in other words passes only with a retake_covered map that points each idea at kept words",
+  "gate": {
+   "file": "tests/test_transcript_check.py",
+   "token": "test_a_take_said_in_other_words_needs_a_map",
+   "kind": "test",
+   "covers": "transcript_check.py"
+  }
+ },
+ {
+  "id": "K178",
+  "quote": "found in the work 2026-12-15: 34 % of the words of a 2 h film ended after 50 ms or less",
+  "date": "2026-12-15",
+  "notes_log": 219,
+  "scope": "long",
+  "requirement": "a word ends at the next word's start or the first silence, never before whisper's own end",
+  "gate": null,
+  "why_no_gate": "word times are made once, at transcription (word_times.py); no render step makes them again",
+  "skip": "transcription, outside the render loop: tests/test_word_tools.py VoiceEnds holds the rule in CI"
+ },
+ {
+  "id": "K179",
+  "quote": "found in the work 2026-12-15: clean words named as said twice",
+  "date": "2026-12-15",
+  "notes_log": 220,
+  "scope": "long",
+  "requirement": "a word heard once in its sound is a repeat only when it is heard more often than the plan says",
+  "gate": {
+   "file": "tests/test_edges_floor.py",
+   "token": "test_a_word_heard_more_often_than_the_plan_says_it_is_a_repeat_and_a_twice_said_word_is_not",
+   "kind": "test",
+   "covers": "edges.py"
+  }
+ },
+ {
+  "id": "K180",
+  "quote": "found in the work 2026-12-15: names misheard when a word's halves are heard apart",
+  "date": "2026-12-15",
+  "notes_log": 221,
+  "scope": "long",
+  "requirement": "a c15_heard entry turns the fault into a note only while its sound and hearing still hold",
+  "gate": {
+   "file": "tests/test_edges_floor.py",
+   "token": "test_c15_heard_turns_a_misheard_clean_word_into_a_note_only_while_its_audio_and_hearing_hold",
+   "kind": "test",
+   "covers": "edges.py"
+  }
+ },
+ {
+  "id": "K181",
+  "quote": "found in the work 2026-12-15: a stumble made only of fillers could not be cut",
+  "date": "2026-12-15",
+  "notes_log": 222,
+  "scope": "long",
+  "requirement": "a moved edge passes when every content word it skips is said again in kept sound within 10 s",
+  "gate": {
+   "file": "tests/test_transcript_check.py",
+   "token": "LostContentTest",
+   "kind": "test",
+   "covers": "transcript_check.py"
+  }
+ },
+ {
+  "id": "K182",
+  "quote": "found in the work 2026-12-15: a brand's name in wrong forms in the captions",
+  "date": "2026-12-15",
+  "notes_log": 223,
+  "scope": "long",
+  "requirement": "misheard forms of a name are repaired by word_fix, and any left stop the captions (caption_ban)",
+  "gate": {
+   "file": "tests/test_terms.py",
+   "token": "test_caption_ban_finds_misheard_brand_forms_but_not_the_name_or_ordinary_words",
+   "kind": "test",
+   "covers": "terms.py"
+  }
+ },
+ {
+  "id": "K183",
+  "quote": "Kamil 2026-12-15: \"tak mozesz uciac\"",
+  "date": "2026-12-15",
+  "notes_log": 224,
+  "scope": "long",
+  "requirement": "a content cut passes transcript_check only with Kamil's own dated words",
+  "gate": {
+   "file": "tests/test_transcript_check.py",
+   "token": "test_content_cut_on_kamils_own_dated_words_passes_and_an_undated_or_empty_one_does_not",
+   "kind": "test",
+   "covers": "transcript_check.py"
+  }
+ },
+ {
+  "id": "K185",
+  "quote": "Kamil 2026-12-16: \"czy jest bramka co mi sprawdzi czy pluje do mikrofonu i to naprawi?\"",
+  "date": "2026-12-16",
+  "notes_log": 225,
+  "scope": "long",
+  "requirement": "a recording with microphone pops needs voice_clean repair in the plan, and the render lowers them",
+  "gate": {
+   "file": "tests/test_voice_clean.py",
+   "token": "test_pops_left_after_the_repair_stop_the_render",
+   "kind": "test",
+   "covers": "voice_clean.py"
+  },
+  "note": "before the render: mic_repair.py --gate in run_v4.sh (tests/test_mic_repair.py, tests/test_run_v4.py)"
+ },
+ {
+  "id": "K194",
+  "quote": "Kamil 2026-12-24: \"zeby muzyka byla ciszej jako zasada na stale bo za glosno muzyke dajemy w shortach\"",
+  "date": "2026-12-24",
+  "notes_log": 226,
+  "requirement": "a short's bed 24-31 dB under the voice, music_db at most -18",
+  "gate": {
+   "file": "accepted.py",
+   "token": "r_calm_music",
+   "kind": "accepted"
+  },
+  "fixed": "2026-12-24: MUSIC_DB_MAX, SHORT_MIN_DB / SHORT_MAX_DB, the default in audio_mix.py"
+ },
+ {
+  "id": "K195",
+  "quote": "Kamil 2026-12-24 on one short: a caption vanished for a blink where a card left",
+  "date": "2026-12-24",
+  "notes_log": 227,
+  "requirement": "a caption never goes out and returns inside its own words",
+  "gate": {
+   "file": "captions_continuity.py",
+   "token": "def holes",
+   "kind": "other"
+  },
+  "fixed": "2026-12-24: build_edl.py keeps the line up, captions_continuity.py in run_short.sh, tests/test_captions_continuity.py"
  }
 ]

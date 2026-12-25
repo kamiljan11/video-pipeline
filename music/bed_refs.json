@@ -1,0 +1,146 @@
+{
+ "_doc": "music/bed_quality.py reference scale: the music (Demucs, two stems) of the first 60 s of the reference channels' videos, numbers only; judged = the measures the calibration pairs (our own beds, raw and separated from their mix) moved <= 1.5 dB; the rest are reported only",
+ "built": "2026-12-14",
+ "music_frac_min": 0.5,
+ "window_s": 60.0,
+ "n": 40,
+ "channels": 10,
+ "judged": [
+  "tilt_db",
+  "width_db"
+ ],
+ "fail_min": 2,
+ "transfer": {
+  "lufs_i": {
+   "median": -16.4,
+   "max_abs": 17.1
+  },
+  "true_peak": {
+   "median": -8.65,
+   "max_abs": 9.3
+  },
+  "lra": {
+   "median": 3.55,
+   "max_abs": 6.1
+  },
+  "crest_db": {
+   "median": 7.95,
+   "max_abs": 10.52
+  },
+  "low_db": {
+   "median": -0.15,
+   "max_abs": 0.4
+  },
+  "mid_db": {
+   "median": 0.0,
+   "max_abs": 0.74
+  },
+  "high_db": {
+   "median": 16.18,
+   "max_abs": 50.54
+  },
+  "tilt_db": {
+   "median": -0.29,
+   "max_abs": 0.86
+  },
+  "width_db": {
+   "median": -0.16,
+   "max_abs": 1.43
+  }
+ },
+ "scale": {
+  "lufs_i": {
+   "p10": -37.82,
+   "p50": -36.3,
+   "p90": -30.15
+  },
+  "true_peak": {
+   "p10": -21.22,
+   "p50": -17.55,
+   "p90": -3.46
+  },
+  "lra": {
+   "p10": 2.87,
+   "p50": 5.25,
+   "p90": 9.62
+  },
+  "crest_db": {
+   "p10": 17.32,
+   "p50": 22.17,
+   "p90": 29.98
+  },
+  "low_db": {
+   "p10": -3.93,
+   "p50": -2.87,
+   "p90": -0.42
+  },
+  "mid_db": {
+   "p10": -10.72,
+   "p50": -3.19,
+   "p90": -2.35
+  },
+  "high_db": {
+   "p10": -31.07,
+   "p50": -23.19,
+   "p90": -20.81
+  },
+  "tilt_db": {
+   "p10": -1.62,
+   "p50": 0.32,
+   "p90": 10.29
+  },
+  "width_db": {
+   "p10": -11.68,
+   "p50": -3.56,
+   "p90": -2.23
+  }
+ },
+ "calibration": [
+  {"lufs_i": -16.1, "true_peak": -9.1, "lra": 3.2, "crest_db": 7.26, "low_db": -0.4, "mid_db": 0.0, "high_db": 50.54, "tilt_db": -0.39, "width_db": 0.22},
+  {"lufs_i": -16.0, "true_peak": -8.2, "lra": 6.1, "crest_db": 8.34, "low_db": -0.05, "mid_db": -0.16, "high_db": 19.51, "tilt_db": 0.11, "width_db": -0.53},
+  {"lufs_i": -16.7, "true_peak": -9.3, "lra": 3.2, "crest_db": 7.56, "low_db": -0.12, "mid_db": 0.74, "high_db": 12.85, "tilt_db": -0.86, "width_db": -1.43},
+  {"lufs_i": -17.1, "true_peak": -6.7, "lra": 3.9, "crest_db": 10.52, "low_db": -0.19, "mid_db": 0.0, "high_db": 2.41, "tilt_db": -0.19, "width_db": 0.66}
+ ],
+ "references": [
+  {"channel": "01", "music_frac": 1.0, "lufs_i": -31.0, "lra": 4.8, "true_peak": -3.5, "crest_db": 30.2, "low_db": -1.14, "mid_db": -6.65, "high_db": -18.44, "tilt_db": 5.51, "width_db": -3.63},
+  {"channel": "01", "music_frac": 1.0, "lufs_i": -30.4, "lra": 8.4, "true_peak": -3.1, "crest_db": 28.83, "low_db": -0.72, "mid_db": -8.3, "high_db": -23.98, "tilt_db": 7.58, "width_db": -5.6},
+  {"channel": "01", "music_frac": 0.99, "lufs_i": -31.0, "lra": 8.1, "true_peak": -4.2, "crest_db": 28.98, "low_db": -0.89, "mid_db": -7.44, "high_db": -23.37, "tilt_db": 6.55, "width_db": -4.2},
+  {"channel": "01", "music_frac": 1.0, "lufs_i": -28.8, "lra": 5.1, "true_peak": -5.2, "crest_db": 26.0, "low_db": -1.22, "mid_db": -6.17, "high_db": -24.36, "tilt_db": 4.95, "width_db": -3.4},
+  {"channel": "01", "music_frac": 1.0, "lufs_i": -30.7, "lra": 8.4, "true_peak": -2.7, "crest_db": 29.98, "low_db": -0.86, "mid_db": -7.65, "high_db": -21.19, "tilt_db": 6.8, "width_db": -5.11},
+  {"channel": "02", "music_frac": 0.95, "lufs_i": -31.3, "lra": 4.1, "true_peak": -15.4, "crest_db": 19.66, "low_db": -0.82, "mid_db": -7.65, "high_db": -32.41, "tilt_db": 6.82, "width_db": -2.85},
+  {"channel": "02", "music_frac": 0.78, "lufs_i": -35.3, "lra": 8.6, "true_peak": -16.3, "crest_db": 23.71, "low_db": -3.14, "mid_db": -2.9, "high_db": -28.03, "tilt_db": -0.23, "width_db": -1.69},
+  {"channel": "02", "music_frac": 0.94, "lufs_i": -36.3, "lra": 5.3, "true_peak": -20.6, "crest_db": 17.96, "low_db": -0.74, "mid_db": -8.05, "high_db": -30.71, "tilt_db": 7.31, "width_db": -6.34},
+  {"channel": "02", "music_frac": 1.0, "lufs_i": -30.3, "lra": 6.9, "true_peak": -15.2, "crest_db": 17.73, "low_db": -2.78, "mid_db": -3.28, "high_db": -25.09, "tilt_db": 0.49, "width_db": -5.41},
+  {"channel": "02", "music_frac": 0.99, "lufs_i": -36.0, "lra": 5.6, "true_peak": -20.6, "crest_db": 17.39, "low_db": -1.05, "mid_db": -6.7, "high_db": -30.98, "tilt_db": 5.65, "width_db": -7.05},
+  {"channel": "03", "music_frac": 0.99, "lufs_i": -36.3, "lra": 1.8, "true_peak": -18.4, "crest_db": 18.75, "low_db": -1.88, "mid_db": -4.6, "high_db": -23.46, "tilt_db": 2.71, "width_db": -12.1},
+  {"channel": "03", "music_frac": 0.95, "lufs_i": -36.3, "lra": 2.6, "true_peak": -23.2, "crest_db": 17.24, "low_db": -5.79, "mid_db": -1.35, "high_db": -25.23, "tilt_db": -4.45, "width_db": -2.9},
+  {"channel": "03", "music_frac": 0.94, "lufs_i": -36.4, "lra": 2.9, "true_peak": -23.2, "crest_db": 17.33, "low_db": -3.38, "mid_db": -2.68, "high_db": -26.89, "tilt_db": -0.7, "width_db": -2.27},
+  {"channel": "03", "music_frac": 0.99, "lufs_i": -35.6, "lra": 3.2, "true_peak": -23.8, "crest_db": 13.04, "low_db": -1.21, "mid_db": -6.14, "high_db": -31.05, "tilt_db": 4.93, "width_db": -9.56},
+  {"channel": "03", "music_frac": 0.95, "lufs_i": -37.6, "lra": 5.5, "true_peak": -23.7, "crest_db": 16.97, "low_db": -3.32, "mid_db": -2.76, "high_db": -23.75, "tilt_db": -0.56, "width_db": -6.47},
+  {"channel": "04", "music_frac": 0.99, "lufs_i": -28.2, "lra": 8.3, "true_peak": -1.8, "crest_db": 30.0, "low_db": -4.47, "mid_db": -2.46, "high_db": -11.22, "tilt_db": -2.01, "width_db": -7.69},
+  {"channel": "05", "music_frac": 0.72, "lufs_i": -37.4, "lra": 5.3, "true_peak": -20.4, "crest_db": 21.81, "low_db": -4.25, "mid_db": -2.09, "high_db": -21.84, "tilt_db": -2.16, "width_db": -2.82},
+  {"channel": "05", "music_frac": 0.7, "lufs_i": -37.0, "lra": 9.8, "true_peak": -19.7, "crest_db": 22.13, "low_db": -3.25, "mid_db": -2.82, "high_db": -23.16, "tilt_db": -0.42, "width_db": -3.3},
+  {"channel": "05", "music_frac": 0.76, "lufs_i": -37.5, "lra": 3.6, "true_peak": -19.4, "crest_db": 22.64, "low_db": -3.45, "mid_db": -2.65, "high_db": -22.71, "tilt_db": -0.81, "width_db": -2.69},
+  {"channel": "05", "music_frac": 0.73, "lufs_i": -37.8, "lra": 3.2, "true_peak": -19.1, "crest_db": 23.51, "low_db": -3.08, "mid_db": -2.98, "high_db": -23.09, "tilt_db": -0.1, "width_db": -1.87},
+  {"channel": "05", "music_frac": 0.65, "lufs_i": -37.2, "lra": 9.6, "true_peak": -18.0, "crest_db": 24.23, "low_db": -3.84, "mid_db": -2.36, "high_db": -21.85, "tilt_db": -1.48, "width_db": -2.94},
+  {"channel": "06", "music_frac": 0.83, "lufs_i": -37.6, "lra": 3.2, "true_peak": -20.7, "crest_db": 21.2, "low_db": -3.42, "mid_db": -2.67, "high_db": -23.21, "tilt_db": -0.75, "width_db": -3.25},
+  {"channel": "06", "music_frac": 0.87, "lufs_i": -36.9, "lra": 3.7, "true_peak": -17.5, "crest_db": 23.67, "low_db": -3.34, "mid_db": -2.75, "high_db": -22.51, "tilt_db": -0.6, "width_db": -3.27},
+  {"channel": "06", "music_frac": 0.75, "lufs_i": -37.5, "lra": 8.0, "true_peak": -17.3, "crest_db": 24.91, "low_db": -3.36, "mid_db": -2.74, "high_db": -21.78, "tilt_db": -0.62, "width_db": -2.96},
+  {"channel": "06", "music_frac": 0.71, "lufs_i": -37.5, "lra": 8.2, "true_peak": -19.4, "crest_db": 23.02, "low_db": -3.82, "mid_db": -2.39, "high_db": -20.88, "tilt_db": -1.43, "width_db": -2.75},
+  {"channel": "06", "music_frac": 0.87, "lufs_i": -36.3, "lra": 3.6, "true_peak": -18.9, "crest_db": 21.52, "low_db": -3.33, "mid_db": -2.76, "high_db": -22.38, "tilt_db": -0.58, "width_db": -3.97},
+  {"channel": "07", "music_frac": 0.69, "lufs_i": -42.8, "lra": 3.7, "true_peak": -15.1, "crest_db": 31.66, "low_db": -1.64, "mid_db": -5.13, "high_db": -21.05, "tilt_db": 3.48, "width_db": -0.78},
+  {"channel": "07", "music_frac": 0.7, "lufs_i": -40.8, "lra": 5.3, "true_peak": -11.9, "crest_db": 34.15, "low_db": -1.1, "mid_db": -7.84, "high_db": -12.27, "tilt_db": 6.74, "width_db": 4.17},
+  {"channel": "08", "music_frac": 0.7, "lufs_i": -36.9, "lra": 10.3, "true_peak": -19.8, "crest_db": 21.93, "low_db": -3.93, "mid_db": -2.3, "high_db": -21.59, "tilt_db": -1.62, "width_db": -3.5},
+  {"channel": "08", "music_frac": 0.83, "lufs_i": -36.6, "lra": 6.2, "true_peak": -16.7, "crest_db": 24.33, "low_db": -3.53, "mid_db": -2.61, "high_db": -21.21, "tilt_db": -0.92, "width_db": -3.76},
+  {"channel": "08", "music_frac": 0.86, "lufs_i": -37.4, "lra": 3.7, "true_peak": -21.0, "crest_db": 20.72, "low_db": -2.95, "mid_db": -3.1, "high_db": -24.95, "tilt_db": 0.14, "width_db": -3.06},
+  {"channel": "08", "music_frac": 0.82, "lufs_i": -37.8, "lra": 3.0, "true_peak": -19.4, "crest_db": 22.91, "low_db": -3.39, "mid_db": -2.68, "high_db": -25.92, "tilt_db": -0.71, "width_db": -2.46},
+  {"channel": "08", "music_frac": 0.65, "lufs_i": -38.0, "lra": 7.4, "true_peak": -18.2, "crest_db": 24.72, "low_db": -3.94, "mid_db": -2.31, "high_db": -20.96, "tilt_db": -1.63, "width_db": -2.65},
+  {"channel": "09", "music_frac": 1.0, "lufs_i": -31.5, "lra": 5.2, "true_peak": -10.3, "crest_db": 19.67, "low_db": -0.43, "mid_db": -10.71, "high_db": -20.21, "tilt_db": 10.28, "width_db": -11.24},
+  {"channel": "09", "music_frac": 1.0, "lufs_i": -32.0, "lra": 3.4, "true_peak": -13.5, "crest_db": 18.03, "low_db": -0.45, "mid_db": -10.3, "high_db": -23.13, "tilt_db": 9.85, "width_db": -10.74},
+  {"channel": "09", "music_frac": 0.99, "lufs_i": -19.6, "lra": 15.9, "true_peak": -0.1, "crest_db": 22.22, "low_db": -2.08, "mid_db": -4.2, "high_db": -31.23, "tilt_db": 2.11, "width_db": -26.58},
+  {"channel": "09", "music_frac": 1.0, "lufs_i": -31.8, "lra": 3.5, "true_peak": -12.1, "crest_db": 18.97, "low_db": -0.36, "mid_db": -11.29, "high_db": -22.57, "tilt_db": 10.93, "width_db": -11.63},
+  {"channel": "09", "music_frac": 1.0, "lufs_i": -30.9, "lra": 1.9, "true_peak": -10.7, "crest_db": 19.9, "low_db": -0.38, "mid_db": -10.82, "high_db": -27.07, "tilt_db": 10.43, "width_db": -11.63},
+  {"channel": "10", "music_frac": 0.85, "lufs_i": -25.7, "lra": 16.5, "true_peak": -13.7, "crest_db": 14.1, "low_db": -0.38, "mid_db": -10.82, "high_db": -42.65, "tilt_db": 10.44, "width_db": -19.51},
+  {"channel": "10", "music_frac": 0.95, "lufs_i": -42.0, "lra": 0.9, "true_peak": -17.6, "crest_db": 22.62, "low_db": -0.01, "mid_db": -26.23, "high_db": -33.31, "tilt_db": 26.22, "width_db": -20.97}
+ ]
+}

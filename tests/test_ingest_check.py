@@ -1,6 +1,7 @@
 """ingest_check: the copy rule, the gate's verdict, and a real repair of a small synthetic recording."""
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -19,12 +20,15 @@ import smooth_check
 HAVE_CV2 = importlib.util.find_spec("cv2") is not None  # the repair needs OpenCV; the rules do not
 
 
-def synthetic(path: Path, dup_every: int = 5, n: int = 180, w: int = 160, h: int = 96) -> None:
-    """a moving gradient at 30 fps where every dup_every-th frame repeats the one before (a phone doubling frames), with sound"""
+def synthetic(path: Path, dup_every: int = 5, n: int = 180, w: int = 160, h: int = 96, hold: int = 1,
+              still: "tuple[int, int] | None" = None) -> None:
+    """a moving gradient at 30 fps where every dup_every-th frame repeats the one before hold times (a phone doubling
+    frames), with sound; still = (first, last) frames that show one picture (a pause, not a doubling)"""
     x = np.arange(w)[None, :]
     frames = []
     for k in range(n):
-        src = k - 1 if (k % dup_every == 0 and k) else k
+        src = k - k % dup_every - 1 if (k > dup_every - 1 and k % dup_every < hold) else k  # hold = 2: three of one picture
+        if still and still[0] <= k <= still[1]: src = still[0]
         y = ((x + 3 * src) % 256).astype(np.uint8).repeat(h, 0)
         frames.append(np.dstack([y, y, y]))
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", "30", "-i", "-",
@@ -87,6 +91,20 @@ class Rules(unittest.TestCase):
             self.assertEqual(ic.sources(w, "short"), [Path("/rec/short_src.mp4")])
             self.assertEqual(ic.gate(w, "none"), 1)
 
+    def test_sources_a_plan_newer_than_the_edl_wins(self):
+        with tempfile.TemporaryDirectory() as t:
+            w = Path(t)
+            (w / "edl_s.json").write_text(json.dumps({"sources": {"A": "/abs/rec.mp4"}}))
+            (w / "plan_s.json").write_text(json.dumps({"src": "/abs/rec_fixed.mp4"}))
+            os.utime(w / "edl_s.json", (1000, 1000)); os.utime(w / "plan_s.json", (2000, 2000))
+            self.assertEqual(ic.sources(w, "s"), [Path("/abs/rec_fixed.mp4")])
+            os.utime(w / "edl_s.json", (3000, 3000))  # build_edl ran after the plan: the edl is current again
+            self.assertEqual(ic.sources(w, "s"), [Path("/abs/rec.mp4")])
+            (w / "plan_s.json").write_text(json.dumps({}))  # a newer plan without "src": nothing named, the gate fails
+            os.utime(w / "plan_s.json", (4000, 4000))
+            self.assertEqual(ic.sources(w, "s"), [])
+            self.assertEqual(ic.gate(w, "s"), 1)
+
 
 @unittest.skipUnless(shutil.which("ffmpeg") and HAVE_CV2, "needs ffmpeg and OpenCV")
 class Repair(unittest.TestCase):
@@ -122,6 +140,57 @@ class Repair(unittest.TestCase):
                 (w / "edl_y.json").write_text(json.dumps({"sources": {"A": str(rec)}}))
                 self.assertEqual(ic.gate(w, "x"), 0)
                 self.assertEqual(ic.gate(w, "y"), 1)
+
+    def test_repair_hits_the_scanned_frames_of_a_variable_rate_recording(self):
+        """2026-12-16: a gap in the frame times made the passthrough decode of the repair one frame short of the scan,
+        so every copy after the gap was missed (11058 in motion -> 2627)"""
+        with tempfile.TemporaryDirectory() as t:
+            w = Path(t)
+            with mock.patch.object(ic, "CACHE", w / "cache"):
+                cfr, rec, fixed = w / "cfr.mp4", w / "rec.mp4", w / "fixed.mp4"
+                synthetic(cfr)
+                # frame 40 on is shown one frame later: a variable-rate file whose constant-rate decode adds a frame
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(cfr), "-vf", "setpts=PTS+gte(N\\,40)/(30*TB)",
+                                "-fps_mode", "passthrough", "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p",
+                                "-c:a", "copy", str(rec)], check=True)
+                rep = ic.scan(rec)
+                self.assertGreaterEqual(rep["in_motion"], 30)
+                self.assertEqual(ic.repair(rec, fixed), 0)
+                after = ic.scan(fixed)
+                self.assertEqual(after["frames"], rep["frames"])
+                self.assertEqual(after["in_motion"], 0)
+                # a scan that counted other frames than the repair decodes: refused, nothing written
+                odd, real = w / "odd.mp4", ic.scan
+                with mock.patch.object(ic, "scan", lambda path: {**real(path), "frames": rep["frames"] + 1}):
+                    self.assertEqual(ic.repair(rec, odd), 1)
+                self.assertFalse(odd.exists())
+
+    def test_a_run_of_copies_becomes_even_steps_and_a_long_still_stays(self):
+        with tempfile.TemporaryDirectory() as t:
+            w = Path(t)
+            with mock.patch.object(ic, "CACHE", w / "cache"):
+                rec, fixed = w / "rec.mp4", w / "fixed.mp4"
+                synthetic(rec, dup_every=10, hold=2, still=(100, 100 + ic.RUN_MAX + 5))  # runs of three, one long pause
+                rep = ic.scan(rec)
+                runs = [c for c in rep["copies"] if c + 1 in rep["copies"] and c < 100]
+                self.assertGreaterEqual(len(runs), 5)  # the case: copies next to each other
+                self.assertEqual(ic.repair(rec, fixed), 0)
+                after = ic.scan(fixed)
+                self.assertEqual(after["in_motion"], 0)
+                kept = [c for c in after["copies"] if 100 <= c < 100 + ic.RUN_MAX + 5]
+                self.assertEqual(len(kept), ic.RUN_MAX + 5)  # the pause is not interpolated into a crawl
+
+    def test_between_is_the_midpoint_at_half_and_moves_with_t(self):
+        import flowmid
+        wd, ht = 64, 32
+        def frame(shift):
+            y = ((np.arange(wd)[None, :] + shift) * 4 % 256).astype(np.uint8).repeat(ht, 0)
+            return np.concatenate([y.ravel(), np.full(wd * ht // 2, 128, np.uint8)])
+        a, b = frame(0), frame(6)
+        self.assertTrue(np.array_equal(flowmid.mid(a, b, wd, ht), flowmid.between(a, b, wd, ht, 0.5)))
+        d = lambda x, y: float(np.abs(x[:wd * ht].astype(int) - y[:wd * ht]).mean())
+        third = flowmid.between(a, b, wd, ht, 1 / 3)
+        self.assertLess(d(third, a), d(third, b))
 
 
 if __name__ == "__main__":

@@ -7,6 +7,26 @@
   "device": "gpu",
   "steps": 32
  },
+ "mood_tags": {
+  "_why": "Kamil 2026-12-13/14: 'styl trzeba dobierac do video zaleznie od tego co chcemy w tym video robic ... jaki klimat nadac'. The closed list of mood words: each card carries the ones its own genre/mood/fits text says; a film's music_brief.mood (plan) uses the same words, taken from its script. The chosen card must share >= 1 (music/brief.py reason_problems, film_check music_engine_ace).",
+  "words": [
+   "calm",
+   "confident",
+   "curious",
+   "focused",
+   "friendly",
+   "hiphop",
+   "investigative",
+   "modern",
+   "motivating",
+   "reflective",
+   "rhythmic",
+   "serious",
+   "tech",
+   "trustworthy",
+   "upbeat"
+  ]
+ },
  "cards": [
   {
    "id": "tech_hiphop",
@@ -20,6 +40,12 @@
    "texture": "steady head-nod groove",
    "production": "clear modern mix",
    "mood": "AI and technology feel",
+   "tags": [
+    "tech",
+    "hiphop",
+    "rhythmic",
+    "modern"
+   ],
    "bpm": [
     90,
     98
@@ -47,6 +73,13 @@
    "texture": "soft vinyl crackle, steady groove",
    "production": "warm but clear mix, open highs",
    "mood": "relaxed but focused",
+   "tags": [
+    "hiphop",
+    "calm",
+    "focused",
+    "reflective",
+    "friendly"
+   ],
    "bpm": [
     84,
     92
@@ -74,6 +107,12 @@
    "texture": "light sidechain pumping",
    "production": "polished modern wide mix",
    "mood": "curious, forward-moving",
+   "tags": [
+    "tech",
+    "rhythmic",
+    "curious",
+    "modern"
+   ],
    "bpm": [
     108,
     116
@@ -101,6 +140,12 @@
    "texture": "piano locked to the drums",
    "production": "clean intimate mix",
    "mood": "focused, modern",
+   "tags": [
+    "hiphop",
+    "rhythmic",
+    "focused",
+    "modern"
+   ],
    "bpm": [
     92,
     100
@@ -128,6 +173,11 @@
    "texture": "relaxed swing",
    "production": "clean dry mix",
    "mood": "subtle, tasteful",
+   "tags": [
+    "hiphop",
+    "calm",
+    "friendly"
+   ],
    "bpm": [
     88,
     96
@@ -155,6 +205,12 @@
    "texture": "soft vinyl texture, relaxed swing",
    "production": "warm tape-saturated mix, rolled-off highs",
    "mood": "calm, thoughtful, friendly",
+   "tags": [
+    "hiphop",
+    "calm",
+    "reflective",
+    "friendly"
+   ],
    "bpm": [
     80,
     92
@@ -180,6 +236,11 @@
    "texture": "rhythm-led",
    "production": "dry clean mix",
    "mood": "focused",
+   "tags": [
+    "tech",
+    "rhythmic",
+    "focused"
+   ],
    "bpm": [
     100,
     108
@@ -206,6 +267,11 @@
    "texture": "tight and restrained, building tension that resolves",
    "production": "cinematic but dry mix, no big swells",
    "mood": "investigative, serious, then confident",
+   "tags": [
+    "serious",
+    "investigative",
+    "confident"
+   ],
    "bpm": [
     96,
     108
@@ -232,6 +298,11 @@
    "texture": "light and positive",
    "production": "clean radio-ready mix",
    "mood": "optimistic, confident, motivating",
+   "tags": [
+    "upbeat",
+    "confident",
+    "motivating"
+   ],
    "bpm": [
     112,
     122
@@ -257,6 +328,12 @@
    "texture": "spacious, sparse, steady pulse",
    "production": "intimate clean mix, soft transients",
    "mood": "calm, clear, trustworthy",
+   "tags": [
+    "calm",
+    "focused",
+    "trustworthy",
+    "modern"
+   ],
    "bpm": [
     88,
     100

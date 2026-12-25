@@ -27,6 +27,7 @@ ENTER = {
     "toggle": "toggle", "stat": "glass", "big": "drop", "head": "paper", "text": "pop", "say": "pop", "node": "select",
     "you": "select", "grid": "select", "line": "pencil", "flow": "scroll", "steps": "scroll", "timeline": "scroll",
     "bars": "stack", "bar": "stack", "quiz": "question", "stamp": "drop", "ring": "pencil", "cursor": "click", "prop": None,
+    "fan": "scatter",  # cards dealt on the table; each turned card sounds "card" (_el_events). 2026-12-18: a fan came in and turned four cards in silence (film_check sfx_nature)
 }
 # a drawn thing (prop) comes in and leaves with the sound of what it is made of, not one whoosh for all (Kamil 2026-12-14
 # "masz realnie na krzyz 3 fx, same szzz ... mysl jakie fx do jakiego elementu": 141 of the 143 props of the koszt AI films
@@ -120,6 +121,48 @@ def known(sound: str, e: dict) -> str:
     return sound
 
 
+# sfx_audible ROLE_SHARE_MAX / ROLES_FROM / TEXTURE (the gate): one family at most this share of a film with this many sounds
+FAMILY_SHARE_MAX, FAMILY_FROM, TEXTURE = 0.3, 12, ("keytick",)
+# the library role a drawn name is played as (make_beds.py: pen = _lib("pencil"), ding = "ok", thud = "drop", typing samples
+# "keytick", whoosh = _lib("swoosh"); riser and roar are synthesised, no role): the gate counts roles, not names (2026-12-19:
+# 'ok' and 'ding' were two families here and one at the gate). A name not listed plays as its own role
+NAME_ROLE: dict[str, str | None] = {"ok": "ding", "pen": "pencil", "tick": "keytick", "type": "keytick", "whoosh": "swoosh",
+                                    "riser": None, "roar": None}
+
+
+def role_of(name: str) -> str | None:
+    return NAME_ROLE.get(name, name)
+
+
+def thin(scene_ev: list, put: list[tuple[float, str | None]], cap_per_min: float, total_s: float) -> list[tuple[float, str, float]]:
+    """the drawn sounds that are played: (t, name, db) of scene_ev [(t, name, scene's first sound, db)], weightiest first
+    (a scene's first sound, then RANK). Two limits: at most cap_per_min / 2 sounds in any 30 s around a sound (put_t, the
+    sounds already put as (t, role): cut whooshes, beats, card sounds, count too), and at most cap_per_min * total_s / 60 in the whole
+    film. The window alone let a 32 s short through with 13 sounds (2026-12-18: 24.1/min > the gate's 24, sfx_audible
+    counts the whole film, a +-15 s window around a sound near the start misses the sounds at the end). Then no family
+    (a drawn sound's name, a put sound's role) over FAMILY_SHARE_MAX of a film with >= FAMILY_FROM sounds: the weakest of
+    the biggest family goes (2026-12-18: 4 'drop' of 13 = 31 %, sfx_audible ROLE_SHARE_MAX)"""
+    put_t = [t for t, _ in put]
+    budget = int(cap_per_min * max(total_s, 1.0) / 60) - len(put_t)
+    kept: list[tuple[float, str, float]] = []
+    for t, name, first, db in sorted(scene_ev, key=lambda e: (-1 if e[2] else RANK.get(e[1], 6), e[0])):
+        if len(kept) >= budget:
+            break
+        near = sum(1 for k, _, _ in kept if abs(k - t) < 15) + sum(1 for x in put_t if abs(x - t) < 15)
+        if near < cap_per_min / 2 and all(abs(k - t) >= 0.25 for k, _, _ in kept):
+            kept.append((t, name, db))
+    put_fam = [str(r).split(":")[0] for _, r in put if r and str(r).split(":")[0] not in TEXTURE]
+    while True:
+        fams = put_fam + [r for r in (role_of(n) for _, n, _ in kept) if r and r not in TEXTURE]
+        if len(fams) < FAMILY_FROM:
+            return kept
+        top = max(sorted(set(fams)), key=fams.count)  # sorted: a tie goes the same way every run (hash order is random)
+        mine = [k for k in kept if role_of(k[1]) == top]
+        if fams.count(top) / len(fams) <= FAMILY_SHARE_MAX or not mine:
+            return kept
+        kept.remove(mine[-1])  # kept is weightiest first: the last of the family is its weakest
+
+
 def material(e: dict) -> str:
     """the sound family of a drawn thing: its can's "sfx" entry for enter, else MATERIAL by its id / name, else a turn of
     MATERIAL_REST picked by the id (stable: the same thing sounds the same in every scene)"""
@@ -197,6 +240,11 @@ def _el_events(e: dict) -> list[tuple[float, str]]:
     for f in e.get("fields") or []:
         for s in (f.get("set") or []) if isinstance(f, dict) else []:
             if isinstance(s, list) and s and _num(s[0]): out.append((s[0], "type"))
+    if e.get("k") == "fan":  # each card turned over on its word (or dealt on its own "at") sounds like a card
+        out += [(t, "card") for c in e.get("cards") or [] if isinstance(c, dict) for k in ("at", "flip_at") if (t := _f(c.get(k))) is not None]
+    if e.get("k") == "quiz":  # an option picked clicks, the right answer rings
+        out += [(m[0], "click") for m in e.get("pick") or [] if isinstance(m, list) and m and _num(m[0])]
+        if isinstance(e.get("reveal"), dict) and _num(e["reveal"].get("at")): out.append((e["reveal"]["at"], "ok"))
     note = e.get("note")
     if isinstance(note, dict) and _num(note.get("at")): out.append((note["at"], "pop"))
     if e.get("k") == "code" and at is not None:  # typing while the lines are typed (cps letters per second), a tick per ~0.6 s
@@ -205,6 +253,28 @@ def _el_events(e: dict) -> list[tuple[float, str]]:
         span = letters / max(1.0, cps)
         out += [(at + 0.3 + k * 0.6, "type") for k in range(int(span / 0.6))]
     return out
+
+
+SFX_DB_MIN = -24.0  # dB: an element's "el_sfx_db" goes no lower (quieter than this = leave the sound out with sfx_auto)
+
+
+def gains(spec: dict) -> dict[float, float]:
+    """{t: dB} for the sounds of elements with "el_sfx_db" (a number <= 0; not the plan's global "sfx_db". 2026-12-18:
+    a switch came in on a speech pause and its sound sat 1.7 dB over the voice, sfx_audible). t rounded as events() rounds
+    it, so the two line up; a time that another element without "el_sfx_db" also sounds on stays at full level (events() may
+    have kept that element's sound in the MIN_GAP merge: never lower someone else's sound)"""
+    by_t: dict[float, float] = {}
+    for e in spec.get("els") or [] if isinstance(spec, dict) else []:
+        if not isinstance(e, dict):
+            continue
+        db = min(0.0, max(SFX_DB_MIN, float(e["el_sfx_db"]))) if _num(e.get("el_sfx_db")) else 0.0
+        try:
+            ts = [round(t, 3) for t, _n in _el_events(e)]
+        except (TypeError, ValueError):
+            continue
+        for t in ts:
+            by_t[t] = max(by_t.get(t, db), db)
+    return {t: db for t, db in by_t.items() if db < 0}
 
 
 HITS = ("impact", "drop", "coins", "error", "ok")  # the only sounds sparse mode keeps after the scene's opening pop

@@ -6,7 +6,7 @@
 // (gfx/ is shared by the long and the shorts) and cards no EDL uses are not gated here: film_check long/short.stills asks for
 // every card of a film. STILLS=off renders anyway (WARN in the log).
 import { chromium } from 'playwright-core';
-import crypto from 'crypto'; import fs from 'fs'; import path from 'path'; import { pathToFileURL } from 'url'; import { execFileSync } from 'child_process';
+import crypto from 'crypto'; import fs from 'fs'; import path from 'path'; import { fileURLToPath, pathToFileURL } from 'url'; import { execFileSync } from 'child_process';
 import { PER_CARD, keyOf, markTimes, motion, vZoom } from './webshot_lib.mjs';
 import { COUNT_DELAY, FADE_OUT, countFrom, countParts, countSeconds, fmtNum, numWidth } from './count_lib.mjs';
 import { CARET_HOLD, MARK_DUR, charTimes, maximSeek, maximWords, wordTimes } from './maxim_lib.mjs';
@@ -15,6 +15,7 @@ import { camKeyframes, colFollow, frameStops, pieceTimes, resolveExtends, scene,
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
 import { esc, icon, prose } from './html_lib.mjs';
+import { filesKey, localFiles } from './local_files.mjs';
 import os from 'os'; import { behindTimeoutMs, browsersFor, cardSeconds, diskCheck, diskWithRoom, freshCard, movArgs, movKey, pageCount, shot } from './pace_lib.mjs';
 import { channelCtaHtml, chapHtml, checkCard, listHtml, lowerHtml, noteHtml, paperLook, usesCardsLib } from './cards_lib.mjs';
 const [specFile, outDir, mode, ...only] = process.argv.slice(2);
@@ -298,9 +299,18 @@ const browser = await chromium.launch(LAUNCH);
 // pieces attached to ids get their numbers before any key, still or frame (anchor_lib.mjs, visual upgrade item 2)
 try { await resolveAnchors(specs, opener(browser), esc, icon); } catch (e) { console.error(`FAILED gfx ${e.message}`); await browser.close(); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });
+// the pictures and clips a card names (local_files.mjs): a relative address counts from the specs file or from the page in gfx/
+const HERE = fileURLToPath(new URL('.', import.meta.url)), DIRS = [path.dirname(path.resolve(specFile)), HERE];
+// files a card may load without naming them: this repository's own, the meme library, the captures webshot.mjs made, fonts
+const OURS = [HERE, ...['node_modules', 'style', 'fonts'].map(d => path.join(VP, d) + path.sep), MEMES + path.sep, path.resolve(outDir, 'web') + path.sep];
+const isOurs = f => /\.(ttf|otf|ttc|woff2?)$/i.test(f) || OURS.some(d => f.startsWith(d));
 function keyFor(sp) {
-  const base = sp.type === 'web' ? webStamp(sp) : sp.type === 'sticker' && sp.toon !== undefined ? toonStamp(sp) : (sp.type === 'meme' || sp.type === 'sticker') ? memeStamp(sp) : sp.logo ? logoStamp(sp) : specStamp(sp);
+  const own = ownKey(sp), files = filesKey(localFiles(sp, DIRS));
+  const base = files ? `${own ?? ''}|${files}` : own;
   return THEME ? `${base ?? ''}|${THEME.key}` : base;
+}
+function ownKey(sp) {
+  return sp.type === 'web' ? webStamp(sp) : sp.type === 'sticker' && sp.toon !== undefined ? toonStamp(sp) : (sp.type === 'meme' || sp.type === 'sticker') ? memeStamp(sp) : sp.logo ? logoStamp(sp) : specStamp(sp);
 }
 // GFX_DRAFT=1 (run_v4.sh DRY=1): half-size, coarser cards for the dry film (640x360 out; assemble scales them up to the
 // frame first); their .mov key carries DRAFT_TAG, so the full render draws them again (pace_lib freshCard / movKey)
@@ -327,6 +337,10 @@ async function one(sp, br = browser) {
   // canvas "v" = 9:16 graphic for shorts (1080x1920, own layout in template.html under html.v); default 16:9
   const v = sp.canvas === 'v';
   const page = await br.newPage({ viewport: v ? { width: 1080, height: 1920 } : { width: 2560, height: 1440 } });
+  // what the browser really loads against the files in the key: one that is missing there would stay in the old .mov after a change
+  const named = new Set(localFiles(sp, DIRS)), strange = new Set();
+  page.on('request', r => { if (!r.url().startsWith('file:')) return; const f = fileURLToPath(r.url().replace(/[?#].*$/s, '')); if (!named.has(f) && !isOurs(f)) strange.add(f); });
+  const onlyNamed = () => { if (strange.size) { console.error(`FAILED gfx ${sp.id}: shows ${[...strange].join(', ')}, and the card's key does not know it (a new picture there would not be drawn): put the address in quotes`); process.exit(1); } };
   await page.goto(new URL('./template.html', import.meta.url).href);  // next to this file: a worktree renders with its own template
   if (v) await page.evaluate(() => document.documentElement.classList.add('v'));
   if (THEME) await page.evaluate(css => { for (const [k, val] of Object.entries(css)) document.documentElement.style.setProperty(k, val); }, THEME.css);
@@ -338,6 +352,7 @@ async function one(sp, br = browser) {
   // images (end card logo, web capture) loaded before the first frame; one that cannot load stops the render with its name
   const broken = await page.evaluate(() => Promise.all([...document.images].map(i => i.decode().then(() => null, () => i.src))));
   if (broken.some(Boolean)) { console.error(`FAILED gfx ${sp.id}: image not loaded ${broken.filter(Boolean).join(', ')}`); process.exit(1); }
+  onlyNamed();
   // GSAP only on a page with a "count" card (docs/adr/0003-gsap-count-card.md): one paused timeline, seeked to each frame's time -> same frames every run
   if (sp.type === 'count') {
     await page.addScriptTag({ path: GSAP });
@@ -359,7 +374,7 @@ async function one(sp, br = browser) {
       return new Promise(res => requestAnimationFrame(() => res())); }, t);
     await shot(page, { path: `${sd}/${sp.id}.png`, omitBackground: true }, sp.id);
     fs.writeFileSync(`${sd}/${sp.id}.key`, key ?? ''); fs.writeFileSync(`${sd}/${sp.id}.t`, String(t));
-    await page.close(); return;
+    onlyNamed(); await page.close(); return;
   }
   const dir = `${outDir}/${sp.id}_frames`; fs.mkdirSync(dir, { recursive: true });
   const n = Math.round(sp.dur * FPS);
@@ -376,7 +391,7 @@ async function one(sp, br = browser) {
     }, [t, sp.dur, FADE_OUT]);
     await shot(page, { path: `${dir}/${String(f).padStart(4, '0')}.png`, omitBackground: true }, `${sp.id} frame ${f}`);
   }
-  await page.close();
+  onlyNamed(); await page.close();
   // -threads 8: prores_ks defaults to one frame thread per core (32 here) -> ~2.1G RSS per 1080p encode vs ~0.85G;
   // the parallel gfx suite hit its 16G cap on 2026-11-15 (OOM kill). Encode slows ~1.6x, still ~1-2 s per card.
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', `${dir}/%04d.png`, ...movArgs(DRAFT, behindCard(sp)), out]);

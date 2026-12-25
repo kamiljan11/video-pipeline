@@ -1147,7 +1147,7 @@
    "metric": "sfx_variety",
    "op": "true",
    "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
-   "why": "Kamil 2026-12-06 'fx sa jedne i te same ... powinno to wdl ich natury reagowac': >= 4 sounds, none over 50 % of the scenes' sounds"
+   "why": "Kamil 2026-12-06 'fx sa jedne i te same ... powinno to wdl ich natury reagowac': >= 4 sounds, none over 30 % of the scenes' sounds (film_check max_share 0.3)"
   },
   {
    "id": "long.named_screens",

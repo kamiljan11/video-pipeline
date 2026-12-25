@@ -180,6 +180,30 @@ class PartTagSoundTest(unittest.TestCase):
                 self.assertLess(self.sfx_before({"chap_style": "part_tag", "parts": ["a", "b"], "current": 2}, style), 50)
 
 
+class ElementSfxDbTest(unittest.TestCase):
+    """music/make_beds.py: a drawn element's "el_sfx_db" puts its sound that many dB softer, under LIB_FLOOR (2026-12-18: a
+    switch coming in on a speech pause sat 1.7 dB over the voice)"""
+
+    def gain(self, el: dict) -> float:
+        d = Path(tempfile.mkdtemp(prefix="beds-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        specs = [{"id": "s", "type": "scene", "dur": 6, "els": [{"k": "chip", "id": "a", "at": 0.5}, {"k": "toggle", "id": "b", "at": 3.0, **el}]}]
+        (d / "gfx_specs.json").write_text(json.dumps(specs))
+        edl = {"segments": [{"src": "A", "in": 0.0, "out": 8.0, "zoom": 1.0}], "overlays": [{"id": "s", "at": 1.0, "dur": 6}],
+               "gfx_specs": str(d / "gfx_specs.json"), "sfx_style": "v2", "sfx_source": "synth", "vertical": True}
+        (d / "edl.json").write_text(json.dumps(edl))
+        r = subprocess.run([sys.executable, str(ROOT / "music" / "make_beds.py"), str(d / "edl.json"), str(d / "beds")], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ev = json.loads((d / "beds" / "sfx.events.json").read_text())
+        at4 = [e for e in ev if abs(e[0] - 4.0) < 0.2]
+        self.assertEqual(len(at4), 1, ev)
+        return at4[0][1]
+
+    def test_el_sfx_db_lowers_only_that_element(self):
+        base, soft = self.gain({}), self.gain({"el_sfx_db": -6})
+        self.assertAlmostEqual(soft / base, 10 ** (-6 / 20), places=2)
+
+
 class CountCheckTest(unittest.TestCase):
     def test_an_item_before_its_word_is_named(self):
         o = {"id": "l", "at": 10.0, "dur": 8, "delays": [0.0, 1.0, 4.0], "items_said": [10.0, 13.0, 14.0], "item_lead": -0.12}

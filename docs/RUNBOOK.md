@@ -1,6 +1,7 @@
 # RUNBOOK
 
 Bramki dźwięku i cięć (`sfx_audible`, `cut_edges`, `broken_words`): co zrobić po FAIL -> [sfx-library.md](sfx-library.md).
+Words, captions, voice, music, private data: what to do when one of these checks stops the film -> [when-a-check-stops.md](when-a-check-stops.md) (English).
 
 ## LinkedIn: kolejka i timer (`linkedin.py`, ADR-0009, ADR-0027)
 

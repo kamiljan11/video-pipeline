@@ -48,6 +48,7 @@ SHAPE = {"p1": "thing", "b": "title", "p2": "proof", "n": "quantity", "p3": "seq
 # fixture of cards has no words for are skipped with their reason, as a plan does
 COMPLETE_LONG = {
     "music_engine": {"name": "ace", "caption": "warm lofi hip hop, felt piano, soft drums, vinyl", "bpm": 84, "key": "D minor", "seed": 7},
+    "music_brief": {"style_reason": "A fixture explainer about money and tools: a warm steady lo-fi groove keeps a calm, rhythmic flow under the voice.", "mood": ["hiphop", "calm"]},
     "skip": {k: "fixture film: its words are 'w<i>' placeholders, no roadmap / recap / bookend / action word / chapter style to say"
              for k in ("long.roadmap", "long.recap", "long.end_bookend", "long.action_word", "long.chap_roadmap", "long.framing")},
 }
@@ -176,6 +177,7 @@ class FilmCheckTest(unittest.TestCase):
                            for c in capabilities.load() if c["use"]["long"] == "required"},
                         **COMPLETE_LONG["skip"], **plan.get("skip", {})}
         plan.setdefault("music_engine", COMPLETE_LONG["music_engine"])
+        plan.setdefault("music_brief", COMPLETE_LONG["music_brief"])
         kinds = {sp["id"]: sp.get("type") for sp in specs}  # note 19: every meme on screen reviewed, its sentence said (words w<i> at i s)
         cat = json.loads((Path(__file__).resolve().parents[1] / "style" / "memes.json").read_text(encoding="utf-8"))  # note 44: a picture meme maps each box to its role
         boxes = {sp["id"]: len(cat.get(str(sp.get("meme")), {}).get("roles") or []) for sp in specs if sp.get("type") == "meme"}
@@ -312,6 +314,13 @@ class FilmCheckTest(unittest.TestCase):
         self.assertEqual(st, "FAIL", why)
         st, why = gate("music_engine", music_engine={**COMPLETE_LONG["music_engine"], "bpm": 300})
         self.assertEqual(st, "FAIL", why)
+        # NOTES_LOG 214: the style is justified for the film: no reason or no shared mood tag stops the film
+        card = {"name": "ace", "card": "tech_hiphop", "seed": 3, "device": "cpu"}  # the fixture has the CPU venv only
+        good = {"style_reason": "A tech cautionary story: modern tech hip hop gives the AI feel with a steady head-nod rhythm.", "mood": ["tech", "rhythmic"]}
+        st, why = gate("music_engine", music_engine=card, music_brief=good); self.assertEqual(st, "OK", why)
+        st, why = gate("music_engine", music_engine=card, music_brief={"mood": ["tech"]}); self.assertEqual(st, "FAIL", why); self.assertIn("style_reason", why)
+        st, why = gate("music_engine", music_engine={**card, "card": "lofi_focus"}, music_brief=good); self.assertEqual(st, "FAIL", why); self.assertIn("shares no mood tag", why)
+        st, why = gate("music_engine", music_brief=None); self.assertEqual(st, "FAIL", why); self.assertIn("music_brief", why)
         # S1 2026-12-13: a plan with only "card" failed music_palette_new ("caption ... got None"): the card writes it
         card = {"name": "ace", "card": "lofi_focus", "seed": 3}
         st, why = gate("music_palette", music_engine=card, music_palette={"name": "lofi", "key": 2})
@@ -984,3 +993,78 @@ class JudgeLevelTest(unittest.TestCase):
         st, detail = F.judge(Obj(), {**item, "level": "warn"})
         self.assertEqual(st, "WARN"); self.assertIn("0.58 <= 0.35", detail)
 
+
+
+class MusicNeighbourTest(unittest.TestCase):
+    """music_palette_new compares the bed with the films next to it in the publish schedule (2026-12-16)"""
+
+    def test_a_dry_run_written_last_is_not_the_neighbour_in_the_schedule(self):
+        sys.path.insert(0, str(ROOT))
+        import film_check as F
+        lofi, piano = "jazzy lo-fi hip hop beat, warm Rhodes", "rhythmic piano hip hop beat, felt piano chords"
+        ace = {"name": "ace", "caption": lofi}
+        led = [{"work": "/w/04", "film": "s04", "caption": piano, "at": "2026-12-16T11:55", "publish_at": "2026-12-22T16:00:00Z"},
+               {"work": "/w/06", "film": "s06", "caption": piano, "at": "2026-12-16T12:01", "publish_at": "2026-12-24T16:00:00Z"},
+               {"work": "/w/11", "film": "s11", "caption": lofi, "at": "2026-12-16T12:55", "publish_at": "2026-12-28T16:00:00Z"}]
+        # a short for 23.12 (lofi) made right after the one for 28.12 (lofi): its neighbours are 04 and 06, both piano
+        ok, why = F.music_repeat(ace, {}, led, "2026-12-23T16:00:00Z")
+        self.assertTrue(ok, why)
+        ok, why = F.music_repeat(ace, {}, led, None)  # no date in the plan: the old rule, the last ledger entry (11, lofi)
+        self.assertFalse(ok); self.assertIn("same ACE caption as the last film (/w/11, s11)", why)
+        led[1]["caption"] = lofi  # the next film in the schedule repeats the bed: a failure, named as the neighbour
+        ok, why = F.music_repeat(ace, {}, led, "2026-12-23T16:00:00Z")
+        self.assertFalse(ok); self.assertIn("neighbour in the publish schedule (/w/06, s06)", why)
+        # a dated plan and no dated film at all: there is no schedule to find a neighbour in, so the old rule again (it passed uncompared)
+        undated = [{**v, "publish_at": ""} for v in led]
+        ok, why = F.music_repeat(ace, {}, undated, "2026-12-23T16:00:00Z")
+        self.assertFalse(ok); self.assertIn("the last film (/w/11, s11), no film of the ledger has a publish time", why)
+        self.assertTrue(F.music_repeat({"name": "ace", "caption": piano}, {}, undated, "2026-12-23T16:00:00Z")[0])
+
+    def test_a_film_with_an_unrendered_short_between_is_no_neighbour(self):
+        sys.path.insert(0, str(ROOT))
+        import film_check as F
+        pulse = {"name": "ace", "caption": "modern tech electronic background"}
+        led = [{"work": "/w/08", "film": "s08", "caption": pulse["caption"], "at": "1", "publish_at": "2027-01-07T16:00:00Z"}]
+        self.assertFalse(F.music_repeat(pulse, {}, led, "2027-01-05T16:00:00Z")[0])  # without the schedule: neighbour
+        ok, why = F.music_repeat(pulse, {}, led, "2027-01-05T16:00:00Z", ["2027-01-06T16:00:00Z", "2027-01-07T16:00:00Z"])
+        self.assertTrue(ok, why)  # the short of 06.01 stands between them
+
+    def test_a_synth_palette_compares_name_and_key_with_the_neighbour(self):
+        sys.path.insert(0, str(ROOT))
+        import film_check as F
+        led = [{"work": "/w/a", "film": "a", "name": "drive", "key": 2, "at": "2", "publish_at": "2026-12-20"}]
+        self.assertFalse(F.music_repeat({"name": "synth"}, {"name": "drive", "key": 2}, led, "2026-12-21")[0])
+        self.assertTrue(F.music_repeat({"name": "synth"}, {"name": "drive", "key": 3}, led, "2026-12-21")[0])
+
+    def test_the_publish_date_is_read_from_the_films_plan(self):
+        sys.path.insert(0, str(ROOT))
+        import film_check as F
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "plan.json").write_text(json.dumps({"publish_at": "2026-12-23T16:00:00Z"}))
+            self.assertEqual(F._publish_at({"work": t}), "2026-12-23T16:00:00Z")
+            self.assertEqual(F._publish_at({"work": t + "/gone"}), "")
+            for damaged in ("[1]", '{"publish_at": "2026-12-2'):  # no date, no traceback, and a word about it: its music is compared with nobody's
+                (Path(t) / "plan.json").write_text(damaged); err = io.StringIO()
+                with contextlib.redirect_stderr(err): self.assertEqual(F._publish_at({"work": t}), "")
+                self.assertIn(f"{Path(t) / 'plan.json'}", err.getvalue()); self.assertIn("publish time is not known", err.getvalue())
+            (Path(t) / "plan.json").write_text(json.dumps({"name": "x"}))  # a plan.json without a date does not hide plan_short.json's
+            (Path(t) / "plan_short.json").write_text(json.dumps({"publish_at": "2026-12-24T16:00:00Z"}))
+            self.assertEqual(F._publish_at({"work": t}), "2026-12-24T16:00:00Z")
+            (Path(t) / "publish_at").write_text("2027-01-12T16:00:00Z\n")  # the schedule's file wins over the plan
+            self.assertEqual(F._publish_at({"work": t}), "2027-01-12T16:00:00Z")
+            (Path(t) / "publish_at").write_text("2027-01-12")  # a date that would sort wrong: named, exit 2
+            with self.assertRaises(SystemExit): F._publish_at({"work": t})
+
+    def test_a_publish_time_of_a_plan_in_another_form_is_named_and_never_compared(self):
+        """the times are compared as text: another form gave wrong neighbours in the schedule without a word, a number a TypeError
+        (review 2026-12-24)"""
+        import film_check as F
+        with tempfile.TemporaryDirectory() as t:
+            plan = Path(t) / "plan.json"
+            for bad in ("2026-12-20 18:00+01:00", "2026-12-20", "20.12.2026", 20261220, "2026-13-45T16:00:00Z"):
+                plan.write_text(json.dumps({"publish_at": bad})); err = io.StringIO()
+                with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(err): F._publish_at({"work": t})
+                self.assertEqual(e.exception.code, 2); self.assertIn(str(plan), err.getvalue()); self.assertIn("YYYY-MM-DDTHH:MM:SSZ", err.getvalue())
+            for bad in ("2026-12-20 18:00+01:00", 20261220):
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): F.utc_time(bad, "plan_x.json publish_at")
+            self.assertEqual((F.utc_time(None, "x"), F.utc_time("2026-12-20T16:00:00Z", "x")), ("", "2026-12-20T16:00:00Z"))

@@ -62,5 +62,25 @@ class CriticEndScreenTest(unittest.TestCase):
             self.assertEqual(plan["tail"], 0)  # was "tail=8": a frozen last frame
 
 
+class CriticEmphFixTest(unittest.TestCase):
+    """--fix adds an emphasis zoom to a static stretch once: a 2 h film (2026-12-17) gained 163 of them on every
+    run (2041 -> 2204 -> 2367) while the stretches stayed static (C1), so its EDL changed after each dry run and dry_run.py
+    refused the full render"""
+    def test_a_second_fix_adds_no_emph_to_a_stretch_that_has_one(self):
+        d = Path(tempfile.mkdtemp(prefix="critic-")); self.addCleanup(shutil.rmtree, d, True)
+        words = {"transcription": [{"text": " słowo.", "offsets": {"from": i * 500, "to": i * 500 + 400}} for i in range(240)]}
+        (d / "w.json").write_text(json.dumps(words))
+        (d / "edl.json").write_text(json.dumps({"segments": [{"in": 0.0, "out": 120.0, "zoom": 1.0}], "overlays": [], "tail": 0}))
+        (d / "specs.json").write_text("[]")
+        (d / "plan.json").write_text(json.dumps({"edl_out": "edl.json", "words": "w.json", "gfx_specs": "specs.json", "tail": 0,
+                                                 "keeps": [[0, 239]]}))
+        counts = []
+        for _ in range(2):  # the edl is not rebuilt: the stretch stays static, as when build_edl cannot use the emph
+            subprocess.run([sys.executable, str(HERE / "critic.py"), "plan.json", "--fix"], cwd=d, capture_output=True, text=True, timeout=60, check=False)
+            counts.append(len(json.loads((d / "plan.json").read_text()).get("emph", [])))
+        self.assertGreater(counts[0], 0)
+        self.assertEqual(counts[1], counts[0])
+
+
 if __name__ == "__main__":
     unittest.main()

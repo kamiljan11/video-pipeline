@@ -8,7 +8,7 @@ had an SFX stem at -30 dBFS, then sfx_db -20 and a voice-keyed duck (threshold 0
 How: assemble.py's own audio graph (assemble.audio.args.json, written by every assemble) is run again with its last amix
 replaced, so the voice [vm] and the SFX after its gain and duck [sx] come out as two stems. Each SFX event (a rise of the dry
 sfx.wav after silence) is measured: the sample peak of the processed SFX against the voice's peak level around it (median
-of the 50 ms window peaks of speech over EV_WIN; the research rule is SFX peak vs speech peak, 2026-12-14-sfx-research.md). rel_db >= REL_MIN = heard. A fingerprint per event (log energy in 12 bands + length) groups the events into
+of the 50 ms window peaks of speech over EV_WIN; the research rule is SFX peak vs speech peak, docs/research/sound-effects.md). rel_db >= REL_MIN = heard. A fingerprint per event (log energy in 12 bands + length) groups the events into
 distinct sounds, so "one sound over and over" is a number.
 
 Exit 0 ok, 1 named problems, 2 could not measure. --json prints the report.
@@ -24,14 +24,17 @@ from pathlib import Path
 
 import numpy as np
 
+import limits  # style/limits.json
+
 SR = 24000
 HOP = 0.05  # s, the level window
-REL_MIN = -16.0  # dB: an SFX event this far under the voice around it or closer is heard (pro range: SFX ~6-12 dB under dialogue)
-REL_MAX = 0.0  # dB: louder than the voice it sits on = it covers words
+# dB: an SFX event REL_MIN under the voice around it or closer is heard (pro range: SFX ~6-12 dB under dialogue), one louder than
+# REL_MAX covers words. These limits and the ones named below are data: style/limits.json "effects"
+REL_MIN, REL_MAX = limits.get("effects", "over_voice_db")
 # the film's median SFX may sit at most this close under the voice (Kamil 2026-12-14, after hearing them at a median of 5.5 dB
 # under: "te FX troche ciszej bo za mocne sa glosne - przekaz do bramki")
-MEDIAN_MAX = -7.0
-HEARD_MIN = 0.85  # share of events that must be heard
+MEDIAN_MAX = limits.get("effects", "median_max_db")
+HEARD_MIN = limits.get("effects", "heard_share_min")  # share of events that must be heard
 SHARE_MAX = 0.40  # one distinct sound may be at most this share of all events (more = "jeden FX w kolko")
 DISTINCT_MIN = 4  # distinct sounds in a film with >= 8 events
 # families (the role of each put sound, sfx.events.json next to the stem; typing ticks are a texture and do not count): one
@@ -39,11 +42,15 @@ DISTINCT_MIN = 4  # distinct sounds in a film with >= 8 events
 # 2026-12-14 "masz realnie na krzyz 3 fx, same szzz": 42 % of S7 was the whoosh)
 ROLE_SHARE_MAX, ROLES_FROM, ROLES_MIN = 0.3, 12, 6
 TEXTURE = ("keytick",)
-PER_MIN_MIN = 6.0  # events per minute at least (a short of 50 s with fewer than 5 sounds is silent)
+PER_MIN_MIN = {k: v[0] for k, v in limits.get("effects", "per_minute").items()}  # events per minute at least (a short of 50 s with fewer than 5 sounds is silent)
 # at most this many a minute (Kamil 2026-12-14 "jak duzo ich moze byc zeby nie przeszkadzaly w odbiorze"; research
-# 2026-12-14-sfx-research.md: a long 2-6 section sounds + <= 10 small UI sounds a minute, > 12 together = noise; a short
+# docs/research/sound-effects.md: a long 2-6 section sounds + <= 10 small UI sounds a minute, > 12 together = noise; a short
 # is cut faster and animated, so twice that). The long of 2026-12-14 carried 345 in 21 min = 16/min
-PER_MIN_MAX = {"long": 12.0, "short": 24.0}
+PER_MIN_MAX = {k: v[1] for k, v in limits.get("effects", "per_minute").items()}
+# heard SFX in every full minute of a long (Kamil 2026-12-07 on the long of 2026-12-06: "pilnowac FX bardziej bo nie bylo
+# realnych fx", NOTES_LOG 181; docs/research/sound-effects.md: a long carries 2-6 section sounds a minute): a film-wide
+# average hides minutes where nothing is heard
+LONG_EACH_MIN = limits.get("effects", "heard_in_each_minute_of_a_long")
 EV_GAP = 0.08  # s of silence in the dry stem that separates two events
 EV_WIN = (-0.2, 0.35)  # s around an event for the voice level
 SPEECH_PEAK = -20.0  # dBFS: a 50 ms window of the voice with a peak over this holds words (speech peaks sit near -5; -16 = a breath)
@@ -170,24 +177,54 @@ def measure(work: Path, args_json: Path | None = None) -> dict:
     cnt = np.bincount(lab) if lab else np.zeros(0, int)
     rel = [r["rel_db"] for r in rows if r["rel_db"] is not None]
     # how many dB to add to sfx_db so HEARD_MIN of the events reach REL_MIN + 1 (the duck makes it approximate: re-measure)
-    lift = round(REL_MIN + 1 - float(np.quantile(rel, 1 - HEARD_MIN)), 1) if rel else None
+    lift = lift_needed(rel, len(rows), sum(1 for r in rows if r["rel_db"] is None and r["heard"]))
     return {"work": str(work), "dur_s": round(dur, 1), "events": len(rows), "per_min": round(len(rows) / dur * 60, 1) if dur else 0,
             "heard_share": round(sum(r["heard"] for r in rows) / len(rows), 2) if rows else 0.0,
             "rel_db_median": round(float(np.median(rel)), 1) if rel else None,
             "lift_db": lift, "distinct": len(cnt), "top_share": round(float(cnt.max() / cnt.sum()), 2) if len(cnt) else 0.0, "rows": rows,
-            "roles": {r: roles.count(r) for r in sorted(set(roles))}}
+            "roles": {r: roles.count(r) for r in sorted(set(roles))}, "events_file": ev_p.is_file()}
+
+
+def lift_needed(rel: list[float], n: int | None = None, pause_heard: int = 0) -> float | None:
+    """dB to add to sfx_db so that the gate passes, counted as the gate counts: n events in all (default len(rel)), of them
+    pause_heard over a pause (no voice: heard without rel_db); the gate wants round(heard / n, 2) >= HEARD_MIN, so the
+    k-th loudest event under the voice must reach REL_MIN (+1 dB margin). None: no lift passes it (too many quiet events
+    in pauses). 2026-12-19: np.quantile interpolated between events and said "~0.1 dB" where a short needed 1.8."""
+    n = len(rel) if n is None else n
+    if not n:
+        return None
+    k = next(k for k in range(n + 1) if round(k / n, 2) >= HEARD_MIN)
+    need = k - pause_heard
+    if need <= 0:
+        return 0.0
+    if need > len(rel):
+        return None
+    return round(max(REL_MIN + 1 - sorted(rel, reverse=True)[need - 1], 0.0), 1)
+
+
+def silent_minutes(r: dict) -> list[int]:
+    """the full minutes of the film with fewer than LONG_EACH_MIN heard events"""
+    heard = [int(x["t"] // 60) for x in r["rows"] if x["heard"]]
+    return [m for m in range(int(r["dur_s"] // 60)) if heard.count(m) < LONG_EACH_MIN]
 
 
 def problems(r: dict, fmt: str = "short") -> list[str]:
     bad = []
     if r["per_min"] > PER_MIN_MAX[fmt]:
         bad.append(f"{r['events']} SFX in {r['dur_s']} s = {r['per_min']}/min, want <= {PER_MIN_MAX[fmt]:g}/min for a {fmt}: too many, they get in the way")
-    if r["per_min"] < PER_MIN_MIN:
-        bad.append(f"{r['events']} SFX in {r['dur_s']} s = {r['per_min']}/min, want >= {PER_MIN_MIN:g}/min")
+    if r["per_min"] < PER_MIN_MIN[fmt]:
+        bad.append(f"{r['events']} SFX in {r['dur_s']} s = {r['per_min']}/min, want >= {PER_MIN_MIN[fmt]:g}/min")
     if r["events"] and r["heard_share"] < HEARD_MIN:
         quiet = [f"{x['t']}s ({x['rel_db']} dB)" for x in r["rows"] if not x["heard"]][:8]
         bad.append(f"only {r['heard_share']:.0%} of SFX heard (want >= {HEARD_MIN:.0%}; under the voice by more than "
-                   f"{-REL_MIN:g} dB): {', '.join(quiet)} - raise sfx_db by ~{r['lift_db']} dB / ease sfx_duck")
+                   f"{-REL_MIN:g} dB): {', '.join(quiet)} - "
+                   + (f"raise sfx_db by ~{r['lift_db']} dB / ease sfx_duck" if r["lift_db"] is not None
+                      else "no sfx_db lift passes it: quiet sounds in the pauses, make them louder in make_beds"))
+    if fmt == "long":
+        quiet_min = silent_minutes(r)
+        if quiet_min:
+            bad.append(f"{len(quiet_min)} minute(s) of the long with fewer than {LONG_EACH_MIN} heard SFX: "
+                       f"{', '.join(f'{m}:00' for m in quiet_min[:10])} (real FX on the drawn events of every minute)")
     loud = [f"{x['t']}s (+{x['rel_db']} dB)" for x in r["rows"] if x["rel_db"] is not None and x["rel_db"] > REL_MAX][:8]
     if loud:
         bad.append(f"SFX louder than the voice by > {REL_MAX:g} dB (covers words): {', '.join(loud)}")
@@ -196,6 +233,8 @@ def problems(r: dict, fmt: str = "short") -> list[str]:
     if r.get("rel_db_median") is not None and r["rel_db_median"] > MEDIAN_MAX:
         bad.append(f"SFX too loud: median {r['rel_db_median']} dB vs the voice, want <= {MEDIAN_MAX:g} (lower sfx_db by ~{r['rel_db_median'] - MEDIAN_MAX + 1:.0f} dB)")
     roles = r.get("roles") or {}
+    if r.get("events_file") is False:  # said, not silent: without the list of put sounds the family gates cannot run
+        print("sfx_audible: no sfx.events.json beside the dry track, the sound families were not checked", file=sys.stderr)
     if sum(roles.values()) >= ROLES_FROM:
         top = max(roles, key=lambda k: roles[k])
         if roles[top] / sum(roles.values()) > ROLE_SHARE_MAX:
@@ -209,7 +248,7 @@ def problems(r: dict, fmt: str = "short") -> list[str]:
 
 def film_format(work: Path, argv: list[str]) -> str:
     """"long" for a long: --long, a work dir with plan_long.json, or run_v4's render dir of the long ($R/long; it passes
-    no flag, so until 2026-12-14 the long's mix was judged as a short: 24 sounds a minute allowed instead of 12)"""
+    no flag, so until 2026-12-14 the long's mix was judged as a short: 24/min allowed, no minute floor)"""
     return "long" if "--long" in argv or (work / "plan_long.json").exists() or work.name == "long" else "short"
 
 

@@ -48,7 +48,9 @@ LOOP = "run_short.sh"
 COMMENT = re.compile(r"(#|//).*$", re.MULTILINE)
 
 
-def in_loop(file: str, root: Path = ROOT) -> bool:
+def in_loop(file: str, root: Path = ROOT, depth: int = 3) -> bool:
+    """file is run by the shorts loop: run_short.sh names it, or a .py it names imports or starts it, followed through
+    imports up to depth levels (2026-12-19: voice_clean moved from assemble.py into audio_mix.py, one level deeper)"""
     if file.startswith(("tests/", "gfx/test/")):
         return False
     if file == LOOP or file.startswith("gfx/"):
@@ -58,10 +60,21 @@ def in_loop(file: str, root: Path = ROOT) -> bool:
     if name in loop:
         return True
     stem = re.escape(Path(file).stem)
-    for py in sorted(set(re.findall(r"[\w/]+\.py", loop))):
-        p = root / Path(py).name
-        if p.is_file() and p.name != name and re.search(rf"^\s*(import|from)\s+{stem}\b|[\"'/]{stem}\.py[\"']", p.read_text(errors="replace"), re.MULTILINE):
-            return True
+    wants = re.compile(rf"^\s*(import|from)\s+{stem}\b|[\"'/]{stem}\.py[\"']", re.MULTILINE)
+    seen: set[str] = set()
+    level = {Path(py).name for py in re.findall(r"[\w/]+\.py", loop)}
+    for _ in range(depth):
+        nxt: set[str] = set()
+        for n in sorted(level - seen):
+            seen.add(n)
+            p = root / n
+            if not p.is_file() or n == name:
+                continue
+            text = p.read_text(errors="replace")
+            if wants.search(text):
+                return True
+            nxt |= {m + ".py" for m in re.findall(r"^\s*(?:import|from)\s+(\w+)", text, re.MULTILINE) if (root / f"{m}.py").is_file()}
+        level = nxt
     return False
 
 

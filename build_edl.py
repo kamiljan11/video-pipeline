@@ -43,8 +43,12 @@ if P.get("caption_level") is not None and not (type(P["caption_level"]) is int a
 if (said := kind.from_plan(P)) is not None: print(f"kind: {'talk' if said else 'solo'} (plan key \"podcast\")")
 elif kind.is_talk(P, Path.cwd()): P["podcast"] = True; print("kind: talk (content_kind.json): podcast rules")
 else: print("kind: solo (content_kind.json or not measured): one-person rules")
-# terms.fix: words whisper mishears (style/terms.json), fixed before any caption is built from them
-W = [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000, terms.fix(x["text"])) for x in json.loads(Path(P["words"]).read_text())["transcription"]]
+# the words as the captions show them: style/terms.json, then plan "word_fix" (terms.caption_texts), before any caption is built
+_heard = json.loads(Path(P["words"]).read_text())["transcription"]
+try:
+    W = [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000, t) for x, t in zip(_heard, terms.caption_texts(_heard, P.get("word_fix")), strict=True)]
+except ValueError as e:
+    sys.exit(f"build_edl: {e}")
 v = [float(x) for x in re.findall(r"silence_(?:start|end): ([0-9.]+)", Path(P["sil"]).read_text())]
 SIL = [(v[i], v[i + 1]) for i in range(0, len(v) - 1, 2)]
 PRE, POST, MINGAP, KEEP_L, KEEP_R = 0.10, 0.16, 0.45, 0.15, 0.12
@@ -85,7 +89,10 @@ if EF is not None and EF["dips"]:
 for k in P["keeps"]:
     a, b = k[0], k[1]; o = k[2] if len(k) > 2 else {}
     t0 = o.get("t0", W[a][0] - PRE); t1 = o.get("t1", W[b][1] + POST)
-    if a > 0 and "t0" not in o: t0 = max(t0, W[a - 1][1] + 0.02)
+    # the cut word before ends where the keep may start; an end that runs into the kept word is whisper stretching it over
+    # a retake (2026-12-16: the cut word ran 1.8 s into the second go and the keep lost 1.9 s of speech): ignored
+    prev_end = W[a - 1][1] if a > 0 and W[a - 1][1] <= W[a][0] else W[a][0] - PRE  # touching words: the old rule
+    if a > 0 and "t0" not in o: t0 = max(t0, prev_end + 0.02)
     if b + 1 < len(W) and "t1" not in o: t1 = min(t1, max(W[b + 1][0] - 0.03, W[b][1] + 0.05))
     f0 = EF is None or "t0" not in o; f1 = EF is None or "t1" not in o  # with edge_fix an explicit t0/t1 is final
     # if a real silence sits right at the boundary, snap into it (cleaner cut)
@@ -102,7 +109,7 @@ for k in P["keeps"]:
         if ENERGY is not None:  # a cut in loud speech -> nearest energy dip, never past the neighbouring words
             # the words' own times may be off by a syllable (16:42: the kept word "started" inside the cut word before
             # it): the quiet frame may lie up to INTO_WORD inside the kept word; words_check then proves no word was lost
-            if f0: t0 = edges.snap_loud(t0, W[a - 1][1] - 0.06 if a > 0 else 0.0, min(W[a][0] + edges.INTO_WORD, t1 - 0.3), ENERGY, EF)
+            if f0: t0 = edges.snap_loud(t0, prev_end - 0.06 if a > 0 else 0.0, min(W[a][0] + edges.INTO_WORD, t1 - 0.3), ENERGY, EF)
             if f1: t1 = edges.snap_loud(t1, max(W[b][1] - edges.INTO_WORD, t0 + 0.3), W[b + 1][0] + 0.06 if b + 1 < len(W) else t1 + EF["win"], ENERGY, EF)
         inside = f0 and bool(ranges) and ranges[-1][2] < a and ranges[-1][1] > t0
         if inside: t0 = ranges[-1][1]  # never play the same sound twice
@@ -616,6 +623,12 @@ for k in P["keeps"]:
 def ts(t, sep=","):
     h = int(t // 3600); m = int(t % 3600 // 60); s = t % 60
     return f"{h:02d}:{m:02d}:{s:06.3f}".replace(".", sep)
+# plan "caption_ban": no caption word may be a misheard form of a name (e.g. "Cloud" for Claude); fix it in word_fix.
+# Checked on the kept words for every film, before any caption file (srt_out or ass_out) is written
+_ban = terms.banned([w[2] for w in kept], P.get("caption_ban") or [])
+if _ban:
+    sys.exit("build_edl: caption_ban: " + "; ".join(f"{w[2].strip()!r} at {w[0]:.2f} s ({p})" for (n, _t, p) in _ban[:20]
+                                                     for w in [kept[n]]) + f" ({len(_ban)} in all): add word_fix rows")
 if P.get("srt_out"):
     # sentence-ish lines, max ~42 chars
     out_l, cur = [], []
@@ -780,15 +793,24 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         key = key_word(grp) if EMPH_CAP == "key" else None
         keyed[0] += 1; keyed[1] += key is not None
         for j, w in enumerate(grp):  # karaoke-style: current word in accent colour
-            end = grp[j + 1][0] if j + 1 < len(grp) else (kept[i][0] if i < len(kept) else w[1])
-            txt = (POP if j == 0 else "") + " ".join(cap_word(x, k, j, key) for k, x in enumerate(grp))
-            # a line ends where a pill comes in, and where a split card comes or goes (the next word's line takes the other spot)
-            e = min([end, w[1] + 0.6] + [q0 for q0, _ in quiet if q0 > w[0]] + [q for sw in split_win for q in sw if q > w[0] + 0.05])
+            last = j + 1 == len(grp)
+            end = (kept[i][0] if i < len(kept) else w[1]) if last else grp[j + 1][0]
+            txt = " ".join(cap_word(x, k, j, key) for k, x in enumerate(grp))
+            # the line stays up from word to word of its own, however long the pause: only its LAST word lets it leave
+            # (w[1] + 0.6); a pill takes it off where it comes in
+            e = min([end] + ([w[1] + 0.6] if last else []) + [q0 for q0, _ in quiet if q0 > w[0]])
             s = max([w[0]] + [q1 for q0, q1 in quiet if q0 - 0.05 <= w[0] < q1])  # 0.05: card "at" is rounded to ms, the word is not
             if s > w[0] and e - s < PILL_MIN_LEFT: continue  # said under the pill: a line still on when it leaves shows from then, no blank gap
-            cy = LEVEL if LEVEL is not None else next((y for q0, q1, y in cap_pos if q0 - 0.05 <= s < q1), None)
-            if cy is not None: txt = f"{{\\an5\\pos(540,{cy})}}" + txt
-            ev.append(f"Dialogue: 0,{ts(s, '.')[1:-1]},{ts(e, '.')[1:-1]},Cap,,0,0,0,,{txt}")
+            # where a split card comes or goes the line takes the other spot AT that moment: the word's event is split there,
+            # never ended there (2026-12-24: a caption gone for 0.22 s from the card's end to the next word)
+            spots = []  # (from, y)
+            for a in [s] + sorted({q for sw in split_win for q in sw if s + 0.05 < q < e - 0.05}):
+                cy = LEVEL if LEVEL is not None else next((y for q0, q1, y in cap_pos if q0 - 0.05 <= a < q1), None)
+                if not spots or spots[-1][1] != cy: spots.append((a, cy))
+            for n, (a, cy) in enumerate(spots):
+                b = spots[n + 1][0] if n + 1 < len(spots) else e
+                pos = f"{{\\an5\\pos(540,{cy})}}" if cy is not None else ""
+                ev.append(f"Dialogue: 0,{ts(a, '.')[1:-1]},{ts(b, '.')[1:-1]},Cap,,0,0,0,,{pos}{POP if j == 0 and n == 0 else ''}{txt}")
     # plan "hook_title": "card" = the title is drawn in the first card (a head with "hook": true, accepted.py r_drawn_title);
     # the black caption box is not written (Kamil 2026-12-05: "już nie potrzebny jest tytuł na czarno, stara logika do usunięcia")
     if P.get("hook_title", "box") not in ("box", "card"): sys.exit(f"hook_title: \"box\" or \"card\", got {P.get('hook_title')!r}")

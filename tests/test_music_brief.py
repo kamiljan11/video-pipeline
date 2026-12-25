@@ -53,6 +53,25 @@ class BriefTest(unittest.TestCase):
                           ("ambient pads, piano, soft drums", "pads"), ("cinematic strings, piano, drums", "strings")):
             self.assertTrue(any(repr(word) in b and "never-list" in b for b in brief.lint(cap)), (cap, brief.lint(cap)))
 
+    def test_every_card_has_mood_tags_from_the_closed_list(self):  # NOTES_LOG 214: the style follows the mood of the film
+        vocab = brief.mood_words(); self.assertTrue(vocab)
+        for cid, c in brief.cards().items():
+            self.assertTrue(c.get("tags"), cid); self.assertLessEqual(set(c["tags"]), vocab, cid)
+
+    def test_the_style_must_be_justified_by_the_film(self):
+        ok = {"style_reason": "A tech cautionary story: modern tech hip hop gives the AI feel with a steady head-nod rhythm.", "mood": ["tech", "rhythmic"]}
+        self.assertEqual(brief.reason_problems(ok, "tech_hiphop"), [])
+        self.assertEqual(brief.reason_problems(ok, ["tech_hiphop", "tech_pulse"]), [])
+        self.assertTrue(any("no \"music_brief\"" in b for b in brief.reason_problems(None, "tech_hiphop")))  # no brief
+        self.assertTrue(any("style_reason" in b for b in brief.reason_problems({**ok, "style_reason": "fits"}, "tech_hiphop")))  # no real reason
+        self.assertTrue(any("style_reason" in b for b in brief.reason_problems({"mood": ["tech"]}, "tech_hiphop")))
+        self.assertTrue(any("music_brief.mood" in b for b in brief.reason_problems({**ok, "mood": []}, "tech_hiphop")))
+        self.assertTrue(any("unknown tag" in b for b in brief.reason_problems({**ok, "mood": ["tech", "spooky"]}, "tech_hiphop")))
+        bad = brief.reason_problems(ok, "lofi_focus")  # calm/reflective lo-fi for a tech/rhythmic film: no shared tag
+        self.assertTrue(any("shares no mood tag" in b for b in bad), bad)
+        self.assertTrue(any("'lofi_focus'" in b for b in brief.reason_problems(ok, ["tech_hiphop", "lofi_focus"])))  # every card of a list
+        self.assertEqual(brief.reason_problems(ok, None), [])  # a raw caption has no card to match: reason and mood still count
+
     def test_a_long_names_several_cards_one_style_per_part(self):  # Kamil 2026-12-14: T1, T2, T5, T4 across the long
         ids = ["tech_hiphop", "lofi_bright", "tech_pulse", "piano_beat"]
         eng = brief.resolve({"name": "ace", "card": ids, "seed": 21}, 1621, {})

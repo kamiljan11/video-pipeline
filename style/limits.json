@@ -1,0 +1,31 @@
+{
+ "_doc": "The limits that belong to a speaker, a microphone and a taste, not to the code. limits.py reads them and every check asks it. The values are this channel's: set by ear, measured on one voice and one microphone. Yours: a file with only the keys you change, its path in VP_LIMITS (vp.env.example). python3 limits.py prints what is in force",
+ "music": {
+  "_under_voice_db": "how far the voice stands over the music while somebody speaks (median): at least, at most (music_check.py)",
+  "under_voice_db": {"long": [14, 28], "short": [24, 31]},
+  "_music_db": "the level a plan without \"music_db\" gets (audio_mix.py)",
+  "music_db": {"long": -13, "short": -18},
+  "_music_db_max": "the loudest a plan may ask for (accepted.py)",
+  "music_db_max": {"short": -18},
+  "_block_off_db": "how far 30 seconds of a long may leave the level of the whole film (music_check.py)",
+  "block_off_db": 6
+ },
+ "effects": {
+  "_sfx_db": "the level a plan without \"sfx_db\" gets (audio_mix.py)",
+  "sfx_db": -10,
+  "_over_voice_db": "a sound is heard from the first value on and covers words over the second, against the voice around it (sfx_audible.py)",
+  "over_voice_db": [-16, 0],
+  "_median_max_db": "the middle one of a film's sounds may sit at most here",
+  "median_max_db": -7,
+  "_heard_share_min": "this share of a film's sounds must be heard",
+  "heard_share_min": 0.85,
+  "_per_minute": "sounds a minute: at least, at most (sfx_audible.py; music/make_beds.py stays a quarter under)",
+  "per_minute": {"long": [6, 12], "short": [6, 24]},
+  "_heard_in_each_minute_of_a_long": "a film-wide average hides minutes where nothing is heard",
+  "heard_in_each_minute_of_a_long": 2
+ },
+ "microphone": {
+  "_pops_per_hour": "a recording with more pops needs \"voice_clean\": \"repair\" in its plan (mic_repair.py)",
+  "pops_per_hour": 10
+ }
+}

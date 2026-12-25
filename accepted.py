@@ -16,6 +16,8 @@ import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
+import limits  # style/limits.json
+
 SPLIT_ZOOM = 1.0  # framing.flat_under_cards: the face under a split card is never zoomed
 TOUCH_S = 1 / 60  # half a frame at 30 fps: two times closer than this touch, they do not overlap
 PROP_MAX_W = 420  # world px: "nie lubię, że jest taki jebitnie duży" (props ~220-340, guru 170)
@@ -477,7 +479,8 @@ def r_moving_bg(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
             for s in specs if s.get("type") == "scene" and s.get("bg") != "flow"]
 
 
-MUSIC_DB_MAX = -12  # dB: short "bramka" i5 at -9 was "trochę rozpraszająca, lekko za głośna" (Kamil 2026-12-05)
+MUSIC_DB_MAX = limits.get("music", "music_db_max", "short")  # dB (style/limits.json): short "bramka" i5 at -9 was "trochę rozpraszająca, lekko za głośna" (Kamil 2026-12-05) -> -12; at -12 the
+# night shorts were still too loud (Kamil 2026-12-24: "za glosno muzyke dajemy w shortach", "troche sciszyc") -> 6 dB less
 # words of an ACE caption that ask for a busy bed (a tune on top, hits and drops that pull the ear off the voice).
 # Kamil 2026-12-13 (NOTES_LOG 188, S1 koszt AI): "styl muzyki tez mega slaby ... jakosci produkcji jak stockowe muzyki":
 # the 2026-12-05 list also banned drums, percussion, beat, plucks and hats, so every bed came out a drone of pads. A stock
