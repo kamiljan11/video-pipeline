@@ -40,6 +40,37 @@ class LongResearchTest(unittest.TestCase):
         self.assertTrue(f.web_marked()[0])  # its marks are what the viewer looks at
         self.assertEqual(f.meaning_reviewed(), (True, "no cards"))  # no text of ours to review, no still to accept
 
+    def test_a_recorded_walk_through_his_tool_marks_by_its_highlight_steps(self):
+        # the EDL entries of the film (source_window.place + own_screen.placed): no "url", no "marks", steps with "t"
+        steps = [{"goto": "file:///k/index.html"}, {"click": "#sub-fee", "t": 1.28}, {"type": "500"},
+                 {"highlight": {"selector": ".field:has(#saved-h) .hint", "style": "marker", "hold": 0.9}, "t": 6.623},
+                 {"highlight": {"selector": "#verdict", "style": "box", "hold": 2.0}, "t": 12.928}]
+        tool = {"id": "tool", "label": "Kalkulator", "at": 100.0, "dur": 14.168, "marks": [], "file": "/w/sources/tool.webm",
+                "demo": {"allow": ["file:/k"], "address": "kalkulator", "steps": steps}}
+        f = self.film([], [], length=300.0, edl={"srcwin": [tool], "head_track": True})
+        self.assertEqual(f.specs["srcwin:tool"]["find"], ".field:has(#saved-h) .hint")
+        self.assertTrue(f.web_marked()[0], f.web_marked()[1])
+        # a walk that only clicks and hovers marks nothing to read: >= 6 s of it still fails, like a cited page with no mark
+        bare = {**tool, "demo": {**tool["demo"], "steps": [steps[0], steps[1], {"hover": "#demo", "t": 3.0}]}}
+        ok, why = self.film([], [], length=300.0, edl={"srcwin": [bare], "head_track": True}).web_marked()
+        self.assertFalse(ok); self.assertIn("srcwin:tool", why)
+        # a highlight that lands on no word (no "t") is not a mark on what is said
+        loose = {**tool, "demo": {**tool["demo"], "steps": [steps[0], {"highlight": {"selector": "#verdict"}}]}}
+        self.assertFalse(self.film([], [], length=300.0, edl={"srcwin": [loose], "head_track": True}).web_marked()[0])
+        # a cited page is held as before: no marks, no pass
+        page = {"id": "metr", "url": "https://metr.org/x", "label": "METR", "at": 100.0, "dur": 20.0, "marks": [], "file": "/w/m.webm"}
+        self.assertFalse(self.film([], [], length=300.0, edl={"srcwin": [page], "head_track": True}).web_marked()[0])
+
+    def test_a_youtube_page_that_scrolls_and_sends_changes_the_scene(self):
+        yt = {"k": "yt", "id": "strona", "at": 0.0, "scroll_at": 2.1, "t": "Nagraj film", "type_at": 3.6, "send_at": 4.7,
+              "msgs": [{"name": "viewer_1", "t": "Ja też", "at": 5.4}]}
+        self.assertEqual(film_check.Film.scene_events({"els": [yt]}), [0.0, 2.1, 3.6, 4.7, 5.4])
+        f = self.film([{"id": "s", "at": 0, "dur": 7.0}], [{"id": "s", "type": "scene", "dur": 7.0, "els": [yt]}])
+        self.assertTrue(f.scene_beat()[0], f.scene_beat()[1])
+        still = {**yt, "scroll_at": 4.9, "type_at": 6.4, "send_at": 6.6, "msgs": []}  # the page stands 4.9 s before it scrolls
+        f = self.film([{"id": "s", "at": 0, "dur": 9.0}], [{"id": "s", "type": "scene", "dur": 9.0, "els": [still]}])
+        self.assertFalse(f.scene_beat()[0])
+
     def test_layout_rhythm_is_held_to_the_refs_before_the_render(self):  # D2/D5 2026-12-05: one 47 s tile shot
         specs = [{"id": f"s{i}", "type": "scene", "layout": "split_full"} for i in range(5)] + [{"id": "e", "type": "end"}]
         butt = [{"id": f"s{i}", "at": i * 9.0, "dur": 9.0} for i in range(5)] + [{"id": "e", "at": 50.0, "dur": 2.0}]
@@ -51,6 +82,17 @@ class LongResearchTest(unittest.TestCase):
         self.assertEqual([x for x, _ in f.layout_runs()], ["split", "face"] * 5 + ["graphic"])
         self.assertTrue(f.layout_rhythm()[0], f.layout_rhythm()[1])  # face beats between the cards, the end card waived
         self.assertFalse(self.film(beats, specs, length=50.0, style_ok={"end_state": "x"}).layout_rhythm()[0])  # no reason
+
+    def test_layout_share_of_time_is_held_to_the_refs_before_the_render(self):  # 0.838 of the film was the face tile
+        specs = [{"id": f"s{i}", "type": "scene", "layout": "split_full"} for i in range(4)] + [{"id": "e", "type": "end"}]
+        ok_end = {"end_state": "Kamil 2026-12-04: the end card full screen"}
+        tight = [{"id": f"s{i}", "at": i * 9.0, "dur": 8.6} for i in range(4)] + [{"id": "e", "at": 36.0, "dur": 2.0}]
+        ok, detail = self.film(tight, specs, length=36.0, style_ok=ok_end).layout_rhythm()
+        self.assertFalse(ok)
+        self.assertIn("split share of time", detail)
+        loose = [{"id": f"s{i}", "at": i * 9.0, "dur": 6.5} for i in range(4)] + [{"id": "e", "at": 36.0, "dur": 2.0}]
+        ok, detail = self.film(loose, specs, length=36.0, style_ok=ok_end).layout_rhythm()
+        self.assertNotIn("share of time", detail)
 
     def test_effects_spent_in_the_first_minutes_are_named(self):  # Kamil 2026-11-10: "potem juz o nich zapominasz"
         specs = [{"id": "s", "type": "scene"}, {"id": "k", "type": "kw"}, {"id": "b", "type": "lower", "behind": {}}, {"id": "w", "type": "web"}]
@@ -159,10 +201,10 @@ class LongResearchTest(unittest.TestCase):
 
     def test_a_scene_scene_check_rejects_fails_the_film(self):  # 2026-11-09: 8 of 18 shorts passed with scenes run_v4 rejects
         good = {"id": "sc", "type": "scene", "dur": 6, "els": [  # drawn from the first frame and filled (16:9 fill gates, 2026-12-06)
-            {"k": "prop", "id": "p", "x": 140, "y": 260, "w": 900, "src": "ph:rocket", "at": 0, "acts": [{"do": "roll", "at": 2}]},
+            {"k": "prop", "id": "p", "x": 140, "y": 260, "w": 900, "src": "ph:rocket", "at": 0, "acts": [{"do": "strike", "at": 2}]},  # strikes in place: a roll took the ground p2 stands on (orphan_label)
             {"k": "big", "id": "b", "x": 140, "y": 60, "t": "Wyjście", "at": 0, "set": [[3.5, "Wyjście: błąd"]]},
             {"k": "chip", "id": "c", "x": 1100, "y": 300, "text": "exit 2", "tone": "bad", "at": 0},
-            {"k": "prop", "id": "p2", "x": 1100, "y": 480, "w": 560, "src": "ph:scales", "at": 0, "acts": [{"do": "strike", "at": 4.5}]}]}
+            {"k": "prop", "id": "p2", "x": 1100, "y": 586, "w": 560, "src": "ph:scales", "at": 0, "acts": [{"do": "strike", "at": 4.5}]}]}  # stands on the ground line (props.supported)
         bad = {**good, "canvas_zoom": [{"t": 1, "on": "c", "k": 5}]}  # k 1.05..1.6
         ok, detail = self.film([{"id": "sc", "at": 10, "dur": 6}], [good]).scenes_valid()
         self.assertTrue(ok, detail)
@@ -238,7 +280,7 @@ class LongResearchTest(unittest.TestCase):
         sc = {"id": "sc", "type": "scene", "dur": 6, "els": [
             {"k": "prop", "id": "p", "x": 140, "y": 260, "w": 900, "src": "file:pp/box.svg", "at": 0, "acts": [{"do": "roll", "at": 2}]},
             {"k": "big", "id": "b", "x": 140, "y": 60, "t": "Pudełko", "at": 0, "set": [[3.5, "Pudełko: jest"]]},
-            {"k": "prop", "id": "p2", "x": 1100, "y": 260, "w": 600, "src": "file:pp/box.svg", "at": 0, "acts": [{"do": "strike", "at": 4.5}]}]}
+            {"k": "prop", "id": "p2", "x": 1100, "y": 560, "w": 600, "src": "file:pp/box.svg", "at": 0, "acts": [{"do": "strike", "at": 4.5}]}]}  # on the ground line like p (props.supported)
         ok, detail = self.film([{"id": "sc", "at": 10, "dur": 6}], [sc]).scenes_valid()
         self.assertTrue(ok, detail)
         self.assertEqual(sorted(p.name for p in self.d.glob(".fc-scenes-*")), [])  # the spec file is gone after the check
@@ -439,6 +481,11 @@ class ShortResearchTest(unittest.TestCase):
                 "payoff": "a gate that checks before merge", "why": "clear without the long film",
                 "reader": "fresh-context subagent, sheet only"}
         (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: full}))
+        self.assertIn("not in the log", self.short(WORDS).standalone_reviewed()[1])  # written by hand, not recorded
+        k = film_check.read_key({film_check.STANDALONE_KEY: h})  # this short has no cards
+        full = {**full, "read_key": k}
+        (self.d / "content_review_s1.standalone.jsonl").write_text(json.dumps({"key": k, "verdict": "ok"}) + "\n")
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: full}))
         self.assertTrue(self.short(WORDS).standalone_reviewed()[0])
         (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: {**full, "payoff": "ok"}}))
         self.assertIn("without payoff", self.short(WORDS).standalone_reviewed()[1])
@@ -446,6 +493,28 @@ class ShortResearchTest(unittest.TestCase):
         self.assertIn("changed", self.short([*WORDS[:-1], "inaczej."]).standalone_reviewed()[1])
         ok, detail = self.short(["Jak", "mówiłem,", *WORDS]).standalone_reviewed()
         self.assertFalse(ok); self.assertIn("leans back", detail)
+
+    def test_the_first_read_of_a_cut_counts(self):  # asked again until "ok" (2026-12-19)
+        import content_review
+        self.short(WORDS)
+        cut = {"verdict": "cut", "hook": "who checks the changes", "thought": "most changes go unreviewed",
+               "payoff": "none, it stops", "why": "ends before its idea lands", "reader": "somebody who had not seen it"}
+        (self.d / "a.json").write_text(json.dumps(cut))
+        (self.d / "b.json").write_text(json.dumps({**cut, "verdict": "ok", "payoff": "a gate that checks before merge"}))
+        self.assertEqual(content_review.main(["standalone", str(self.d), "s1", str(self.d / "a.json")]), 0)
+        self.assertEqual(content_review.main(["standalone", str(self.d), "s1", str(self.d / "b.json")]), 1)  # refused
+        rev = json.loads((self.d / "content_review_s1.json").read_text())[film_check.STANDALONE_KEY]
+        self.assertEqual(rev["verdict"], "cut")
+        log = (self.d / "content_review_s1.standalone.jsonl").read_text().splitlines()
+        self.assertEqual(len(log), 1)
+        self.assertIn("'cut'", self.short(WORDS).standalone_reviewed()[1])
+        # an "ok" put in the json by hand does not beat the first read
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: {**rev, "verdict": "ok"}}))
+        self.assertIn("first read counts", self.short(WORDS).standalone_reviewed()[1])
+        # a card edited after the read: the read no longer covers what the viewer sees
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: rev}))
+        f = self.short(WORDS, [{"id": "k", "at": 0.0, "dur": 2.0}], [{"id": "k", "type": "kw", "text": "nowa karta"}])
+        self.assertIn("a card changed", f.standalone_reviewed()[1])
 
     def test_content_review_sheet_asks_the_stranger(self):
         """content_review.py writes the short's whole text and a todo "__standalone__" entry the gate reads"""
@@ -697,6 +766,10 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         ok, detail = short(mine, "<svg>robot with a cloud</svg>").own_drawings()
         self.assertFalse(ok); self.assertIn("already drawn in work_long_2026-12-06", detail)
         self.assertFalse(short(long_, "<svg>scales</svg>").own_drawings()[0])  # and the long is held to the shorts' drawings
+        for d in (mine, long_):  # K137: the real YouTube logo from the logo store in two films is no reused drawing
+            (d / "specs.json").write_text(json.dumps([{"id": "s", "type": "scene", "els": [{"k": "prop", "src": "file:logos/youtube.svg"}, {"k": "head"}]}]))
+        ok, detail = film_check.Film(mine, "long").own_drawings()
+        self.assertTrue(ok, detail); self.assertIn("no drawn props", detail)
         (long_ / "specs.json").write_text("[]")
         (other / "specs.json").write_text("{broken")
         f = short(mine, "<svg>scales</svg>"); self.assertTrue(f.own_drawings()[0])
@@ -815,6 +888,16 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         ok, detail = self.film(one, [{"id": "c", "type": "cta", "text": "Subskrybuj"}]).subscribe_mid()
         self.assertFalse(ok); self.assertIn("a bare button", detail)
 
+    def test_the_avatar_is_the_channels_own_not_a_film_frame(self):  # Kamil 2026-12-16: "nie wkleiłeś moją mordę z filmu klatki"
+        from unittest import mock
+        state = self.d / "state.jpg"; state.write_bytes(b"channel icon")
+        (self.d / "avatar_kamil.png").write_bytes(b"frame crop"); (self.d / "avatar_channel.jpg").write_bytes(b"channel icon")
+        card = lambda av: [{"id": "c", "type": "cta", "text": "Subskrybuj", "channel": {"name": "Kamil Jan", "avatar": av}}]
+        with mock.patch.object(film_check.channel_avatar, "STATE", state):
+            ok, detail = self.film([{"id": "c", "at": 120, "dur": 5}], card("avatar_kamil.png")).subscribe_mid()
+            self.assertFalse(ok); self.assertIn("is not the picture of the channel", detail)
+            self.assertTrue(self.film([{"id": "c", "at": 120, "dur": 5}], card("avatar_channel.jpg")).subscribe_mid()[0])
+
     def test_the_line_under_subscribe_is_not_read_two_ways(self):  # Kamil 2026-12-14: "wiecej rachunków ? to mozna wziac dwuznacznie"
         card = {"id": "c", "type": "cta", "text": "Subskrybuj", "channel": {"name": "Kamil Jan"}}
         ok, detail = self.film([{"id": "c", "at": 120, "dur": 5}], [{**card, "sub": "więcej rachunków"}]).subscribe_mid()
@@ -887,3 +970,17 @@ class MemeReviewTest(FilmFixture):  # Kamil note 19: a meme fits its sentence an
         ok, d = self.reviewed({"m": {"sentence": "ręczny montaż odpada", "why": "kot przy klawiaturze = robota sama"}},
                               sp=[{"id": "m", "type": "sticker", "toon": "cat_typing"}])
         self.assertTrue(ok, d)
+
+
+class PanelHoldTest(unittest.TestCase):  # 2026-12-14: hold >= 2.5 s after a 0.6 s move and panel_moves <= 3 s must both pass
+    def run_one(self, typ: str, acts: list[float], dur: float) -> bool:
+        f = film_check.Film.__new__(film_check.Film)
+        f.ovs = [{"id": "c", "at": 10.0, "dur": dur, "acts": [10.0 + a for a in acts]}]
+        f.specs = {"c": {"type": typ}}
+        return f.panel_moves()[0]
+
+    def test_a_finished_scene_may_stand_its_hold(self):
+        self.assertTrue(self.run_one("scene", [1.0, 3.0], 6.2))  # last move at 3.0 s, still 3.2 s to the end: the hold
+        self.assertFalse(self.run_one("scene", [1.0, 4.5], 6.2))  # 3.5 s still in the middle: still fails
+        self.assertFalse(self.run_one("scene", [1.0, 2.0], 6.2))  # a tail of 4.2 s > SCENE_HOLD + 1.5: still fails
+        self.assertFalse(self.run_one("web", [1.0, 3.0], 6.2))  # a web page has no hold: 3.2 s still fails

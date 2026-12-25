@@ -123,6 +123,27 @@ class ConfirmKeptTest(unittest.TestCase):
         words = [{"text": " Ala", "offsets": {"from": 10000, "to": 10300}}, {"text": " kamiljan.com", "offsets": {"from": 10400, "to": 11000}}]
         self.assertEqual(C.token_times({"keeps": [[0, 1]]}, words), [(10.0, 10.3), (10.4, 11.0), (10.4, 11.0)])
 
+    def test_token_times_count_the_plan_word_fix_text(self):  # 2026-12-16: word_fix changed the token count
+        words = [{"text": " Klod", "offsets": {"from": 10000, "to": 10300}}, {"text": " pisze", "offsets": {"from": 10400, "to": 11000}}]
+        plan = {"keeps": [[0, 1]], "word_fix": {"0": [" Klod", " Claude Code"]}}
+        self.assertEqual(C.token_times(plan, words), [(10.0, 10.3), (10.0, 10.3), (10.4, 11.0)])
+        self.assertEqual(len(C.token_times(plan, words)), len(C.norm(" Claude Code pisze")))
+
+    def test_the_build_and_the_check_read_a_repaired_word_the_same_way(self):
+        """a word_fix row on a word style/terms.json rewrites: build_edl took the rewritten form, words_check the raw one, so no
+        spelling of the row passed both (review 2026-12-24)"""
+        words = [{"text": f" {t}", "offsets": {"from": 1000 + 500 * i, "to": 1400 + 500 * i}} for i, t in enumerate(("otwórz", "obsydianę", "teraz"))]
+        for named in ("obsydianę", "Obsydiana"):
+            plan = {"words": "rec.cw.json", "sil": "rec.sil", "src": "rec.mp4", "keeps": [[0, 2]], "edl_out": "edl.json", "word_fix": {"1": [named, " Dziennik Kasi"]}}
+            with self.subTest(named), tempfile.TemporaryDirectory() as d:
+                (Path(d) / "rec.cw.json").write_text(json.dumps({"transcription": words})); (Path(d) / "rec.sil").write_text("")
+                (Path(d) / "plan.json").write_text(json.dumps(plan))
+                r = subprocess.run([sys.executable, str(Path(C.__file__).parent / "build_edl.py"), "plan.json"], cwd=d, capture_output=True, text=True, check=False)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                text = (Path(d) / "edl.txt").read_text()
+            self.assertIn("otwórz Dziennik Kasi teraz", " ".join(text.split()))
+            self.assertEqual(len(C.token_times(plan, words)), len(C.norm(text)))
+
     def test_token_times_read_a_keep_with_its_t0_t1_overrides(self):  # v5 long 2026-11-10: [w0, w1, {"t1": ...}] crashed
         words = [{"text": " Ala", "offsets": {"from": 10000, "to": 10300}}, {"text": " ma", "offsets": {"from": 10400, "to": 10600}}]
         self.assertEqual(C.token_times({"keeps": [[0, 0, {"t0": 9.9}], [1, 1]]}, words), [(10.0, 10.3), (10.4, 10.6)])
@@ -359,6 +380,34 @@ class ChunkJsonTest(unittest.TestCase):
             self.assertEqual(T.chunk_json(wav), Path(wav[:-4] + ".json"))
             Path(wav + ".json").write_text("{}")
             self.assertEqual(T.chunk_json(wav), Path(wav + ".json"))  # the whisper-cli name wins over the old one
+
+
+
+class VoiceEnds(unittest.TestCase):
+    """whisper's ends clamped to start + 40 ms (2026-12-15; the times as measured, the words invented)"""
+    WORDS = ((140, 180, " trzy"), (440, 480, " puszki"), (700, 740, " i"), (840, 880, " dwa"),
+             (1020, 1060, " wałki"), (1200, 1240, " na"), (1480, 1860, " ścianę."),
+             (2305, 2400, " Cennik"), (2720, 2760, " farb"), (3780, 4540, " stoi:"),
+             (4770, 8370, " example.com/paint"))
+    SIL = ((4.381562, 4.711563), (5.950563, 6.409938))
+
+    def words(self):
+        return [{"offsets": {"from": a, "to": b}, "text": t} for a, b, t in self.WORDS]
+
+    def test_a_word_ends_where_the_next_one_starts(self):
+        w = self.words(); T.voice_ends(w, self.SIL)
+        self.assertEqual(w[0]["offsets"]["to"], 440)  # "trzy" 40 ms -> 300 ms
+        self.assertFalse([x["text"] for x in w if x["offsets"]["to"] - x["offsets"]["from"] <= 50])
+
+    def test_a_silence_ends_the_word_and_whispers_longer_end_stays(self):
+        w = self.words(); T.voice_ends(w, self.SIL)
+        self.assertEqual(w[9]["offsets"]["to"], 4540)  # silence 4.38 starts before whisper's end: whisper's end stays
+        self.assertEqual(w[10]["offsets"]["to"], 8370)  # a word longer than its voice keeps its length (edges C15 reads it)
+
+    def test_a_pause_stays_a_pause_for_snap(self):
+        w = [{"offsets": {"from": 1000, "to": 1040}, "text": " a"}, {"offsets": {"from": 2000, "to": 2040}, "text": " b"}]
+        T.voice_ends(w, [(1.30, 1.95)])
+        self.assertEqual(w[0]["offsets"]["to"], 1300)  # ends at the silence, not at the next word
 
 
 if __name__ == "__main__":

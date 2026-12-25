@@ -12,7 +12,7 @@ import re
 import sys
 from pathlib import Path
 
-GATES = ("lip_check", "words_check", "film_check", "scene_check", "research_gate")
+GATES = ("lip_check", "words_check", "film_check", "scene_check", "research_gate", "music_check")
 SAID = re.compile(r"^Kamil \d{4}-\d{2}-\d{2}: \S.{9,}$")  # who, when, what he said (at least a few words)
 
 

@@ -48,6 +48,10 @@ ONE_RUN_S = 600.0  # one ACE-Step generation
 PART_S = 540.0  # a part of a longer bed: under one run, so a part never fails on the model's limit
 XFADE_S = 6.0  # parts join by a crossfade this long: no click, no gap in the bed
 MAX_S = 3600.0  # the longest bed (an hour-long long): ~2.5x on CPU = 2.5 h, cached after
+# a one-run bed is asked TAIL_PAD_S longer than the film and cut to it (finish_cmd): ACE writes a song with its own ending, and
+# a short of 2026-12-18 got 30 s of music and 6 s of silence for a 36 s film, refused by bed_scale after a 7.5 min run; the
+# pad puts that ending past the cut. A bed already made without the pad (a previewed film's) is reused as it was
+TAIL_PAD_S = 6.0
 KEYS = {f"{n} {m}" for n in ("C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B")
         for m in ("major", "minor")}
 
@@ -213,6 +217,10 @@ def generate(req: dict, dest: Path) -> None:
     shutil.rmtree(tmp, ignore_errors=True)  # the run's own folder (json, other formats): the cache keeps only <key>.flac
 
 
+# peak RAM (GiB, graphics memory included on a chip that shares it) the bed declares to the queue (gpu-job -p). Undeclared, the
+# queue started it beside other heavy work, free memory fell from 36 to 5 GB and the watchdog stopped the bed twice in a row
+# (2026-12-18, exit 70). Measured: about 30 GB between the start and the stop. ACE_PEAK_GB overrides.
+ACE_PEAK_GB = os.environ.get("ACE_PEAK_GB", "32")
 GPU_LOCK_WAIT_S = 7200  # gpu-job waits this long for the lock, then exit 75 says "queued", not a silent hang
 # the longest a bed of a short (<= SHORT_BED_S) may take inside make_beds: the wait for the lock plus the run (gpu_run's own
 # timeout) and a margin. run_short.sh gives its beds step this limit: the generic 5400 s would kill a bed still in the queue
@@ -228,7 +236,7 @@ def gpu_run(cmd: list[str], seconds: float, run=subprocess.run) -> None:
     scope is killed by its name too (else ACE keeps the GPU and the lock). Its exit codes are named (log: ~/.cache/gpu-job.log)"""
     name = f"ace-bed-{os.getpid()}"
     try:
-        run(["gpu-job", "-m", "60G", "-n", name, "-a", "30", "-w", str(GPU_LOCK_WAIT_S), "--", "env", "ACE_DEVICE=cuda", *cmd],
+        run(["gpu-job", "-m", "60G", "-p", ACE_PEAK_GB, "-n", name, "-a", "30", "-w", str(GPU_LOCK_WAIT_S), "--", "env", "ACE_DEVICE=cuda", *cmd],
             check=True, timeout=GPU_LOCK_WAIT_S + max(3600, int(seconds * 40)))
     except subprocess.TimeoutExpired:
         run(["systemctl", "--user", "kill", "--signal=KILL", f"gpu-{name}-*.scope"], check=False)
@@ -263,6 +271,16 @@ def bed_or_stop(eng: dict, seconds: float, out: str, run=subprocess.run, environ
         return False
 
 
+def to_generate(part: dict, one_run: bool, exists=lambda p: p.exists()) -> tuple[dict, Path]:
+    """the request ACE runs for a part and its cache file: a one-run bed TAIL_PAD_S longer, unless the bed without the pad
+    is in the cache already (made before the pad, or previewed): that one is reused"""
+    plain = CACHE / f"{cache_key(part)}.flac"
+    if not one_run or exists(plain):
+        return part, plain
+    padded = {**part, "seconds": round(min(part["seconds"] + TAIL_PAD_S, ONE_RUN_S), 2)}  # never over one ACE run
+    return padded, CACHE / f"{cache_key(padded)}.flac"
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 3:
         print(__doc__, file=sys.stderr)
@@ -272,7 +290,7 @@ def main(argv: list[str]) -> int:
     CACHE.mkdir(parents=True, exist_ok=True)
     raws = []
     for i, part in enumerate(ps := parts(req)):
-        raw = CACHE / f"{cache_key(part)}.flac"
+        part, raw = to_generate(part, len(ps) == 1)
         if raw.exists():
             print(f"ace_bed: reuse {raw}")
         else:

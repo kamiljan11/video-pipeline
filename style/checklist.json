@@ -403,7 +403,8 @@
    "fmt": "long",
    "metric": "scene_hold",
    "op": "true",
-   "why": "Kamil 2026-11-15 note 45: 'za szybko rzeczy znikają co są rysowane': every drawn piece stays >= 3 s; Kamil 2026-12-14 'jak juz narysujesz wszystko na danym ekranie i to znika ... czasami znika za szybko': the finished screen stays >= 2.5 s after its last drawing move, acts included (film_check.scene_last_in)"
+   "why": "Kamil 2026-11-15 note 45: 'za szybko rzeczy znikają co są rysowane': every drawn piece stays >= 3 s; Kamil 2026-12-14 'jak juz narysujesz wszystko na danym ekranie i to znika ... czasami znika za szybko': the finished screen stays >= 2.5 s after its last drawing move, acts included (film_check.scene_last_in)",
+   "no_skip": "Kamil 2026-12-14 'sprawdzaj to i naprawiaj jako stala zasade' (NOTES_LOG 197): no off switch; hold the finished screen (scene_fit.hold) or land the last piece earlier"
   },
   {
    "id": "long.scene_detail",
@@ -543,6 +544,14 @@
    "op": ">=",
    "value": 1,
    "why": "Kamil 4.11: 'pod shorty zero nowych logik': split, corner, web or meme cards"
+  },
+  {
+   "id": "short.no_behind",
+   "fmt": "short",
+   "metric": "no_behind",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-14 'wywalmy calkowicie te logike z tymi napisami za glowa': no off switch, the shorts included",
+   "why": "Kamil 2026-12-14 'wywalmy calkowicie te logike z tymi napisami za glowa bo jest mega rozleciana, nie uzywajmy tych napisow nad glowa' (said on a long, the logic is removed for every format; a drawing may still pass behind him: short.behind_readable)"
   },
   {
    "id": "short.behind_readable",
@@ -783,7 +792,8 @@
    "fmt": "short",
    "metric": "scene_hold",
    "op": "true",
-   "why": "Kamil 2026-11-15 note 45: 'za szybko rzeczy znikają co są rysowane': every drawn piece stays >= 3 s"
+   "why": "Kamil 2026-11-15 note 45: 'za szybko rzeczy znikają co są rysowane': every drawn piece stays >= 3 s; Kamil 2026-12-14 (NOTES_LOG 197): the finished screen stays 2.5 s after its last drawing (film_check.SCENE_HOLD)",
+   "no_skip": "Kamil 2026-12-14 'sprawdzaj to i naprawiaj jako stala zasade' (NOTES_LOG 197): no off switch; hold the finished screen (scene_fit.hold) or land the last piece earlier"
   },
   {
    "id": "short.options",
@@ -932,6 +942,14 @@
    "why": "Kamil 4.11: posts ready to upload; 5.11: the graphic alone carries the message (post_check.py: OCR finds its words, WCAG contrast, 15-230 words) and the text completes it (60-130 words, <= 3 hashtags, last line a question for the comments: Kamil 2026-11-07)"
   },
   {
+   "id": "out.content_yield",
+   "fmt": "out",
+   "metric": "content_yield",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-13 'sprawdzaj moze wyciagniesz wiecej postow short wiecej postow i karuzel z kontentu': a stretch is used or its skip is named in posts.json yield_skip",
+   "why": "Kamil 2026-12-13: no stretch of the long over 200 words (about 1.5 minutes) is left without a post, a short or a named reason (NOTES_LOG 236)"
+  },
+  {
    "id": "out.article",
    "fmt": "out",
    "metric": "out_article",
@@ -1070,6 +1088,14 @@
    "no_skip": "write the thoughts (words -> shape -> idea -> pieces) in the plan's scene_map; a whole-film skip would undo the gate"
   },
   {
+   "id": "long.said_marks",
+   "fmt": "long",
+   "metric": "said_marks",
+   "op": "true",
+   "why": "K137, Kamil 2026-12-07: 'upewnij sie ze podkreslasz realnie to o czym mowie', 'miales w shorcie realnie logo uzywales': a marker only on words said within 1 s (scene_map.marker_problems), a named tool's official logo (scene_map.logo_problem), both with the transcript",
+   "no_skip": "mark the words he says when he says them, show the logo; a whole-film skip would undo the gate"
+  },
+  {
    "id": "long.zoom_pulse",
    "fmt": "long",
    "metric": "zoom_pulse",
@@ -1147,7 +1173,7 @@
    "metric": "sfx_variety",
    "op": "true",
    "no_skip": "Kamil 2026-12-06 'utwardz sobie logiki tak zeby to realnie dzialalo ... kazda bramka tak powinna dzialac': no off switch",
-   "why": "Kamil 2026-12-06 'fx sa jedne i te same ... powinno to wdl ich natury reagowac': >= 4 sounds, none over 50 % of the scenes' sounds"
+   "why": "Kamil 2026-12-06 'fx sa jedne i te same ... powinno to wdl ich natury reagowac': >= 4 sounds, none over 30 % of the scenes' sounds (film_check max_share 0.3)"
   },
   {
    "id": "long.named_screens",

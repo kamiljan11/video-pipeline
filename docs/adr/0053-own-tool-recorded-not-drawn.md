@@ -23,8 +23,16 @@ two services, kept in `<work>/data_research.json`, the scene writes each with it
   `fit_problem` hold both, because `gfx/page_fit.mjs` opens the page before screen-demo runs its own checks.
 - The fit gate (`gfx/page_fit.mjs`) measures the page at the recording width before the first take; a page wider than the view
   fails instead of being recorded cut.
-- Client data on a recorded page: `privacy.blur` in the demo; Kamil sees the recording before anything is published.
+- Client data on a recorded page: `privacy.blur` in the demo, then the update below; Kamil sees the recording before anything is published.
 - Cost: one more recorded clip per tool thought (seconds each); the key covers every file of a local tool's folder; a served tool
   names its version in `demo.rev`.
 
 **Revisit when:** screen-demo records native apps, or a film needs more than a few tool screens (Kamil: 3 are enough).
+
+**Update 2026-12-14 and 2026-12-24, client data:** every picture and clip of a film but the main recording is read before the render.
+`privacy.py` (gate `privacy.ocr`) reads with local OCR what a card can show, the pages of `web` cards, the recorded windows and the
+b-roll (a frame each 0.25 s and at each change), and stops the film on a readable e-mail, phone, plate, national or tax number, a
+listed client name, or a person's name recognised from a Polish list of first names and not on the allow list. An app screen with no
+readable word fails as well: it was not checked. What is looked for is data (`style/privacy.json`),
+the values are printed masked, there is no off switch. OCR does not understand what it reads, so a person still looks at each
+capture. More in [PRIVACY.md](../PRIVACY.md).

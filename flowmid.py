@@ -19,6 +19,11 @@ def _warp(img, fx, fy, k):
     gx, gy = _GRID[(ww, hh)]
     return cv2.remap(img, gx + k * fx, gy + k * fy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 def mid(prev, nxt, w, h):
+    return between(prev, nxt, w, h, 0.5)
+
+
+def between(prev, nxt, w, h, t):
+    """the frame at t (0 < t < 1) of the way from prev to nxt; t = 0.5 is the midpoint"""
     py, pu, pv = _planes(prev, w, h); ny, nu, nv = _planes(nxt, w, h)
     a = cv2.resize(py, (w // S, h // S), interpolation=cv2.INTER_AREA); b = cv2.resize(ny, (w // S, h // S), interpolation=cv2.INTER_AREA)
     f_pn = DIS.calc(a, b, np.zeros((*a.shape, 2), np.float32))
@@ -26,8 +31,8 @@ def mid(prev, nxt, w, h):
     out = []
     for p, n, ww, hh in ((py, ny, w, h), (pu, nu, w // 2, h // 2), (pv, nv, w // 2, h // 2)):
         s = S * ww / w
-        fp = cv2.resize(f_np, (ww, hh), interpolation=cv2.INTER_LINEAR) * s   # mid pixel came from prev at x + f(next->prev)/2
+        fp = cv2.resize(f_np, (ww, hh), interpolation=cv2.INTER_LINEAR) * s   # a pixel at t came from prev at x + t*f(next->prev)
         fn = cv2.resize(f_pn, (ww, hh), interpolation=cv2.INTER_LINEAR) * s
-        m = (_warp(p, fp[..., 0], fp[..., 1], 0.5).astype(np.uint16) + _warp(n, fn[..., 0], fn[..., 1], 0.5) + 1) >> 1
-        out.append(m.astype(np.uint8).ravel())
+        wp = _warp(p, fp[..., 0], fp[..., 1], t).astype(np.float32); wn = _warp(n, fn[..., 0], fn[..., 1], 1 - t)
+        out.append(np.floor((1 - t) * wp + t * wn + 0.5).astype(np.uint8).ravel())  # t = 0.5: (a + b + 1) >> 1 as before
     return np.concatenate(out)

@@ -30,6 +30,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +41,7 @@ import smooth_check
 GATE_MAX = int(os.environ.get("VP_INGEST_GATE_MAX", "20"))
 NEAR_ABS = 0.1         # a near copy changes less than this (smooth_check grey scale)
 NEAR_RATIO = 0.25      # ... and less than this share of both changes around it
+RUN_MAX = 30          # longest run of copies the repair rebuilds (frames held in memory); a longer one is a still, kept
 FPS_TOL = 0.01         # r_frame_rate vs avg_frame_rate, relative
 CACHE = Path(os.environ.get("VP_INGEST_CACHE", Path.home() / ".cache" / "vp-ingest"))
 
@@ -141,17 +143,43 @@ def verdict(rep: dict) -> tuple[list[str], list[str]]:
     return bad, warn
 
 
+def filled(read: Callable[[], "np.ndarray | None"], fix: set[int], w: int, h: int) -> Iterator[tuple[np.ndarray, bool]]:
+    """every frame in order, the listed copies drawn anew: (frame, was it). A run of copies (frame k..j-1 listed, frame j the last of the
+    same picture) becomes even steps from the frame before the run to frame j; a pair (j = k+1) is the flow midpoint. 2026-12-16:
+    one frame at a time left a run of three as a pair, still doubled"""
+    import flowmid  # cv2 only for a repair
+    prev, frame, k, still = None, read(), 0, False
+    while frame is not None:
+        if k in fix and prev is not None and not still:
+            run, nxt = [frame], read()
+            while nxt is not None and k + len(run) in fix and len(run) < RUN_MAX:
+                run.append(nxt); nxt = read()
+            # longer than RUN_MAX: the picture stands still (not a doubling), every copy of it stays as it is
+            still = nxt is not None and k + len(run) in fix
+            for i, f in enumerate(run):
+                if nxt is None or still: yield f, False
+                else: yield flowmid.between(prev, nxt, w, h, (i + 1) / (len(run) + 1)), True
+            prev, frame, k = run[-1], nxt, k + len(run)
+            continue
+        still = still and k in fix
+        yield frame, False
+        prev, frame, k = frame, read(), k + 1
+
+
 def repair(src: Path, out: Path, frames: "list[int] | None" = None) -> int:
     """out = src with every listed frame (default: the scan's copies) replaced by the flow midpoint of its neighbours"""
-    import flowmid  # cv2 only for a repair
     info = streams(src)
-    fix = set(scan(src)["copies"] if frames is None else frames)
+    rep = scan(src)
+    fix = set(rep["copies"] if frames is None else frames)
     w, h, fps = info["w"], info["h"], info["fps"]
     n = w * h * 3 // 2
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         raw = Path(tmp) / "video.mp4"
-        dec = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-i", str(src), "-an", "-fps_mode", "passthrough",
+        # decoded exactly as smooth_check.grey decodes for scan(): the rawvideo default (constant rate). 2026-12-16: a
+        # passthrough decode of a variable-rate recording gave 2 frames fewer than the scan, every index after the first
+        # gap pointed one frame off, and the repair fixed a neighbour: 11058 doubled in motion -> 2627, not 0
+        dec = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-i", str(src), "-an",
                                 "-pix_fmt", "yuv420p", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, bufsize=n * 4)
         enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}",
                                 "-r", f"{fps:.6f}", "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "13",
@@ -163,20 +191,19 @@ def repair(src: Path, out: Path, frames: "list[int] | None" = None) -> int:
         def read():
             b = pipe.read(n)
             return np.frombuffer(b, np.uint8) if len(b) == n else None
-        prev, cur, nxt, k, done = None, read(), read(), 0, 0
-        while cur is not None:
-            frame = cur
-            if k in fix and prev is not None and nxt is not None:
-                frame = flowmid.mid(prev, nxt, w, h); done += 1
-            try:
-                enc.stdin.write(frame.tobytes())
-            except BrokenPipeError:  # the encoder died: stop reading, its rc is named below
-                dec.kill(); break
-            prev, cur, nxt, k = cur, nxt, read(), k + 1
+        k = done = 0
+        try:
+            for frame, anew in filled(read, fix, w, h):
+                enc.stdin.write(frame.tobytes()); k += 1; done += anew
+        except BrokenPipeError:  # the encoder died: stop reading, its rc is named below
+            dec.kill()
         with contextlib.suppress(BrokenPipeError):
             enc.stdin.close()
         if enc.wait() or dec.wait():
             print(f"FAIL repair: encoder rc={enc.returncode} decoder rc={dec.returncode}", file=sys.stderr); return 1
+        if k != rep["frames"]:  # the indices of the scan would point at other frames
+            print(f"FAIL repair: decoded {k} frames, the scan counted {rep['frames']} (nothing written at {out})",
+                  file=sys.stderr); return 1
         offset = info["v_start"] - (info["a_start"] or 0.0)  # the video's start against the sound, as recorded
         mux = ["ffmpeg", "-v", "error", "-y", "-itsoffset", f"{offset:.6f}", "-i", str(raw), "-i", str(src),
                "-map", "0:v", *(["-map", "1:a", "-c:a", "copy"] if info["audio"] else []), "-c:v", "copy",
@@ -184,7 +211,8 @@ def repair(src: Path, out: Path, frames: "list[int] | None" = None) -> int:
         if subprocess.run(mux, check=False).returncode:
             print("FAIL repair: remux (nothing written at the final path)", file=sys.stderr); return 1
         os.replace(part, out)  # same filesystem (tmp sits in out.parent): a half file never lands at the final path
-    print(f"ingest_check repair: {k} frames, {done} replaced, video offset {offset:+.3f} s -> {out}")
+    print(f"ingest_check repair: {k} frames, {done} replaced, {len(fix) - done} copies kept (first/last frame or a still "
+          f"over {RUN_MAX} frames: ingest_check gate shows if any is in motion), video offset {offset:+.3f} s -> {out}")
     return 0
 
 
@@ -193,7 +221,10 @@ def sources(work: Path, film: str) -> list[Path]:
     A short's work folder (run_short.sh) names them edl.json / plan.json"""
     edl, plan = work / f"edl_{film}.json", work / f"plan_{film}.json"
     if film == "short" and not edl.exists() and not plan.exists(): edl, plan = work / "edl.json", work / "plan.json"
-    if edl.exists(): srcs = list((json.loads(edl.read_text()).get("sources") or {}).values())
+    # a plan rebuilt after the edl (src switched to rec_fixed.mp4) wins: the edl is stale until build_edl runs,
+    # and the gate runs before build_edl (run_v4.sh), so trusting it re-scanned the old recording (2026-12-16)
+    if edl.exists() and not (plan.exists() and plan.stat().st_mtime > edl.stat().st_mtime):
+        srcs = list((json.loads(edl.read_text()).get("sources") or {}).values())
     elif plan.exists(): srcs = [json.loads(plan.read_text()).get("src")]
     else: return []
     return [Path(s) if Path(s).is_absolute() else work / s for s in srcs if s]
@@ -202,7 +233,8 @@ def sources(work: Path, film: str) -> list[Path]:
 def gate(work: Path, film: str) -> int:
     srcs = sources(work, film)
     if not srcs:
-        print(f"ingest_check gate {film}: FAIL no edl_{film}.json / plan_{film}.json source in {work}"); return 1
+        print(f"ingest_check gate {film}: FAIL no recording named: edl_{film}.json \"sources\" / plan_{film}.json \"src\" "
+              f"(a plan newer than its edl names it) in {work}"); return 1
     rc = 0
     for s in srcs:
         if not s.exists():

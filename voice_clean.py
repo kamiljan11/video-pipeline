@@ -54,3 +54,24 @@ def clean(media: str, dst: str) -> str:
             raise SystemExit(f"voice_clean: {exe} wrote no sound for {media}")
         shutil.move(str(made), dst)
     return dst
+
+
+POPS_LEFT = 0.1  # mic_repair: the pops still found after the repair, as a share of those before (and never more than 2)
+
+
+def repair(media: str, dst: str) -> str:
+    """dst = the sound of `media` through mic_repair (pops lowered, tone and level held to the film's median); returns dst.
+    The render stops when the repaired voice still has pops (more than POPS_LEFT of them and more than 2): Kamil 2026-12-16
+    "czy jest bramka, co mi sprawdzi czy pluję do mikrofonu i to naprawi?"."""
+    import mic_repair
+    with tempfile.TemporaryDirectory(prefix="voice-repair-") as tmp:
+        raw = os.path.join(tmp, "voice.wav")  # the rough cut's holes filled first (KEEP_TIME), as for DeepFilterNet
+        try:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", media, "-vn", "-af", KEEP_TIME, "-ar", "48000", "-c:a", "pcm_s16le", raw], check=True, timeout=3600)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+            raise SystemExit(f"voice_clean repair: FAILED reading {media}: {e}") from e
+        r = mic_repair.repair(raw, dst)
+    print(f"voice_clean repair: pops {r['pops_before']} -> {r['pops_after']}, tone {r['tone_db']} dB, level {r['level_db']} dB", flush=True)
+    if r["pops_after"] > max(2, POPS_LEFT * r["pops_before"]):
+        raise SystemExit(f"voice_clean repair: {r['pops_after']} pops left of {r['pops_before']} in {media} (mic_repair.py --scan {dst})")
+    return dst

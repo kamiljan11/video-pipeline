@@ -8,7 +8,7 @@ finished: you get the reason instead, and the faulty picture under another name 
 
 This is the example in `example/`. Nothing in it is bought or borrowed: the lighthouse is built from simple shapes by 100 lines
 of Python, the voice is the free `espeak-ng` (it sounds like a robot, yours does not have to), the sounds and the music are
-computed.
+computed. The picture above is a render of this set, under the [licence of the repository](../LICENSE) like the code.
 
 ## Make the example
 

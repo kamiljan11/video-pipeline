@@ -1,6 +1,7 @@
 # RUNBOOK
 
 Bramki dźwięku i cięć (`sfx_audible`, `cut_edges`, `broken_words`): co zrobić po FAIL -> [sfx-library.md](sfx-library.md).
+Words, captions, voice, music, private data: what to do when one of these checks stops the film -> [when-a-check-stops.md](when-a-check-stops.md) (English).
 
 ## LinkedIn: kolejka i timer (`linkedin.py`, ADR-0009, ADR-0027)
 
@@ -36,7 +37,7 @@ Reguła jest danymi: `style/crosspost.json` (co idzie na YouTube, co na LinkedIn
 | `is before YouTube` / `is not on <dzień>` | `queue remove <spec>`, potem `queue add` na ten sam dzień co YouTube, po godzinie publikacji |
 | `will not go out (stuck …/late/out of publish attempts)` | post jest w kolejce, ale sam nie wyjdzie: najpierw wiersz z tabeli LinkedIn wyżej dla tego stanu, potem `python3 crosspost.py channel` jeszcze raz |
 | `vp-linkedin-run-due.timer is not active` | posty z kolejki nie wyjdą: włączenie timera = decyzja Kamila, potem `bash deploy/install-units.sh --enable-timer` |
-| exit 2, `FAILED crosspost channel: HTTPError … invalid_grant` | token YouTube cofnięty lub wygasł: ponowna autoryzacja uploadu YouTube (ten sam token co upload), potem `python3 crosspost.py channel` |
+| exit 2, `FAILED crosspost channel: HTTPError … invalid_grant` | token YouTube cofnięty lub wygasł: ponowna autoryzacja tokenu z `~/.config/youtube-upload/token.json` (`yt_publish.py auth` go NIE odnawia: zapisuje własny w `~/.config/vp-youtube`) tym skryptem, który ten plik zapisał (na laptopie właściciela, poza repo), potem `python3 crosspost.py channel` |
 | `FAILED crosspost channel: URLError` / `TimeoutError` | brak sieci; następny przebieg (13:00 lub jutro 08:00) sprawdzi znowu, od ręki `python3 crosspost.py channel` |
 | Jeden short przed uploadem | `python3 crosspost.py short <id> <publishAt>` (exit 1 = brak posta); `publish_check.py` robi to dla `"shorts"` w `publish.json` |
 | Timer nie chodzi | `bash deploy/install-units.sh` (włącza go zawsze, bo tylko czyta); test: `bash deploy/install-units.sh --check` |
@@ -120,7 +121,9 @@ Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_s
 - Uruchom: `systemd-run --user --unit=short-<it> -p MemoryMax=14G --working-directory=<work> bash -c "~/Dane/video-pipeline/run_short.sh . > run.log 2>&1"`.
   Kroki: readiness -> gen -> scene_check -> edl -> accepted -> film_check -> beds -> gfx -> asm -> kontrole renderu; każdy z limitem `STEP_TIMEOUT` (domyślnie 5400 s), wolne
   miejsce >= 8 GB na dysku katalogu roboczego, na końcu `DONE <plik> <w,h> <długość>` albo `FAIL <krok>` + ogon logu.
-- Podgląd przed pełnym renderem (NOTES_LOG 122, 123): najpierw `run_short.sh <work> dry` -> `PREVIEW http://127.0.0.1:8790/#s-<id>`: JEDNA strona ze wszystkimi shortami (najnowszy na górze, tytuł = `review_label` z planu, każdy z własnym okienkiem notatek, porównanie z refami pod filmem). Serwer: unit `vp-review-hub` (log `~/.cache/vp-review-hub.log`, lista `~/.local/state/vp-review/hub.json`); padł -> następny dry go podniesie albo `python3 review_player.py hub`. Unit tworzy `run_short.sh` (systemd-run, RuntimeMaxSec=7d); hub ze starym kodem (`/hub` code != sha1 review_player.py) jest zatrzymywany i stawiany od nowa. Zepsuty `hub.json` ląduje w `hub.json.broken-<ts>` (lista zaczyna od zera; stare wpisy dopisz `review_player.py add`). Nieczytelna linia inboxa = notatka `INBOX bad<hash>`: odczytaj ją w pliku, popraw albo zamknij pozycją `one_off`. Kamil komentuje na pauzie, potem „Wyślij notatki: popraw”.
+- Podgląd przed pełnym renderem (NOTES_LOG 122, 123): najpierw `run_short.sh <work> dry` -> `PREVIEW http://127.0.0.1:8790/#s-<id>`: JEDNA strona ze wszystkimi shortami (czekające na górze, tytuł = `review_label` z planu; każdy ma własną stronę z filmem, uwagami i porównaniem z refami; `G` = Git, `T` = uwaga). Serwer: unit `vp-review-hub` (log `~/.cache/vp-review-hub.log`, lista `~/.local/state/vp-review/hub.json`); padł -> następny dry go podniesie albo `python3 review_player.py hub`. Unit tworzy `run_short.sh` (systemd-run, RuntimeMaxSec=7d); hub ze starym kodem (`/hub` code != sha1 review_player.py) jest zatrzymywany i stawiany od nowa. Zepsuty `hub.json` ląduje w `hub.json.broken-<ts>` (lista zaczyna od zera; stare wpisy dopisz `review_player.py add`). Nieczytelna linia inboxa = notatka `INBOX bad<hash>`: odczytaj ją w pliku, popraw albo zamknij pozycją `one_off`. Kamil komentuje na pauzie, potem „Wyślij notatki: popraw”.
+- `FAIL busy`, `FAIL copy`, `head_plan`, `short_shots`, `change_gap`, `live: ...` i reszta sprawdzeń shorta: [shorts.md](shorts.md) (po angielsku).
+- `run_short.sh`, `run_v4.sh` i `precheck_short.sh` biegną z kopii w `render/` (`freeze.sh`): pierwsza linia podaje jej ścieżkę i commit (`+edits` = zmiany poza commitem). Zmiana w repo działa w następnym biegu.
 - Nauka z notatek (NOTES_LOG 124): przycisk wpisuje każdą notatkę raz do `style/kamil_inbox.jsonl`. Każdy `run_short.sh`, także dry (NOTES_LOG 126; notatki wpisane bez przycisku trafiają tu przy następnym dry, a prośby orkiestratora jako linie `"short": "ORCH"`) = `FAIL readiness` z linią `INBOX <id>`, dopóki notatka nie ma pozycji w `style/readiness_kamil.json` z `"inbox": ["<id>"]` i bramką (reguła dla kolejnych shortów: wiersz NOTES_LOG + test failujący na starym przypadku) albo `"one_off": "<czemu to poprawka tylko tego filmu>"` (lista dla Kamila w `docs/PRODUCTION-READINESS.md`). Dry też czeka (do 2026-12-05 szedł dalej: siedem shortów powtórzyło uwagi z dwóch pierwszych). Każda uwaga w `review_notes_short.json` dostaje `"fixed": "<co zmienione>"`, dopiero wtedy pełny `run_short.sh <work>`. `FAIL review_gate` = brak podglądu, brak „Gotowe”, uwaga bez `fixed` albo cięcie inne niż obejrzane (bez uwag).
 - `FAIL readiness` (krok 1): bramka uwagi Kamila albo lekcji z refów zniknęła, przestała failować albo wypadła z pętli;
   `python3 readiness.py --check` nazywa pozycję. Nowa uwaga Kamila: wiersz NOTES_LOG -> bramka + test (fail na starym
@@ -139,6 +142,7 @@ Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_s
   `short: none of N scenes moves onto one element` (N68): w jednej scenie stop kamery `{"t": .., "on": "<id>"}` albo zoom
   >= 1.1x, push-in zrzutu (`crop` + `crop_at`) albo `big` z `"verb": "grow"`. `under the caption band only loose pieces`
   (K24): pod pasem napisów forma (flow, bars, table, chat, prop), nie same chipy/tagi.
+- `FAIL compose_check`, `FAIL card_camera`, and what the newer `CLASH` lines of `scene_check` mean: [drawings.md](drawings.md).
 - `FAIL scene_map` (krok wymagany od fazy C; plan bez `scene_map` też failuje; stary katalog roboczy = najpierw `scene_map.json` z myśli nagrania, potem `"scene_map"` w planie): `the words name 'obsidian'` -> oficjalny plik
   logo w katalogu roboczym, `"logos": {"obsidian": "logos/obsidian.svg"}` w planie i element z tym plikiem (img/src/icon)
   w tej myśli, albo `logo_why`; nowa nazwa produktu = wpis w `style/names.json` (pisownie Whispera). `the words state a fact`

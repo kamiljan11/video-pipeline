@@ -176,8 +176,9 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 - **bg "flow"** (scene background): grid + two blurred cyan aurora patches + three thin sliding waves, the kamiljan.com hero
   recipe on paper; required in every drawn scene of a short (accepted.py, NOTES_LOG 111).
 - **terms.fix / style/terms.json**: words whisper mishears, fixed by build_edl before any caption (OBSYDIANA, NOTES_LOG 108).
-- **review hub** (`review_player.py hub`, port 8790): one preview page with every short sent to dry, each with its own
-  notes box and a "Wyślij notatki: popraw" button (ADR-0041, NOTES_LOG 123).
+- **review hub** (`review_player.py hub`, port 8790): a list of every short sent to dry, the ones that wait first; each has a page of
+  its own with "Git" (watched, nothing to fix, the full render may start; no consent to publish), "Popraw" (a note at this second) and
+  "Wyślij notatki: popraw" (ADR-0041, NOTES_LOG 123, 244).
 - **inbox** (`style/kamil_inbox.jsonl`): notes Kamil sent from the hub; readiness state `inbox` until an item learns each
   one (gate, or `one_off` + `fixed`); a full render waits for it (NOTES_LOG 124).
 - **one_off**: a readiness_kamil item that closes inbox notes fixing one film only (needs `fixed`); listed for Kamil.
@@ -235,3 +236,19 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | element `phone` | narysowany telefon pokazujący prawdziwe zrzuty jego aplikacji (`shots`, `show`), nie rysowane ekrany |
 | miękkie przełączenie (switch) | jedno przejście na zmianę ekranu: wszystkie warstwy wchodzą i wychodzą razem (`switches.py`) |
 | „together” | słowa „jednocześnie / w tym samym czasie”: dwa ruchy myśli startują w tym samym momencie (`scene_map.py`) |
+| moved edge | a keep whose `t0` / `t1` lies inside speech, so it cuts words that no named cut covers; `transcript_check.py` wants them said again right beside it |
+| said in two goes (C15) | a word that was started, broken off and said again, with both kept by the cut (`edges.py`) |
+| proof of an exception | plan keys `retake_covered` and `c15_heard`: what a check verifies on every run instead of being switched off ([ADR-0055](adr/0055-exceptions-need-proof.md)) |
+| `person_name` | a person's name found on a capture without any list of clients: a capitalised first name (`style/first_names_pl.txt`) beside another capitalised word (`privacy.py`) |
+| pop | a burst of air in the microphone: 30-150 Hz, 20-60 ms, 12 dB over the voice's own low band (`mic_repair.py`) |
+| production of a bed | the balance of low and mid and the stereo width of generated music, measured against 40 references (`music/bed_quality.py`, [ADR-0054](adr/0054-music-bed-quality-against-reference-stems.md)); not its style |
+| thing at rest (`props.supported`) | a drawn thing that is not moving: it stands on the ground line, on another thing, or hangs from an anchor (`gfx/scene_check.mjs`) |
+| `orphan_label` | a label still on screen after the thing it names fell or left |
+| composition (of a short's card) | how a 9:16 card fills the free area over the head, measured on what is painted at the moments of its words (`gfx/compose_lib.mjs`) |
+| focus (of the camera) | the one time a card's camera closes onto the piece being said and goes back; written by `scene_fit.py` |
+| value lead | how long a value stands on screen before the word that says it: 0.6 s at most (`scene_map.py`) |
+| finished screen (`SCENE_HOLD`) | a drawn card after its last drawing move; it stays 2.5 s |
+| test render (dry run) | the whole film small and fast, for the checks and the preview; the full render follows it |
+| frozen copy | the copy of a run script in `render/` that a run really reads (`freeze.sh`); an edit to the checkout reaches the next run |
+| face tile | the box under a short's card with the speaker in it; `breakout` = the rows over it into which the cut-out head reaches |
+| `face_anchor` | where in the face tile the face sits, as a share of its height; set by `tile_head.py` when the chin needs room |

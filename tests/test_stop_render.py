@@ -51,6 +51,13 @@ class MatchesTest(unittest.TestCase):
     def test_default_root_is_this_checkout(self):
         self.assertEqual(stop_render.ROOT, str(Path(stop_render.__file__).resolve().parent))
 
+    def test_the_copy_a_run_really_reads_is_found(self):
+        """run_v4.sh runs from render/run_v4.<commit>.<content>.sh (freeze.sh); looked for by the name of the script alone, no run was found"""
+        copy = f"{self.root}/render/run_v4.0a1b2c3+edits.89abcdef.sh"
+        self.assertTrue(self.m(["bash", copy, "work", "out", "long"]))
+        self.assertFalse(self.m(["bash", "/other/checkout/render/run_v4.0a1b2c3.89abcdef.sh", "work", "out", "long"]))
+        self.assertFalse(self.m(["less", copy])); self.assertFalse(self.m(["bash", f"{self.root}/render/run_v4.log.sh.txt"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,9 +1,12 @@
 """readiness.py: an item counts as done only while its gate file exists and holds its token (phase A, Kamil 2026-12-05)."""
+import contextlib
 import datetime
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import readiness
 
@@ -189,6 +192,33 @@ class ReadinessTest(unittest.TestCase):
         md = readiness.report(readiness.items(self.d), readiness.notes_rows(self.d))
         self.assertIn("deferred 1", md); self.assertIn("| K1 | deferred |", md)
 
+    def test_a_remark_deferred_to_the_next_long_fails_the_long_only(self):
+        self.write([{"id": "K1", "notes_log": 1, "quote": "q", "requirement": "r", "gate": None, "defer": "Kamil: nastepnym razem na longu",
+                     "defer_phase": "next_long"}], [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
+        self.assertEqual(self.state()["K1"], "deferred")
+        (self.d / "style/NOTES_LOG.md").write_text("| 1 | x | y | z | a | b | do zrobienia |\n")  # no done row without its gate
+        out = io.StringIO()
+        with mock.patch.object(readiness, "ROOT", self.d), contextlib.redirect_stdout(out):
+            self.assertEqual(readiness.main(["--check"]), 0, out.getvalue())  # a short's run is not stopped
+            self.assertEqual(readiness.main(["--check", "--film", "long"]), 1)  # the long's is
+
+    def test_a_remark_for_this_long_needs_its_fix_in_the_film_too(self):  # its row stays open until the film carries it
+        (self.d / "gate.py").write_text("def r_level(): pass\nRULES = [r_level]\n")
+        self.write([{"id": "K1", "notes_log": 1, "quote": "q", "requirement": "r", "film_fix": "long",
+                     "gate": {"file": "gate.py", "token": "r_level", "kind": "accepted"}}],
+                   [{"id": "R1", "source": "s", "lesson": "l", "gate": None, "skip": "x"}])
+        self.assertEqual(self.state()["K1"], "done")
+        notes = self.d / "style/NOTES_LOG.md"
+        notes.write_text("| 1 | x | y | z | a | b | do zrobienia |\n")
+        out = io.StringIO()
+        with mock.patch.object(readiness, "ROOT", self.d), contextlib.redirect_stdout(out):
+            self.assertEqual(readiness.main(["--check"]), 0, out.getvalue())  # the shorts are not stopped by a long's film fix
+            self.assertEqual(readiness.main(["--check", "--film", "long"]), 0)  # a dry run is how the fix gets in
+            self.assertEqual(readiness.main(["--check", "--film", "long", "--render"]), 1)  # the full render waits for it
+            notes.write_text("| 1 | x | y | z | a | b | zrobione |\n")
+            self.assertEqual(readiness.main(["--check", "--film", "long", "--render"]), 0, out.getvalue())
+        self.assertIn("the fix is not in this long yet", out.getvalue())
+
     def test_a_rule_defined_but_never_used_is_not_armed(self):  # pg-review r3 code-1: r_dead out of accepted.RULES stayed done
         (self.d / "gate.py").write_text("def r_dead(): pass\ndef r_live(): pass\nRULES = [r_live]\n")
         self.write([{"id": "K1", "quote": "q", "requirement": "r", "gate": {"file": "gate.py", "token": "r_dead", "kind": "accepted"}},
@@ -255,11 +285,27 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual((st["K1"], st["K2"], st["K3"], st["K4"]), ("done", "open", "open", "open"))
         self.assertFalse(readiness.in_loop("tests/test_x.py", self.d))  # run_short.sh runs no test
 
+    def test_a_module_two_imports_deep_is_in_the_loop(self):  # assemble -> audio_mix -> voice_clean
+        (self.d / "deep.py").write_text("x = 1\n")
+        (self.d / "mid.py").write_text("import deep\n")
+        (self.d / "gate.py").write_text("import mid\n")
+        (self.d / "lone.py").write_text("import deep\n")
+        self.assertTrue(readiness.in_loop("deep.py", self.d))
+        self.assertTrue(readiness.in_loop("mid.py", self.d))
+        self.assertFalse(readiness.in_loop("lone.py", self.d))  # imports deep, but nothing of the loop imports it
+        self.assertFalse(readiness.in_loop("deep.py", self.d, depth=1))
+
 
 class RepoReadinessTest(unittest.TestCase):
     def test_the_repo_has_no_open_item(self):  # pg-review 2026-12-05: a renamed gate must turn pytest red, not only a report
         bad = [f"{i['id']}: {i['why']}" for i in readiness.items() if i["state"] in ("open", "missing")]
         self.assertEqual(bad, [])
+
+    def test_the_report_in_the_repo_is_the_one_its_data_make(self):
+        """the report said "open 2" beside data with nothing open: it had been written before the last change (review 2026-12-24)"""
+        its = [i for i in readiness.items() if i["state"] != "inbox"]  # the notes of a preview stay on this machine
+        made = readiness.report(its, readiness.notes_rows(readiness.ROOT)) + "\n"
+        self.assertTrue(made == (readiness.ROOT / "docs" / "PRODUCTION-READINESS.md").read_text(), "docs/PRODUCTION-READINESS.md is out of date: python3 readiness.py")
 
 
 if __name__ == "__main__":

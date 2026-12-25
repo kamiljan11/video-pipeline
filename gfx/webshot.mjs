@@ -1,4 +1,5 @@
 // node webshot.mjs specs.json outdir  -> outdir/web/<key>.png + <key>.json for every spec of type "web"
+// node webshot.mjs --where specs.json outdir  -> JSON [{id, url, file}]: where those pictures lie, taken or not
 // A "web" card shows the source the speaker cites: the page (or PDF page) in a browser window, scrolled to the quoted
 // sentence, which gets marked. Spec: {id, type: "web", dur, url, find: "exact sentence from the page", src?, page?}
 // or {id, type: "web", dur, img: "own_screenshot.png", box?: [x, y, w, h], url?, title?} when a site blocks robots
@@ -213,7 +214,12 @@ export async function capture(specFile, outDir, opts = {}) {
   return failed;
 }
 
+// where the page of every "web" card lies once it is captured (privacy.py reads the pictures): no network, nothing written
+export const where = (specFile, outDir) => JSON.parse(fs.readFileSync(specFile, 'utf8')).filter(s => s && s.type === 'web' && !s.img)
+  .map(sp => ({ id: sp.id, url: sp.url, file: path.resolve(outDir, 'web', `${keyOf(specFile, sp)}.png`) }));
+
 if (isMain(import.meta.url)) {
-  const [specFile, outDir] = process.argv.slice(2);
+  const [specFile, outDir] = process.argv.slice(2).filter(a => a !== '--where');
+  if (process.argv.includes('--where')) { console.log(JSON.stringify(where(specFile, outDir))); process.exit(0); }
   process.exit(await capture(specFile, outDir) ? 1 : 0);  // exit also ends work abandoned by a timeout
 }

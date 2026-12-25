@@ -9,6 +9,7 @@ and its style are pasted inside quotes, so their text has no quote, backslash or
 import itertools
 import re
 
+import news_frame  # the news series frames (edl "frames")
 import source_window  # what a source window may carry (srcwin)
 from voice_clean import ENHANCE
 
@@ -126,10 +127,11 @@ GATE_MAX_THRESHOLD, GATE_MIN_RANGE = 0.015, 0.3
 
 def mic_problems(edl: dict) -> list[str]:
     """Kamil 2026-12-05 (NOTES_LOG 121): the microphone already removes noise, a quality boost makes it worse. A cleaner in
-    "audio" (voice_clean.ENHANCE) or voice_clean "dfn" needs "mic_raw": why this recording came from a raw microphone"""
+    "audio" (voice_clean.ENHANCE) or voice_clean "dfn" / "repair" needs "mic_raw": why this recording needs it (a raw
+    microphone; for "repair" the pops and the tone change measured, mic_repair.py)"""
     raw = edl.get("audio")
     audio = raw if isinstance(raw, str) else ""  # a non-text chain is named by chain_ok
-    used = sorted({m.group(1) for m in FILTER.finditer(audio)} & ENHANCE) + (["voice_clean dfn"] if edl.get("voice_clean") == "dfn" else [])
+    used = sorted({m.group(1) for m in FILTER.finditer(audio)} & ENHANCE) + ([f"voice_clean {edl['voice_clean']}"] if edl.get("voice_clean") in ("dfn", "repair") else [])
     if not used or (isinstance(edl.get("mic_raw"), str) and len(edl["mic_raw"].strip()) >= 10): return []
     return [(f"audio: {', '.join(used)} boosts a voice the microphone already cleaned (Kamil NOTES_LOG 121); drop it, "
              "or plan \"mic_raw\": why this recording is a raw microphone")]
@@ -163,6 +165,8 @@ def problems(edl) -> list[str]:
     out += [f"segment at {s['in']}: zoom / face / track must be numbers" for s in edl["segments"] if not segment_ok(s)]
     out += [f"{k} must be a number" for k in ("tail", "music_db", "sfx_db", "pip_size", "music_offset")
             if k in edl and not num(edl[k])]  # present means set (as framing_ok): null would reach ffmpeg as "None"
+    if "frames" in edl and not news_frame.frames_ok(edl["frames"]):
+        out.append("frames: [{png: an existing local .png, y: 0..1919, t0 < t1}] (news_frame.py)")
     if edl.get("progress", False) not in (True, False, "fill"):  # a typo ("Fill") would silently give the old full-width bar
         out.append("progress: true, false or \"fill\" (a bar that fills with the film time)")
     if not isinstance(edl.get("head_track", False), bool):  # 1 or "yes" would silently give the old window cut from the zoomed picture
@@ -180,8 +184,8 @@ def problems(edl) -> list[str]:
         out.append("out_name: a bare file name like film_v2.mp4 (letters, digits, _ . - and an extension; no /, space, Polish letter or leading dot)")
     out += [f"{k}: only the filters {sorted(allowed)}, options with plain values" for k, allowed in (("audio", AUDIO), ("grade", VIDEO))
             if k in edl and not chain_ok(edl[k], allowed)]
-    if edl.get("voice_clean") not in (None, "dfn"):  # voice_clean.py: the voice through DeepFilterNet before the chain
-        out.append("voice_clean: \"dfn\" or absent")
+    if edl.get("voice_clean") not in (None, "dfn", "repair"):  # voice_clean.py: DeepFilterNet or mic_repair before the chain
+        out.append("voice_clean: \"dfn\", \"repair\" or absent")
     out += mic_problems(edl)
     if not gate_ok(edl.get("audio")):
         out.append(f"audio: agate must be gentle (threshold <= {GATE_MAX_THRESHOLD:g}, range >= {GATE_MIN_RANGE:g}): a hard gate eats quiet word starts")

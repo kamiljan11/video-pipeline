@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Review desk</title
+  ><link rel="icon" href="data:," />
+  <style>
+    /* #8cf = what is active, green = go on */
+    body {
+      background: #111;
+      color: #eee;
+      font: 16px system-ui;
+      margin: 0;
+    }
+    main {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+    h1 {
+      font-size: 24px;
+      line-height: 1.3;
+      margin: 4px 0 6px;
+    }
+    small,
+    .dim {
+      color: #aaa;
+    }
+    a {
+      color: #8cf;
+    }
+    button {
+      font: 16px system-ui;
+      color: #eee;
+      background: #262626;
+      border: 1px solid #444;
+      border-radius: 8px;
+      padding: 10px 14px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: #8cf;
+    }
+    :focus-visible {
+      outline: 3px solid #8cf;
+      outline-offset: 2px;
+    }
+    button.on {
+      background: #134;
+      border-color: #8cf;
+      color: #fff;
+    }
+    button.go {
+      background: #197a4a;
+      border-color: #197a4a;
+      color: #fff;
+    }
+    kbd {
+      font:
+        13px ui-monospace,
+        monospace;
+      background: #000;
+      border: 1px solid #555;
+      border-radius: 4px;
+      padding: 1px 6px;
+      margin-left: 6px;
+      color: #ccc;
+    }
+    .takes {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .take {
+      flex: 1 1 280px;
+      min-width: 0;
+      background: #1c1c1c;
+      border: 2px solid #1c1c1c;
+      border-radius: 12px;
+      padding: 14px;
+      text-align: center;
+    }
+    .take.cur {
+      border-color: #8cf;
+    }
+    .take h2 {
+      font-size: 18px;
+      margin: 0 0 4px;
+      overflow-wrap: anywhere;
+    }
+    .take p {
+      margin: 0 0 10px;
+      color: #bbb;
+    }
+    video {
+      display: block;
+      max-width: 100%;
+      max-height: 42vh;
+      margin: 0 auto 12px;
+      background: #000;
+      border-radius: 8px;
+    }
+    audio {
+      display: none;
+    }
+    .play {
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      padding: 0;
+      background: #8cf;
+      border: 0;
+      display: inline-grid;
+      place-items: center;
+    }
+    .play svg {
+      width: 44px;
+      height: 44px;
+      fill: #111;
+    }
+    .play:hover {
+      background: #aef;
+    }
+    .bar {
+      position: relative;
+      height: 28px;
+      margin: 12px 0 2px;
+      cursor: pointer;
+    }
+    .bar i {
+      position: absolute;
+      top: 11px;
+      left: 0;
+      right: 0;
+      height: 6px;
+      border-radius: 3px;
+      background: #444;
+    }
+    .bar b {
+      position: absolute;
+      top: 11px;
+      left: 0;
+      height: 6px;
+      border-radius: 3px;
+      background: #8cf;
+      width: 0;
+    }
+    .bar u {
+      position: absolute;
+      top: 5px;
+      width: 3px;
+      height: 18px;
+      background: #fc6;
+    }
+    .keys {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 14px 0;
+    }
+    .keys button {
+      flex: 0 1 auto;
+    }
+    h3 {
+      font-size: 15px;
+      margin: 18px 0 0;
+      color: #bbb;
+      font-weight: 600;
+    }
+    textarea {
+      box-sizing: border-box;
+      width: 100%;
+      height: 64px;
+      font: 16px system-ui;
+      background: #1c1c1c;
+      color: #eee;
+      border: 1px solid #555;
+      border-radius: 8px;
+      padding: 8px;
+      margin-top: 8px;
+    }
+    ul {
+      list-style: none;
+      padding: 0;
+      margin: 10px 0;
+    }
+    li {
+      padding: 8px 0;
+      border-top: 1px solid #333;
+      overflow-wrap: anywhere;
+    }
+    li button {
+      min-height: 44px;
+      margin-left: 8px;
+    }
+    .film {
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+      background: #1c1c1c;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 14px;
+    }
+    .film img {
+      width: 110px;
+      border-radius: 8px;
+    }
+    .film div {
+      min-width: 0;
+      flex: 1;
+    }
+    .film h2 {
+      font-size: 18px;
+      margin: 0 0 6px;
+    }
+    .film details p {
+      white-space: pre-wrap;
+      color: #ccc;
+    }
+    .desk {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      margin-top: 14px;
+    }
+    .desk > .takes {
+      flex: 0 1 330px;
+      margin: 0 !important;
+    }
+    .desk > div:last-child {
+      flex: 1 1 380px;
+      min-width: 0;
+    }
+    .desk .film {
+      margin-top: 0;
+    }
+    .desk .play {
+      width: 56px;
+      height: 56px;
+    }
+    .desk .play svg {
+      width: 26px;
+      height: 26px;
+    }
+    .desk .keys button.go {
+      font-size: 18px;
+      padding: 14px 18px;
+    }
+    .speed {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      margin: 10px 0 0;
+    }
+    .speed button {
+      padding: 8px 10px;
+    }
+    .speed kbd {
+      margin: 0;
+    }
+    .bar u.fix {
+      background: #2a6;
+    }
+    video {
+      cursor: pointer;
+    }
+    .warn {
+      background: #3a2a00;
+      border: 1px solid #fc6;
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+    .fixed {
+      background: #132a1d;
+      border: 1px solid #2a6;
+      border-radius: 12px;
+      padding: 0 14px;
+      margin-bottom: 12px;
+      max-height: 22vh;
+      overflow: auto;
+    }
+    .fixed h3 {
+      position: sticky;
+      top: 0;
+      margin: 0;
+      padding: 10px 0 6px;
+      background: #132a1d;
+      color: #eee;
+    }
+    .fixed ul {
+      margin: 0 0 6px;
+    }
+    .fixed li {
+      padding: 4px 0;
+    }
+    .fixed li > * {
+      display: block;
+      width: 100%;
+    }
+    .fixed small {
+      display: block;
+    }
+    #top {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      background: #181818;
+      border-bottom: 1px solid #333;
+      padding: 0 max(12px, calc(50vw - 430px));
+    }
+    #top a {
+      color: #ccc;
+      text-decoration: none;
+      padding: 10px 12px;
+      white-space: nowrap;
+      border-bottom: 3px solid transparent;
+    }
+    #top a:hover {
+      color: #fff;
+    }
+    #top a[aria-current] {
+      color: #fff;
+      border-color: #8cf;
+    }
+    #top b {
+      color: #111;
+      background: #fc6;
+      border-radius: 10px;
+      padding: 0 7px;
+      margin-left: 6px;
+      font-size: 13px;
+    }
+    .lane {
+      display: inline-block;
+      min-width: 104px;
+      text-align: center;
+      border-radius: 6px;
+      padding: 2px 8px;
+      margin-right: 8px;
+      font-size: 13px;
+      background: #262626;
+      color: #ccc;
+    }
+    .you {
+      background: #132a1d;
+    }
+    .you .lane {
+      background: #197a4a;
+      color: #fff;
+      font-weight: 600;
+    }
+    .place {
+      display: inline-block;
+      min-width: 72px;
+      text-align: center;
+      border-radius: 6px;
+      padding: 2px 8px;
+      margin-right: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .place.yt {
+      background: #b3261e;
+    }
+    .place.li {
+      background: #0a66c2;
+    }
+    .stage {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 17px;
+      color: #eee;
+    }
+    .stage::before {
+      content: '';
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #666;
+    }
+    .stage.now::before {
+      background: #2c9;
+      box-shadow: 0 0 0 4px #1a3a2c;
+    }
+    .stage.next::before {
+      background: #fc6;
+    }
+    .work.later strong {
+      color: #bbb;
+    }
+    .chip {
+      display: inline-block;
+      background: #134;
+      border: 1px solid #8cf;
+      color: #cef;
+      border-radius: 12px;
+      padding: 1px 10px;
+      font-size: 13px;
+      margin-right: 8px;
+    }
+    .work summary {
+      cursor: pointer;
+      color: #8cf;
+      padding: 6px 0;
+    }
+    .work p {
+      margin: 6px 0;
+    }
+    .work .read {
+      white-space: pre-wrap;
+      line-height: 1.6;
+      background: #1c1c1c;
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .work .mine {
+      color: #9e9;
+    }
+    button.jump {
+      text-align: left;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    a.go {
+      display: inline-block;
+      background: #197a4a;
+      color: #fff;
+      border-radius: 8px;
+      padding: 12px 16px;
+      text-decoration: none;
+    }
+    /* film page: play, bar and clock in one block, so that the whole vertical film and every button fit one laptop screen */
+    .desk .take {
+      display: grid;
+      grid-template-columns: 56px minmax(0, 1fr);
+      column-gap: 12px;
+      align-items: center;
+    }
+    .desk .take > * {
+      grid-column: 1/-1;
+    }
+    .desk .take h2,
+    .desk .take p:empty {
+      display: none;
+    }
+    .desk .take > .play {
+      grid-column: 1;
+      grid-row: span 2;
+    }
+    .desk .take > .bar,
+    .desk .take > small {
+      grid-column: 2;
+      margin: 0;
+    }
+    .desk video {
+      width: 100%;
+      max-height: max(240px, calc(100vh - 435px));
+      margin-bottom: 8px;
+    }
+    .desk .speed {
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .desk .speed > small,
+    .desk .speed > kbd {
+      display: none;
+    }
+    .desk .speed button {
+      padding: 8px 7px;
+    }
+    .desk .take:fullscreen {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: #111;
+      border: 0;
+      border-radius: 0;
+    }
+    .desk .take:fullscreen video {
+      height: calc(100vh - 230px);
+      max-height: none;
+      min-height: 0;
+    }
+    .desk .take:fullscreen .bar {
+      width: min(900px, 92vw);
+    }
+    .desk .take:fullscreen p {
+      display: none;
+    }
+    #msg {
+      min-height: 24px;
+      margin: 10px 0;
+      color: #9e9;
+    }
+    #msg.bad {
+      color: #ff9c9c;
+      font-weight: 600;
+    }
+    nav {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+  </style>
+  <header id="top">
+    <a href="/#judge" data-view="judge">To judge</a><a href="/#queue" data-view="queue">Queue of work</a
+    ><a href="/#week" data-view="week">Week</a><a href="/#planned" data-view="planned">Planned</a
+    ><a href="/#judged" data-view="judged">Judged</a>
+  </header>
+  <main id="m"></main>
+  <script>
+    window.DESK_TEXTS = /*LANG*/ {};
+  </script>
+  <script src="/page.js"></script>
+</html>

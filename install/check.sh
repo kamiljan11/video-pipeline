@@ -34,10 +34,14 @@ done
 langs=$(tesseract --list-langs 2>/dev/null); fonts=$(fc-list : family 2>/dev/null)  # captured: grep -q in a pipe + pipefail = SIGPIPE
 if grep -qx pol <<< "$langs"; then ok "tesseract pol"; else no "tesseract Polish data" "sudo apt install tesseract-ocr-pol"; fi
 if grep -q 'Montserrat' <<< "$fonts"; then ok "font Montserrat (captions)"; else no "font Montserrat for captions" "mkdir -p ~/.local/share/fonts && cp '$VP/fonts/Montserrat-VF.ttf' ~/.local/share/fonts/ && fc-cache -f"; fi
+if grep -q 'Noto Serif' <<< "$fonts"; then ok "font Noto Serif (numbers in serif texts)"; else opt "font Noto Serif not found" "numbers in the serif texts of drawn cards fall back to another serif: sudo apt install fonts-noto-core"; fi
 if [ -f "$VP/node_modules/playwright-core/package.json" ]; then ok "node_modules"; else no "node_modules" "cd '$VP' && npm ci"; fi
 if "$VP/.venv/bin/python" -c 'import cv2, numpy' 2>/dev/null; then ok ".venv ($("$VP/.venv/bin/python" -V))"
 elif command -v python3.12 >/dev/null; then no ".venv with requirements.txt" "cd '$VP' && python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt"
 else no "python3.12 for .venv" "sudo apt install python3.12-venv (CI tests on 3.12)"; fi
+for m in numpy:python3-numpy cv2:python3-opencv; do  # the run scripts start many programs with this python3, beside .venv
+  if python3 -c "import ${m%%:*}" 2>/dev/null; then ok "python3 with ${m%%:*}"; else no "${m%%:*} for the system's python3" "sudo apt install ${m##*:}"; fi
+done
 if [ -x "$VP/whisper.cpp/build/bin/whisper-cli" ]; then ok "whisper.cpp"; else no "whisper.cpp/build/bin/whisper-cli" "README: Postawienie od zera, step 4"; fi
 if [ -x "$VP/whisper.cpp/build-vulkan/bin/whisper-cli" ]; then ok "whisper.cpp GPU build (Vulkan)"; else opt "no whisper.cpp GPU build" "faster checks on a Vulkan GPU: bash '$VP/install/build_whisper_gpu.sh'"; fi
 while read -r sum name; do

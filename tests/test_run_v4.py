@@ -51,7 +51,7 @@ class RunV4GateTest(unittest.TestCase):
         for rel in ("build_edl.py", "face_track.py", "critic.py", "assemble.py", "music/make_beds.py", "to_otio.py",
                     "beatfx.py", "behind.py", "edl_guard.py", "film_check.py", "av_check.py", "sync_check.py", "lip_check.py", "words_check.py",
                     "research_gate.py", "retake_check.py", "music_check.py", "manifest.py", "capabilities.py", "design_ledger.py", "waivers.py", "dry_run.py", "accept.py", "sound_seen.py",
-                    "review_player.py", "ingest_check.py", "content_kind.py", "color_ref.py", "smooth_check.py", "disk_room.py", "sfx_audible.py", "switches.py", "edges.py"):
+                    "review_player.py", "ingest_check.py", "content_kind.py", "color_ref.py", "smooth_check.py", "disk_room.py", "sfx_audible.py", "switches.py", "edges.py", "privacy.py", "mic_repair.py", "captions_continuity.py", "readiness.py"):
             (vp / rel).parent.mkdir(parents=True, exist_ok=True)
             (vp / rel).write_text(STUB)
         (vp / "gfx").mkdir()
@@ -68,7 +68,7 @@ class RunV4GateTest(unittest.TestCase):
         (vp / "render").mkdir()
         src = (ROOT / "run_v4.sh").read_text()
         self.assertNotIn("/home/kamil-jan", src)  # VP is the directory the script is in, so the copy runs on vp
-        (vp / "run_v4.sh").write_text(src)
+        (vp / "run_v4.sh").write_text(src); shutil.copy(ROOT / "freeze.sh", vp)
         self.vp, self.work, self.out = vp, self.tmp / "work", self.tmp / "out"
         self.work.mkdir()
         self.out.mkdir()
@@ -105,6 +105,17 @@ class RunV4GateTest(unittest.TestCase):
         self.assertNotIn("build_edl.py", calls)
         self.assertNotIn("research_gate.py", calls)
         self.assertIn("FAILED ingest_check x", (self.vp / "render" / "render.log").read_text())
+
+    def test_a_popping_mic_without_repair_stops_the_film_before_any_edit(self):
+        """mic_repair --gate (Kamil 2026-12-16 "czy jest bramka, co sprawdzi czy pluję do mikrofonu i to naprawi?")"""
+        _, calls = self.run_v4(rc=1, FAIL_mic_repair="1")
+        self.assertIn("mic_repair.py", calls)
+        self.assertNotIn("build_edl.py", calls)
+        self.assertIn("FAILED mic x", (self.vp / "render" / "render.log").read_text())
+
+    def test_a_hung_mic_scan_is_stopped_and_named(self):
+        self.run_v4(rc=1, SLOW_mic_repair="30", MIC_TIMEOUT="1")
+        self.assertIn("FAILED mic x: TIMEOUT after 1 s", (self.vp / "render" / "render.log").read_text())
 
     def test_scene_clash_stops_every_film_before_the_graphics(self):
         (self.work / "gfx_specs.json").write_text(json.dumps(SCENE))
@@ -183,6 +194,37 @@ class RunV4GateTest(unittest.TestCase):
         render, calls = self.run_v4(rc=1, FAIL_film_check="1")
         self.assertIn("FAILED film_check x", render)
         self.assertNotIn("make_beds.py", calls)
+        self.assertNotIn("assemble.py", calls)
+
+    def test_a_hung_reading_of_the_pictures_is_stopped_and_named(self):
+        render, calls = self.run_v4(rc=1, SLOW_privacy="30", PRIVACY_TIMEOUT="1")
+        self.assertIn("FAILED privacy_ocr x rc=124 (TIMEOUT after 1 s", render); self.assertNotIn("assemble.py", calls)
+
+    def test_a_caption_that_blinks_stops_a_short_of_this_loop_too(self):
+        """the check ran in run_short.sh only (review 2026-12-24)"""
+        render, calls = self.run_v4(rc=1, FAIL_captions_continuity="1")
+        self.assertIn("FAILED captions_continuity x", render); self.assertNotIn("assemble.py", calls)
+
+    def test_a_film_without_music_leaves_out_the_beds_their_checks_and_their_tracks(self):
+        """MUSIC_CHECK=off, with a waiver in the plan (tests/test_waivers.py): the voice alone goes into the film"""
+        f = self.work / "edl_long.json"; f.write_text(json.dumps({"out_name": "film.mp4", "music": "/x/music.wav", "sfx": "/x/sfx.wav", "tail": 2}))
+        render, calls = self.run_v4(film="long", MUSIC_CHECK="off")
+        self.assertEqual(json.loads(f.read_text()), {"out_name": "film.mp4", "tail": 2}); self.assertIn("assemble.py", calls)
+        self.assertEqual([c for c in calls if c in ("make_beds.py", "music_check.py", "sfx_audible.py")], []); self.assertIn("MUSIC_CHECK=off", render)
+        _, calls = self.run_v4(film="long")  # with the check on, all three
+        self.assertLessEqual({"make_beds.py", "music_check.py", "sfx_audible.py"}, set(calls))
+
+    def test_music_that_could_not_be_taken_out_stops_the_film(self):
+        """the step had no check of its own: the film went on with its music, and music_check was already off"""
+        (self.work / "edl_x.json").write_text('{"out_name": "film.mp4", "music": ')
+        render, calls = self.run_v4(rc=1, MUSIC_CHECK="off")
+        self.assertIn("FAILED voice_only x", render); self.assertNotIn("assemble.py", calls)
+
+    def test_client_data_on_an_app_capture_stops_the_film(self):  # privacy.ocr, NOTES_LOG 216
+        render, calls = self.run_v4(rc=1, FAIL_privacy="1")
+        self.assertIn("FAILED privacy_ocr x", render)
+        self.assertIn("privacy.py", calls)
+        self.assertNotIn("film_check.py", calls)
         self.assertNotIn("assemble.py", calls)
 
     def test_no_disk_room_stops_the_film_before_assemble(self):  # 2026-11-23: dry7 died on "No space left on device"
@@ -404,7 +446,7 @@ class RunV4GateTest(unittest.TestCase):
     def test_the_stages_of_a_run_are_timed_in_the_work_folder(self):  # Kamil 2026-11-10: a film's hours measured, not guessed
         self.run_v4(DRY="1")
         marks = [ln.split(" ", 1) for ln in (self.work / "timeline.log").read_text().splitlines()]
-        self.assertEqual([m[1] for m in marks], ["run dry x", "gfx", "plan x", "check ingest x", "beds x", "assemble x", "checks x",  # each check timed apart (2026-11-15: where the hours go)
+        self.assertEqual([m[1] for m in marks], ["run dry x", "gfx", "plan x", "check ingest x", "check mic x", "check privacy x", "beds x", "assemble x", "checks x",  # each check timed apart (2026-11-15: where the hours go)
                                                   "check av x", "check smooth x", "check switches x", "check sync x", "check lips x", "check words_cut x", "check retake x",
                                                   "check words_sound x", "check music x", "check sfx x", "end "])
         for when, _ in marks:
@@ -420,6 +462,13 @@ class RunV4GateTest(unittest.TestCase):
         render, calls = self.run_v4(film="long", FAIL_accept="1")
         self.assertIn("DONE long", render)
         self.assertNotIn("accept.py", calls)
+
+    def test_a_long_with_a_remark_deferred_to_it_stops_before_any_work(self):
+        (self.work / "edl_long.json").write_text(json.dumps({"out_name": "film.mp4"}))
+        render, calls = self.run_v4(film="long", rc=1, FAIL_readiness="1")
+        self.assertIn("FAILED readiness long", render)
+        self.assertEqual(calls, ["readiness.py"])  # nothing else ran
+        self.assertNotIn("build_edl.py", calls)
 
     def test_film_check_off_is_logged_and_skipped(self):
         render, calls = self.run_v4(FILM_CHECK="off", FAIL_film_check="1")

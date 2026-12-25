@@ -21,6 +21,10 @@ import sys
 import numpy as np
 
 SR, WINDOW_S = 22050, 64.0
+# the bed's own fade-out (ace_bed.FADE_S): a window that reaches the bed's end leaves it out. With it in, a 35 s short's bed
+# read as "swells and drops" from the fade alone (2026-12-18: 31.4 dB with the last 1.5 s, 19.0 without; the bed itself
+# never swung). A bed that goes quiet before its fade (6 s of silence after the track ended) still fails
+FADE_TAIL_S = 1.5
 N_FFT, HOP = 1024, 512
 ONSETS_MIN, DYN_MAX = 1.2, 29.0
 
@@ -64,7 +68,11 @@ def bed_problems(path: str, joins: list[float] | tuple = ()) -> list[str]:
     """the bed's opening and the opening of each later part (10 s after its join, past the crossfade); ValueError = unreadable"""
     out = []
     for k, t in enumerate([0.0, *[j + 10.0 for j in joins]]):
-        try: f = feats(load(path, skip=t))
+        try:
+            y = load(path, skip=t)
+            if len(y) < int(WINDOW_S * SR) - SR:  # the window reached the bed's end: its fade-out is no part of the judgement
+                y = y[:max(SR, len(y) - int(FADE_TAIL_S * SR))]
+            f = feats(y)
         except ValueError:
             if k: continue  # a join in the film's last second: nothing after it
             raise

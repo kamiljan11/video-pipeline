@@ -2,6 +2,12 @@
 """content_review: read every card of a film for meaning before the render (film_check items long/short.meaning).
 
     python3 content_review.py <work> <film>
+    python3 content_review.py standalone <work> <short> <answer.json>
+        records the stranger's read of a short (answer.json: hook, thought, payoff, verdict, why, reader) in
+        work/content_review_<short>.standalone.jsonl and the "__standalone__" entry. One read per cut and cards: a second
+        answer for the same key is refused and the first stands (a short had been asked about again, with other words, until the
+        answer was "ok", 2026-12-19); the reader gets exactly the sheet content_review.py wrote, nothing added. Exit 0 recorded, 1 refused
+        (the first read stands and is written back), 2 a bad answer file.
     python3 content_review.py <work> thumbs     the words on every long thumbnail and Short cover (thumbs.json) ->
                                                 work/content_review_thumbs.{md,json} (film_check out.thumbs_read)
         writes work/content_review_<film>.md (each card: its words + the sentence said under it) and adds a
@@ -14,20 +20,25 @@ has not seen the film, or "cut" (and takes the card out of the plan). The questi
   2. does it make sense alone, without the sentence under it (who / what)?
   3. is it the right moment (the sentence under it is about the same thing)?
 """
+import datetime
 import json
 import sys
 from pathlib import Path
 
 import timeline
 from film_check import (
+    STANDALONE_FIELDS,
     STANDALONE_KEY,
     TEXT_CARDS,
     Film,
     card_text_hash,
     card_texts,
+    first_read,
     load,
+    read_key,
     says_nothing,
     spoken_hash,
+    standalone_log,
     thumb_texts,
 )
 
@@ -125,7 +136,39 @@ def sheet(work: Path, name: str) -> tuple[str, dict]:
     return md, hashes
 
 
+def record_standalone(work: Path, name: str, answer_p: Path) -> int:
+    md, hashes = sheet(work, name)
+    if STANDALONE_KEY not in hashes:
+        print(f"standalone: {name} is not a short", file=sys.stderr); return 2
+    try:
+        ans = json.loads(answer_p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"standalone: cannot read {answer_p}: {e}", file=sys.stderr); return 2
+    if not isinstance(ans, dict) or ans.get("verdict") not in ("ok", "cut") or any(not str(ans.get(k, "")).strip() for k in STANDALONE_FIELDS):
+        print(f"standalone: the answer needs verdict ok|cut and {', '.join(STANDALONE_FIELDS)}", file=sys.stderr); return 2
+    key, log = read_key(hashes), standalone_log(work, name)
+    first = first_read(log, key)
+    jf = work / f"content_review_{name}.json"
+    rev = json.loads(jf.read_text(encoding="utf-8")) if jf.exists() else {}
+    if first is not None:
+        print(f"standalone: this cut was read already ({first['ts']}, {first['verdict']!r}); the first read stands. Ask again only "
+              f"after the cut or a card changed (log: content_review_{name}.standalone.jsonl)", file=sys.stderr)
+        ans = first
+    else:
+        ans = {"ts": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "key": key,
+               **{k: ans[k] for k in ("verdict", *STANDALONE_FIELDS)}}
+        with open(work / f"content_review_{name}.standalone.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(ans, ensure_ascii=False) + "\n")
+    (work / f"content_review_{name}.md").write_text(md, encoding="utf-8")
+    rev[STANDALONE_KEY] = {"hash": hashes[STANDALONE_KEY], "read_key": key, **{k: ans[k] for k in ("verdict", *STANDALONE_FIELDS)}}
+    jf.write_text(json.dumps(rev, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"standalone {name}: {ans['verdict']} (key {key})")
+    return 0 if first is None else 1
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) == 4 and argv[0] == "standalone":
+        return record_standalone(Path(argv[1]), argv[2], Path(argv[3]))
     if len(argv) != 2: print(__doc__, file=sys.stderr); return 2
     work, name = Path(argv[0]), argv[1]
     md, hashes = thumbs_sheet(work) if name == "thumbs" else sheet(work, name)

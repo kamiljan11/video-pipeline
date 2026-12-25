@@ -45,6 +45,14 @@ class SceneTimesTest(unittest.TestCase):
         self.assertEqual(t["acts"], [1.5, 2.5, 3.2, 4.0, 6.0])  # entrance, message, bar, act, strike; no cursor, nothing at 0
         self.assertEqual(gfx_events.overlay_fields({"type": "scene", "dur": 8, "els": els}, 10.0)["acts"], [11.5, 12.5, 13.2, 14.0, 16.0])
 
+    def test_a_table_flow_form_or_switch_that_changes_on_its_word_acts(self):  # 2026-12-18: "still 4.1 s" on a ticked table
+        els = [{"k": "table", "id": "t", "at": 0, "cols": ["a"], "rows": [["x"], ["y"]], "state": [[1.0, 0, "ok"], [2.0, 1, "off"]],
+                "set_cell": [[2.5, 0, 0, "z"]]},
+               {"k": "flow", "id": "f", "at": 0, "steps": [{"text": "a", "at": 0}, {"text": "b", "at": 3.0}], "lit": [[3.5, 0], [4.0, 1]]},
+               {"k": "form", "id": "m", "at": 0, "title": "x", "fields": [{"label": "a", "value": "b", "set": [[4.5, "c"]]}]},
+               {"k": "toggle", "id": "s", "at": 0, "text": "x", "on_at": 5.0, "back_at": 6.0}]
+        self.assertEqual(gfx_events.drawn_acts(els), [1.0, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0])
+
     def test_film_seconds_on_the_overlay_only_what_is_there(self):
         f = gfx_events.overlay_fields(SCENE, 10.0)
         self.assertEqual(f["zooms"], [12.5])
@@ -209,6 +217,19 @@ class CardTimedForTheCutTest(unittest.TestCase):
         self.assertEqual(gfx_events.drawn_acts(els), [0.2, 0.5, 1.0, 2.1, 2.5, 4.5, 6.0])  # line 2 starts after 13 / 13 s + 0.1
         untyped = [{**els[0], "type": False}]
         self.assertEqual(gfx_events.drawn_acts(untyped), [4.5])  # lines that are simply there do not type
+
+    def test_a_phone_swiping_to_its_next_real_screen_moves_the_panel(self):
+        # 2026-12-14: a phone with three real captures of an app, swiped on two words; short.panel_moves named the card "still
+        # 4.4 s" because a swipe was no move
+        phone = {"k": "phone", "id": "p", "at": 0.0, "shots": ["file:///a.png", "file:///b.png", "file:///c.png"], "show": [[1.94, 1], [3.92, 2]]}
+        self.assertEqual(gfx_events.drawn_acts([phone]), [1.94, 3.92])
+        self.assertEqual(gfx_events.drawn_acts([{**phone, "show": []}]), [])  # one screen that stays is a still panel
+
+    def test_fan_flips_and_quiz_answers_are_acts(self):  # 2026-12-18: "still 6.1 s" while four cards turned on their words
+        fan = {"k": "fan", "at": 0.0, "flip": True, "cards": [{"text": "a", "flip_at": 0.95}, {"text": "b", "at": 0.4, "flip_at": 1.43}]}
+        quiz = {"k": "quiz", "at": 0.0, "opts": ["x", "y"], "pick": [[2.1, 0]], "reveal": {"at": 3.3, "right": 0}}
+        self.assertEqual(gfx_events.drawn_acts([fan, quiz]), [0.4, 0.95, 1.43, 2.1, 3.3])
+        self.assertEqual(gfx_events.drawn_acts([{"k": "grid", "id": "g", "at": 0.0, "show": [[1.0, 5]]}]), [])  # only a phone's "show" swipes
 
 
 if __name__ == "__main__":

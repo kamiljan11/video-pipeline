@@ -1,0 +1,5 @@
+{
+ "_doc": "a card with one bars piece whose labels are longer than the 340 px label column the engine once had",
+ "bars_card": {"type": "scene", "look": "paper", "bg": "flow", "motion": "tokens", "id": "bars_card", "dur": 12.95, "els": [
+  {"k": "bars", "id": "wind1", "x": 80, "y": 582, "w": 1540, "at": 0.0, "items": [{"label": "Latawiec nad łąką", "v": 0.05, "text": "ledwie wisi", "tone": "ok", "at": 7.48}, {"label": "Latawiec na wałach za miastem", "v": 0.85, "text": "ciągnie za rękę", "tone": "bad", "at": 11.74}]}]}
+}

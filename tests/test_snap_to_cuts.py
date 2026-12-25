@@ -2,6 +2,7 @@
 import unittest
 
 import framing
+import timeline
 
 SEGS = [{"in": 10.0, "out": 13.0}, {"in": 20.0, "out": 22.0}]  # cuts at 0 and 3
 
@@ -28,6 +29,17 @@ class SnapTest(unittest.TestCase):
         ovs = [{"id": "endc", "at": 5.0, "dur": 2.0}]  # the end card after the talk, "at" rounded to ms (D3 2026-12-05)
         self.assertEqual(framing.snap_to_cuts(segs, ovs, 0.15), [])
         self.assertEqual(ovs[0]["dur"], 2.0)
+
+    def test_seg_exact_end_card_at_the_whole_frame_talk_end_keeps_its_length(self):
+        # a real short of 2026-12-16: pieces of 811.35 and 257.34 frames; with seg_exact the film is whole frames (talk end
+        # 43.667 s) but the raw lengths end at 43.703 s, so the end card at 43.667 counted as "past the talk": 2 s -> 0.036 s
+        segs = [{"in": 430.617, "out": 438.697}, {"in": 438.8, "out": 465.845}, {"in": 472.813, "out": 481.391}]
+        end = round(timeline.total(segs, True), 3)
+        ovs = [{"id": "endc", "at": end, "dur": 2.0}]
+        self.assertEqual(framing.snap_to_cuts(segs, ovs, 0.15, exact=True), [])
+        self.assertEqual(ovs[0]["dur"], 2.0)
+        ovs = [{"id": "c", "at": end - 1.0, "dur": 2.6}]  # a card over the whole-frame talk end still ends with it
+        self.assertEqual(framing.snap_to_cuts(segs, ovs, 0.15, exact=True), ["c end -1.6 s (talk ends)"])
 
     def test_a_card_later_in_its_shot_or_on_the_cut_stays(self):
         ovs = [{"id": "a", "at": 1.0, "dur": 1.0}, {"id": "b", "at": 3.0, "dur": 1.0}]

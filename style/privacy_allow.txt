@@ -1,0 +1,4 @@
+# Name-like phrases that are never a client (privacy.py person_name): the name of whoever speaks in your films, brands.
+# One phrase per line, as it reads on screen. The line below is this channel's author: put your own name instead.
+# A film adds its own in plan "privacy_allow": [...] (people a cited article names, brands).
+Kamil Jan

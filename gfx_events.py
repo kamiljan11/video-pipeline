@@ -81,6 +81,29 @@ def drawn_acts(els: list[dict], skip: frozenset = frozenset()) -> list[float]:
         # a tick that turns into an X, a big word that grows, a typed text (each line as it starts, each marker): the picture
         # changes with no cursor (D1 from zero 2026-12-05: a 9 s typed command counted as a still panel)
         out += [t for k in ("strike_at", "x_at", "verb_at") if (t := _num(e.get(k))) is not None]
+        # a phone swipes to its next real screen ("show", gfx/scene_lib.mjs PHONE): the picture changes as much as a new piece
+        # (2026-12-14: an app swiped twice on his words and the card was named "still 4.4 s")
+        # a fan card dealt on its word or turned over ("flip_at"), a quiz option picked and its answer revealed (2026-12-18: a fan of
+        # four cards turned on four words and a quiz answered on its word were named "still 6.1 s" and "4.9 s")
+        if e.get("k") == "fan":
+            out += [t for c in e.get("cards") or [] if isinstance(c, dict) for k in ("at", "flip_at") if (t := _num(c.get(k))) is not None]
+        if e.get("k") == "quiz":
+            out += [t for m in e.get("pick") or [] if isinstance(m, list) and m and (t := _num(m[0])) is not None]
+            if isinstance(e.get("reveal"), dict) and (t := _num(e["reveal"].get("at"))) is not None: out.append(t)
+        if e.get("k") == "phone":
+            out += [t for m in e.get("show") or [] if isinstance(m, list) and m and (t := _num(m[0])) is not None]
+        # a table row lit / greyed or a cell rewritten ("state", "set_cell"), a flow step lit on its word ("lit") or drawn in
+        # ("steps" with "at"), a form field set ("fields" "set"), a switch flipped ("on_at", "back_at"): the drawing changes
+        # (2026-12-18: a table ticked row by row on three words and a flow lit on two were named "still 4.1 s" and "4.4 s")
+        if e.get("k") == "table":
+            out += [t for k in ("state", "set_cell") for m in e.get(k) or [] if isinstance(m, list) and m and (t := _num(m[0])) is not None]
+        if e.get("k") == "flow":
+            out += [t for m in e.get("lit") or [] if isinstance(m, list) and m and (t := _num(m[0])) is not None]
+            out += [t for m in e.get("steps") or [] if isinstance(m, dict) and (t := _num(m.get("at"))) is not None and t > at]  # a step in with the piece is its entrance
+        if e.get("k") == "form":
+            out += [t for f in e.get("fields") or [] if isinstance(f, dict) for m in f.get("set") or [] if isinstance(m, list) and m and (t := _num(m[0])) is not None]
+        if e.get("k") == "toggle":
+            out += [t for k in ("on_at", "back_at") if (t := _num(e.get(k))) is not None]
         if e.get("k") == "code" and isinstance(e.get("lines"), list):
             out += [t for m in e.get("mark") or [] if isinstance(m, list) and m and (t := _num(m[0])) is not None]
             if e.get("type") is not False:  # gfx/scene_lib.mjs code: a line takes len / cps s, then "step" (0.1 s) to the next

@@ -1,4 +1,4 @@
-"""review_gate.py: no full render of a short Kamil has not watched as a preview (NOTES_LOG 122, Kamil 2026-12-05)."""
+"""review_gate.py: no full render of a short Kamil has not watched as a preview (NOTES_LOG 122)."""
 import json
 import sys
 import tempfile
@@ -28,6 +28,14 @@ class ReviewGateTest(unittest.TestCase):
         (self.w / "edl_short.json").write_text(json.dumps({"segments": [{"in": 0, "out": 1}]}))
         self.assertIn("cut changed", self.notes(done=True, edl_sha=sha)[1])
 
+    def test_the_beds_written_after_the_dry_run_are_no_new_cut(self):
+        sha = review_gate.edl_sha(self.w, "short")
+        (self.w / "edl_short.json").write_text(json.dumps({"segments": [], "music": "/w/music.wav", "sfx": "/w/sfx.wav",
+                                                           "music_source": "ace"}))
+        self.assertTrue(self.notes(done=True, edl_sha=sha)[0])
+        (self.w / "edl_short.json").write_text(json.dumps({"segments": [], "music": "/w/music.wav", "tail": 2.0}))
+        self.assertIn("cut changed", self.notes(done=True, edl_sha=sha)[1])
+
     def test_every_note_needs_its_fix(self):
         n = {"t": 3.2, "text": "za szybko"}
         ok, why = self.notes(done=True, notes=[n])
@@ -46,7 +54,7 @@ class ReviewGateTest(unittest.TestCase):
         (self.w / "review_notes_short.json").write_text("[]")
         self.assertFalse(review_gate.check(self.w, "short")[0])
 
-    def test_a_new_cut_starts_a_new_review(self):  # pg-review r4: fixed notes of an old cut never pass a new cut
+    def test_a_new_cut_starts_a_new_review(self):  # fixed notes of an old cut never pass a new cut
         import review_player
         (self.w / "w.json").write_text(json.dumps({"transcription": []}))
         (self.w / "plan_short.json").write_text(json.dumps({"words": "w.json"}))

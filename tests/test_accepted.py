@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 import accepted
+import terms
 
 NOTES = Path(__file__).resolve().parent.parent / "style" / "NOTES_LOG.md"
 TILE = {"split": True, "layout": "split_full", "breakout": 340}
@@ -21,7 +22,7 @@ class AcceptedTest(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp())
         self.plan = {"edl_out": "edl.json", "gfx_specs": "s.json", "ass_out": "c.ass", "caption_level": 1090,
-                     "music_db": -12, "music_engine": {"name": "ace", "caption": "calm ambient, soft synth pads, slow, minimal, no drums, without percussion"}}
+                     "music_db": -18, "music_engine": {"name": "ace", "caption": "calm ambient, soft synth pads, slow, minimal, no drums, without percussion"}}
         self.edl = {"overlays": [{"id": "a", "at": 0, "dur": 2, **TILE}], "sources": {"A": self.wav([(1.5, True), (0.5, False), (4.5, True), (0.5, False)])},
                     "segments": [{"src": "A", "in": 0, "out": 2, "zoom": 1.0}, {"src": "A", "in": 5, "out": 7, "zoom": 1.15}]}  # both cuts end on silence
         self.specs = [{"id": "a", "type": "scene", "bg": "flow", "els": [{"k": "prop", "id": "p", "src": "file:pp/box.svg", "w": 300}]}, {"id": "e", "type": "end"}]
@@ -50,6 +51,7 @@ class AcceptedTest(unittest.TestCase):
             (lambda: self.edl["overlays"].append({"id": "e", "at": 4.0, "dur": 0.0}), "end card on screen under 1 s"),
             (lambda: self.specs[0].update(bg="grid"), "NOTES_LOG 111"),
             (lambda: self.plan.update(music_db=-9), "NOTES_LOG 114"),  # short "bramka" i5: "lekko za głośna"
+            (lambda: self.plan.update(music_db=-12), "NOTES_LOG 114"),  # Kamil 2026-12-24: -12 still "za glosno" in shorts
             (lambda: self.plan["music_engine"].update(caption="calm electronic, plucked arpeggio, light glitchy percussion"), "busy bed"),
             (lambda: setattr(self, "ass", cap(1090, "AI \u2014 MÓWI")), "NOTES_LOG 117"),  # ZASADY: no long dash anywhere
             (lambda: self.specs[0]["els"].append({"k": "chip", "id": "t", "text": "certyfikat tuv nord"}), "NOTES_LOG 118"),  # folded case
@@ -60,9 +62,25 @@ class AcceptedTest(unittest.TestCase):
                 got = self.run_check()
                 self.assertEqual(len(got), 1, got); self.assertIn(want, got[0])
 
+    def test_a_news_page_is_flat_paper_without_the_moving_background(self):  # a series has a look of its own
+        self.specs[0].pop("bg", None); self.specs[0].update(news=True)
+        self.assertEqual(self.run_check(), [])
+        self.specs[0].update(news="yes")  # only a real true marks a news page
+        self.assertTrue(any("NOTES_LOG 111" in b for b in self.run_check()))
+
     def test_names_and_paths_of_a_spec_are_not_shown_text(self):  # pg-review 2026-12-05: id "tuv" is not on screen
         self.specs[0]["els"].append({"k": "chip", "id": "tuv", "note": "a \u2014 b", "text": "certyfikat"})
         self.assertEqual(self.run_check(), [])
+
+    def test_the_face_sits_right_under_a_short_card(self):  # NOTES_LOG 237
+        self.edl["overlays"][0].update(split=True, layout="split_full", face_box=[90, 1400, 900, 520], breakout=370)  # the accepted layout
+        self.assertEqual(accepted.r_face_under_card({}, self.edl, [], ""), [])
+        self.edl["overlays"][0].update(face_box=[90, 1300, 900, 520])  # ends 100 px above the bottom
+        self.assertTrue(any("above the bottom" in p for p in accepted.r_face_under_card({}, self.edl, [], "")))
+        self.edl["overlays"][0].update(face_box=[90, 1400, 900, 520], breakout=150)  # 290 px empty under the card
+        self.assertTrue(any("empty between" in p for p in accepted.r_face_under_card({}, self.edl, [], "")))
+        self.edl["overlays"][0].update(breakout=340)
+        self.assertEqual(accepted.r_face_under_card({}, self.edl, [], ""), [])
 
     def test_a_card_ending_on_the_cut_is_not_under_the_next_piece(self):
         self.edl["overlays"][0]["dur"] = 2 + 1e-9  # float dust of summed piece lengths: touching, not over the zoomed piece
@@ -291,10 +309,45 @@ def test_a_stock_like_groove_from_a_style_card_is_not_busy():  # Kamil 2026-12-1
     sp.loader.exec_module(brief)
     for cid, c in brief.cards().items():
         if c.get("verdict") in ("rejected", "unheard"): continue  # not playable (brief.build stops on them)
-        plan = {"music_db": -14, "music_engine": {"name": "ace", "caption": brief.build(cid, 47)["caption"]}}
+        plan = {"music_db": -18, "music_engine": {"name": "ace", "caption": brief.build(cid, 47)["caption"]}}
         assert accepted.r_calm_music(plan, {}, [], "") == [], cid
-    plan = {"music_db": -14, "music_engine": {"name": "ace", "caption": "epic trailer, soaring lead melody, bass drop"}}
+    plan = {"music_db": -18, "music_engine": {"name": "ace", "caption": "epic trailer, soaring lead melody, bass drop"}}
     assert accepted.r_calm_music(plan, {}, [], "")
+
+
+def test_captions_complete_every_kept_word_shown():
+    """NOTES_LOG 238 (2026-12-23): Kamil found whole 3D shots without captions; a kept word needs a caption or a card"""
+    d = Path(tempfile.mkdtemp())
+    words = [("ZROBIŁEM", 0.1, 0.5), ("KLONA", 0.6, 1.0), ("WYCIĘTE", 2.1, 2.5), ("POTEM", 5.2, 5.6), ("KARTA", 5.8, 6.2)]
+    (d / "w.json").write_text(json.dumps({"transcription": [{"text": w, "offsets": {"from": int(a * 1000), "to": int(b * 1000)}}
+                                                            for w, a, b in words]}))
+    plan = {"words": "w.json"}
+    edl = {"segments": [{"src": "A", "in": 0, "out": 1.2}, {"src": "A", "in": 5, "out": 6.5}],   # 2.1-2.5 is cut out
+           "overlays": [{"id": "c", "at": 2.0, "dur": 0.7}]}                                     # out 1.2 + 0.8..1.2 = 2.0-2.4
+    specs = [{"id": "c", "type": "scene", "els": [{"k": "text", "t": "karta"}]}]
+    first = "Dialogue: 0,0:00:00.00,0:00:01.10,Cap,,0,0,0,,ZROBIŁEM KLONA"
+    ass = first + "\nDialogue: 0,0:00:01.20,0:00:01.70,Cap,,0,0,0,,POTEM"
+    with mock.patch.object(accepted, "WORK", d):
+        assert accepted.r_captions_complete(plan, edl, specs, ass) == []          # KARTA is on the visible card
+        out = accepted.r_captions_complete(plan, edl, specs, first)
+    assert out and "'potem'" in out[0] and "wycięte" not in out[0], out          # cut-out words are not asked for
+    with mock.patch.object(accepted, "WORK", d):
+        assert "unreadable" in accepted.r_captions_complete({"words": "none.json"}, edl, specs, ass)[0]
+
+
+def test_a_repaired_word_is_looked_for_as_the_captions_write_it():
+    """a short whose plan repairs "Klot" into the name of a ship was told that "klot" stands in no caption: the check read the repairs by
+    word, the plan writes them by the place of the word, and the table style/terms.json was not asked at all"""
+    d = Path(tempfile.mkdtemp())
+    (d / "w.json").write_text(json.dumps({"transcription": [{"text": t, "offsets": {"from": a, "to": a + 400}} for t, a in ((" Klot", 100), (" wraca", 600), (" obsidianę", 1100))]}))
+    edl = {"segments": [{"src": "A", "in": 0, "out": 2.0}], "overlays": []}
+    table = terms.fix(" obsidianę").strip(); assert table != "obsidianę", "the table rewrites this word"
+    ass = f"Dialogue: 0,0:00:00.00,0:00:02.00,Cap,,0,0,0,,SLOOP WRACA {table.upper()}"
+    with mock.patch.object(accepted, "WORK", d):
+        assert accepted.r_captions_complete({"words": "w.json", "word_fix": {"0": ["Klot", "Sloop"]}}, edl, [], ass) == []
+        assert "'klot'" in accepted.r_captions_complete({"words": "w.json"}, edl, [], ass)[0]  # not repaired, and nobody can read it
+        bad = accepted.r_captions_complete({"words": "w.json", "word_fix": {"0": ["Klap", "Sloop"]}}, edl, [], ass)
+    assert bad and "word_fix row '0'" in bad[0], bad  # a row that no longer fits its word is named, not called an unreadable file
 
 
 if __name__ == "__main__":

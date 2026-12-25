@@ -44,7 +44,7 @@
    "say": "linkedin\\w*|linkedyn\\w*"
   },
   "youtube": {
-   "say": "youtube\\w*|jutub\\w*"
+   "say": "youtub\\w*|jutub\\w*"
   },
   "infisical": {
    "say": "infisical\\w*|infisikal\\w*"

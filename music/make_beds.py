@@ -15,6 +15,9 @@ import numpy as np
 import scene_sfx  # music/ = the script's own dir, on sys.path when run as a script
 import sfx_lib
 
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import limits  # one folder up
+
 SR = 44100
 edl_p, od = sys.argv[1], sys.argv[2]; os.makedirs(od, exist_ok=True)
 edl = json.loads(Path(edl_p).read_text())
@@ -203,9 +206,9 @@ def put(t, sig, g=1.0):
     if _skip(t): return
     g = _g(g); _log(t, g); s = max(0, int(t * SR)); e = min(len(sfx), s + len(sig)); sfx[s:e] += sig[:e - s] * g
 
-def put2(t, sig, g=1.0):  # put() that keeps the sound's own start when it begins before 0
+def put2(t, sig, g=1.0, db=0.0):  # put() that keeps the sound's own start when it begins before 0; db: an element's "el_sfx_db" (under LIB_FLOOR on purpose)
     if _skip(t): return
-    g = _g(g); _log(t, g); s = round(t * SR); a = max(0, -s); e = min(len(sfx), s + len(sig))
+    g = _g(g) * 10 ** (min(0.0, db) / 20); _log(t, g); s = round(t * SR); a = max(0, -s); e = min(len(sfx), s + len(sig))
     if e > s + a: sfx[s + a:e] += sig[a:e - s] * g
 vr = np.random.default_rng(11)  # v2 variation (pitch, level), apart from rng so the classic draws stay as they were
 def maxim_ticks(sp, dur):
@@ -285,36 +288,33 @@ def sfx_of(fn, g, dt=0.0):  # a card sound for CARD_SFX
 CARD_SFX = {**BEAT_SFX, "pen": pen_sfx, "pencil": sfx_of(pencil, 0.5), "tick": sfx_of(keytick, 0.4), "type": sfx_of(typing, 0.4), "click": sfx_of(click, 0.5), "riser": sfx_of(riser, 0.55), "impact": sfx_of(impact, 0.7), "paper": sfx_of(paper, 0.6), "scatter": sfx_of(scatter, 0.6), "roar": sfx_of(roar, 0.8), "swoosh": sfx_of(swoosh, 0.45), "drop": sfx_of(thud, 0.8),
             "coins": sfx_of(coins, 0.7), "error": sfx_of(error, 0.6), "ok": sfx_of(ding, 0.5), "toggle": sfx_of(toggle, 0.5), "glitch": sfx_of(glitch, 0.4),
             **{r: sfx_of(f, 0.55) for r, f in FAMILY.items()}}
-SCENE_EV = []  # (film t, name, the scene's first sound) of every drawn piece's sound, thinned below before it is played
+SCENE_EV = []  # (film t, name, the scene's first sound, dB of its element's "el_sfx_db") of every drawn piece's sound, thinned below before it is played
 for o in edl.get("overlays", []):
     if v2:  # every element, act and mark of a drawn scene makes its sound (sfx_auto: false in the spec = none)
-        try: heard = scene_sfx.events(specs.get(o["id"], {}), sparse=SPARSE)
+        sp_ = specs.get(o["id"], {})
+        try: gdb, heard = scene_sfx.gains(sp_), scene_sfx.events(sp_, sparse=SPARSE)
         except scene_sfx.UnknownSound as err: sys.exit(f"make_beds: card {o['id']}: {err}")
-        SCENE_EV += [(o["at"] + t, name, k == 0) for k, (t, name) in enumerate(heard)]
+        SCENE_EV += [(o["at"] + t, name, k == 0, gdb.get(t, 0.0)) for k, (t, name) in enumerate(heard)]
     for e in specs.get(o["id"], {}).get("sfx") or []:  # a malformed entry is skipped: a sound never stops the render
         if isinstance(e, list) and len(e) == 2 and isinstance(e[0], (int, float)) and np.isfinite(e[0]) and isinstance(e[1], str) and e[1] in CARD_SFX:
             sig, g, dt = CARD_SFX[e[1]]()
             put(o["at"] + e[0] + dt, sig, g)
 
 # at most sfx_max_per_min drawn sounds in any minute (Kamil 2026-12-14 "jak duzo ich moze byc zeby nie przeszkadzaly w
-# odbiorze"; sfx_audible PER_MIN_MAX: long 12, short 24): the weightiest stay (scene_sfx.RANK: a hit, coins, an error
+# odbiorze"; the limit: style/limits.json "per_minute"): the weightiest stay (scene_sfx.RANK: a hit, coins, an error
 # before a pop or a tick), the rest of a crowded minute goes silent
-CAP = float(edl.get("sfx_max_per_min", 24 if edl.get("vertical") else 12)) * 0.75  # a quarter under the gate's limit: sounds put later count too
-kept: list[tuple[float, str]] = []
-for t, name, first in sorted(SCENE_EV, key=lambda e: (-1 if e[2] else scene_sfx.RANK.get(e[1], 6), e[0])):  # a scene's first sound stays
-    near = sum(1 for k, _ in kept if abs(k - t) < 15) + sum(1 for e in EVENTS if abs(e[0] - t) < 15)  # any 30 s: cut whooshes, beats, card sounds count too
-    if near < CAP / 2 and all(abs(k - t) >= 0.25 for k, _ in kept):
-        kept.append((t, name))
-for t, name in sorted(kept):
+CAP = float(edl.get("sfx_max_per_min", limits.get("effects", "per_minute", "short" if edl.get("vertical") else "long")[1])) * 0.75  # a quarter under the gate's limit: sounds put later count too
+kept = scene_sfx.thin(SCENE_EV, [(e[0], e[2]) for e in EVENTS], CAP, total)  # any 30 s, the whole film, one family <= 30 %
+for t, name, db in sorted(kept):
     sig, g, dt = CARD_SFX[name]()
-    put2(t + dt, sig, g * 0.7)
-if len(kept) < len(SCENE_EV): print(f"sfx: {len(SCENE_EV) - len(kept)} of {len(SCENE_EV)} drawn sounds left out (<= {CAP:.0f}/min)")
+    put2(t + dt, sig, g * 0.7, db)
+if len(kept) < len(SCENE_EV): print(f"sfx: {len(SCENE_EV) - len(kept)} of {len(SCENE_EV)} drawn sounds left out (<= {CAP:.0f}/min, any 30 s and the whole film)")
 
 # synth: scaled so the loudest sound peaks at 0.8 (its gains are relative). Recorded sounds are peak-normalised with absolute
-# gains: dividing by the loudest one made every other sound's level hang on one event (S7 2026-12-14), so they are only
+# gains: dividing by the loudest one made every other sound's level hang on one event (2026-12-14), so they are only
 # scaled down when sounds stacked over full scale
 _pk = np.abs(sfx).max()
-sfx /= (_pk / 0.8) if not sfx_lib.pools() else max(1.0, _pk / 0.95)
+sfx /= ((_pk / 0.8) or 1.0) if not sfx_lib.pools() else max(1.0, _pk / 0.95)  # no sound at all = silence, not a division by 0
 d16 = (np.stack([sfx, sfx], 1) * 32767).astype(np.int16)
 with wave.open(os.path.join(od, "sfx.wav"), "wb") as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(d16.tobytes())
@@ -360,6 +360,18 @@ else:
     elif off:
         sys.exit("make_beds: the bed is off the scale of accepted music: " + "; ".join(off) + ". Give music_engine another \"seed\" or card "
                  "(BED_SCALE=off only after Kamil heard this bed and accepted it)")
+    # its production against the music under the reference channels (bed_quality.py, NOTES_LOG 215): band balance and stereo
+    # width both off the p10-p90 of the references stop it here
+    import bed_quality
+    try: worse = bed_quality.bed_problems(os.path.join(od, "music.wav"), json.loads(jf.read_text())["joins"] if jf.exists() else [])
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit(f"make_beds: the bed's production could not be measured ({e})")
+    if worse and os.environ.get("BED_QUALITY") == "off":
+        print("make_beds: BED_QUALITY=off, this bed is let through although its production is off the reference scale: " + "; ".join(worse))
+    elif worse:
+        sys.exit("make_beds: the bed's production is off the reference scale (music/bed_refs.json): " + "; ".join(worse)
+                 + ". Give music_engine another \"seed\" or card, or when not sure keep the music quieter (lower music_db) "
+                 "(BED_QUALITY=off only after somebody heard this bed and accepted it)")
 edl["music_source"] = "ace" if ace_ok else "synth"  # what the viewer hears, for the report and the ledger
 # the palette this project used: film_check.py keeps the next film from reusing it (Kamil: a new music every film). A fragment
 # test (FRAGMENT.json, fragment.py) is a piece of a film, not a film: 2026-11-14 its entry made the whole long "the same

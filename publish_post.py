@@ -1,8 +1,10 @@
 """publish_post.py: an article from out/blog/<slug>/ (article_check.py) -> a pull request on the kamiljan.com repo.
 
 The site (kamiljan11/comfy-container, Lovable + Vercel) keeps blog posts as data in src/data/posts.ts; a post needs its
-entry there (the film embedded as a `youtube` block after the first paragraph), its pictures in public/blog/<slug>/, a line in public/sitemap.xml and its page in e2e/og-meta.spec.ts. This
-script writes all four on a new branch in a separate worktree (the main checkout is someone else's work in progress),
+entry there (the film embedded as a `youtube` block after the first paragraph) and its pictures in public/blog/<slug>/.
+The site builds its sitemap and its list of share previews from the posts (its ADR 0021); a site that still keeps
+public/sitemap.xml and a list in e2e/og-meta.spec.ts gets its line in both. This
+script writes it on a new branch in a separate worktree (the main checkout is someone else's work in progress),
 commits, pushes and opens the PR. Merging it is Kamil's click (nothing goes live from here); Vercel deploys after the merge.
 
 It refuses an article that fails article_check, or that has no YouTube URL yet (the post links the film, so the film has
@@ -82,7 +84,7 @@ def add_sitemap(src: str, slug: str, date: str) -> str:
 
 def add_og_page(src: str, slug: str) -> str:
     page = f'  "/blog/{slug}",'
-    if page in src: return src
+    if page in src or "postsOut(" in src: return src  # the site takes the list from its posts (its ADR 0021)
     last = [m for m in re.finditer(r'^  "/blog/[^"]+",$', src, re.MULTILINE)]
     if not last: sys.exit(f"{OG_SPEC}: no /blog/ page list found")
     i = last[-1].end()
@@ -122,6 +124,7 @@ def write_post(a: dict, folder: Path, wt: Path, pics: list[str], entry: str) -> 
         run("ffmpeg", "-v", "error", "-y", "-i", str(folder / p), "-c:v", "libwebp", "-quality", str(WEBP_Q), str(out / Path(p).with_suffix(".webp").name))
     for rel, fn in ((POSTS, lambda s: add_post(s, entry, slug)), (SITEMAP, lambda s: add_sitemap(s, slug, a["date"])), (OG_SPEC, lambda s: add_og_page(s, slug))):
         f = wt / rel
+        if rel == SITEMAP and not f.exists(): continue  # the site builds its sitemap from its posts (its ADR 0021)
         f.write_text(fn(f.read_text(encoding="utf-8")), encoding="utf-8")
 
 

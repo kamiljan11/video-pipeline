@@ -26,11 +26,13 @@ import shutil
 import statistics
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn
 
 import article_check  # the kamiljan.com blog article made from the film
 import capabilities  # every feature: used, skipped with a reason, or named as unused
+import channel_avatar  # the subscribe card's avatar is the channel's own (Kamil 2026-12-16)
 import count_check  # the count he says is the count on the card
 import desc_check  # the YouTube descriptions (round 2 Y0-Y5, S2-S3)
 import gfx_events  # when a piece comes in inside a scene (prompt_shown_at)
@@ -55,6 +57,68 @@ ROOT = Path(__file__).resolve().parent
 CHECKLIST = ROOT / "style" / "checklist.json"
 BRAND = ROOT / "style" / "brand.json"
 LEDGER = ROOT / "render" / "music_ledger.json"
+
+
+def utc_time(when: object, where: str) -> str:
+    """a publish time in the one form music_repeat can compare as text, "" for none; anything else is named and stops (exit 2):
+    a zone or a space in it sorted wrong without a word, a number was a TypeError"""
+    if when is None or when == "": return ""
+    try:
+        if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", str(when)): raise ValueError
+        datetime.datetime.strptime(str(when), "%Y-%m-%dT%H:%M:%S%z")
+    except ValueError:
+        bad_input(f"{where}: {when!r} is not a UTC time YYYY-MM-DDTHH:MM:SSZ")
+    return str(when)
+
+
+def _publish_at(entry: dict) -> str:
+    """the publish date of a film in the music ledger: the file "publish_at" in its work dir (one UTC time; for a schedule kept
+    outside the plan, which gen.py writes anew on every run), else "publish_at" in its plan; "" when none"""
+    work = Path(str(entry.get("work") or "/nowhere"))
+    try:
+        when = (work / "publish_at").read_text().strip()
+    except OSError:
+        when = ""
+    if when: return utc_time(when, str(work / "publish_at"))
+    for name in ("plan.json", "plan_short.json", "plan_long.json"):  # the first plan that names a date
+        try:
+            when = json.loads((work / name).read_text()).get("publish_at")
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError, AttributeError) as e:  # an old film's plan is no reason to stop this one, but nobody may miss it
+            print(f"film_check: {work / name} cannot be read ({e}): its publish time is not known", file=sys.stderr)
+            continue
+        if when: return utc_time(when, f"{work / name} \"publish_at\"")
+    return ""
+
+
+def music_repeat(eng, pal: dict, others: list[dict], publish_at: str | None, scheduled: Sequence[str] = ()) -> tuple[bool, str]:
+    """music_palette_new's comparison: (ok, why). A plan with "publish_at" is compared with its neighbours in the publish
+    schedule, the dated film right before it and right after it (2026-12-16: "the last ledger entry" was the last dry run,
+    and three shorts failed against a short published days apart). A plan without a date, or a ledger with no date at all, keeps
+    the old rule: the last film written to the ledger."""
+    if not others: return True, ""
+    no_dates = ""
+    dated = [v for v in others if v.get("publish_at")]
+    if publish_at and dated:
+        before = [v for v in dated if v["publish_at"] < publish_at]
+        after = [v for v in dated if v["publish_at"] > publish_at]
+        near = ([max(before, key=lambda v: v["publish_at"])] if before else []) + ([min(after, key=lambda v: v["publish_at"])] if after else [])
+        # a film with a day between it and ours is no neighbour, even when that day's short is not rendered yet and so not in
+        # the ledger; `scheduled` = every dated short of the series
+        near = [n for n in near if not any(min(n["publish_at"], publish_at) < d < max(n["publish_at"], publish_at) for d in scheduled)]
+        where = "its neighbour in the publish schedule"
+    else:
+        near, where = [max(others, key=lambda v: v.get("at", ""))], "the last film"
+        no_dates = ", no film of the ledger has a publish time" if publish_at else ""
+    for n in near:
+        if isinstance(eng, dict) and eng.get("name") == "ace" and n.get("caption"):
+            # an ACE bed is made from its caption; the synth palette under it is only the fallback (make_beds ledger "caption")
+            if str(eng.get("caption", "")).strip().lower() == str(n["caption"]).strip().lower():
+                return False, f"same ACE caption as {where} ({n.get('work')}, {n.get('film')}){no_dates}"
+        elif (n.get("name"), n.get("key", 0)) == (pal.get("name"), pal.get("key", 0)):
+            return False, f"same palette and key as {where} ({n.get('work')}, {n.get('film')}){no_dates}"
+    return True, "a new ACE caption" if isinstance(eng, dict) and eng.get("name") == "ace" else ""
 EXPLAINERS = ("scene", "float", "slide", "web")
 SKIP_MIN = 10  # a reason shorter than this is not a reason
 CHAP_LEAD, CHAP_LAG = 1.0, 3.0  # a chapter card counts for a part when it comes in this close to the part's first word
@@ -85,6 +149,12 @@ TEXT_SKIP_KEYS = {"id", "type", "file", "icon", "bg", "tone", "anim", "k", "src"
 # "sfx" (a can's act -> sound map, a card's own sounds) and "look" ("paper") are heard / the style, never words on screen: in
 # the text a card's content review was hashed on, so a sound added after the review asked for a new one (S1 2026-12-13)
 
+# motion and style values a spec holds as strings: how a card moves and looks, never a word the viewer reads. Out of the
+# key of a review: a change of pace or of the camera must not throw away the content reviews and the stranger's read, only a change of
+# what is said or shown in words does (2026-12-19)
+STYLE_KEYS = {"canvas", "motion", "cam", "shape", "verb", "dir", "fill", "img", "lang", "idle", "airborne_why", "do", "ease",
+              "enter", "exit", "align"}
+
 
 def says_nothing(title: str, sub: str) -> bool:
     """one word (or none), no sub line, no digit, not a name: "Najwiecej" yes; "GitHub", "kamiljan.com", "92%" no"""
@@ -107,7 +177,7 @@ def card_texts(spec: dict) -> list[str]:
     def walk(v, key=""):
         if key == "sfx": return  # sounds, a whole map or list of them (TEXT_SKIP_KEYS)
         if isinstance(v, str) and key == "html": out.append(html_words(v))
-        elif isinstance(v, str) and key not in TEXT_SKIP_KEYS: out.append(v)
+        elif isinstance(v, str) and key not in TEXT_SKIP_KEYS and key not in STYLE_KEYS: out.append(v)
         elif isinstance(v, dict):
             for k, x in sorted(v.items()): walk(x, k)
         elif isinstance(v, list):
@@ -146,13 +216,48 @@ def spoken_hash(text: str) -> str:
     return hashlib.sha256(" ".join(text.split()).encode()).hexdigest()[:16]
 
 
-def standalone_problem(r, h: str) -> str:
+def standalone_log(work: Path, name: str) -> list[dict]:
+    """content_review_<short>.standalone.jsonl: every stranger's read, in order (content_review.py standalone appends).
+    It proves a recorded read of this cut, not an honest one: the brief forbids writing it by hand"""
+    p = work / f"content_review_{name}.standalone.jsonl"
+    if not p.exists(): return []
+    out = []
+    for n, x in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+        if not x.strip(): continue
+        try:
+            e = json.loads(x)
+        except json.JSONDecodeError as err:
+            sys.exit(f"film_check: {p.name} line {n} is not JSON ({err}); the log is written only by content_review.py standalone")
+        if isinstance(e, dict): out.append(e)
+    return out
+
+
+def read_key(hashes: dict) -> str:
+    """one key for the cut's words and every card's text (content_review.sheet's hashes): a new read after either changed"""
+    return hashlib.sha256(json.dumps(sorted(hashes.items())).encode()).hexdigest()[:16]
+
+
+def first_read(log: list[dict], key: str) -> dict | None:
+    """the read that counts for one cut + cards: the first one. Asking again with other words until the answer
+    was "ok" let a short pass that should have been cut; a new read comes only with a new cut or card, which changes the key"""
+    return next((e for e in log if e.get("key") == key), None)
+
+
+def standalone_problem(r, h: str, log: list[dict] | None = None, key: str | None = None) -> str:
     """the stranger's read of a whole short (content_review.py): "" when it holds, else what is missing. The reader sees only
     the words of the cut (no plan, no long film) and names the hook, the one complete thought and the payoff in their own
     words; "ok" with a field shorter than SKIP_MIN is not a read. "reader" names who read it (a fresh-context subagent given
     only content_review_<short>.md, RUNBOOK); the gate proves a named read of this exact cut, not the reader's independence"""
     if not isinstance(r, dict): return f"not read as a stranger ({STANDALONE_KEY} in content_review)"
     if r.get("hash") != h: return "the cut changed after the stranger's read"
+    if log is not None and not r.get("read_key"):
+        return "the read is not in the log (content_review_<short>.standalone.jsonl): record it with content_review.py standalone (one read per cut)"
+    if key is not None and r.get("read_key") != key: return "a card changed after the stranger's read: read it again"
+    if log is not None:
+        first = first_read(log, str(r.get("read_key") or ""))
+        if first is None: return "the read is not in the log (content_review_<short>.standalone.jsonl): record it with content_review.py standalone (one read per cut)"
+        if first.get("verdict") != r.get("verdict"):
+            return f"the first read of this cut said {first.get('verdict')!r}, the entry says {r.get('verdict')!r}: the first read counts"
     if r.get("verdict") != "ok": return f"the stranger judged it {r.get('verdict')!r}: {str(r.get('why', ''))[:60]}"
     thin = [k for k in STANDALONE_FIELDS if len(str(r.get(k, "")).strip()) < SKIP_MIN]
     return f"read without {', '.join(thin)}" if thin else ""
@@ -276,18 +381,30 @@ def still_gaps(ts: list[float], dur: float) -> list[tuple[float, float]]:
     return [(b - a, a) for a, b in itertools.pairwise(ts) if not (b >= dur - 0.01 and b - a <= SCENE_HOLD + 1.5)]
 
 
+ACT_DUR = {"enter": 0.6, "move": 0.6, "hop": 0.45, "strike": 0.5, "roll": 0.9, "shake": 0.4, "spin": 0.6, "exit": 0.5}  # gfx/prop_acts.mjs DUR
+ACT_DEFAULT = 0.6  # an act prop_acts has no length for
+# piece lists whose rows start with the card second they change on ([[s, ...]]): what gfx/scene_lib.mjs times (scene_fit.shift)
+TIMED_LISTS = ("set", "state", "set_cell", "mark", "lit", "fail", "packet", "show", "fill", "pick", "head", "read_along", "steps")
+ROW_DRAW = 0.6  # s a written or lit row takes to land
+
+
 def scene_last_in(sp: dict) -> float:
-    """s from a scene's start to the end of its last drawing move: a piece coming in ("at"), an act ("at" + "d"), a written
-    value ("set" at)"""
+    """s from a scene's start to the end of its last drawing move: a piece coming in ("at"), an act ("at" + its length:
+    "d", else gfx/prop_acts.mjs DUR for its kind), a row of any timed list (set, lit, fail, steps ...) + ROW_DRAW. Until
+    2026-12-14 every act counted 0.4 s and only "set" rows counted, so a 0.9 s roll or a step lit late let a screen go
+    sooner than SCENE_HOLD after it was finished"""
     t = 0.0
     for e in sp.get("els") or []:
         t = max(t, float(e.get("at") or 0))
         for a in e.get("acts") or []:
             if isinstance(a, dict) and a.get("do") not in ("exit", "leave", "out"):
-                t = max(t, float(a.get("at") or 0) + float(a.get("d") or 0.4))
-        for x in e.get("set") or [] if isinstance(e.get("set"), list) else []:
-            if isinstance(x, dict) and "at" in x: t = max(t, float(x["at"]) + 0.6)
-            elif isinstance(x, list) and x and isinstance(x[0], (int, float)): t = max(t, float(x[0]) + 0.6)  # [at, value]
+                t = max(t, float(a.get("at") or 0) + float(a.get("d") or ACT_DUR.get(str(a.get("do")), ACT_DEFAULT)))
+        for key in TIMED_LISTS:
+            rows = e.get(key)
+            for x in rows if isinstance(rows, list) else []:
+                if isinstance(x, dict) and isinstance(x.get("at"), (int, float)): t = max(t, float(x["at"]) + ROW_DRAW)
+                elif isinstance(x, list) and x and isinstance(x[0], (int, float)) and not isinstance(x[0], bool):
+                    t = max(t, float(x[0]) + ROW_DRAW)  # [at, value]
     return t
 
 
@@ -306,6 +423,21 @@ def typed_need(sp: dict) -> float:
     return round(max(times) + MAXIM_CHAR_MAX * len(words[-1]) + TYPED_READ, 2)
 
 SRCWIN_PREFIX = "srcwin:"  # a source window seen as a web card (Film._add_source_windows)
+
+
+def demo_marks(demo) -> list[str]:
+    """what a recorded walk through his own tool marks (own_screen.py: a demo window has no "marks", "its steps mark what is
+    said"): the "highlight" steps that land on a word (EDL "t"), named by what they mark. A click, a hover or typed text
+    shows the tool working, it marks nothing to read; a walk without a highlight on a word marks nothing (web_marked then
+    asks for one, as it asks a cited page for a mark)."""
+    if not isinstance(demo, dict): return []
+    out = []
+    for s in demo.get("steps") or []:
+        h = s.get("highlight") if isinstance(s, dict) else None
+        if not isinstance(h, dict) or not isinstance(s.get("t"), (int, float)): continue
+        what = h.get("text") or h.get("selector")
+        if isinstance(what, str) and what.strip(): out.append(what.strip())
+    return out
 UNTIMED = ("lower", "end", "chap")  # cards held to their own length, not to a reading time (screen_grammar uses the same)
 
 
@@ -424,7 +556,7 @@ class Film:
         self.ovs = list(self.ovs)
         for e in wins:
             oid = SRCWIN_PREFIX + str(e["id"])
-            marks = [m.get("text") for m in e.get("marks") or [] if m.get("text")]
+            marks = [m.get("text") for m in e.get("marks") or [] if m.get("text")] or demo_marks(e.get("demo"))
             self.specs[oid] = {"id": oid, "type": "web", "url": e.get("url"), "find": marks[0] if marks else None, "srcwin": True}
             self.ovs.append({"id": oid, "at": e["at"], "dur": e["dur"], "pip": True, "srcwin": e["id"]})
         self.ovs.sort(key=lambda o: o["at"])
@@ -552,26 +684,38 @@ class Film:
         return not bad, ("; ".join(bad) + f" [film: {shown}]") if bad else shown
 
     def zoom_breath(self, min_share: float = 0.6, min_amp: float = 0.015, max_amp: float = 0.08, max_rate: float = 0.025):
-        """the long breathes (Kamil 2026-12-14 "lekkiego pulsowania ekranu 0%-5%-7% w te i spowrotem ... malo zauwazalnego
-        okiem"; a separate rule from zoom_pulse): of the pieces of 3 s or more, min_share of their time eases between two
-        zoom levels (min_amp..max_amp apart) no faster than max_rate a second, so it moves and is not seen as a zoom"""
+        """the long breathes (Kamil 2026-12-14 "na full screenie ... lekkiego pulsowania ekranu 0%-5%-7% w te i spowrotem ...
+        malo zauwazalnego okiem"; a separate rule from zoom_pulse): of the time his face is on the whole screen in pieces of
+        3 s or more (nothing of the EDL over it: under a card the camera stands still on purpose), min_share is spent
+        easing between two zoom levels (min_amp..max_amp apart, 2.5 s or longer) no faster than max_rate a second, so it
+        moves and is not seen as a zoom. A punch and the hold around it are not breathing; the slow ease after it is."""
+        segs = self.edl.get("segments") or []
+        spans = cover_spans(self.edl)
         tot = moving = 0.0
         fast = []
-        for i, sg in enumerate(self.edl.get("segments") or []):
-            d = float(sg["out"]) - float(sg["in"])
+        for i, (sg, st) in enumerate(zip(segs, timeline.starts(segs, exact(self.edl)), strict=True)):
+            d = timeline.piece_len(sg, exact(self.edl))
             if d < 3.0:
                 continue
-            tot += d
+            face = d - covered([(max(a, st) - st, min(b, st + d) - st) for a, b in spans if b > st and a < st + d], d)
+            if face < 3.0:
+                continue
+            tot += face
             z = sg.get("zoom")
-            if isinstance(z, dict) and "a" in z and "b" in z and z.get("t1", 0) - z.get("t0", 0) >= 2.5:
-                amp = abs(z["b"] - z["a"])
-                if min_amp <= amp <= max_amp:
-                    moving += d
-                    if amp / max(0.01, z["t1"] - z["t0"]) > max_rate:
-                        fast.append(f"segment {i} ({amp:.3f} in {z['t1'] - z['t0']:.1f} s)")
+            if not isinstance(z, dict):
+                continue
+            keys = z.get("keys") or [[0.0, z["a"]], [z["t0"], z["a"]], [z["t1"], z["b"]]]
+            slow = 0.0
+            for (t0, v0), (t1, v1) in itertools.pairwise(keys):
+                amp, dt = abs(v1 - v0), t1 - t0
+                if dt >= 2.5 and min_amp <= amp <= max_amp:
+                    slow += dt
+                    if amp / dt > max_rate:
+                        fast.append(f"segment {i} ({amp:.3f} in {dt:.1f} s)")
+            moving += min(slow, face)
         share = moving / tot if tot else 0.0
         ok = share >= min_share and not fast
-        msg = f"breathing {share:.0%} of {tot:.0f} s (want >= {min_share:.0%})" + (f"; too fast to stay unseen: {', '.join(fast[:4])}" if fast else "")
+        msg = f"breathing {share:.0%} of {tot:.0f} s of full-screen face (want >= {min_share:.0%})" + (f"; too fast to stay unseen: {', '.join(fast[:4])}" if fast else "")
         return ok, msg
 
     def zoom_pulse(self, within_s: float = 1.5, step: float = 0.03):
@@ -623,6 +767,8 @@ class Film:
         if str(ROOT / "music") not in sys.path: sys.path.insert(0, str(ROOT / "music"))
         ace = importlib.import_module("ace_bed")
         brief = importlib.import_module("brief")
+        why = brief.reason_problems(self.plan.get("music_brief"), eng.get("card"))  # Kamil 2026-12-13: the style is chosen for the film, and the reason is written
+        if why: return False, "; ".join(why)
         if eng.get("card"):  # a style card (music/brief.py) writes the caption, as make_beds does
             try: eng = brief.resolve(eng, self.len + 1, self.edl)  # the same call as make_beds
             except ValueError as e: return False, str(e)
@@ -835,14 +981,12 @@ class Film:
         # a fragment test folder is a piece of a film, not the last film (2026-11-14: the fragment of this long refused the long)
         others = [v for v in led.values() if isinstance(v, dict) and v.get("work") != str(self.work.resolve())
                   and not (Path(str(v.get("work") or "/nowhere")) / "FRAGMENT.json").exists()]
-        if not others: return True, ""
-        last = max(others, key=lambda v: v.get("at", ""))
-        if isinstance(eng, dict) and eng.get("name") == "ace" and last.get("caption"):
-            # an ACE bed is made from its caption; the synth palette under it is only the fallback (make_beds ledger "caption")
-            same = str(eng.get("caption", "")).strip().lower() == str(last["caption"]).strip().lower()
-            return not same, f"same ACE caption as the last film ({last.get('work')}, {last.get('film')})" if same else "a new ACE caption"
-        same = (last.get("name"), last.get("key", 0)) == (pal.get("name"), pal.get("key", 0))
-        return not same, f"same palette and key as the last film ({last.get('work')}, {last.get('film')})" if same else ""
+        others = [{**v, "publish_at": _publish_at(v)} for v in others]
+        # the other dated shorts of this film's series, rendered or not: sibling work dirs with a "publish_at" file, named
+        # work_<kind>NN_<date>_<film> with the same <film> (another naming finds none, and only the ledger is compared)
+        series = self.work.resolve().name.split("_", 3)[-1]
+        scheduled = [_publish_at({"work": str(pf.parent)}) for pf in self.work.resolve().parent.glob(f"work_*_{series}/publish_at")]
+        return music_repeat(eng, pal, others, _publish_at({"work": str(self.work)}) or utc_time(self.plan.get("publish_at"), "the plan's \"publish_at\""), scheduled)
 
     def meme_fresh(self):
         """no meme template twice in the film or in the last meme_ledger.RECENT other films (Kamil 2026-11-22: "te same memy ciagle")"""
@@ -1186,6 +1330,11 @@ class Film:
                 for a, b in itertools.pairwise(subs) if b["at"] - a["at"] < SUB_GAP_S]
         plain = [o["id"] for o in subs if not isinstance(self.specs.get(o["id"], {}).get("channel"), dict)]
         if plain: bad.append(f"{', '.join(plain)}: a bare button; show the channel (spec \"channel\": {{\"name\", \"avatar\"}}: avatar, name, the button pressed, the bell)")
+        for o in subs:  # Kamil 2026-12-16: the channel's own avatar, not a frame of the film (channel_avatar.py)
+            ch = self.specs.get(o["id"], {}).get("channel")
+            av = ch.get("avatar") if isinstance(ch, dict) else None
+            why = channel_avatar.check(self.work / av) if isinstance(av, str) and av else None
+            if why: bad.append(f"{o['id']}: {why}")
         stems = load(BRAND, "style/brand.json").get("cta_ambiguous", [])
         for o in subs:  # NOTES_LOG 194: "więcej rachunków" under the button reads as "more bills"
             line = str(self.specs.get(o["id"], {}).get("sub", "")).lower()
@@ -1252,7 +1401,8 @@ class Film:
         for e in sp.get("els") or []:
             if not isinstance(e, dict):
                 continue
-            for k in ("at", "gone", "dim", "hl_at", "strike_at", "click_at", "on_at", "back_at", "x_at", "out_at", "out_start", "cmd_at", "packet_at", "type_at", "sweep_at", "crop_at", "follow_at"):
+            for k in ("at", "gone", "dim", "hl_at", "strike_at", "click_at", "on_at", "back_at", "x_at", "out_at", "out_start", "cmd_at", "packet_at", "type_at", "sweep_at", "crop_at", "follow_at",
+                      "scroll_at", "send_at"):  # a "yt" page scrolls down to its comments, the typed comment is sent (scene_lib pieceTimes)
                 if (v := num(e.get(k))) is not None: ts.append(v)
             pulse = e.get("pulse_at") if gestures else None
             ts += [v for v in map(num, pulse if isinstance(pulse, list) else [pulse]) if v is not None]
@@ -1326,6 +1476,9 @@ class Film:
         mine = {self.piece_kind(e): o["id"] for o, sp in self.scene_specs() for e in sp.get("els") or []
                 if isinstance(e, dict) and e.get("k") == "prop"}
         mine.pop("prop:none", None)
+        # a real brand logo from the logo store (style/logos -> logos/, K137 / NOTES_LOG 183) is meant to be the same file in
+        # every film that names the tool: it is a fact shown, not a drawing reused
+        mine = {k: v for k, v in mine.items() if not k.startswith("prop:file:logos/")}
         if not mine: return True, "no drawn props (nothing to compare)"
         bad, seen = [], 0
         for d in sorted({*self.work.parent.glob("work_short*"), *self.work.parent.glob("work_long*")}):
@@ -1470,6 +1623,24 @@ class Film:
         if under is None: stats += ", source clock (no cut yet)"  # said, not silent (pg-review session code-1)
         return not bad, ("; ".join(bad[:4]) + f" ({stats})") if bad else stats
 
+    def said_marks(self):
+        """a long's drawing held to the words he says (K137, Kamil 2026-12-07: "upewnij sie ze podkreslasz realnie
+        to o czym mowie", "miales w shorcie realnie logo uzywales"): every marker on words said within
+        1 s of it (scene_map.marker_problems) and the thoughts checked with their words (a named tool's logo, a fact's
+        source, researched numbers: scene_map.problems with the transcript, which long.scene_map runs without)"""
+        if not self.scene_specs() or not self.plan.get("scene_map"): return True, "no drawn scenes (not judged)"
+        smap = load(self.work / self.plan["scene_map"], "scene map")
+        cw = load(self.work / self.plan["words"], "words")
+        times, words = scene_map_check.word_times(cw), scene_map_check.word_texts(cw)
+        specs = list(self.specs.values())
+        try: under, _ = scene_map_check.film_clock(self.work, self.plan, specs, times)
+        except ValueError as e: return False, str(e)
+        bad, _ = scene_map_check.problems(smap, specs, self.plan, times, words, under, scene_map_check.data_research.load(self.work))
+        marks = scene_map_check.marker_problems(specs, self.plan, times, words, under, scene_map_check.name_cues())
+        n = sum(len(scene_map_check.marks(e)) for s in specs if s.get("type") == "scene" for e in s.get("els", []) if isinstance(e, dict))
+        bad += marks
+        return not bad, ("; ".join(bad[:4]) + f" ({len(bad)} problems, {len(marks)} of {n} markers off his words)") if bad else f"{n} markers on his words"
+
     def list_items(self, min_on: float = 3):
         """round 2 S11: list item cards in a short stay >= 3 s each (build_edl already holds each to <= 0.3 s after its
         numeral, gfx_events.cue_problems)"""
@@ -1485,7 +1656,12 @@ class Film:
             d = self.ov_dur(o)
             if self.typ(o) not in ("web", "scene") or d < panel: continue
             ts = [o["at"], *sorted([*o.get("moves", []), *o.get("acts", [])]), o["at"] + d]  # "acts": the drawing itself moves (NOTES_LOG 129)
-            if (g := max(b - a for a, b in itertools.pairwise(ts))) > every: bad.append(f"{o['id']} still {g:.1f} s")
+            # a finished drawn screen stands still on purpose (scene_hold, NOTES_LOG 197): its last stretch is exempt up to
+            # SCENE_HOLD + 1.5 s, as in scene_beat. Before, hold (>= 2.5 s after a 0.6 s move = 3.1 s) and this (<= 3 s)
+            # could not both pass, so shorts were bent to shorter moves (2026-12-14)
+            rel = [t - o["at"] for t in ts]
+            gaps = still_gaps(rel, d) if self.typ(o) == "scene" else [(b - a, a) for a, b in itertools.pairwise(rel)]
+            if gaps and (g := max(x for x, _ in gaps)) > every: bad.append(f"{o['id']} still {g:.1f} s")
         return not bad, "; ".join(bad[:6]) or "every panel moves"
 
     def words_per_min(self):
@@ -1618,7 +1794,10 @@ class Film:
         f = self.work / f"content_review_{self.name}.json"
         if not f.exists(): return False, f"no {f.name}: python3 content_review.py {self.work} {self.name}, then the stranger's read"
         rev = load(f, f.name)
-        bad = standalone_problem(rev.get(STANDALONE_KEY) if isinstance(rev, dict) else None, spoken_hash(" ".join(w for _, w in fw)))
+        h = spoken_hash(" ".join(w for _, w in fw))
+        cards = {o["id"]: card_text_hash(self.specs[o["id"]]) for o in self.ovs if self.specs.get(o["id"])}
+        bad = standalone_problem(rev.get(STANDALONE_KEY) if isinstance(rev, dict) else None, h,
+                                 standalone_log(self.work, self.name), read_key({**cards, STANDALONE_KEY: h}))
         return not bad, bad or "a stranger named its hook, thought and payoff"
 
     def callback_end(self):
@@ -1717,12 +1896,19 @@ class Film:
         for fmt, key in (("split", "split"), ("face", "full_face"), ("graphic", "graphic")):
             ds = sorted(d for f, d in runs if f == fmt)
             if ds: got[f"layout.state_runs_s.{key}.p50"] = round(ds[len(ds) // 2] if len(ds) % 2 else (ds[len(ds) // 2 - 1] + ds[len(ds) // 2]) / 2, 2)
+        # the share of the film in each format (style_diff layout.share_of_time.*): a short passed everything here and failed
+        # style_diff after 20 minutes of rendering, on the share of the face tile alone (2026-12-18)
+        total = sum(d for _, d in runs)
+        for fmt, key in (("split", "split"), ("face", "full_face"), ("graphic", "graphic")):
+            got[f"layout.share_of_time.{key}"] = round(sum(d for f, d in runs if f == fmt) / max(total, 1e-9), 3)
         bad = []
         if got["layout.switch_per_min"] < b["layout.switch_per_min"]["p10"] and "layout.switch_per_min" not in waive:
             bad.append(f"{got['layout.switch_per_min']} format changes/min < refs p10 {b['layout.switch_per_min']['p10']}")
         for k, v in got.items():
             if k.endswith(".p50") and v > b[k]["p90"] and k not in waive:
                 bad.append(f"{k.split('.')[2]} shot median {v} s > refs p90 {b[k]['p90']} s")
+            if ".share_of_time." in k and k in b and v > b[k]["p90"] and k not in waive:
+                bad.append(f"{k.split('.')[2]} share of time {v} > refs p90 {b[k]['p90']}")
         last = runs[-1][0]
         if last != "face" and "end_state" not in waive:
             bad.append(f"ends on {last} (refs end on the face {b['end_state']['share']['full_face']:.0%}): end on the face or "
@@ -2007,6 +2193,37 @@ class Out:
             elif isinstance(day, bool) or not isinstance(day, int) or day < 0: bad.append(f"{pid}: publish_day {day!r} is not a whole number of days >= 0")
             else: days.setdefault(day, []).append(pid)
         return bad + [f"publish_day {d}: {', '.join(p)} (one post a day)" for d, p in days.items() if len(p) > 1]
+
+    YIELD_GAP = 200  # words of the long (~1.5 min) that no post, short or named skip may leave unused
+
+    def content_yield(self) -> tuple[bool, str]:
+        """Kamil 2026-12-13 'sprawdzaj moze wyciagniesz wiecej postow short wiecej postow i karuzel z kontentu': every stretch of
+        the long over YIELD_GAP words is used by a post (posts.json "words"), a short (shorts_map.md, column 2) or named in
+        posts.json "yield_skip": [{"words": "a-b", "why": "..."}] (an outro, a call to subscribe). Word numbers = the long's words file."""
+        wf = self.long_words()
+        if wf is None: return False, 'plan_long.json names no "words" file that exists: the use of the film cannot be measured'
+        raw = json.loads(wf.read_text(encoding="utf-8"))
+        n = len(raw.get("transcription") or raw.get("words") or []) if isinstance(raw, dict) else len(raw)
+        posts = load(self.work / "posts.json", "posts.json") if (self.work / "posts.json").exists() else {}
+        spans: list[str] = [str(i.get("words", "")) for i in posts.get("items", []) if isinstance(i, dict)]
+        bad = [f"yield_skip {k.get('words')!r} has no why" for k in posts.get("yield_skip", []) if isinstance(k, dict) and not str(k.get("why", "")).strip()]
+        spans += [str(k.get("words", "")) for k in posts.get("yield_skip", []) if isinstance(k, dict) and str(k.get("why", "")).strip()]
+        smap = self.work / "shorts_map.md"
+        if smap.exists():
+            spans += [m.group(1).split("(")[0] for m in re.finditer(r"^\| *S\d+ *\|([^|]*)\|", smap.read_text(encoding="utf-8"), re.MULTILINE)]
+        used = [False] * n
+        for sp in spans:
+            for a, b in re.findall(r"(\d+) *- *(\d+)", sp):
+                for k in range(int(a), min(int(b) + 1, n)): used[k] = True
+        gaps, start = [], None
+        for k in range(n + 1):
+            if k < n and not used[k]:
+                start = k if start is None else start
+            elif start is not None:
+                if k - start > self.YIELD_GAP: gaps.append(f"words {start}-{k - 1} ({k - start}) are in no post, no short, no yield_skip")
+                start = None
+        bad += gaps
+        return not bad, "; ".join(bad) or f"{100 * sum(used) // max(n, 1)} % of the long's words used"
 
     def out_article(self):
         """the blog article for kamiljan.com (team/roles/artykul.md): out/blog/<slug>/article.json passes article_check, numbers

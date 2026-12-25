@@ -40,8 +40,10 @@ test('the lint names an ease-in-out entrance once per curve, and leaves moves an
 // note 49 "jakby ktoś markerem zaznaczył, gdzie kółko będzie"; compared with the old output: only the ring path and the CSS block differ
 // golden moved 2026-12-05 (NOTES_LOG 113): a typed code / term line keeps its full width (style="min-width:Nch"); with those
 // attributes taken out the output hashes to the old 59e562bb... (checked)
-test('a card without "motion" is drawn byte for byte as before tokens (golden: sha1 of the fixture, scene_lib.mjs 2026-12-05)', () => {
-  assert.equal(crypto.createHash('sha1').update(scene(ALL, esc, icon)).digest('hex'), '81b872b2915f37646bda33a27dd74da4445e6301');
+// golden moved 2026-12-24 ("0 zł" was read as "o zł"): four @font-face VpLining rules (lining digits U+0030-0039 from Noto
+// Serif) and VpLining first in every Georgia stack; only those 10 lines differ from the golden of 2026-12-05
+test('a card without "motion" is drawn byte for byte as before tokens (golden: sha1 of the fixture, scene_lib.mjs 2026-12-24)', () => {
+  assert.equal(crypto.createHash('sha1').update(scene(ALL, esc, icon)).digest('hex'), '18c57e35838f29f4677a330679e7dd5d0774cbad');
 });
 
 test('a card without "motion" keeps the old timings (and the old check draw eases both ways); "tokens" passes the lint', () => {

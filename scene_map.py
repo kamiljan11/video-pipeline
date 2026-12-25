@@ -14,6 +14,7 @@ Checks (exit 1 on any):
   - every piece of every mapped scene belongs to exactly one thought (nothing drawn that nobody said)
   - sync: a piece comes in within SYNC_EARLY..SYNC_LATE s of a word of its thought (card time = word time - card start)
   - no drawing ahead: a piece comes in at most AHEAD s before the first word of its thought (Kamil 2026-12-14);
+    a board (the drawn card) starts at most AHEAD s before its first mention, the first word of its first thought (K133);
     `scene_map.py plan.json --on-word` moves early pieces onto their words in the specs file (run after gen, before the checks)
   - variety: at least MIN_KINDS main piece kinds per film, no two thoughts in a row with the same shape and main kind
   - every drawn thought names its "picture" (what the sentence makes you see) and "device" (object/comparison/metaphor/literal)
@@ -33,6 +34,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -50,8 +52,9 @@ SHAPES = {
     "compare": {"bars", "table", "quiz"},
     "time": {"timeline", "steps"},
     "choice": {"quiz", "toggle"},
-    "thing": {"form", "panel", "post", "win", "file", "code", "chat", "term", "table", "yt"},
-    "proof": {"panel", "quote", "file", "post", "chat", "table", "code", "stat", "yt"},
+    # phone: a drawn phone with real screenshots of his app (gfx/scene_lib.mjs PHONE, NOTES_LOG 212): the app is the thing
+    "thing": {"form", "panel", "post", "win", "file", "code", "chat", "term", "table", "yt", "phone"},
+    "proof": {"panel", "quote", "file", "post", "chat", "table", "code", "stat", "yt", "phone"},
     "contrast": {"chip", "bars", "text", "check", "say", "big"},
 }
 # chart/diagram templates: they draw ANY sentence of a shape; the rest draw a thing from the story (a filing, a chat, a quote)
@@ -68,6 +71,63 @@ AHEAD, ON_WORD_LEAD = 1.0, 0.3
 # timed lists whose rows start with the second they show on screen (grid fill, flow lit / fail / packet, timeline head,
 # table state / set_cell, read-along, big "set", code "mark")
 TIMED_ROWS = frozenset({"set", "mark", "fill", "lit", "fail", "packet", "head", "show", "state", "set_cell", "read_along"})
+
+
+def _words(text: str) -> list[str]:
+    """the words of a text of 4+ letters, lower case, Polish letters folded"""
+    fold = str.maketrans("ąćęłńóśźż", "acelnoszz")
+    return [w for w in (x.translate(fold) for x in re.findall(r"[a-ząćęłńóśźż]{4,}", text.lower())) if w not in VALUE_STOP]
+
+
+def same_word(a: str, b: str) -> bool:
+    """one word in two forms: a common start of >= 4 letters and >= half the shorter word (stawki ~ stawek,
+    przypominania ~ przypomnienia; przypominania != przynajmniej, which share only "przy")"""
+    n = len(os.path.commonprefix([a, b]))
+    return n >= max(4, min(len(a), len(b)) / 2)
+
+
+VALUE_STOP = frozenset({"jest", "sobie", "tego", "tylko", "albo", "przez", "jako", "kiedy", "który", "ktory", "jeszcze", "bardzo"})
+
+
+def _values(text: str) -> list[str]:
+    """what a value says: its words (_words) and its numbers ("50 h" -> "50", "1 200 zł" -> "1200")"""
+    return _words(text) + [n.replace(" ", "") for n in re.findall(r"\d+(?: \d{3})*", text)]
+
+
+def _same_value(a: str, b: str) -> bool:
+    return a == b if a.isdigit() or b.isdigit() else same_word(a, b)
+
+
+def shown_values(e: dict) -> list[tuple[float, str]]:
+    """(card second, text) of every value a piece puts on screen: its timed rows with text, a stat's or a big's own "value"
+    at its entrance and a count's target number when the count starts (2026-12-14: a counter stood on screen 2.3 s before
+    its number was said)"""
+    out = [(float(r[0]), r[1]) for key in TIMED_ROWS for r in e.get(key) or []
+           if isinstance(r, list) and len(r) >= 2 and isinstance(r[0], (int, float)) and isinstance(r[1], str)]
+    at = e.get("at")
+    if isinstance(at, (int, float)) and isinstance(e.get("value"), str):
+        out.append((float(at), e["value"]))
+    c = e.get("count")
+    if isinstance(c, dict) and isinstance(c.get("to"), (int, float)):
+        to = c["to"]  # plain digits, never 1.2e+06 (:g), so a million still meets its spoken number
+        out.append((float(c.get("at", at if isinstance(at, (int, float)) else 0.0)), str(int(to)) if float(to).is_integer() else str(to)))
+    return out
+
+
+def value_lead_problems(tag: str, pid: str, e: dict, said: list[tuple[float, str]]) -> list[str]:
+    """a value a piece writes on screen (shown_values: timed rows, a stat's value, a count's target) comes in at most
+    SYNC_EARLY s before the first word of its thought that says it (Kamil 2026-12-14 "nie rysowac do przodu tylko wtedy maja
+    elementy wchodzic jak jest na to moment bo o tym mowie"; a value stood 1.4 s before its word). Words match in two forms (same_word), numbers exactly. said = (card second, word) of the thought.
+    A value no word of the thought says is not judged here (marker_problems)"""
+    out = []
+    for t0, text in shown_values(e):
+        vals = _values(text)
+        hits = [t for t, w in said if any(_same_value(v, x) for v in vals for x in _values(w))]
+        if hits and t0 < min(hits) - SYNC_EARLY:
+            out.append(f"{tag}: piece {pid!r} shows {text!r} at {t0:.2f} s, {min(hits) - t0:.1f} s before he says it "
+                       f"({min(hits):.2f} s): a value comes in at most {SYNC_EARLY:g} s before its word (merge the card with "
+                       f"the next or drop the value, never draw it ahead)")
+    return out
 
 
 def change_times(e: dict) -> list[float]:
@@ -223,15 +283,34 @@ def name_cues(path: Path = NAMES_FILE) -> dict[str, re.Pattern]:
     return {k: re.compile(r"\b(" + v["say"] + r")", re.IGNORECASE) for k, v in json.loads(path.read_text())["names"].items()}
 
 
+LOGO_STORE = Path(__file__).resolve().parent / "style" / "logos"  # official logo files kept between films: <name>.svg|png
+NO_FILE = re.compile(r"\bno\b[^.;]{0,30}\blogo\b[^.;]{0,12}\bfile|\bwithout a brand\b", re.IGNORECASE)
+
+
+def stored_logo(name: str) -> Path | None:
+    return next((f for f in sorted(LOGO_STORE.glob(f"{name}.*")) if f.suffix in (".svg", ".png")), None)
+
+
 def logo_problem(tag: str, b: dict, els: dict, said: str, logos: dict, cues: dict[str, re.Pattern]) -> str | None:
-    """a named product said: one of the thought's pieces shows its official logo file (plan "logos"[name]), or a "logo_why" reason"""
-    if isinstance(b.get("logo_why"), str) and b["logo_why"].strip():
+    """a named product said: one of the thought's pieces shows its official logo file (plan "logos"[name]), or a "logo_why"
+    reason; a missing file is no reason when style/logos holds it (K137, Kamil 2026-12-07 "miales w shorcie realnie logo
+    uzywales": a long drew YouTube unbranded for want of a file while a short of the same film showed its logo)"""
+    why = b.get("logo_why")
+    if isinstance(why, str) and why.strip():
+        if NO_FILE.search(why):
+            for name, rx in cues.items():
+                if (cue := rx.search(said)) and (f := stored_logo(name)):
+                    return (f"{tag}: the words name {name!r} ({cue.group(0)!r}) and \"logo_why\" blames a missing file, but "
+                            f"{f.relative_to(LOGO_STORE.parent.parent)} is the official one: copy it to the work dir, list it in "
+                            f"the plan's \"logos\" and show it on a piece at the word (K137)")
         return None
     for name, rx in cues.items():
         if not (cue := rx.search(said)):
             continue
         f = logos.get(name)
-        shown = [str(els[p].get(k) or "") for p in b.get("pieces", []) if p in els for k in LOGO_KEYS]
+        # the thought's pieces, or another piece of its card: overlapping thoughts share one logo on screen (three
+        # thoughts hear one name, the second one's piece shows it)
+        shown = [str(e.get(k) or "") for e in els.values() for k in LOGO_KEYS]
         if isinstance(f, str) and f and any(f in x for x in shown):
             continue
         return (f"{tag}: the words name {name!r} ({cue.group(0)!r}): show its official logo at the word (plan \"logos\": "
@@ -364,6 +443,10 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
                 # a piece in with the card that changes on its word (K107: the big word in as a question, "set" to the answer)
                 # lands when it changes: its entrance, each "set", its verb, an act, an item or a mark is a moment it can meet its thought
                 lands = change_times(e)
+                if words is not None:
+                    pairs = [(card_second(under[card], times[i]) if under and card in under else times[i] - start[card], words[i])
+                             for i in range(w[0], w[1] + 1)]
+                    out += value_lead_problems(tag, pid, e, [(t, x) for t, x in pairs if t is not None])
                 if said and e["at"] < min(said) - AHEAD:
                     ahead += 1
                     out.append(f"{tag}: piece {pid!r} comes in at {e['at']:.2f} s, {min(said) - e['at']:.1f} s before the first word of its "
@@ -376,6 +459,7 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
                     out.append(f"{tag}: piece {pid!r} comes in at {e['at']:.2f} s and changes at no word of its thought (said "
                                f"{e['at'] - SYNC_LATE:.2f} to {e['at'] + SYNC_EARLY:.2f} s of the card; a piece lands or changes up to {SYNC_EARLY:g} s before its word or {SYNC_LATE:g} s after)")
         mains.append(main)
+    out += board_problems(thoughts, start, times, under)
     for card in {b.get("card") for b in thoughts if b.get("card")}:
         for e in by_id.get(card, {}).get("els", []):
             if (card, e.get("id")) not in owner:
@@ -394,6 +478,87 @@ def problems(smap: dict, specs: list[dict], plan: dict, times: list[float],
                "thoughts": len(thoughts), "ideas": len(ideas), "sync_pct": round(100 * synced / timed, 1) if timed else None, "ahead": ahead,
                "main_kinds": sorted(kinds), "face_thoughts": sum(1 for m in mains if m == "face")}
     return out, metrics
+
+
+MARK_NEAR = 1.0  # K137: a marked word is said this close (s) to its marker
+WRITE_CPS = 24  # gfx/scene_lib.mjs WRITE_CPS: letters written on a second
+
+
+def _num(v, d: float) -> float:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else d
+
+
+def marks(e: dict) -> list[tuple[float, float, str]]:
+    """(card second its writing starts, card second of its marker, marked text) of each marker a piece draws, timed as gfx/scene_lib.mjs draws it: a quote's / a post's
+    *part* swept at max(sweep_at | at + entrance, at + entrance, the end of its writing); each value of a big text with "set"
+    (bigSwap), marked once it is written on (the first one from at + 0.2)"""
+    at = _num(e.get("at"), 0.0)
+    cps = _num(e.get("cps"), WRITE_CPS)
+    t: str = e["t"] if isinstance(e.get("t"), str) else ""
+    writes = e.get("write") is not False
+    if e.get("k") in ("quote", "post") and t:
+        lead = 0.4 if e["k"] == "quote" else 0.5
+        end = at + lead + (len(t.replace("*", "")) / cps if writes else 0.0)
+        ha = max(_num(e.get("sweep_at"), at + lead), at + lead, end)
+        return [(at + lead, ha, part) for part in re.findall(r"\*([^*]+)\*", t)]
+    if e.get("k") == "big" and isinstance(e.get("set"), list) and e["set"]:
+        vals: list[tuple[float, str]] = [(at + 0.2, t)] + [(_num(v[0], at), str(v[1])) for v in e["set"] if isinstance(v, list) and len(v) == 2]
+        return [(t0, t0 + (len(raw) / cps if writes else 0.0), raw) for t0, raw in vals if raw.strip()]
+    return []
+
+
+def _stem(w: str) -> str:
+    w = re.sub(r"[^\w]", "", w.lower())
+    return w if w.isdigit() else w[:4]
+
+
+def marker_problems(specs: list[dict], plan: dict, times: list[float], words: list[str], under: dict | None,
+                    cues: dict[str, re.Pattern] | None = None) -> list[str]:
+    """a marker only on words said within MARK_NEAR s (K137, Kamil 2026-12-07: "upewnij sie ze podkreslasz realnie
+    to o czym mowie"): of each marked text (a quote's *part*, a big text's value) at least one
+    word (3 letters or more, or a number; compared by its first 4 letters: Polish endings change) is said while it is
+    written on or within MARK_NEAR s of it and of its marker, in the card's own seconds (the film clock of the cut when
+    there is one)"""
+    out = []
+    start = {g["id"]: times[g["word"]] + g.get("lead", plan.get("gfx_lead", 0.0)) for g in plan.get("gfx", [])
+             if isinstance(g.get("word"), int) and 0 <= g["word"] < len(times)}
+    for sp in specs:
+        card = sp.get("id")
+        if sp.get("type") != "scene" or card not in start: continue
+        ms = [(e.get("id"), w0, t, txt) for e in sp.get("els", []) if isinstance(e, dict) for w0, t, txt in marks(e)]
+        if not ms: continue
+        if under and card in under:
+            lo, hi = min(under[card]) - 2, max(under[card]) + 2
+            said = [(c, words[i]) for i in range(len(times)) if lo <= times[i] <= hi and (c := card_second(under[card], times[i])) is not None]
+        else:
+            said = [(times[i] - start[card], words[i]) for i in range(len(times))]
+        for pid, w0, t, txt in ms:
+            want = {_stem(w) for w in re.findall(r"\w+", txt) if len(w) >= 3 or w.isdigit()}
+            if not want: continue
+            near = [w for c, w in said if min(w0, t) - MARK_NEAR <= c <= t + MARK_NEAR]
+            heard = " ".join(near)
+            named = any(rx.search(txt) and rx.search(heard) for rx in (cues or {}).values())  # "Obsidian" said "obsydianę"
+            if not named and not want & {_stem(w) for w in near}:
+                out.append(f"card {card!r}: piece {pid!r} marks \"{txt[:40]}\" at {t:.2f} s, none of its words said from {min(w0, t) - MARK_NEAR:.2f} to {t + MARK_NEAR:.2f} s "
+                           f"(said: \"{' '.join(w.strip() for w in near)[:60]}\"): mark the words he says when he says them (K137)")
+    return out
+
+
+def board_problems(thoughts: list[dict], start: dict, times: list[float], under: dict | None) -> list[str]:
+    """a board starts at its first mention (K133, Kamil 2026-12-07: "te tablice zostawiasz ją wczesniej a nawet
+    nie byl na to czas zeby to wspomniec"): a drawn card's first frame comes at most AHEAD s before
+    the first word of the earliest thought it draws. A card in earlier stands bare (the empty-board gate, scene_check
+    EMPTY) or gets its pieces pulled ahead of their words (the AHEAD rule above): measured from the mention, both hold"""
+    first: dict[str, float] = {}
+    for b in thoughts:
+        card, w = b.get("card"), b.get("w")
+        if not card or card not in start or not (isinstance(w, list) and len(w) == 2 and all(isinstance(i, int) for i in w)
+                                                    and 0 <= w[0] <= w[1] < len(times)):
+            continue
+        said = said_at(b, card, times, start, under)
+        if said: first[card] = min(first.get(card, said[0]), *said)
+    return [f"card {c!r}: the board is up {t:.1f} s before its first mention (the first word of its first thought, at most "
+            f"{AHEAD:g} s): start the card on that word (plan gfx \"word\")" for c, t in sorted(first.items()) if t > AHEAD]
 
 
 def film_clock(d: Path, plan: dict, specs: list[dict], times: list[float]) -> tuple[dict[str, list[float]] | None, Path]:
@@ -521,15 +686,25 @@ def main(argv: list[str]) -> int:
     if under is None:  # said out loud, not silent: before the first cut there is no film clock (pg-review smap code-1)
         print(f"scene_map: no {tf.name} yet: cards timed in source seconds (a card over several keeps may read off; run build_edl first)")
     if fix:
+        was = [list(b.get("pieces") or []) for b in smap.get("thoughts", []) if isinstance(b, dict)]
         moved = on_word(smap, specs, plan, word_times(cw), under)
         for card, pid, old, new in moved: print(f"scene_map: {card}/{pid} in at {old:.2f} -> {new:.2f} s (on its word)")
+        # a piece mapped to the thought it first draws needs no move when it is already on that thought's words: the map alone
+        # changed, and it is written too (2026-12-14: a map changed in memory and lost, so the check right after named the piece
+        # "before the first word")
+        now = [list(b.get("pieces") or []) for b in smap.get("thoughts", []) if isinstance(b, dict)]
+        homed = [(n, pid) for n, (a, c) in enumerate(zip(was, now)) for pid in c if pid not in a]
+        for n, pid in homed: print(f"scene_map: piece {pid!r} mapped to thought {n}, the first whose words it draws")
         if moved:
             (d / plan["gfx_specs"]).write_text(json.dumps(specs, ensure_ascii=False, indent=1))
-            (d / plan["scene_map"]).write_text(json.dumps(smap, ensure_ascii=False, indent=1))  # a piece may have moved to its first thought
+        if moved or homed:
+            (d / plan["scene_map"]).write_text(json.dumps(smap, ensure_ascii=False, indent=1))
         print(f"scene_map: {len(moved)} pieces moved onto their words")
         return 0
     bad, m = problems(smap, specs, plan, word_times(cw), word_texts(cw), under, data_research.load(d))
     bad += untimed(smap, specs, under, tf.name)
+    # K137 in every format (NOTES_LOG 183 was said on a long and cites a short)
+    bad += marker_problems(specs, plan, word_times(cw), word_texts(cw), under, name_cues())
     for b in bad: print("SCENE_MAP", b)
     print(f"scene_map: {m['thoughts']} thoughts, {m['ideas']} ideas, sync {m['sync_pct']} %, template drawings {m['template_pct']} %, "
           f"devices {', '.join(m['devices'])}, main kinds {len(m['main_kinds'])} "

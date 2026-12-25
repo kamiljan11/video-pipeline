@@ -54,8 +54,9 @@ SAMPLE = 8 << 20  # bytes hashed from each end of the source: assemble.py rewrit
 
 
 def key(src: Path, args: list[str]) -> str:
-    """the source's bytes (size + both ends) and every setting that changes the matte: model, ratio, edge cleaning, the reset warm-up"""
-    h = hashlib.sha256("|".join([*args, MODEL_SHA, str(RATIO), str((CLEAN_FRAMES, CHOKE, FEATHER, WARM_AHEAD))]).encode())
+    """the source's bytes (size + both ends) and every setting that changes the matte: model, ratio, edge cleaning, the reset warm-up, the restart
+    at a cut inside the source (left out of the key, a film kept its old matte and the repair never reached it)"""
+    h = hashlib.sha256("|".join([*args, MODEL_SHA, str(RATIO), str((CLEAN_FRAMES, CHOKE, FEATHER, WARM_AHEAD, CUT_DIFF))]).encode())
     size = src.stat().st_size
     with open(src, "rb") as f:
         h.update(str(size).encode()); h.update(f.read(SAMPLE))
@@ -86,6 +87,14 @@ def head_cut(m: np.ndarray) -> bool:
 
 
 WARM_AHEAD = 8  # frames of the new shot the matte state sees before its first frame (behind.Matter.reset)
+CUT_DIFF = 25.0  # mean |grey difference| (0-255, every 8th pixel) of two frames = a cut the EDL does not know: an insert
+# baked into the source (2026-12-24): the matte carried the inserted person's outline into the next shot for two frames
+
+
+def jump(a: np.ndarray, b: np.ndarray) -> bool:
+    """a picture change no motion makes: a cut inside the source (insert, splice), where the matte state must restart"""
+    ga, gb = a[::8, ::8].mean(axis=2), b[::8, ::8].mean(axis=2)
+    return float(np.abs(ga - gb).mean()) > CUT_DIFF
 
 
 def mattes(src: Path, crop: str, w: int, h: int, wins: list[tuple[float, float]], cuts: frozenset[int] = frozenset()) -> Iterator[np.ndarray]:
@@ -93,20 +102,22 @@ def mattes(src: Path, crop: str, w: int, h: int, wins: list[tuple[float, float]]
     zero = np.zeros((h, w), np.float32)
     was_in = False
     src_it, ahead = frames(src, crop, w, h), deque[np.ndarray]()
-    i = -1
+    i, prev = -1, None
     while (fr := ahead.popleft() if ahead else next(src_it, None)) is not None:
         i += 1
+        cut_here = prev is not None and jump(prev, fr)
+        prev = fr
         if not inside(i / FPS, wins):
             yield zero; was_in = False
             continue
-        if i in cuts or not was_in:
+        if i in cuts or cut_here or not was_in:
             # a jump cut, or a window after a gap: the recurrent state still holds an earlier shot; settle it on the next
             # WARM_AHEAD frames of this shot (up to its next cut or the window's end), read ahead and kept for their turn
             while len(ahead) < WARM_AHEAD and (nx := next(src_it, None)) is not None:
                 ahead.append(nx)
             shot = [fr]
             for k, f in enumerate(ahead, start=i + 1):
-                if k in cuts or not inside(k / FPS, wins):
+                if k in cuts or not inside(k / FPS, wins) or jump(shot[-1], f):
                     break
                 shot.append(f)
             m.reset(shot)
