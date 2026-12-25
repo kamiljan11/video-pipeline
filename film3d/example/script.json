@@ -1,0 +1,10 @@
+{
+  "end": 17,
+  "beats": [
+    {"at": 0.3, "text": "This lighthouse has worked alone for years."},
+    {"at": 3.8, "text": "Every night it looks for one small boat."},
+    {"at": 7.2, "text": "Tonight the boat is late."},
+    {"at": 10.0, "text": "So the lamp keeps turning, and turning."},
+    {"at": 13.6, "text": "And there it is."}
+  ]
+}

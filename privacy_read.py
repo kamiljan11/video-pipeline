@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+import media_probe
 from privacy_markup import pictures_in
 from privacy_names import People, person_hits
 from privacy_patterns import (
@@ -99,8 +100,7 @@ def ocr(img: Path, scale: float = 1.0) -> str:
 
 
 def width_of(img: Path) -> int:
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width", "-of", "csv=p=0",
-                        str(img)], capture_output=True, text=True, timeout=60, check=False)
+    r = media_probe.ask(img, "stream=width", *media_probe.PICTURE)
     try: return int(r.stdout.strip().splitlines()[0])
     except (ValueError, IndexError): return 0
 

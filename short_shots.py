@@ -15,6 +15,8 @@ from itertools import pairwise
 
 import numpy as np
 
+import media_probe
+
 SHOT_MIN = 10       # a shot of this many frames or fewer between two cuts fails (a blink the viewer reads as a glitch)
 CUT_ALL = 14.0      # mean grey change of the whole 54x96 frame that counts as a cut
 CUT_LOW = 18.0      # ... or of its lower half (rows 52-95): the speaker tile and the head
@@ -35,8 +37,7 @@ def short_shots(frames: np.ndarray, fps: float = 30.0, limit: int = SHOT_MIN) ->
 
 
 def read_small(path: str) -> tuple[np.ndarray, float]:
-    fps = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", path],
-                         capture_output=True, text=True, check=True).stdout.strip()
+    fps = media_probe.ask(path, "stream=r_frame_rate", *media_probe.PICTURE, check=True, timeout=None).stdout.strip()
     n, d = (fps.split("/") + ["1"])[:2]
     raw = subprocess.run(["ffmpeg", "-v", "error", "-threads", "4", "-i", path, "-vf", f"scale={SMALL[0]}:{SMALL[1]}", "-pix_fmt", "gray",
                           "-f", "rawvideo", "-"], capture_output=True, check=True).stdout

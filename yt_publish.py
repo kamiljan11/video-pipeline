@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import NamedTuple, Protocol
 
 import desc_check
+import media_probe
 import title_check
 import yt_slots
 
@@ -338,8 +339,7 @@ def fingerprint(path: Path) -> str:
 def probe(path: Path) -> tuple[int, int, float] | None:
     """(width, height, seconds) of the picture; None = ffprobe cannot read it"""
     try:
-        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation:format=duration", "-of", "json", str(path)],
-                             capture_output=True, text=True, check=True, timeout=60).stdout
+        out = media_probe.ask(path, "stream=width,height:stream_side_data=rotation:format=duration", *media_probe.PICTURE, form="json", check=True).stdout
         d = json.loads(out)
         film = d["streams"][0]
         width, height = int(film["width"]), int(film["height"])

@@ -50,6 +50,7 @@ flowchart LR
 | `cpu_budget.py` | how many threads a heavy job gets, and that there is one at a time | the processor |
 | `review_player.py`, `review_gate.py` | what a person said about a preview, and which cut a yes belongs to ([ADR-0041](adr/0041-review-hub-and-learning-inbox.md)) | `review_notes_<film>.json` |
 | `news_frame.py`, `gfx/news_frame.mjs` | the bar of a news short: which source runs when, and how it looks | plan `news_frame` |
+| `media_probe.py` | how a question to ffprobe is written (length, size, frame rate of a file) | the file |
 | `limits.py` | the limits that belong to a speaker, a microphone and a taste; the only reader of them (`gfx/limits.mjs` asks it) | `style/limits.json`, your own file in `VP_LIMITS` |
 | `flowmid.py` | how a dropped frame is redrawn (optical-flow midpoint of its neighbours) | two frames |
 | `chunks.py` | how many stage-2 windows run at once (the unit's MemoryMax up the cgroup tree) | `/proc/self/cgroup`, `memory.max` (ADR-0046) |

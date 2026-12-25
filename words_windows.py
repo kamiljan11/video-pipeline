@@ -30,6 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
+import media_probe
 import whisper_bin
 from cpu_budget import low_priority
 from mic_repair import HOP, frames_db, speech_mask
@@ -168,8 +169,7 @@ def main(argv: list[str]) -> int:
     scratch = os.path.dirname(os.path.abspath(rough))
     try:
         def dur(m: str) -> float:
-            return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", m],
-                                        capture_output=True, text=True, check=True, timeout=60).stdout)
+            return float(media_probe.ask(m, "format=duration", check=True).stdout)
         length, flen = dur(rough), dur(film)
         if abs(flen - length) > 1.0:  # the windows assume one timeline: another length is not this film
             raise ValueError(f"the film is {flen:.2f} s, the cut {length:.2f} s")

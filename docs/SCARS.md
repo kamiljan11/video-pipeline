@@ -126,6 +126,17 @@ check; the file named in the second column has to exist (`tests/test_scars.py`).
 | Two layers of one change of screen came in at different moments | `tests/test_switches.py` | 2026-12-14 |
 | The full-screen face stood still for whole minutes | `tests/test_zoom_breath.py` | 2026-12-14 |
 
+## Films drawn from a script
+
+| what happened | caught by | date |
+|---|---|---|
+| Effects were placed by the clock of the voice, not of the picture: a click came long after the button had moved | `film3d/sounds.py`, `tests/test_film3d.py` (every sound is measured in the finished mix, at most 40 ms from its event) | 2026-12-24 |
+| A film opened on one frame of its second scene. Players show that frame before the film starts | `film3d/picture_gates.py` first_frame, `tests/test_film3d.py` | 2026-12-24 |
+| The 3D picture stood still for seconds while the voice went on | `film3d/picture_gates.py` standing, `tests/test_film3d.py` | 2026-12-23 |
+| A headline lay over a lit sign of the 3D set, another one stood white on white | `film3d/picture_gates.py` text_clear, `tests/test_film3d.py` | 2026-12-24 |
+| Shots in the middle of a film had no captions | `film3d/captions.py`, `tests/test_film3d.py` (every spoken word must be readable on the page while it is said) | 2026-12-23 |
+| A finished file had its index at the end, so the player started late | `film3d/picture_gates.py` playable, `tests/test_film3d.py` | 2026-12-24 |
+
 ## Judging and agreeing
 
 | what happened | caught by | date |

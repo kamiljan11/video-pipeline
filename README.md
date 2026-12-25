@@ -27,7 +27,7 @@ flowchart LR
 
 ## What it does
 
-**Which path a film follows** (podcast, Kamil's shorts, Kamil's longs, monthly AI news in `news/`, style clone, future AI-clone shorts), its palette and what it must never borrow from another path: [docs/PATHS.md](docs/PATHS.md). Read it before touching a film. What went wrong before and what catches it now: [docs/SCARS.md](docs/SCARS.md).
+**Which path a film follows** (podcast, Kamil's shorts, Kamil's longs, monthly AI news in `news/`, style clone, future AI-clone shorts, films drawn from a script in `film3d/`), its palette and what it must never borrow from another path: [docs/PATHS.md](docs/PATHS.md). Read it before touching a film. What went wrong before and what catches it now: [docs/SCARS.md](docs/SCARS.md).
 
 | Stage | Script | Notes |
 |---|---|---|
@@ -51,6 +51,7 @@ flowchart LR
 | Hook check | `hook_check.py` (`film_check` short.hook_lint, out.hooks), `style/hook_lint.json`, `style/hook_bank.json` | the 6 hook killers on a short's hook (greeting, list title, filler start, vague promise or hype, no stake, not on screen from frame one) and <= 12 words; every short that is made has >= 3 clean variants in clips.json `hooks`, `hook` among them, `hook_from` a bank row. `result` = the short's views / the channel's 28-day median views, written by hand from YouTube Studio in the weekly review (ADR-0016), null until then |
 | Count check | `count_check.py` (`film_check` long/short.counts) | the count he says (digits or Polish words, any case) from 3 s before to 4 s into a card equals its list items / largest group of scene elements, and every small number the card shows is said |
 | Daily headlines | `news/daily.py` | what is being written about this week, for shorts from the news: 10 open feeds, one story per subject, most outlets first; no AI model, no key ([news/DAILY.md](news/DAILY.md)) |
+| Films without a camera | `film3d/make_film.py` | a script in, a finished vertical film out: voice, captions at the words, a 3D set in Blender, sounds bound to what happens in the picture, and gates that keep a bad film from being called finished; comes with an example made of free parts only ([film3d/README.md](film3d/README.md)) |
 | Render audit | `render_audit.py` | the finished film against its EDL: flashes < 0.5 s, picture changes the EDL does not explain (card fades allowed), a word doubled by a cut, cards < 1.5 s, a non-full card hiding the face (YuNet); rc 1 with each item and time -> `<film>.audit.json` |
 | Viewer review | `viewer_pack.py`, `review/viewer.md` | frame sheets + what is said + what is on screen, for an agent acting as a first-time viewer |
 | Bare face | `film_check.py` (`face_full`, checklist `long.face_full <= 0.35`, fails; the three states together: `long.layout_balance`, face 15-30 %) | share of the long with no EDL overlay (card, float, sticker, scene, lower, chap, end) and no b-roll on the face; the 0.35 comes from the course author study (n=1), to be revised after the wider creator study |
@@ -186,6 +187,7 @@ and measured by hand (`/usr/bin/time -v ffmpeg ...`). Why the card inputs carry 
 |---|---|---|
 | sound library (CC0, nine packs) | the film stops before its sound is made and names the folder | [docs/sfx-library.md](docs/sfx-library.md): where to get it; its folder in `VP_SFX_LIB` (`vp.env.example`). To try without it: `"sfx_source": "synth"` in the plan |
 | `screen-demo`, the author's recorder of his own tools | a film whose words show an own tool stops with the reason | record the page yourself as b-roll (an .mp4 in `render/broll/`, its full path as `"file"` in the plan's `broll`; it is read for client data like every clip), or `"screen": null` with a `"screen_why"`; `VP_SCREEN_DEMO` = the path of a recorder with the same commands |
+| Blender and a voice program, for `film3d/` only | a film with a 3D set stops and names what is missing | `sudo apt install blender espeak-ng`; the author's own voice and its model are not published |
 | `gpu-job`, the author's queue for the graphics card | only `"device": "gpu"` for music needs it | leave `device` out: the music is made on the CPU |
 | recordings behind the music scale | nothing: their numbers are in `music/bed_refs.json` | a scale of your own references needs Demucs: [docs/music-scale.md](docs/music-scale.md) |
 | limits for another voice and microphone | music, effects, pops and the space on a card are held to what was set for this channel | your own file in `VP_LIMITS` with the keys of `style/limits.json` you change (`vp.env.example`) |

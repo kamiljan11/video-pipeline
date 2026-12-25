@@ -1,0 +1,7 @@
+{
+  "lamp on": {"role": "toggle", "db": -9, "align": "onset", "class": "main", "limit": 1},
+  "beam passes": {"role": "swoosh", "db": -7, "align": "peak", "class": "main", "limit": 6, "min_gap": 1.0},
+  "card opens": {"role": "card", "db": -8, "align": "onset", "class": "main", "limit": 3},
+  "key": {"role": "keytick", "db": -18, "align": "onset", "class": "side", "limit": 40, "min_gap": 0.06},
+  "boat seen": {"role": "ding", "db": -12, "align": "onset", "class": "main", "limit": 1}
+}
