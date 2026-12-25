@@ -36,7 +36,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 STATES = ("missing", "open", "inbox", "deferred", "skipped", "done")  # report order: what blocks first
 SKIP_SCOPES = ("long", "publishing", "research")  # where a skipped Kamil remark lives instead of the short's render
-DEFER_PHASES = ("B", "C")  # docs/DIRECTION.md: B = rubric vs refs, C = creative palette; D (production) needs none left
+DEFER_PHASES = ("B", "C", "next_long")  # docs/DIRECTION.md: B = rubric vs refs, C = creative palette; D (production) needs none left;
+# next_long = "nastepnym razem na longu" (Kamil 2026-12-07): the next long does not start while one is left (--film long, run_v4.sh).
+# Six such remarks had gone through that next long still deferred
 SOURCES = (("kamil", "style/readiness_kamil.json", "quote", "requirement"), ("refs", "style/readiness_refs.json", "source", "lesson"))
 
 
@@ -197,6 +199,7 @@ def items(root: Path = ROOT) -> list[dict]:
                 skip, bad = f"one film's fix only: {it['one_off']}", "one_off"
             state = "done" if bad is None else "skipped" if skip else "deferred" if defer else "open"
             out.append({"group": group, "id": it.get("id", "?"), "what": it.get(what_key, ""), "src": it.get(src_key, ""), "gate": it.get("gate"),
+                        "defer_phase": it.get("defer_phase"), "film_fix": it.get("film_fix"), "notes_log": it.get("notes_log"),
                         "state": state, "scope": it.get("scope", ""), "why": skip or defer or (bad if bad != "no gate" else it.get("why_no_gate", "no gate"))})
     # a NOTES_LOG row is an open Kamil remark unless a kamil item with that notes_log row gates it (or skips/defers it with a
     # reason): "do zrobienia" is plainly open, and "zrobione" with only a rule named in prose is a claim nothing re-checks
@@ -333,7 +336,18 @@ def main(argv: list[str]) -> int:
         waiting = sum(1 for i in its if i["state"] == "inbox")
         print(f"DEMO run (style/demo_runs.json, Kamil: {demo!r}): {waiting} inbox notes not learned yet, they still block every other run")
         failing = tuple(s for s in failing if s != "inbox")
-    bad = [i for i in its if i["state"] in failing]
+    film = argv[argv.index("--film") + 1] if "--film" in argv and argv.index("--film") + 1 < len(argv) else None
+    bad = [i for i in its if i["state"] in failing or (film == "long" and i["state"] == "deferred" and i.get("defer_phase") == "next_long")]
+    # a remark that had to land in THIS long ("film_fix": "long") is not done by its gate alone: its NOTES_LOG row says "zrobione"
+    # only once the film carries the fix
+    # a dry run is how the fix gets into the film, so only the full render ("--render") waits for it
+    full = film == "long" and "--render" in argv
+    status = {n: st for n, st, _ in notes_table(ROOT)} if full else {}
+    unfixed = [i for i in its if full and i.get("film_fix") == "long" and status.get(i.get("notes_log") or -1) != "zrobione"]
+    for i in unfixed:
+        print(f"FILM {i['group']} {i['id']}: NOTES_LOG row {i.get('notes_log')} is {status.get(i.get('notes_log') or -1)!r}: the gate exists, "
+              "the fix is not in this long yet (set the row to 'zrobione' when the film carries it)")
+    bad += unfixed
     for i in bad:
         print(f"{i['state'].upper()} {i['group']} {i['id']}: {i['what']} -> {i['why']}")
     n = {s: sum(1 for i in its if i["state"] == s) for s in STATES}

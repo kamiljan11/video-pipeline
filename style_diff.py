@@ -68,8 +68,15 @@ def edge_state(samples: list[dict], first: bool, span: float = 1.0) -> str | Non
     return max(set(pick), key=pick.count) if pick else None
 
 
+# a whole-frame metric OUT over the band passes when the same count in the cards' zone alone is inside it: the excess is the
+# room behind the face, not pieces (five shorts, 2026-12-18/19: 7.5-8.5 on the whole frame against 7.1 of the references, 3-4 on the
+# cards). Conservative: the cards' zone is held to the references' WHOLE frames
+CARD_ZONE_OK = {"elements_proxy.blobs.p50": "elements_proxy.blobs_cards.p50"}
+
+
 def metrics(m: dict) -> dict[str, Any]:
     out = {path: get(m, path) for path, _ in METRICS if "." in path}
+    out.update({alt: get(m, alt) for alt in CARD_ZONE_OK.values()})
     out["start_state"] = edge_state(m.get("_samples", []), True)
     out["end_state"] = edge_state(m.get("_samples", []), False)
     return out
@@ -118,7 +125,8 @@ def compare(ours: dict[str, Any], band: dict[str, Any]) -> list[tuple[str, str, 
 WAIVE_MIN = 10  # a reason shorter than this is not a reason (film_check SKIP_MIN)
 
 
-def gate(rows: list[tuple[str, str, str, str]], waive: dict) -> tuple[list[str], list[str]]:
+def gate(rows: list[tuple[str, str, str, str]], waive: dict, ours: dict | None = None,
+         ref_band: dict | None = None) -> tuple[list[str], list[str]]:
     """(failures, notes) over compare()'s rows (METRICS order). A failure: an OUT row, or a metric of ours that was not
     measured (pg-review 2026-12-05: a measure that broke passed silently), the plan not waiving it with a reason. A note:
     a metric with no ref band or too few refs ("?"), printed so the gap is seen, not failed (the band is the refs' gap)"""
@@ -126,6 +134,11 @@ def gate(rows: list[tuple[str, str, str, str]], waive: dict) -> tuple[list[str],
     for (path, _), (what, v, band, verdict) in zip(METRICS, rows, strict=True):
         why = str(waive.get(path) or "")
         waived = len(why.strip()) >= WAIVE_MIN
+        alt = CARD_ZONE_OK.get(path)
+        b, cv = (ref_band or {}).get(path), (ours or {}).get(alt) if alt else None
+        if verdict == "OUT" and not waived and b and cv is not None and (ours or {}).get(path, 0) > b["p90"] and b["p10"] <= cv <= b["p90"]:
+            notes.append(f"{path} ({what}): ours {v}, refs {band_txt(b)}: OUT on the whole frame, the cards' zone {cv:g} is inside: passes")
+            continue
         if (verdict == "OUT" or v == "not measured") and not waived:
             bad.append(f"{path} ({what}): ours {v}, refs {band}" + (f"; waiver {why!r} is no reason" if why else ""))
         elif verdict == "?":
@@ -208,7 +221,8 @@ def main(argv: list[str]) -> int:
         print("closest styles (metrics inside the band): " + near)
     if not a.plan:
         return 0
-    bad, notes = gate(compare(ours, allb[a.creator]), json.loads(Path(a.plan).read_text()).get("style_ok") or {})
+    bad, notes = gate(compare(ours, allb[a.creator]), json.loads(Path(a.plan).read_text()).get("style_ok") or {}, ours,
+                      allb[a.creator])
     for n in notes:
         print(f"NOTE style {n}")
     for b in bad:

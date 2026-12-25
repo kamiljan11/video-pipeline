@@ -3390,5 +3390,160 @@
    "kind": "scene_check"
   },
   "fixed": "2026-12-18: scene_check panelEmptyProblems and dupValueProblems, gfx/test/scene_check_dup_panel.test.mjs"
+ },
+ {
+  "id": "K166",
+  "quote": "Kamil: \"sprawdzaj moze wyciagniesz wiecej postow short wiecej postow i karuzel z kontentu\"",
+  "date": "2026-12-13",
+  "notes_log": 236,
+  "scope": "long",
+  "requirement": "every stretch of the long over 200 words is used by a post, a short or a carousel, or its skip is named with a reason (an outro, a call to subscribe)",
+  "gate": {
+   "file": "film_check.py",
+   "token": "def content_yield",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: film_check.content_yield (out.content_yield, no_skip), tests/test_content_yield.py"
+ },
+ {
+  "id": "K167",
+  "quote": "Kamil: \"wywalmy calkowicie te logike z tymi napisami za glowa bo jest mega rozleciana, nie uzywajmy tych napisow nad glowa\"",
+  "date": "2026-12-14",
+  "notes_log": 196,
+  "scope": "short",
+  "requirement": "no text card behind his head in a short either; a drawing may pass behind him",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "short.no_behind",
+   "kind": "film_check"
+  },
+  "fixed": "2026-12-14: checklist short.no_behind (film_check.no_behind, no_skip), tests/test_short_no_behind.py"
+ },
+ {
+  "id": "K173",
+  "quote": "found in the work 2026-12-14: a run script edited in the middle of a render broke it an hour in",
+  "date": "2026-12-14",
+  "notes_log": 237,
+  "scope": "both",
+  "requirement": "run_v4.sh, run_short.sh and precheck_short.sh run a copy of themselves named by commit and content: an edit to the checkout cannot reach a run in progress",
+  "gate": {
+   "file": "tests/test_precheck_short.py",
+   "token": "test_the_three_run_scripts_start_from_a_copy_and_take_their_checkout_from_its_place",
+   "kind": "test",
+   "covers": "run_short.sh"
+  },
+  "fixed": "2026-12-14: freeze.sh"
+ },
+ {
+  "id": "K186",
+  "quote": "Kamil 2026-12-16: \"zobacz jakiej używamy na kanale na yt a nie wkleiłeś moją mordę z filmu klatki\"",
+  "date": "2026-12-16",
+  "notes_log": 238,
+  "scope": "long",
+  "requirement": "the subscribe card shows the channel's own picture",
+  "gate": {
+   "file": "tests/test_film_check_round2.py",
+   "token": "test_the_avatar_is_the_channels_own_not_a_film_frame",
+   "kind": "test",
+   "covers": "film_check.py"
+  },
+  "fixed": "2026-12-16: channel_avatar.py, film_check subscribe_mid"
+ },
+ {
+  "id": "K191",
+  "quote": "Kamil: \"Krótka karta: boks z twarzą zaraz pod kartą i napisem, do dolnej krawędzi ekranu. Bez pustej przestrzeni między kartą a twarzą.\"",
+  "date": "2026-12-23",
+  "notes_log": 241,
+  "requirement": "under a short split card the face box starts right under the card and reaches the bottom edge, no empty band between card and face",
+  "gate": {
+   "file": "tests/test_accepted.py",
+   "token": "test_the_face_sits_right_under_a_short_card",
+   "kind": "test",
+   "covers": "accepted.py"
+  },
+  "fixed": "2026-12-23: accepted.py r_face_under_card"
+ },
+ {
+  "id": "K192",
+  "quote": "found in the work 2026-12-23: whole shots of a film went out without captions",
+  "date": "2026-12-23",
+  "notes_log": 242,
+  "requirement": "every spoken word the cut keeps is in a caption shown at that moment (0.25 s either way) or on a card visible then",
+  "gate": {
+   "file": "tests/test_accepted.py",
+   "token": "test_captions_complete_every_kept_word_shown",
+   "kind": "test",
+   "covers": "accepted.py"
+  },
+  "fixed": "2026-12-23: accepted.py r_captions_complete"
+ },
+ {
+  "id": "K200",
+  "quote": "Kamil 2026-12-24: \"jak przechodzisz z ekranu ... do tego ekranu spowrotem ... glowa moja pusta\"",
+  "date": "2026-12-24",
+  "notes_log": 243,
+  "requirement": "a card, its face box and the cut-out head start and end on the same frame, and no shot of 10 frames or fewer stands between two cuts",
+  "gate": {
+   "file": "short_shots.py",
+   "token": "def short_shots",
+   "kind": "other"
+  },
+  "fixed": "2026-12-24: framing.card_frames_window in assemble.py (tests/test_assemble_frame_grid.py), short_shots.py on the finished film"
+ },
+ {
+  "id": "K201",
+  "quote": "Kamil 2026-12-18: \"opis filmu jest rozjechany, caption nie widzę\"",
+  "date": "2026-12-18",
+  "notes_log": 239,
+  "scope": "publishing",
+  "requirement": "the published long has captions of its own and a description with one link per line, read back from YouTube",
+  "gate": {
+   "file": "publish_check.py",
+   "token": "def live_problems",
+   "kind": "other"
+  },
+  "fixed": "2026-12-18: publish_check.py --live, desc_check.multi_url_lines before the upload"
+ },
+ {
+  "id": "K202",
+  "quote": "found in the work 2026-12-19: eight shorts failed a check only after their music and cards had been made",
+  "date": "2026-12-19",
+  "notes_log": 240,
+  "requirement": "every check of the shorts loop that needs no graphics card also runs before it, in one report",
+  "gate": {
+   "file": "tests/test_precheck_short.py",
+   "token": "test_it_makes_every_check_the_shorts_loop_makes_before_its_first_render",
+   "kind": "test",
+   "covers": "run_short.sh"
+  },
+  "fixed": "2026-12-19: precheck_short.sh"
+ },
+ {
+  "id": "K203",
+  "quote": "Kamil 2026-12-24, on the preview page: a page for each short, and one button that says it is good",
+  "date": "2026-12-24",
+  "notes_log": 244,
+  "requirement": "the full render of a short starts only for the cut somebody has watched and said yes to",
+  "gate": {
+   "file": "tests/test_review_player.py",
+   "token": "test_git_opens_the_full_render_and_a_second_press_takes_it_back",
+   "kind": "test",
+   "covers": "review_player.py"
+  },
+  "fixed": "2026-12-24: review_player.py /git, review_gate.edl_sha"
+ },
+ {
+  "id": "K204",
+  "quote": "chosen on stills 2026-12-24: a news page has a look of its own, its bar at the top as in the long",
+  "date": "2026-12-24",
+  "notes_log": 245,
+  "requirement": "every card of a news short names the source of its claim in the bar",
+  "gate": {
+   "file": "tests/test_news_frame.py",
+   "token": "test_every_card_needs_a_source_and_the_fields_are_named",
+   "kind": "test",
+   "covers": "news_frame.py"
+  },
+  "fixed": "2026-12-24: news_frame.problems in build_edl.py"
  }
 ]

@@ -110,5 +110,26 @@ class StaticHoldTest(unittest.TestCase):
         ok, _ = style_diff.gate(style_diff.compare({"change_major.longest_static_hold_s": 8.1}, band), {})  # STOP stamped on the verdict
         self.assertFalse(any(b.startswith("change_major.longest_static_hold_s") for b in ok), ok)
 
+    def test_blobs_out_on_the_whole_frame_pass_when_the_cards_zone_is_inside(self):
+        # 2026-12-19: whole frame 8 > refs p90 7.1 = the room behind the face; the cards alone 3
+        band = {"elements_proxy.blobs.p50": {"p10": 2, "p50": 4, "p90": 7.1, "n": 90}}
+
+        def rows(v):
+            return style_diff.compare({"elements_proxy.blobs.p50": v}, band)
+        ours = {"elements_proxy.blobs.p50": 8, "elements_proxy.blobs_cards.p50": 3}
+        bad, notes = style_diff.gate(rows(8), {}, ours, band)
+        self.assertFalse([b for b in bad if "blobs" in b])
+        self.assertTrue(any("cards' zone 3 is inside" in n for n in notes))
+        bad, _ = style_diff.gate(rows(8), {}, {**ours, "elements_proxy.blobs_cards.p50": 7.5}, band)  # the cards crowded too
+        self.assertTrue(any(b.startswith("elements_proxy.blobs.p50") for b in bad))
+        bad, _ = style_diff.gate(rows(1), {}, {"elements_proxy.blobs.p50": 1, "elements_proxy.blobs_cards.p50": 3}, band)
+        self.assertTrue(any(b.startswith("elements_proxy.blobs.p50") for b in bad))  # too empty: the cards' zone does not help
+        bad, _ = style_diff.gate(rows(8), {})  # no cards' measure (older callers): fails as before
+        self.assertTrue(any(b.startswith("elements_proxy.blobs.p50") for b in bad))
+
+    def test_metrics_carry_the_cards_zone(self):
+        m = style_diff.metrics({**measured(0.2), "elements_proxy": {"blobs": {"p50": 8}, "blobs_cards": {"p50": 3}}})
+        self.assertEqual((m["elements_proxy.blobs.p50"], m["elements_proxy.blobs_cards.p50"]), (8, 3))
+
 if __name__ == "__main__":
     unittest.main()

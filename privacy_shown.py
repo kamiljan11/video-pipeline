@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, unquote_to_bytes, urlsplit
 
+import news_frame
 from privacy_markup import pictures_in
 from privacy_patterns import ROOT
 from privacy_read import DRAWING_EXT, IMAGE_EXT, KIND_UNKNOWN, VIDEO_EXT
@@ -24,12 +25,13 @@ from privacy_read import DRAWING_EXT, IMAGE_EXT, KIND_UNKNOWN, VIDEO_EXT
 #   page     the address of a page: gfx/webshot.mjs takes its picture, and that is read
 # and why the rest is not read:
 #   cards    a card's own film: what stands on it is read in the specs
+#   drawn    the news bar, made of words of the plan: left out when this film's own run drew it (news_frame.drawn_here), else read
 #   recording, sound, text, library (a name in a catalogue of this repository, never a path)
 SHOWN: dict[str, dict[str, str]] = {
     "card": {"shots": "app", "img": "picture", "avatar": "picture", "logo": "picture", "src": "picture", "svg": "markup",
              "html": "markup", "url": "page", "meme": "library", "toon": "library"},
     "edl": {"srcwin": "app", "broll": "picture", "overlays": "cards", "sources": "recording", "music": "sound", "sfx": "sound",
-            "subs": "text"},
+            "subs": "text", "frames": "drawn"},
 }
 NOT_LOCAL = "not a local file, cannot be read offline (save the capture into app_screens/)"
 
@@ -151,6 +153,9 @@ def shown(plan_path: Path, tmp: Path) -> list[Shown]:
         f = Path(w["file"]); cited = "demo" not in w
         out.append(Shown(f"source window {w.get('id')}", w["file"], f if f.is_absolute() else work / f, app=True,
                          key=str(w.get("id")) if cited else "", public=cited))
+    for fr in edl.get("frames") or []:  # the news bar: only words of the plan when this film's own run drew it; any other picture is read
+        f = Path(fr["png"]); f = f if f.is_absolute() else work / f
+        if not news_frame.drawn_here(f, work): out.append(Shown("news frame", fr["png"], f))
     for b in edl.get("broll") or []:
         f = Path(b["file"])
         stock = re.fullmatch(r"[a-z]+_\d+_\d+x\d+\.mp4", f.name) is not None  # stock.py's name for a clip of a public library

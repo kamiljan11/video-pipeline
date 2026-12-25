@@ -49,6 +49,16 @@ PROXY = DRY or "--proxy" in sys.argv[3:]
 # (the dry run's own picture stays small: stage 2 scales). Only the panel's --proxy preview cuts quick pieces, under
 # another name ("_pv"), so no full render ever joins a preview piece
 SEG_PROXY = "--proxy" in sys.argv[3:] and not DRY
+UNTIL = os.environ.get("ASM_UNTIL", "")
+if UNTIL not in ("", "breakout", "picture"):  # precheck_short.sh's stop points; a typo must not run the whole asm
+    sys.exit(f"assemble: ASM_UNTIL={UNTIL!r}: only 'breakout' and 'picture' are known")
+# ASM_UNTIL=picture (style_precheck.py): the picture only, no sound, into ASM_PICTURE_DIR (its film,
+# args and windows), so the work dir's own film, audio args and window cache are not touched. Pieces, rough.mkv and the
+# breakout mattes stay in the work dir: the test render reuses them
+PIC_DIR = os.environ.get("ASM_PICTURE_DIR", "")
+if (UNTIL == "picture") != bool(PIC_DIR):
+    sys.exit("assemble: ASM_UNTIL=picture and ASM_PICTURE_DIR=<dir> go together")
+PICTURE_ONLY = UNTIL == "picture"
 SEG_ENC = ["-preset", "ultrafast", "-crf", "20"] if SEG_PROXY else ["-preset", "veryfast", "-crf", "12"]
 # EDL "seg_exact" (plan key, via build_edl): frame-exact segments. Without it every segment's picture is rounded to frames
 # and starts 1 frame late while its sound is exact; the joins add up and the picture drifts up to ~1 s behind the voice
@@ -76,7 +86,7 @@ SRC_KEYS = {k: ingest_check.content_key(Path(v))[:8] if os.path.isfile(v) else _
 _tmp = _KEYS_FILE.with_suffix(f".{os.getpid()}.part")  # written whole, then swapped in (a kill never leaves half a file)
 _tmp.write_text(json.dumps({**_known, **{v: SRC_KEYS[k] for k, v in edl["sources"].items() if SRC_KEYS[k] != "na"}}, indent=0))
 os.replace(_tmp, _KEYS_FILE)
-W, H = edl.get("w", 2560), edl.get("h", 1440); fx, fy = edl.get("face", [0.5, 0.45])
+W, H = edl.get("w", 2560), edl.get("h", 1440); fx, fy = edl.get("face", list(framing.FILM_FACE_DEFAULT))
 vertical = edl.get("vertical", False)
 TY = edl.get("face_target_y", 0.40 if edl.get("vertical") else None)
 
@@ -194,6 +204,8 @@ def cut(i_s):
     # for the old height (2026-10-25 shorts: fixed-zoom shots kept the 0.40 head line). Only when the key is set, so old
     # EDLs keep their segment names (video-pipeline-panel tests/test_pipeline_compat.py)
     if "face_target_y" in edl: dst = dst[:-4] + f"_ty{TY}.mkv"
+    # the film-wide face point moves the crop too (framing.crop_face); a piece with its own "face" has it in the name above
+    if not s.get("face") and "face" in edl: dst = dst[:-4] + "_ff{:g}-{:g}.mkv".format(*framing.crop_face(s, edl))
     full = dst  # a panel preview takes a full-quality piece when there is one, else cuts its own quick "_pv" piece
     if os.path.exists(full): return full
     if SEG_PROXY:
@@ -232,7 +244,10 @@ lst = os.path.join(out, "concat.txt")
 # exact piece lengths in the list: .mkv keeps whole ms and the demuxer would add the rounding up piece by piece
 Path(lst).write_text(timeline.concat_list([os.path.abspath(p) for p in files], [timeline.piece_len(sg, EXACT) for sg in edl["segments"]]))
 rough = os.path.join(out, "rough.mkv")
-subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", rough], check=True)
+# bitexact: the same pieces give the same bytes (a random Matroska segment UID made every run a new rough.mkv, so the
+# breakout matte cache, keyed on its bytes, missed three times for one short, 2026-12-19)
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-fflags", "+bitexact",
+                rough], check=True)
 
 
 class RoughCheckFailed(Exception):
@@ -417,8 +432,13 @@ i_broll = 1 + len(edl.get("overlays", [])) + (PIP_INPUTS if pips else 0)
 for k, b in enumerate(BROLL):
     # cut in the filter, not with input -ss/-itsoffset: a seek lets pre-roll frames through (a frozen frame before "at")
     ss = b.get("ss", 0.0)
-    fc.append(f"[{i_broll + k}:v]trim=start={ss:.3f}:duration={b['dur']:.3f},setpts=PTS-STARTPTS+{b['at']:.3f}/TB,"
-              f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},setsar=1,fps=30,format=yuv420p[br{k}]")
+    # on the frame grid like the cards (framing.card_frames_window): the clip ran one frame into the card that starts where
+    # it ends, so the card's face box showed the clip's face (2026-12-24); its frames [f0, f1) end on the card's first
+    f0, f1 = framing.card_frames_window(b["at"], b["dur"], chunks.FPS)
+    fc.append(f"[{i_broll + k}:v]trim=start={ss:.3f}:duration={b['dur'] + 0.1:.3f},setpts=PTS-STARTPTS,"
+              f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},setsar=1,fps=30,"
+              f"tpad=stop_mode=clone:stop=1,trim=end_frame={f1 - f0},settb=1/{chunks.FPS},setpts=PTS-STARTPTS+{f0},"  # whole frames: f0/FPS
+              f"format=yuv420p[br{k}]")  # in seconds it was rounded down to the frame before, one frame of the face early
     fc.append(f"[{last}][br{k}]overlay=eof_action=pass:format=auto[vb{k}]"); last = f"vb{k}"
 # the source windows over the face (their inputs come right after the b-roll ones), under the cards and the PiP circle
 if SRCWIN:  # layout() refuses 9:16: only a film with windows asks for it
@@ -451,9 +471,10 @@ if splits:
             BRK[i] = os.path.join(out, f"breakout_{i}.mkv")
             mpy = str(Path(__file__).resolve().parent / "matte" / ".venv" / "bin" / "python")
             if not os.path.exists(mpy): sys.exit(f"assemble: \"breakout\" needs the matting venv {mpy} (README: text behind the speaker)")
-            subprocess.run([mpy, str(Path(__file__).resolve().parent / "breakout.py"), "--src", rough, "--crop", f"{W}:{ch}:0:{y0}",
-                            "--size", f"{bw}:{bt}", "--win", win, "--cuts", ",".join(f"{c:.3f}" for c in seg_starts),
-                            "--out", BRK[i]], check=True)
+            with cpu_budget.heavy_slot(f"breakout {i} of {os.getcwd()}"):  # one matte at a time on this machine
+                subprocess.run([mpy, str(Path(__file__).resolve().parent / "breakout.py"), "--src", rough, "--crop", f"{W}:{ch}:0:{y0}",
+                                "--size", f"{bw}:{bt}", "--win", win, "--cuts", ",".join(f"{c:.3f}" for c in seg_starts),
+                                "--out", BRK[i]], check=True)
             fc.append(f"[splitsrc{i}]crop={W}:{ch}:0:{y0},scale={bw}:{bt}:flags=lanczos,format=yuva444p,split=2[sft{i}][stall{i}]")
             fc.append(f"[stall{i}]crop={bw}:{bh}:0:{hr}[sf{i}]")
         elif fz >= 1.0:
@@ -467,6 +488,11 @@ if splits:
             fc.append(f"[sb{i}]scale={bw}:-2:flags=bicubic,crop={bw}:{bh}:0:(ih-{bh})*{anc},boxblur=30:2,eq=brightness=-0.06[sbg{i}]")
             fc.append(f"[sa{i}]scale={iw}:{ih}:flags=lanczos[sin{i}]")
             fc.append(f"[sbg{i}][sin{i}]overlay={(bw - iw) // 2}:{bh - ih},format=yuva444p[sf{i}]")
+# ASM_UNTIL=breakout (precheck_short.sh): stop here, after the pieces, rough.mkv and breakout.py's check of the head, before anything
+# needs the graphics card. The test render reuses all of it
+if UNTIL == "breakout":
+    print(f"assemble: ASM_UNTIL=breakout, {len(BRK)} breakout tile(s) checked")
+    sys.exit(0)
 # 9:16 "float" with layout "corner" (build_edl.py): the face in a circle in the corner over a full-screen card; the square is
 # cut around the face the same way as the split box (between fy and TY), a little wider than the head so the circle holds it whole
 HD = int(CN["size"] * CN.get("halo", 0)) // 2 * 2 if corners else 0  # a blurred copy of the circle's picture around it (Kamil 2026-10-31)
@@ -499,17 +525,33 @@ def card_frames(f):
     return int(r.stdout.strip())
 
 
+def card_window(o: dict) -> tuple[int, int] | None:
+    """the card's output frames [first, end) (framing.card_frames_window); None = a card with no length"""
+    return framing.card_frames_window(o["at"], o["dur"], chunks.FPS) if "dur" in o else None
+
+
+def frames_en(o: dict, cut_end: float = 0.0) -> str:
+    """enable= over the card's own frames (framing.frames_between): split and corner cards always have a length"""
+    return framing.frames_between(o["at"], o["dur"], cut_end, chunks.FPS, E)
+
+
 for k, o in enumerate(edl.get("overlays", [])):
     card_slots.append((len(inputs), o["at"], o.get("dur", float("inf"))))  # no length = on screen in every window
-    inputs += [*CARD_IN, "-itsoffset", f"{o['at']:.3f}", "-i", o["file"]]
+    cw = card_window(o)  # the card starts on its first own frame (it was put on the nearest one to "at", the box on the next)
+    inputs += [*CARD_IN, "-itsoffset", f"{(cw[0] / chunks.FPS if cw else o['at']):.6f}", "-i", o["file"]]
     sc = f"scale={W}:{H}," if vertical or PROXY else ""  # a dry run's draft cards are half the frame (render.mjs GFX_DRAFT):
     # up to the frame, as before the drafts (the picture is scaled to 640x360 at the end); a full-size card passes unscaled
     hold = framing.card_hold(o["dur"], card_frames(o["file"]), chunks.FPS) if "dur" in o else 0.0  # framing.card_hold: a card moved
+    pad_n = max(0, cw[1] - cw[0] - card_frames(o["file"])) if cw else 0  # the file fills its own frames: a 274-frame card in
+    # a 275-frame window left the box and the head one frame alone (under card_hold's half frame)
     hd = f"tpad=stop_mode=clone:stop_duration={hold:.3f}," if hold else ""  # onto its cut ends with its window, not before
+    if cw:  # and ends on its last own frame, the one the box and the head end on (a longer file showed a frame past them)
+        hd = (f"tpad=stop_mode=clone:stop={pad_n + 1}," if pad_n or hold else "") + f"trim=end_frame={cw[1] - cw[0]},"
     if o.get("switch"):  # switches.join: the file's own fade-out is dropped and its last full frame held to the new end; cut
         keep = max(1, card_frames(o["file"]) - switches.TAIL_FRAMES)  # there under the next screen, or faded while that one comes
-        total = max(1, round(o["dur"] * chunks.FPS)); pad = max(0.0, (total - keep) / chunks.FPS)
-        hd = f"trim=end_frame={keep}," + (f"tpad=stop_mode=clone:stop_duration={pad:.3f}," if pad else "") + f"trim=end_frame={total},"
+        sw = cw or framing.card_frames_window(o["at"], o["dur"], chunks.FPS)  # a switch card always has a length
+        total = sw[1] - sw[0]; pad = max(0, total - keep)  # in frames: a rounded duration could leave the last frame out
+        hd = f"trim=end_frame={keep}," + (f"tpad=stop_mode=clone:stop={pad + 1}," if pad else "") + f"trim=end_frame={total},"
         if o["switch"] == "with":
             hd += f"format=yuva444p10le,fade=t=out:st={o['at'] + o['dur'] - switches.SWITCH_S:.3f}:d={switches.SWITCH_S}:alpha=1,"
     fc.append(f"[{k+1}:v]{sc}{hd}format=yuva444p10le[g{k}]")
@@ -554,7 +596,7 @@ for i, (((bx, by, bw, bh), anc, fz, hr), grp) in enumerate(sgroups.items()):  # 
                     f"format=gray,geq=lum='if(lt(Y,{R})*(lt(X,{R})*gt(hypot({R}-X,{R}-Y),{R})+gt(X,{bw - R})*gt(hypot(X-{bw - R},{R}-Y),{R})),0,255)'",
                     mask], check=True)
     i_smask = sum(1 for a in inputs if a == "-i"); inputs += ["-loop", "1", "-i", mask]
-    s_en = "+".join(f"between(t{E},{o['at']:.3f}{E},{o['at'] + o['dur'] - (0 if o.get('no_fade_out') else SPLIT_OUT):.3f})" for o in grp)
+    s_en = "+".join(frames_en(o, 0 if o.get('no_fade_out') else SPLIT_OUT) for o in grp)
     fc.append(f"[{i_smask}:v]format=gray[sm{i}]")
     fc.append(f"[sf{i}][sm{i}]alphamerge[sbox{i}]")
     fc.append(f"[{last}][sbox{i}]overlay={bx}:{by}:enable={s_en}:shortest=1[vsp{i}]"); last = f"vsp{i}"
@@ -576,7 +618,7 @@ if corners:  # after the cards: a ring in the theme accent, the face circle on i
         aligned.append(len(inputs)); inputs += ["-i", corner_track]
         fc.append(f"[{i_cm + 2}:v]{grade},format=yuva444p" + (",split=2[cf][chs]" if HD else "[cf]"))  # the same grade as the full picture
         if HD: fc.append(f"[chs]{HALO_VF},format=yuva444p[chb]")
-    c_en = "+".join(f"between(t{E},{o['at']:.3f}{E},{o['at'] + o['dur'] - (0 if o.get('no_fade_out') else SPLIT_OUT):.3f})" for o in corners)
+    c_en = "+".join(frames_en(o, 0 if o.get('no_fade_out') else SPLIT_OUT) for o in corners)
     fc.append(f"[{i_cm}:v]format=gray[cm]")
     fc.append("[cf][cm]alphamerge[cbox]")
     if HD:  # the halo: blurred picture fading out from the circle's edge to nothing at its own edge
@@ -589,6 +631,12 @@ if corners:  # after the cards: a ring in the theme accent, the face circle on i
         fc.append(f"[{last}][chalo]overlay={hx}:{hy}:enable={c_en}:shortest=1[vch]"); last = "vch"
     fc.append(f"[{last}][{i_cm + 1}:v]overlay={CN['x'] - RG}:{CN['y'] - RG}:enable={c_en}:shortest=1[vcr]")
     fc.append(f"[vcr][cbox]overlay={CN['x']}:{CN['y']}:enable={c_en}:shortest=1[vcc]"); last = "vcc"
+for k, fr in enumerate(edl.get("frames") or []):  # news_frame.py: the news bar at the top, over the cards, under the captions
+    i_fr = sum(1 for a in inputs if a == "-i"); inputs += ["-loop", "1", "-i", fr["png"]]
+    en = framing.frames_between(fr["t0"], fr["t1"] - fr["t0"], 0.0, chunks.FPS, E)  # half-frame margins, as the cards: no frame twice or none
+    sc = fr.get("scroll")  # the ticker strip runs to the left: x = x0 - speed * (t - t0), overlay evaluates x on every frame
+    fx = f"'{sc['x0']}-{sc['speed']}*(t-{sc['t0']})'" if sc else "0"
+    fc.append(f"[{last}][{i_fr}:v]overlay=x={fx}:y={int(fr['y'])}:enable={en}:shortest=1[vnf{k}]"); last = f"vnf{k}"
 if edl.get("subs"):
     fc.append(f"[{last}]subtitles='{edl['subs']}':force_style='{edl.get('sub_style','')}'[vs]"); last = "vs"
 if edl.get("progress") == "fill":  # overlay evaluates x on every frame
@@ -596,10 +644,13 @@ if edl.get("progress") == "fill":  # overlay evaluates x on every frame
     # chain, over cards and captions: drawn first it was hidden under every full-screen card (short i9, Kamil 2026-12-05)
     fc.append(f"color=c=0x{themes.bar_hex(THEME)}@0.5:s={W}x6:r=30,format=rgba[pbar]")
     fc.append(f"[{last}][pbar]overlay=x='-w+w*min(t/{body:.3f},1)':y=H-6:shortest=1:enable='lt(t,{body:.3f})'[vbar]"); last = "vbar"
-ainputs, afc = audio_mix.graph(edl, rough, out, tail)  # the sound graph (audio_mix.py)
+# the sound graph (audio_mix.py; the precheck measures the same one); none for the picture alone: a repair of the voice writes files
+ainputs, afc = audio_mix.graph(edl, rough, out, tail) if not PICTURE_ONLY else ([], [])
 if PROXY:
     fc.append(f"[{last}]scale={'360:640' if vertical else '640:360'}:flags=bilinear[vpx]"); last = "vpx"
-final = os.path.join(out, edl.get("out_name", "final.mp4"))
+ART = PIC_DIR or out  # the film, its stage-2 args and windows
+os.makedirs(ART, exist_ok=True)
+final = os.path.join(ART, edl.get("out_name", "final.mp4"))
 vpart, apart = final + ".video.mp4", final + ".audio.m4a"
 
 
@@ -615,19 +666,20 @@ aargs = ["ffmpeg", "-v", "error", "-y", *ainputs, "-filter_complex", ";".join(af
 margs = ["ffmpeg", "-v", "error", "-y", "-i", vpart, "-i", apart, "-map", "0:v", "-map", "1:a", "-c", "copy",
          "-movflags", "+faststart", final]
 # the exact stage-2 commands next to the film: a render killed for memory or time can be rerun and measured by hand
-Path(out, "assemble.args.json").write_text(json.dumps(args, ensure_ascii=False, indent=0))  # the picture (heavy) run
-Path(out, "assemble.audio.args.json").write_text(json.dumps({"audio": aargs, "mux": margs}, ensure_ascii=False, indent=0))
+Path(ART, "assemble.args.json").write_text(json.dumps(args, ensure_ascii=False, indent=0))  # the picture (heavy) run
+if not PICTURE_ONLY:
+    Path(out, "assemble.audio.args.json").write_text(json.dumps({"audio": aargs, "mux": margs}, ensure_ascii=False, indent=0))
 # the dip preflight (words_check.py mix): every said word over the bed, from this audio graph, before the picture. Only for a
 # film with its plan next to the EDL (run_v4: edl_<n>.json + edl_<n>.txt + plan_<n>.json); VP_WORDS_MIX=off: none
 EDL_TXT = Path(sys.argv[1]).with_suffix(".txt")
-if os.environ.get("VP_WORDS_MIX", "on") != "off" and EDL_TXT.is_file() and not SEG_PROXY:
+if os.environ.get("VP_WORDS_MIX", "on") != "off" and EDL_TXT.is_file() and not SEG_PROXY and not PICTURE_ONLY:
     early("words_mix", [sys.executable, os.path.join(HERE, "words_check.py"), "mix",
                         os.path.join(out, "assemble.audio.args.json"), str(EDL_TXT)])
 # the long's sound, judged before its picture is drawn (K136, Kamil 2026-12-07 "staly poziom glosnosci muzyki", "nie bylo realnych
 # fx"): the music at one heard level under him and heard effects in every minute, on this audio graph, so a dry run does not
 # render for an hour on a mix that fails after it. No off switch: run_v4 runs both on the finished long anyway (music_ok).
 # MUSIC_CHECK=off (run_v4, with a waiver in the plan): a film with no beds, nothing to measure
-if EDL_TXT.name == "edl_long.txt" and not SEG_PROXY and os.environ.get("MUSIC_CHECK", "on") != "off":
+if EDL_TXT.name == "edl_long.txt" and not SEG_PROXY and os.environ.get("MUSIC_CHECK", "on") != "off" and not PICTURE_ONLY:
     early("music_level", [sys.executable, os.path.join(HERE, "music_check.py"), os.path.join(out, "assemble.audio.args.json"), "--long"])
     early("sfx_heard", [sys.executable, os.path.join(HERE, "sfx_audible.py"), out, "--long"])
 
@@ -644,7 +696,7 @@ def picture_in_windows(enc: video_enc.Encoder):
     the picture against the sound."""
     total = round(body * chunks.FPS)
     wins = chunks.windows(total, CHUNK)
-    cdir = os.path.join(out, "chunks"); os.makedirs(cdir, exist_ok=True)
+    cdir = os.path.join(ART, "chunks"); os.makedirs(cdir, exist_ok=True)
     pad = TAIL_PAD
     parts, todo = [], []
     for n, w in enumerate(wins):
@@ -692,7 +744,8 @@ def picture_in_windows(enc: video_enc.Encoder):
             os.remove(os.path.join(cdir, f))
 
 
-subprocess.run(aargs, check=True)
+if not PICTURE_ONLY:
+    subprocess.run(aargs, check=True)
 # <out>/chunks/ keeps the windows of the last run (a rerun with the same inputs reuses them); deleting it is always safe.
 # one run when the film fits in one window; VP_CHUNK_S=0 forces the one run (the old way). The small picture (--dry,
 # --proxy) goes through the windows too: the card decoders are the same size whatever the output, and the dry long's
@@ -725,9 +778,13 @@ except (subprocess.CalledProcessError, SystemExit) as e:
     print(f"assemble: the VAAPI encode failed ({why}); the picture again with libx264", file=sys.stderr, flush=True)
     ENC = video_enc.x264(PROXY)
     print(f"assemble: video encoder {video_enc.describe(ENC)} (fallback)", flush=True)
-    Path(out, "assemble.args.json").write_text(json.dumps(picture_args(ENC), ensure_ascii=False, indent=0))
+    Path(ART, "assemble.args.json").write_text(json.dumps(picture_args(ENC), ensure_ascii=False, indent=0))
     picture(ENC)
 rough_check(wait=True)  # before the film is put together: a doubled rough cut is never a finished film
+if PICTURE_ONLY:  # no sound, no master: style_measure reads the picture only
+    os.replace(vpart, final)
+    print("OK", final, "(picture only)")
+    sys.exit(0)
 subprocess.run(margs, check=True)
 os.remove(vpart); os.remove(apart)
 if "master" in edl and (DRY or not PROXY):  # the whole mix to its loudness and true peak (master_audio.py, plan "master", {} = defaults); previews stay quick

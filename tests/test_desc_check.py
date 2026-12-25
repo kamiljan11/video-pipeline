@@ -52,6 +52,12 @@ class LongTest(unittest.TestCase):
     def test_a_good_description_passes_clean(self):
         self.assertEqual(D.long_check(LONG, 20 * 60), ([], []))
 
+    def test_two_links_in_one_line_fail(self):  # Kamil 2026-12-18
+        md = LONG.replace("## Opis\n", "## Opis\nClaude: https://claude.ai · status: https://status.claude.com\n", 1)
+        bad, _ = D.long_check(md, 20 * 60)
+        self.assertTrue(any("links in one line" in b for b in bad), bad)
+        self.assertEqual(D.multi_url_lines("a: https://a.pl\nb: https://b.pl"), [])
+
     def test_chapters_outside_the_description_fail(self):  # film 2 out_v3: chapters only under `## Rozdziały`
         md = LONG.replace("Rozdziały:\n0:00 Wstęp\n1:05 Część 1\n3:00 Część 2\n", "") + "## Rozdziały\n0:00 a\n1:00 b\n2:00 c\n"
         bad, _ = D.long_check(md)

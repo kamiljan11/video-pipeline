@@ -1,9 +1,18 @@
 #!/bin/bash
 # run_v4.sh WORKDIR OUTDIR name1 name2 ...  — full pipeline with critic gate
 # per video: build_edl -> face_track -> critic --fix (auto-fixes) -> rebuild -> face_track -> critic -> beds -> render -> critic --video
+_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"  # from a copy in render/ (freeze.sh): an edit cannot break a run in progress
+if [ "${_here##*/}" = render ] && [ -f "$_here/../freeze.sh" ]; then VP="${_here%/render}"; else _copy="$(bash "$_here/freeze.sh" "${BASH_SOURCE[0]}")" || exit 2; exec bash "$_copy" "$@"; fi
 WORK=$1; OUT=$2; shift 2
-VP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; R=$VP/render; PY=$VP/.venv/bin/python  # the checkout this script is in
+R=$VP/render; PY=$VP/.venv/bin/python  # VP = the checkout this script is in
 case "$VP" in *[[:space:]]*) echo "FAILED: the checkout path has a space ($VP); clone it to a path without spaces" >&2; exit 2;; esac
+# remarks deferred "to the next long" (readiness.py defer_phase next_long, Kamil 2026-12-07 "nastepnym razem na longu") stop a long before
+# any work until each has its gate
+_render=(--render); [ "${DRY:-0}" = 1 ] && _render=()  # a dry run is how a fix gets into the film: only the full render waits for it
+for _n in "$@"; do
+  [ "$_n" = long ] || continue
+  python3 $VP/readiness.py --check --film long "${_render[@]}" >> "$R/render.log" 2>&1 || { echo "FAILED readiness long (a remark deferred to this long has no gate, or its fix is not in the film; render/render.log)" | tee -a "$R/render.log" >&2; echo "FAILED_FILMS long" >> "$R/render.log"; exit 1; }
+done
 
 # lip_check: the finished film's voice against its lips, measured on the recording (2026-11-09: voice 46 ms late).
 # LIP_CHECK=off skips it, logged (a film whose lips cannot be matched, e.g. zoomed in on every piece)

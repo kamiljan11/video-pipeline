@@ -25,7 +25,10 @@ export const SIDE = { x: 1640, y: 150, w: 820, h: 1000 };
 // layout "split_full" (the references' speaker at the bottom: face over the bottom half, captions on the seam at y 960): 130..890
 // sp.safe_h: a short with one caption level (plan caption_level) lets a full-screen scene fill down to just above the caption
 // band (build_edl checks 130 + safe_h stays above it); without it the heights below, as before
-export const sceneSafe = sp => (sp.canvas === 'v' ? { x: 60, y: 130, w: 960, h: (typeof sp.safe_h === 'number' && sp.safe_h >= 300 && sp.safe_h <= 1700 ? sp.safe_h : null) ?? { corner: 1010, full: 1170, split_full: 760 }[sp.layout] ?? 930 }
+// a news page (sp.news) starts under the news bar at the top (news_frame.py TOP_Y + BAR_H + air) and ends at the face seam
+export const NEWS_SAFE = { y: 250, h: 690 };
+export const sceneSafe = sp => (sp.canvas === 'v' && sp.news === true && sp.layout === 'split_full' && sp.safe_h === undefined ? { x: 60, w: 960, ...NEWS_SAFE }
+  : sp.canvas === 'v' ? { x: 60, y: 130, w: 960, h: (typeof sp.safe_h === 'number' && sp.safe_h >= 300 && sp.safe_h <= 1700 ? sp.safe_h : null) ?? { corner: 1010, full: 1170, split_full: 760 }[sp.layout] ?? 930 }
   : sp.layout === 'side' ? { x: SIDE.x + 40, y: SIDE.y + 40, w: SIDE.w - 80, h: SIDE.h - 80 }
   : sp.pip === false ? { x: 120, y: 100, w: W - 240, h: H - 200 } : { x: 110, y: 100, w: PIP_ZONE.x - 140, h: H - 200 });
 export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '#f5b84a', blue: '#6ea8fe', orange: '#ff8a3d', mute: '#8b9096',
@@ -596,6 +599,14 @@ export function checkScene(sp) {
     });
   }
   if (sp.bg !== undefined && !BGS.includes(sp.bg)) bad.push(`"bg" one of ${BGS.join(', ')}`);
+  // "news": true = the page of a news short (2026-12-24, chosen on stills): flat paper, Poppins headlines in navy with a turquoise
+  // marker behind the *key* word, coral only for danger; the bar at the top (news_frame.py) is one layer over the whole film
+  // (build_edl "news_frame"), never inside a card
+  if (sp.news !== undefined && sp.news !== true) bad.push('"news" = true (the news series page) or nothing');
+  if (sp.news === true && sp.look !== 'paper') bad.push('"news": true is a paper page: "look": "paper"');
+  if (sp.news === true && (sp.canvas !== 'v' || sp.layout !== 'split_full' || sp.safe_h !== undefined))
+    bad.push('"news": true is a 9:16 "split_full" card without "safe_h" (its page starts under the news bar: NEWS_SAFE)');
+  if (sp.news === true && sp.bg !== undefined) bad.push('"news": true is flat paper: no "bg" (grid, flow and blobs belong to the other shorts)');
   if (sp.motion !== undefined && sp.motion !== 'tokens') bad.push('"motion" = "tokens" (gfx/motion_tokens.mjs) or nothing (the timings before tokens)');
   if (sp.canvas === 'v' && sp.cam === 'none') bad.push('canvas "v": the camera frames the drawing above the face box, "cam": "none" has no place there');
   if (sp.canvas === 'v' && !['split', 'split_full', 'corner', 'full'].includes(sp.layout)) bad.push('canvas "v": "layout" = "split", "split_full" (face over the bottom half), "corner" or "full" (screen only, no face)');
@@ -941,8 +952,8 @@ const PIECES = {
   // phase C (Kamil 2026-12-05 "teksty ... mają taką głębię jak je ludzie robią, nie są takie płaskie", K50; ref lesson R31
   // hero word): in a 9:16 scene the word has depth (a 3-step extrusion + a soft drop, .bgd) and may do the verb it says on
   // the word: "verb" grow / shrink / shake / fall / rise / sink at "verb_at" (seconds in the card)
-  big: (e, { esc, at, tn, m, pp, v }) => ({
-    inner: `<div class="bgv${v || e.depth ? ' bgd' : ''}" style="font-size:${num(e.size, 220)}px;color:${e.tone ? ink(e, tn, pp) : pp ? '#16181d' : '#f1f2f4'}${e.verb ? `;animation:kv${e.verb} ${KV_D[e.verb]}s ${KV_EASE[e.verb]} ${f2(e.verb_at)}s both` : ''}">${Array.isArray(e.set) && e.set.length ? bigSwap(e, setVals(e, e.t, v => v), { esc, at, tn, m }) : esc(e.t)}</div>`
+  big: (e, { esc, at, tn, m, pp, v, nw }) => ({
+    inner: `<div class="bgv${v || e.depth ? ' bgd' : ''}"${nw ? ` data-t="${esc(e.tone ?? '')}"` : ''} style="font-size:${num(e.size, 220)}px;color:${e.tone ? ink(e, tn, pp) : pp ? '#16181d' : '#f1f2f4'}${e.verb ? `;animation:kv${e.verb} ${KV_D[e.verb]}s ${KV_EASE[e.verb]} ${f2(e.verb_at)}s both` : ''}">${Array.isArray(e.set) && e.set.length ? bigSwap(e, setVals(e, e.t, v => v), { esc, at, tn, m }) : nw ? esc(e.t).replace(/\*([^*]+)\*/g, '<span class="bgm">$1</span>') : esc(e.t)}</div>`
       // the sub belongs to the first title only: it leaves with it at the first "set" swap (long 2026-12-07, Kamil review
       // 95.9 / 392.5 / 489.8: "jeden tekst zmieniasz a drugi zostawiasz na stałe", "baza notatek" written twice)
       + `${e.sub ? `<div class="bgs"${Array.isArray(e.set) && e.set.length ? ` style="animation:${SWAP_OUT} ${f2(e.set[0][0])}s forwards"` : ''}>${esc(kt(e.sub))}</div>` : ''}`,
@@ -1130,7 +1141,7 @@ const PIECES = {
 };
 
 // the common box of a piece: place and size, then the drawer's inner HTML wrapped in its entrance and later moves
-function piece(e, esc, icon, m = MOTION.legacy, pp = false, v = false) {
+function piece(e, esc, icon, m = MOTION.legacy, pp = false, v = false, nw = false) {
   // a 9:16 card's opening pieces are on from its first frame, their entrance and their drawer's own build (typed words, a
   // prop sliding in) already played: a card follows another with a hard cut, never a few frames of bare paper while they
   // come in (orch-reopen3-d1-blank-top; frame sheet of finale 05 2026-12-06: 2-5 empty frames at every card start although
@@ -1141,7 +1152,7 @@ function piece(e, esc, icon, m = MOTION.legacy, pp = false, v = false) {
   if (open && Array.isArray(e.acts) && e.acts[0]?.do === 'enter' && num(e.acts[0].at, 0) <= OPEN_S) e = { ...e, acts: e.acts.slice(1) };  // checkCard: "enter" only as the first act
   const anim = m.anims[e.anim ?? DEF_ANIM[e.k] ?? 'up'];
   const tn = tone(e.tone);
-  const drawn = PIECES[e.k]?.(e, { esc, icon, at, tn, m, pp, v }) ?? { inner: '' };
+  const drawn = PIECES[e.k]?.(e, { esc, icon, at, tn, m, pp, v, nw }) ?? { inner: '' };
   if (drawn.html !== undefined) return drawn.html;
   const style = `left:${e.x}px;top:${e.y}px;${e.w ? `width:${e.w}px;` : ''}${e.h ? `height:${e.h}px;` : ''}${drawn.style ?? ''}`;
   let inner = drawn.inner;
@@ -1243,18 +1254,18 @@ export function scene(sp, esc, icon) {
   const safeIcon = n => { try { return icon(n); } catch { throw new Error(`"${sp.id}": no icon "${n}" in lucide-static`); } };
   const cam = sp.cam === 'none' ? null : sp.cam ?? [{ t: 0, on: '*' }];
   const side = sp.layout === 'side' && sp.canvas !== 'v', { els, col } = drawnEls(sp), pp = sp.look === 'paper', gl = sp.look === 'glow';
-  const world = els.map(e => piece(e, esc, safeIcon, MOTION[sp.motion ?? 'legacy'], pp, sp.canvas === 'v')).join('');
+  const world = els.map(e => piece(e, esc, safeIcon, MOTION[sp.motion ?? 'legacy'], pp, sp.canvas === 'v', sp.news === true)).join('');
   // extra CSS only for a scene that uses it: every scene without these keys stays byte for byte as before (motion.test golden)
   const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '') + (gl ? GLOW_CSS : '')
     + (els.some(e => e.k === 'big' && (sp.canvas === 'v' || e.depth || e.verb)) ? KINETIC_CSS : '') + (els.some(e => e.unveil !== undefined) ? REVEAL_CSS : '')
-    + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '') + (els.some(e => e.k === 'fan') ? FAN_CSS : '') + (els.some(e => e.k === 'yt') ? YT_CSS : '') + (els.some(e => e.k === 'phone') ? PHONE_CSS : '') + (sp.bg === 'flow' ? FLOW_CSS : '');  // only with a [band] / a fan / bg flow: other scenes stay byte for byte
+    + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '') + (els.some(e => e.k === 'fan') ? FAN_CSS : '') + (els.some(e => e.k === 'yt') ? YT_CSS : '') + (els.some(e => e.k === 'phone') ? PHONE_CSS : '') + (sp.bg === 'flow' ? FLOW_CSS : '') + (sp.news === true ? NEWS_CSS : '');  // only with a [band] / a fan / bg flow: other scenes stay byte for byte
   const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"${sp.grow_alone === true ? ` data-growa="${GROW_ALONE.z} ${GROW_ALONE.pad}"` : ''}`
     + (Array.isArray(sp.focus) && sp.focus.length ? ` data-focus="${esc(JSON.stringify(sp.focus.map(([t, i, d]) => ({ t, id: sp.els[i].id, d })))).replace(/"/g, '&quot;')}"` : '') : '';
   const bg = side ? `<div class="board" style="left:${SIDE.x}px;top:${SIDE.y}px;width:${SIDE.w}px;height:${SIDE.h}px"></div>`
     : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : sp.bg === 'flow' ? FLOW_BG : '';
   const zoom = sp.canvas_zoom ? ` data-zoom="${esc(JSON.stringify(sp.canvas_zoom.map(z => ({ t: z.t, on: z.on, k: num(z.k, CANVAS_ZOOM.k), d: num(z.d, CANVAS_ZOOM.d) }))))
     .replace(/"/g, '&quot;')}"` : '';
-  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}${sp.bg === 'grid' || sp.bg === 'flow' ? ' bggrid' : ''}${gl ? ' glow' : ''}"${rootStyle(sp, side)}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
+  return `${SCENE_CSS}${extra}<div class="scene${side ? ' side' : ''}${col ? ' col' : ''}${pp ? ' paper' : ''}${sp.bg === 'grid' || sp.bg === 'flow' ? ' bggrid' : ''}${gl ? ' glow' : ''}${sp.news === true ? ' news' : ''}"${rootStyle(sp, side)}>${bg}<div class="world"${cam ? ` data-cam="${esc(JSON.stringify(cam)).replace(/"/g, '&quot;')}" data-dur="${sp.dur}"${sp.canvas === 'v' ? ' data-solo="1"' : ''}${zoom}${grow}` : ''}>${world}</div></div>`;
 }
 
 // a side column follows the newest pieces: each stop frames what came in since the stop before (cumulative "on" lists
@@ -1775,6 +1786,18 @@ const EXPLAIN_CSS = `<style>
 
 // "look": "paper\" (style/REF-shorts-arjay.md): a warm off-white page, white cards with hairline borders, near-black ink, one lime
 // marker; a terminal stays dark (it is a real terminal). Only in a scene with the key.
+// the news page (sp.news): after PAPER_CSS, so it wins; colours = style/themes/news.json
+const NEWS_CSS = `<style>
+.scene.paper.news{background:#FAFAF8;background-image:none}
+.scene.news .bgv,.scene.news .bgv.bgd{font-family:Poppins,Montserrat,'DejaVu Sans',sans-serif;font-weight:800;letter-spacing:-.01em;line-height:1.4;text-shadow:none}
+.scene.news .bgv:not([data-t="coral"]){color:#06101A!important}
+.scene.news .bgm{background:#22D3EE;padding:0 .12em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.scene.news .hkt,.scene.news .hkp{font-family:Poppins,Montserrat,'DejaVu Sans',sans-serif;font-weight:800;color:#06101A!important;line-height:1.4}
+.scene.news .hkt{display:block;text-align:left}.scene.news .hkp,.scene.news .hkb{display:inline;margin-right:.25em}
+.scene.news .hkb{background:#22D3EE!important;color:#06101A;font-family:Poppins,Montserrat,'DejaVu Sans',sans-serif;font-style:normal;font-weight:800;transform:none;box-shadow:none;border-radius:0}
+.scene.news .fsn{background:#22D3EE!important;color:#06101A!important}
+.scene.news .prl{color:#0E1E2A!important}
+</style>`;
 const PAPER_CSS = `<style>
 .scene.paper{background:#f4f3ee;background-image:none}
 /* a prop's label on paper in navy ink: turquoise words on off-white were hard to read */

@@ -166,7 +166,7 @@ class OneListOfKeys(unittest.TestCase):
             "pathToFileURL(`${MEMES}/${m.img}`).href": "meme", "pathToFileURL(`${MEMES}/${img}`).href": "meme"}
     # what the assembly hands to ffmpeg -> the EDL key it comes from ...
     INPUTS: ClassVar = {'edl["sources"][s["src"]]': "sources", 'o["file"]': "overlays", 'b["file"]': "broll", 'e["file"]': "srcwin", 'edl["music"]': "music",
-                        'edl["sfx"]': "sfx"}
+                        'edl["sfx"]': "sfx", 'fr["png"]': "frames"}
     # ... or it is made on the way: the cut, its parts, masks, frames of a card already rendered, a pipe
     MADE: ClassVar = {"rough", "lst", "vpart", "apart", "BRK[i]", "mask", "cmask", "hmask", "cring", "frame", "pip_track", "corner_track", "frame_of(e)", "str(src)", "str(mov)",
                       "str(front)", '"-"', "_vc(rough"}
@@ -265,6 +265,16 @@ class WhatAFilmShows(unittest.TestCase):
         for f in ("a b.png", "c.png", "d%20e.png"): (self.w / f).write_bytes(b"x")
         for ref, want in (("a%20b.png", "a b.png"), ("c.png?x=1", "c.png"), ("c.png#part", "c.png"), ("d%20e.png", "d%20e.png"), ("file:c.png?x=1", "c.png")):
             with self.subTest(ref): self.assertEqual(S.resolve(ref, self.w, self.tmp), (self.w / want, ""))
+
+    def test_a_news_bar_is_trusted_only_where_this_films_run_drew_it(self):
+        """any png under "frames" was laid over the film unread (review of 2026-12-25)"""
+        import news_frame
+        own = self.w / "news_frame" / news_frame._name("{}"); own.mkdir(parents=True); (own / "frame.json").write_text("{}")
+        for f in (own / "bg.png", own / "capture.png", self.w / "capture.png"): f.write_bytes(b"x")
+        frame = lambda f: {"png": str(f), "y": 160, "t0": 0, "t1": 2}
+        shown = lambda *fs: [s.path.name for s in S.shown(film(self.w, edl={"frames": [frame(f) for f in fs]}), self.tmp) if s.path]
+        self.assertEqual(shown(own / "bg.png"), []); self.assertEqual(shown(self.w / "capture.png", own / "capture.png"), ["capture.png"] * 2)
+        (own / "frame.json").write_text('{"name": "other words"}'); self.assertEqual(shown(own / "bg.png"), ["bg.png"])  # not the words it was drawn from
 
     def test_a_file_nobody_can_read_is_named_and_never_skipped(self):
         (self.w / "app_screens" / "sub").mkdir(parents=True)

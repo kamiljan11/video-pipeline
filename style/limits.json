@@ -35,6 +35,13 @@
   "_bare_max": "the largest empty rectangle, of the area",
   "bare_max": 0.39
  },
+ "speaker": {
+  "_doc": "where the head of the speaker ends, as the detector's five points see it (head_measure.py). Measured on one man; how to measure yours: docs/another-speaker.md",
+  "_hair_over_eyes": "the top of the hair over the line of the eyes, in distances from the eyes to the nose",
+  "hair_over_eyes": 3.4,
+  "_chin_under_mouth": "the chin under the line of the mouth, in distances from the eyes to the mouth",
+  "chin_under_mouth": 0.716
+ },
  "microphone": {
   "_pops_per_hour": "a recording with more pops needs \"voice_clean\": \"repair\" in its plan (mic_repair.py)",
   "pops_per_hour": 10

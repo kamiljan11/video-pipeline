@@ -7,11 +7,22 @@ screen stuttered while rendering. One place decides how many threads heavy jobs 
     python3 cpu_budget.py          -> prints the thread count (for shell scripts)
     from cpu_budget import heavy_threads, low_priority
 """
+import contextlib
+import fcntl
 import os
+import sys
+import time
+from collections.abc import Iterator
+from pathlib import Path
 
 RESERVED_CORES = 8  # kept free for gnome-shell, browser, editor
 MIN_THREADS = 4
 NICE = 10
+# one heavy job on the processor at a time: two person mattes of 24 threads each, one of a precheck and one of a render, made a load
+# of 95 on 32 cores (2026-12-19). A second one waits instead of halving the cores. The matte holds it (assemble.py); behind.py and whisper
+# take heavy_threads() without it
+HEAVY_LOCK = Path.home() / ".cache" / "vp-heavy-cpu.lock"  # one path for every shell and unit of the same user
+WAIT_REPORT_S = 300  # a job that waits says so again every 5 minutes, so a stuck holder shows in the log
 
 
 def heavy_threads(cpus: int | None = None) -> int:
@@ -30,6 +41,29 @@ def per_job(jobs: int, cpus: int | None = None) -> int:
 def low_priority() -> None:
     """subprocess preexec_fn / in-process call: lower CPU priority of the current process."""
     os.nice(NICE)
+
+
+@contextlib.contextmanager
+def heavy_slot(what: str, lock: Path | None = None) -> Iterator[None]:
+    """hold this machine's one place for heavy work on the processor; wait, and say so on stderr, while another job has it"""
+    p = lock or HEAVY_LOCK
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "a+") as f:
+        said, t0 = 0.0, time.monotonic()
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+            except BlockingIOError:
+                if not said or time.monotonic() - said >= WAIT_REPORT_S:
+                    said = time.monotonic(); f.seek(0)
+                    print(f"cpu_budget: {what} waits for the heavy-CPU slot, {said - t0:.0f} s so far ({f.read().strip() or 'another job'})", file=sys.stderr, flush=True)
+                time.sleep(2)
+        if said: print(f"cpu_budget: {what} got the slot after {time.monotonic() - t0:.0f} s", file=sys.stderr, flush=True)
+        f.seek(0); f.truncate(); f.write(f"{what} pid {os.getpid()} cwd {os.getcwd()}\n"); f.flush()
+        try:
+            yield
+        finally:
+            f.seek(0); f.truncate(); f.flush()
 
 
 if __name__ == "__main__":

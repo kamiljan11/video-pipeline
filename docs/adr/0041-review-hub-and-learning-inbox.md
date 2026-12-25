@@ -30,3 +30,14 @@ popraw" writes each note once to the inbox (local, gitignored: the repo is publi
 in `docs/PRODUCTION-READINESS.md`; a one_off that repeats in two films should become a gate.
 
 **Odrzucone:** C (model writes gates) — a gate nobody reviewed is a gate nobody trusts; the loop already has pg-review.
+
+## Update 2026-12-24: a page for each short, and "Git"
+
+- `/` is a short list, the shorts that wait first, each with its state; it refreshes itself. A short has a page of its own, `/s/<id>/`, so
+  the films of the others are not loaded. Old links (`/#s-<id>`) lead there.
+- **"Git, renderuj w pełnej jakości"** (`G`, once more takes it back; `POST /git`, `/ungit`) = watched, nothing to fix. It is the same state
+  the old button gave without notes (`done` + `edl_sha`), so `review_gate.py` did not change for it. It is no consent to publish. The
+  page refuses it (409) while a note has no `fixed`, when the preview on the page is older than the file, and when the cut changed since.
+- Deleting the last note takes `done` back: a deleted note does not open the full render, only the button does.
+- Space only plays and pauses; `T` or "Popraw" opens a note.
+- The hash of the cut leaves out the keys the music writes into the EDL (`music`, `sfx`, `music_source`): they come after the preview.

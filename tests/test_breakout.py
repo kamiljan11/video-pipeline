@@ -128,3 +128,46 @@ def test_reset_look_ahead_stops_at_the_next_cut(monkeypatch):
     out = list(breakout.mattes(Path("rough.mkv"), "", 2, 2, [(0.0, 2.0)], frozenset({10, 13})))
     assert len(out) == 90  # frames read ahead are still matted in their turn, none lost
     assert calls[1:] == [[10, 11, 12], list(range(13, 22))]  # the shot of frame 10 ends at the cut at 13
+
+
+
+def test_a_new_picture_is_a_source_cut_and_motion_is_not():
+    """2026-12-24: an insert baked into the source is a cut the EDL does not know; the matte state must restart"""
+    import numpy as np
+    rng = np.random.default_rng(0)
+    a = rng.integers(0, 256, (96, 54, 3), dtype=np.uint8)
+    moved = np.clip(a.astype(int) + 6, 0, 255).astype(np.uint8)  # light change / small motion
+    other = rng.integers(0, 256, (96, 54, 3), dtype=np.uint8)
+    assert not breakout.jump(a, moved)
+    assert breakout.jump(a, other)
+
+
+def test_the_matte_restarts_at_a_cut_inside_the_source():
+    """2026-12-24 s1: an insert baked into the source is not in --cuts; the matte state must still restart at it"""
+    import numpy as np
+    a = np.zeros((8, 8, 3), np.uint8); b = np.full((8, 8, 3), 200, np.uint8)
+    resets = []
+
+    class Fake:
+        def __init__(self, ratio): pass
+        def reset(self, shot): resets.append(len(shot))
+        def __call__(self, fr): return np.zeros((8, 8), np.float32)
+    old_m, old_f = breakout.Matter, breakout.frames
+    breakout.Matter, breakout.frames = Fake, lambda *_: iter([a, a, a, b, b])
+    try:
+        out = list(breakout.mattes(Path("x"), "8:8:0:0", 8, 8, [(0.0, 10.0)]))
+    finally:
+        breakout.Matter, breakout.frames = old_m, old_f
+    assert len(out) == 5
+    assert resets == [3, 2]  # at the window start (a, a, a) and at the source cut (b, b), not one shot across both
+
+
+def test_the_cache_key_changes_with_the_source_cut_rule():
+    import tempfile
+    f = Path(tempfile.mkstemp()[1]); f.write_bytes(b"x" * 100)
+    k1 = breakout.key(f, ["a"]); old = breakout.CUT_DIFF
+    try:
+        breakout.CUT_DIFF = old + 1; k2 = breakout.key(f, ["a"])
+    finally:
+        breakout.CUT_DIFF = old
+    assert k1 != k2

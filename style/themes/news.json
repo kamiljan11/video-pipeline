@@ -1,0 +1,30 @@
+{
+  "name": "news",
+  "source": "a newspaper page in the colours of the long news film (2026-12-24, chosen on stills): paper #FAFAF8, ink #06101A, navy #0E1E2A, turquoise #22D3EE (surfaces) and #0891B2 (hero words and pen on paper), coral #E2735D for danger; the rest as the theme kamiljan",
+  "css": {
+    "--acc": "#22D3EE",
+    "--acc-rgb": "34,211,238",
+    "--ink": "#06101A",
+    "--panel-rgb": "14,30,42",
+    "--scrim-rgb": "3,8,13",
+    "--bg-a": "#0E1E2A",
+    "--bg-b": "#06101A",
+    "--end-bg": "#06101A",
+    "--soft": "#FAFAF8",
+    "--soft-2": "#FFFFFF",
+    "--mute": "#B7C4CC",
+    "--mute-2": "#5E7380",
+    "--track": "#16303F",
+    "--track-ink": "#B7C4CC",
+    "--line": "#2A4757",
+    "--card": "#0E1E2A",
+    "--acc-dim": "#0891B2",
+    "--paper": "#FAFAF8",
+    "--paper-line": "#C9D6DC",
+    "--paper-ink": "#06101A",
+    "--paper-margin": "#0891B2",
+    "--pen": "#0891B2",
+    "--pen-soft": "#44606F",
+    "--alert": "#E2735D"
+  }
+}

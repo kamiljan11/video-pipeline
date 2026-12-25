@@ -45,8 +45,8 @@ class LongGates(unittest.TestCase):
 
     def test_the_screen_that_stopped_pulsing_is_named(self):
         """K135 (NOTES_LOG 181): "fajnie nam pulsowal ekran ... nie ma bramki": long.zoom_breath wants >= 60 % of the time"""
-        ok, msg = film(self.work).zoom_breath()
-        self.assertFalse(ok); self.assertIn("breathing 20%", msg)
+        ok, msg = film(self.work).zoom_breath()  # 12 pieces ease for 9 s, less where a text covers the face: 102 s of the 558 s of full-screen face
+        self.assertFalse(ok); self.assertIn("breathing 18% of 558 s of full-screen face", msg)
         self.assertTrue(film(self.work, breathing=7).zoom_breath()[0])
 
 

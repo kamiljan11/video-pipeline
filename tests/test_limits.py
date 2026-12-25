@@ -48,7 +48,7 @@ class Limits(unittest.TestCase):
     def test_no_program_keeps_a_limit_of_its_own(self):
         """a constant typed in the code would be the old hole again: whoever sets the file would not know why nothing changes"""
         for name, constants in {"music_check.py": ("MIN_DB, MAX_DB", "SHORT_MIN_DB, SHORT_MAX_DB", "LEVEL_BAND_DB"), "accepted.py": ("MUSIC_DB_MAX",), "audio_mix.py": ("SFX_DB",),
-                                "mic_repair.py": ("GATE_PER_HOUR",), "sfx_audible.py": ("REL_MIN, REL_MAX", "MEDIAN_MAX", "HEARD_MIN", "LONG_EACH_MIN", "PER_MIN_MIN", "PER_MIN_MAX")}.items():
+                                "mic_repair.py": ("GATE_PER_HOUR",), "head_measure.py": ("K_TOP", "K_CHIN"), "sfx_audible.py": ("REL_MIN, REL_MAX", "MEDIAN_MAX", "HEARD_MIN", "LONG_EACH_MIN", "PER_MIN_MIN", "PER_MIN_MAX")}.items():
             code = (ROOT / name).read_text()
             for c in constants: self.assertRegex(code, rf"(?m)^{re.escape(c)} = .*limits\.get\(", f"{name}: {c}")
         self.assertRegex((ROOT / "music" / "make_beds.py").read_text(), r"limits\.get\(\"effects\", \"per_minute\"")
@@ -57,6 +57,7 @@ class Limits(unittest.TestCase):
         r = subprocess.run([sys.executable, str(ROOT / "limits.py"), "--json"], capture_output=True, text=True, check=True, env={k: v for k, v in os.environ.items() if k != "VP_LIMITS"})
         self.assertEqual(json.loads(r.stdout), limits.load())
         self.assertEqual(limits.get("drawing"), {"centre_off_max": 0.12, "alone_off_max": 0.15, "row_width_min": 0.8, "bare_max": 0.39})
+        self.assertEqual(limits.get("speaker"), {"hair_over_eyes": 3.4, "chin_under_mouth": 0.716})
         self.assertNotRegex((ROOT / "gfx" / "compose_lib.mjs").read_text(), r"(?m)^export const (?:COM_MAX|ORPHAN_OFF|USED_MIN|EMPTY_MAX)")
 
     def test_a_default_never_breaks_the_rule_beside_it(self):

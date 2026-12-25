@@ -1,6 +1,6 @@
 # When a check stops the film: words, captions, voice, music, private data
 
-What the message means and what to do. Drawn cards are in [drawings.md](drawings.md), sound effects and cut edges in
+What the message means and what to do. Shorts are in [shorts.md](shorts.md), drawn cards in [drawings.md](drawings.md), sound effects and cut edges in
 [sfx-library.md](sfx-library.md); the older checks are in the table "Bramki" of the [README](../README.md) and in the [RUNBOOK](RUNBOOK.md) (both Polish).
 
 | message | what happened | what to do |
@@ -80,3 +80,4 @@ needs a dated reason in the plan: `"waivers": {"music_check": "Kamil YYYY-MM-DD:
 | `PRIVACY_TIMEOUT` | seconds the reading of the pictures and clips may take (default 2400) |
 | `VP_LIMITS` | a file with your own limits for music, effects and the microphone (`style/limits.json`) |
 | `MUSIC_CHECK=off` | a film with no music and no effects, only with a waiver in the plan |
+| `RUN_LOCK_HELD=1` | a script of your own already holds the folder's `.run.lock` ([shorts.md](shorts.md)) |

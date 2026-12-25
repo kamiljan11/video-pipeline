@@ -2,12 +2,14 @@
 # stop_render.py — stop this checkout's pipeline processes (run_v4.sh, assemble.py, ffmpeg on its render/) without matching
 # itself or another clone's render. Paths are resolved against each process's working directory, symlinks included.
 import os
+import re
 import signal
 from pathlib import Path
 
 ROOT = str(Path(__file__).resolve().parent)
 SHELLS = {"bash", "sh", "dash"}
 SCRIPTS = {"run_v4.sh": SHELLS, "assemble.py": None}  # None = any python interpreter
+COPY = re.compile(r"run_v4\.[^/]+\.[0-9a-f]{8}\.sh")  # what a run really reads: a copy of run_v4.sh in render/ (freeze.sh)
 
 
 def _real(cwd: str, arg: str) -> str:
@@ -27,6 +29,8 @@ def matches(argv: list[str], cwd: str, root: str = ROOT) -> bool:
     if exe == "ffmpeg":
         render = os.path.join(root, "render") + os.sep
         return any(_real(cwd, a).startswith(render) for a in argv[1:] if not a.startswith("-"))
+    if exe in SHELLS and any(COPY.fullmatch(os.path.basename(a)) and os.path.dirname(_real(cwd, a)) == os.path.join(root, "render") for a in argv[1:]):
+        return True
     for name, interpreters in SCRIPTS.items():
         ok_interp = exe in interpreters if interpreters else _is_python(argv[0])
         if ok_interp and any(os.path.basename(a) == name and _real(cwd, a) == os.path.join(root, name) for a in argv[1:]):

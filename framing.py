@@ -286,14 +286,37 @@ def card_hold(dur: float, frames: int, fps: float = 30.0) -> float:
     return round(gap, 3) if gap > 0.5 / fps else 0.0
 
 
-def snap_to_cuts(segs: list[dict], ovs: list[dict], snap: float) -> list[str]:
+def card_frames_window(at: float, dur: float, fps: float = 30.0) -> tuple[int, int]:
+    """The output frames a card owns: [first, end) on the frame grid, the same frames for the card itself, its face box and the
+    cut-out head. A card starts at "at" seconds, which is mostly off the grid (9.483 s = frame 284.49): ffmpeg put the card
+    (-itsoffset) on the nearest frame (284) while the box and the head (enable=between(t,at,at+dur)) started on the next one
+    (285), so at both ends one frame showed a card with nobody in it or two heads (Kamil 2026-12-24: "glowa moja pusta").
+    Here the first frame is the first one at or after "at" and the end the first one at or after at + dur: a frame shows the
+    card exactly when at <= t < at + dur, as the captions do."""
+    eps = 1e-6
+    first = int(-(-(at * fps - eps) // 1))
+    end = int(-(-((at + dur) * fps - eps) // 1))
+    return first, max(first + 1, end)
+
+
+def frames_between(at: float, dur: float, cut_end: float = 0.0, fps: float = 30.0, esc: str = "\\") -> str:
+    """ffmpeg enable= over a card's own frames (face box, cut-out head, corner), cut_end seconds earlier at the end: half-frame
+    margins, so float time never adds or drops a frame at either end. esc = the comma escape of the filter graph."""
+    a, b = card_frames_window(at, dur, fps)
+    b = max(a + 1, b - round(cut_end * fps))
+    return f"between(t{esc},{(a - 0.5) / fps:.4f}{esc},{(b - 0.5) / fps:.4f})"
+
+
+def snap_to_cuts(segs: list[dict], ovs: list[dict], snap: float, exact: bool = False) -> list[str]:
     """A card ("at", "dur" in output seconds) that starts less than `snap` after a cut (a segment start, 0 included) starts on
     it and keeps its end, and one that ends less than `snap` from a later cut ends on it: the frames between would show
-    another format for a blink. Changes ovs in place; returns "id -d s" / "id end ±d s" for each moved card."""
+    another format for a blink. Changes ovs in place; returns "id -d s" / "id end ±d s" for each moved card.
+    exact = seg_exact: cuts and the end of the talk on whole frames (timeline.piece_len), as build_edl places the cards; raw
+    lengths ended 36 ms after the last whole frame and left 0.036 s of an end card of 2 s (2026-12-16)."""
     cuts, t = [], 0.0
     for s in segs:
         cuts.append(t)
-        t += s["out"] - s["in"]
+        t += timeline.piece_len(s, exact)
     moved = []
     for o in ovs:
         c = max((c for c in cuts if c <= o["at"] + 1e-9), default=None)
@@ -335,6 +358,59 @@ def push_on(zoom: dict, t0: float, speed: float, step: float = PUSH_STEP, cap: f
     zoom["b"] = max(v for _, v in zoom["keys"])
     return True
 
+
+
+BREATH_REST_S = 2.5    # a shot that holds its level this long after its last move keeps easing in (shorter: nothing to see)
+BREATH_RATE = 0.02     # zoom a second: under film_check zoom_breath max_rate, so it is felt and not seen as a zoom
+BREATH_MAX = 0.05      # the most a shot eases on after its punch
+
+
+def _free_span(d: float, covers: list[tuple[float, float]]) -> tuple[float, float]:
+    """the longest stretch of a shot (0..d) nothing lies over"""
+    best, at = (0.0, 0.0), 0.0
+    for a, b in [*sorted(covers), (d, d)]:
+        if a - at > best[1] - best[0]:
+            best = (at, min(a, d))
+        at = max(at, b)
+    return best
+
+
+def breathe_on(segs: list[dict], ovs: list[dict], exact: bool = False, cap: float = ZOOM_CAP) -> list[str]:
+    """every shot of the face on the whole screen keeps breathing (Kamil 2026-12-14 "na full screenie ... lekkiego pulsowania
+    ekranu ... malo zauwazalnego okiem ale bardziej wciaga"; in one long 170 of 260 s of face stood still: shots that held
+    after their punch-in, and shots that hold one level because a card shares them). The ease is always IN (never back out,
+    2026-12-07 "nie potrzebny byl powrot"), BREATH_RATE a second, BREATH_MAX at most, under the cap:
+    - a punched shot with no card over it eases on from its last move to its end (not after a move that ends lower);
+    - a shot that holds one level eases over its longest stretch with nothing over it, and stands still under the card.
+    Changes segs in place; returns the changed shots' source in-points."""
+    done = []
+    spans = [(o["at"], o["at"] + o["dur"]) for o in ovs]
+    for sg, st in zip(segs, timeline.starts(segs, exact), strict=True):
+        z, d = sg.get("zoom"), timeline.piece_len(sg, exact)
+        covers = [(max(a, st) - st, min(b, st + d) - st) for a, b in spans if a < st + d and b > st]
+        if isinstance(z, dict):
+            if covers:
+                continue
+            if not (len(z.get("keys") or []) >= 2 or all(k in z for k in ("a", "b", "t0", "t1"))):
+                continue  # not a move this pass knows: left as it is
+            keys = [list(k) for k in z.get("keys") or [[0.0, z["a"]], [z["t0"], z["a"]], [z["t1"], z["b"]]]]
+            (t_last, last), before = keys[-1], keys[-2][1]
+            rest = d - t_last
+            amp = round(min(BREATH_MAX, BREATH_RATE * rest, cap - last), 3)
+            if rest < BREATH_REST_S or last < before or amp < 0.015:
+                continue
+            z["keys"] = [*keys, [round(d, 3), round(last + amp, 3)]]
+            z["b"] = max(v for _, v in z["keys"])
+        elif isinstance(z, (int, float)):
+            t0, t1 = _free_span(d, covers)
+            amp = round(min(BREATH_MAX, BREATH_RATE * (t1 - t0), cap - z), 3)
+            if t1 - t0 < BREATH_REST_S or amp < 0.015:
+                continue
+            sg["zoom"] = {"a": z, "b": round(z + amp, 3), "t0": round(t0, 3), "t1": round(t1, 3)}
+        else:
+            continue
+        done.append(f"{sg['in']:.2f}")
+    return done
 
 
 # the zoom grammar of the face shots, applied after every other zoom pass (build_edl): talking-head editors change the
@@ -412,3 +488,14 @@ def tidy_moves(segs: list[dict], ovs: list[dict], exact: bool = False) -> list[s
             done.append(f"{sg['in']:.2f} {'+'.join(dict.fromkeys(why))}")
         prev = _keys(sg["zoom"])[-1][1]
     return done
+
+
+FILM_FACE_DEFAULT = (0.5, 0.45)  # assemble.py's crop centre when the EDL names no "face" (16:9 and old EDLs)
+
+
+def crop_face(seg: dict, edl: dict) -> tuple[float, float]:
+    """the source point assemble.vf_for centres a piece's crop on: the piece's own "face" (face_track), else the EDL's
+    film-wide "face", else FILM_FACE_DEFAULT. assemble.py names its cached pieces by this too, so another film-wide face cuts
+    them again (2026-12-19: a corrected face went on rendering the old crop)"""
+    f = seg.get("face") or edl.get("face") or FILM_FACE_DEFAULT
+    return float(f[0]), float(f[1])
