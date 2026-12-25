@@ -69,7 +69,8 @@ def word_fix(texts: list[str], fixes: Mapping[str, object], heard: list[str] | N
         if v[0].strip() not in (out[int(k)].strip(), heard[int(k)].strip() if heard else None):
             raise ValueError(f"word_fix row {k!r}: expects {v[0].strip()!r} there, the words have {out[int(k)].strip()!r} "
                              f"(words heard again? rebuild the rows)")
-        out[int(k)] = v[1]
+        was = out[int(k)]  # the space before a word is the transcript's, not the row's
+        out[int(k)] = was[: len(was) - len(was.lstrip())] + v[1].strip()
     return out
 
 

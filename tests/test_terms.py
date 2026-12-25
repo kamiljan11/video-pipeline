@@ -33,6 +33,12 @@ def test_repo_table_fixes_the_obsidian_case():
     assert terms.fix(" obsydianę,") == " Obsydiana,"
 
 
+def test_word_fix_keeps_the_space_the_transcript_has_before_the_word():
+    """2026-12-25, a trial short: the row ["Clodzie", "Claude"] gave "Projekt wClaude" in the cut's text, one word less"""
+    texts = [" Projekt", " w", " Clodzie", ".ai"]
+    assert "".join(terms.word_fix(texts, {"2": ["Clodzie", "Claude"], "3": [".ai", " .ai"]})) == " Projekt w Claude.ai"
+
+
 def test_word_fix_replaces_whole_tokens_by_index_and_refuses_bad_rows():
     # tokens as whisper writes them: quotes, a dot and an apostrophe round the word
     texts = [' "clot"', " clot.ai.", " Cloud'owi,", " w", " chmurze"]
