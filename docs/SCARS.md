@@ -3,6 +3,13 @@
 One line per fault: what happened, which check stops it from coming back, when. A fault enters the list together with its
 check; the file named in the second column has to exist (`tests/test_scars.py`).
 
+## Publishing
+
+| what happened | caught by | date |
+|---|---|---|
+| Three series of Shorts, 41 films, went out with a random frame instead of their cover | `tests/test_yt_publish.py` (a Short without a cover is refused; the picture is measured) | 2026-12-19 |
+| Films were put on days that already had one | `tests/test_yt_slots.py`, `tests/test_yt_publish.py` (the live schedule is read before the first byte) | 2026-12-24 |
+
 ## News
 
 | what happened | caught by | date |

@@ -1,0 +1,24 @@
+{
+ "_doc": "EXAMPLE. Copy to style/youtube_channels.local.json (not in git) and fill in your channel. One profile per YouTube channel, data only: never a secret. client_secret_json_env and refresh_token_env are NAMES (an environment variable, else a stored secret, docs/youtube-upload.md). expected_handle (without @) and, once known, expected_channel_id must match the channel of the token, or nothing is sent. playlists: a name for --playlist -> the playlist id. slots: when films go out (yt_slots.py); leave it out for no rule.",
+ "channels": [
+  {
+   "id": "mine",
+   "name": "My channel",
+   "expected_handle": "your-handle",
+   "expected_channel_id": null,
+   "client_secret_json_env": "YT_MINE_CLIENT_SECRET_JSON",
+   "refresh_token_env": "YT_MINE_REFRESH_TOKEN",
+   "language": "en",
+   "category_id": "28",
+   "made_for_kids": false,
+   "contains_synthetic_media": false,
+   "playlists": {},
+   "slots": {
+    "zone": "Europe/Warsaw",
+    "hour": 17,
+    "news_hour": 12,
+    "news_gap_h": 3
+   }
+  }
+ ]
+}
