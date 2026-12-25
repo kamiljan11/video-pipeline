@@ -531,6 +531,14 @@ class WholeFilm(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("must have the shape of 1080x1920", log)
 
+    def test_missing_npm_packages_are_named(self):
+        # a fresh worktree without node_modules failed five of these tests with a page of Node's insides (2026-12-25)
+        (self.work / "node_modules").unlink()
+        r = subprocess.run(["node", str(self.work / "film3d" / "browser.mjs"), "read", "scene.html", "voice.json", "track.json"],
+                           cwd=self.folder, capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stderr.strip(), "browser: the package playwright-core is not installed: run npm ci in the folder of this repository")
+
     def test_a_scene_that_throws_is_no_film(self):
         page = self.folder / "scene.html"
         page.write_text(page.read_text().replace("texts: ['title', 'log']", "texts: ['titel', 'log']"))

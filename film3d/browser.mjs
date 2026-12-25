@@ -7,7 +7,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { chromium } from 'playwright-core';
+
+const { chromium } = await import('playwright-core').catch(e => {
+  if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e;
+  console.error('browser: the package playwright-core is not installed: run npm ci in the folder of this repository');   // Node's own answer is a page of its insides
+  process.exit(1);
+});
 
 const PAGE = { width: 1080, height: 1920 };   // every scene is laid out at this size, --size scales the finished picture
 
