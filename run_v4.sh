@@ -126,7 +126,9 @@ fi
 # what the mover cannot place, film_check scene_map names and fails
 for n in "$@"; do
   if grep -q '"scene_map"' "plan_$n.json" 2>/dev/null; then
-    python3 $VP/scene_map.py "plan_$n.json" --on-word >> "$R/render.log" 2>&1 || echo "WARN on_word $n: not run (see above); scene_map will name early pieces" >> "$R/render.log"
+    timeout "${ON_WORD_TIMEOUT:-300}" python3 $VP/scene_map.py "plan_$n.json" --on-word >> "$R/render.log" 2>&1 || {
+      # the mover itself broke (it exits 0 when it only could not place a piece): a film is not built on a step that did not run
+      echo "FAILED on_word $n (see above)" >> "$R/render.log"; echo ALL_DONE >> "$R/render.log"; echo "FAILED_FILMS $*" >> "$R/render.log"; exit 1; }
   fi
 done
 if [ -f gfx_specs.json ] && grep -q '"type": *"scene"' gfx_specs.json; then

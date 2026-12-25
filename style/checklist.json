@@ -403,7 +403,8 @@
    "fmt": "long",
    "metric": "scene_hold",
    "op": "true",
-   "why": "Kamil 2026-11-15 note 45: 'za szybko rzeczy znikają co są rysowane': every drawn piece stays >= 3 s; Kamil 2026-12-14 'jak juz narysujesz wszystko na danym ekranie i to znika ... czasami znika za szybko': the finished screen stays >= 2.5 s after its last drawing move, acts included (film_check.scene_last_in)"
+   "why": "Kamil 2026-11-15 note 45: 'za szybko rzeczy znikają co są rysowane': every drawn piece stays >= 3 s; Kamil 2026-12-14 'jak juz narysujesz wszystko na danym ekranie i to znika ... czasami znika za szybko': the finished screen stays >= 2.5 s after its last drawing move, acts included (film_check.scene_last_in)",
+   "no_skip": "Kamil 2026-12-14 'sprawdzaj to i naprawiaj jako stala zasade' (NOTES_LOG 197): no off switch; hold the finished screen (scene_fit.hold) or land the last piece earlier"
   },
   {
    "id": "long.scene_detail",
@@ -783,7 +784,8 @@
    "fmt": "short",
    "metric": "scene_hold",
    "op": "true",
-   "why": "Kamil 2026-11-15 note 45: 'za szybko rzeczy znikają co są rysowane': every drawn piece stays >= 3 s"
+   "why": "Kamil 2026-11-15 note 45: 'za szybko rzeczy znikają co są rysowane': every drawn piece stays >= 3 s; Kamil 2026-12-14 (NOTES_LOG 197): the finished screen stays 2.5 s after its last drawing (film_check.SCENE_HOLD)",
+   "no_skip": "Kamil 2026-12-14 'sprawdzaj to i naprawiaj jako stala zasade' (NOTES_LOG 197): no off switch; hold the finished screen (scene_fit.hold) or land the last piece earlier"
   },
   {
    "id": "short.options",
@@ -1068,6 +1070,14 @@
    "op": "true",
    "why": "Kamil 2026-12-04 'musimy znalesc sposob zeby on realnie sluchal i rysowal do tego co mowil a nie mial sztywne 2-3 sposoby rysowania': thoughts written before the specs, scene_map.py holds every piece to its words (sync 0.6 s before / 1.2 s after, kind fits shape, >= 4 kinds, no shape+kind twice in a row). Kamil 2026-12-06 'wymuś tak żeby longi byly lepszej jakosci tez rysowane od zera bo w shortach mega super jakosc wyszla': a failing gate of the long like the shorts' loop, not advice; no whole-film skip.",
    "no_skip": "write the thoughts (words -> shape -> idea -> pieces) in the plan's scene_map; a whole-film skip would undo the gate"
+  },
+  {
+   "id": "long.said_marks",
+   "fmt": "long",
+   "metric": "said_marks",
+   "op": "true",
+   "why": "K137, Kamil 2026-12-07: 'upewnij sie ze podkreslasz realnie to o czym mowie', 'miales w shorcie realnie logo uzywales': a marker only on words said within 1 s (scene_map.marker_problems), a named tool's official logo (scene_map.logo_problem), both with the transcript",
+   "no_skip": "mark the words he says when he says them, show the logo; a whole-film skip would undo the gate"
   },
   {
    "id": "long.zoom_pulse",

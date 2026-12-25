@@ -53,6 +53,12 @@ class Limits(unittest.TestCase):
             for c in constants: self.assertRegex(code, rf"(?m)^{re.escape(c)} = .*limits\.get\(", f"{name}: {c}")
         self.assertRegex((ROOT / "music" / "make_beds.py").read_text(), r"limits\.get\(\"effects\", \"per_minute\"")
 
+    def test_the_programs_in_gfx_get_the_same_values(self):
+        r = subprocess.run([sys.executable, str(ROOT / "limits.py"), "--json"], capture_output=True, text=True, check=True, env={k: v for k, v in os.environ.items() if k != "VP_LIMITS"})
+        self.assertEqual(json.loads(r.stdout), limits.load())
+        self.assertEqual(limits.get("drawing"), {"centre_off_max": 0.12, "alone_off_max": 0.15, "row_width_min": 0.8, "bare_max": 0.39})
+        self.assertNotRegex((ROOT / "gfx" / "compose_lib.mjs").read_text(), r"(?m)^export const (?:COM_MAX|ORPHAN_OFF|USED_MIN|EMPTY_MAX)")
+
     def test_a_default_never_breaks_the_rule_beside_it(self):
         self.assertLessEqual(limits.get("music", "music_db", "short"), limits.get("music", "music_db_max", "short"))
 

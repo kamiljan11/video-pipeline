@@ -7,6 +7,7 @@ without a word.
 
     limits.get("music", "under_voice_db", "short")  ->  [24, 31]
     python3 limits.py                               ->  every limit in force and where it comes from
+    python3 limits.py --json                        ->  the same as one JSON object, for the programs in gfx/ (gfx/limits.mjs)
 """
 from __future__ import annotations
 
@@ -68,7 +69,9 @@ def get(*path: str) -> Any:
     return v
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
+    if argv == ["--json"]:
+        print(json.dumps(load())); return 0
     own = os.environ.get("VP_LIMITS")
     yours = _read(Path(own).expanduser()) if own else {}
 
@@ -82,4 +85,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

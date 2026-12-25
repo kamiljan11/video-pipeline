@@ -35,3 +35,14 @@ test('cam grow frames the grown word (1.3x from verb_at), so the D9 card that cu
   assert.doesNotMatch(out, CUT, out);
   assert.match(out, /0 clashes/, out);
 });
+
+
+// a big word's title grows 1.3x on its verb, its sub stays: the grown title came down over the sub (Kamil 2026-12-18:
+// "tekst zoom nachodzi na tekst niżej"); without the verb the same card is clean
+const SUBBED = {"type": "scene", "no_fade_in": true, "no_fade_out": true, "canvas": "v", "look": "paper", "bg": "flow", "motion": "tokens", "layout": "split_full", "face_box": [90, 1400, 900, 520], "breakout": 340, "face_anchor": 0.5, "cam": "grow", "grow_zmax": 1.8, "id": "gust", "dur": 5.08, "els": [{"k": "big", "id": "title", "x": 0, "y": 0, "w": 900, "t": "Mocny wiatr", "sub": "sznurek trzyma się obiema rękami", "size": 170, "tone": "warn", "at": 0.0, "verb": "grow", "verb_at": 2.1, "flash": false}]};
+const OVER = /words "Mocny\swiatr" and "sznurek\strzyma[^"]*" are printed over each other \([^)]*grown 1\.3x/;
+test('a grown big title over its own sub is named; the same card without the verb is not', () => {
+  assert.match(check(SUBBED), OVER);
+  const still = { ...SUBBED, els: SUBBED.els.map(e => ({ ...e, verb: undefined, verb_at: undefined })) };
+  assert.doesNotMatch(check(still), /printed over each other/);
+});

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs'; import os from 'os'; import path from 'path';
-import { spawnSync } from 'child_process';
+import { spawnSync } from 'child_process'; import { pathToFileURL } from 'url';
 import { focusProblems, emptyProblems, EMPTY_MAX_S, stateProblems, stateEvents, itemProblems, clashes, clippedWords, CLIP_MAX, fillProblems, FILL_MIN, heroProblems, HERO_LINE_PX, lineThroughWords, LONELY, lonelyPieces, textOnText, cutProblems, drawProblems, floatProblems, hiddenProblems, hiddenWhileRead, MIN_TEXT_PX, pipBox, pipProblems, readProblems, bandProblems, SEEN_MIN_S, seenProblems, stampProblems, markBeforeText, window_, grownRect, KV_GROW, mouseProblems, blankBoxProblems, BLANK_BOX_MAX_S, widthProblems, WIDTH_MIN, blankStartProblems, START_MAX_S, halfFillProblems, paneFillProblems } from '../scene_check.mjs';
 
 const sp = els => ({ id: 'sc', dur: 10, els });
@@ -617,5 +617,49 @@ test('a 16:9 full card with a chip in one corner and a small panel in the other 
     assert.equal(r.status, 1);
     const filled = run(card([{ k: 'prop', id: 'p', x: 140, y: 300, w: 900, src: 'ph:rocket', at: 0, acts: [{ do: 'roll', at: 3 }] }]));
     assert.doesNotMatch(filled.stdout, /near empty from 0\.0/, filled.stdout);  // the main drawing in with the card: measured as filled
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('phone screens: a screen of another shape than the phone, or one that does not load, is named (Kamil 2026-12-14, NOTES_LOG 212)', async () => {
+  const { shotFitProblems } = await import('../scene_check.mjs');
+  const box = { bw: 385, bh: 833 };  // the screen of a 420 px phone (scene_lib PHONE.screen = 844 / 390)
+  // two real captures of an app: its column at the phone's shape (724x1568), and its whole window (841x1400)
+  assert.deepEqual(shotFitProblems({ id: 'app' }, [{ src: 'file:///w/app_screens/column.png', w: 724, h: 1568, ...box }]), []);
+  assert.deepEqual(shotFitProblems({ id: 'app' }, [{ src: 'file:///w/app_screens/window.png', w: 841, h: 1400, ...box }]),
+    ["app: phone screen window.png is 841x1400 (1.66) on a 2.16 screen: its sides would be cut off; capture the app at the phone's shape"]);
+  assert.match(shotFitProblems({ id: 'c' }, [{ src: 'file:///w/long.png', w: 400, h: 2000, ...box }])[0], /its bottom would be cut off/);
+  assert.deepEqual(shotFitProblems({ id: 'c' }, [{ src: 'file:///w/gone.png', w: 0, h: 0, ...box }]), ['c: phone screen gone.png does not load (the file is missing or is not a picture)']);
+});
+
+
+test('textPadProblems: a word edge to edge on its plate fails (2026-12-14: a word 3 px from the tag edge)', async () => {
+  const { textPadProblems, PAD_EM, PAD_PX } = await import('../scene_check.mjs');
+  const sp = { id: 'c', els: [{ k: 'prop' }] };
+  const real = { i: 0, s: 'bezpieczeństwo', fs: 38, l: 3, r: 4, t: 40, b: 45 };  // measured by measureTextPads on the card
+  const out = textPadProblems(sp, [real]);
+  assert.equal(out.length, 1);
+  assert.match(out[0], /"bezpieczeństwo" \(prop\) sits 3 px from the edge of its plate/);
+  assert.deepEqual(textPadProblems(sp, [{ ...real, l: 38 * PAD_EM + 1, r: 30 }]), []);  // a margin of 0.3 em passes
+  assert.deepEqual(textPadProblems(sp, [{ ...real, s: 'sieć', l: 120, r: 121 }]), []);
+  assert.deepEqual(textPadProblems(sp, [{ i: 0, s: '20 $', fs: 145, l: PAD_PX + 3, r: 30, t: 20, b: 20 }]), []);  // big type, 19 px
+  assert.deepEqual(textPadProblems(sp, [{ ...real, t: -20 }]), []);  // a line the plate does not hold top to bottom is not on it
+});
+
+test('a screenshot whose numbers nobody could read fails the scene by name (review of 2026-12-25: it passed as a picture without numbers)', async () => {
+  const { ocrImage } = await import('../scene_check.mjs');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-')), png = path.join(d, 'my panel.png');
+  try {
+    spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=white:s=600x300', '-frames:v', '1', png]);
+    const url = pathToFileURL(png).href;
+    assert.match(ocrImage(url, 'tesseract-missing').bad, /my panel\.png could not be read: tesseract-missing is not installed/);
+    if (spawnSync('tesseract', ['--version']).status === 0) assert.match(ocrImage(url, 'tesseract', 'xyz').bad, /could not be read: .*(xyz|language)/i);  // no data for a language
+    assert.deepEqual(ocrImage('data:image/png;base64,AA'), { text: '' });
+    const svg = path.join(d, 'capture.svg'); fs.writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg"/>');  // the program's error held the whole file
+    assert.deepEqual(ocrImage(pathToFileURL(svg).href), { bad: 'capture.svg is an svg, and a window shows a capture: save the capture as PNG' });
+    const f = path.join(d, 's.json');
+    fs.writeFileSync(f, JSON.stringify([{ type: 'scene', id: 'win', dur: 4, canvas: 'v', look: 'paper', layout: 'full', motion: 'tokens', cam: [{ t: 0, x: 0, y: 0, z: 1 }], els: [{ k: 'panel', id: 'p', x: 90, y: 300, w: 900, h: 450, img: url, at: 0 }] }]));
+    fs.writeFileSync(path.join(d, 'tesseract'), '#!/bin/sh\necho "Error opening data file pol.traineddata" >&2; exit 1\n', { mode: 0o755 });  // a machine without the Polish data
+    const r = spawnSync('node', [path.join(import.meta.dirname, '..', 'scene_check.mjs'), f], { encoding: 'utf8', env: { ...process.env, PATH: `${d}:${process.env.PATH}` } });
+    assert.match(r.stdout, /CLASH win: the numbers in my panel\.png could not be read: Error opening data file pol/, r.stdout + r.stderr); assert.equal(r.status, 1);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

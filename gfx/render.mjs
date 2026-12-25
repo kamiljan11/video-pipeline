@@ -12,6 +12,7 @@ import { COUNT_DELAY, FADE_OUT, countFrom, countParts, countSeconds, fmtNum, num
 import { CARET_HOLD, MARK_DUR, charTimes, maximSeek, maximWords, wordTimes } from './maxim_lib.mjs';
 import { loadTheme } from './theme_lib.mjs';
 import { camKeyframes, colFollow, frameStops, pieceTimes, resolveExtends, scene, sceneFit, sceneSafe, soloKeys, zoomStops } from './scene_lib.mjs';
+import { composeArgs, composeLayout, composeOn } from './compose_lib.mjs';
 import { opener, resolveAnchors } from './anchor_lib.mjs';
 import { resolveProps } from './prop_lib.mjs';
 import { esc, icon, prose } from './html_lib.mjs';
@@ -347,6 +348,8 @@ async function one(sp, br = browser) {
   await page.evaluate(h => { document.getElementById('root').innerHTML = h; }, html(sp).replace(/\{\{icon:([a-z0-9-]+)\}\}/g, (m, n) => icon(n)));
   await page.evaluate(() => document.fonts.ready);
   // "scene": pieces measured as laid out, camera stops ("on": piece ids) turned into a camera move (gfx/scene_lib.mjs)
+  // a 9:16 card's drawing laid out as one composition before the camera measures it (gfx/compose_lib.mjs; compose_check.mjs judges it)
+  if (composeOn(sp)) await page.evaluate(composeLayout, composeArgs(sp));
   if (sp.type === 'scene') await page.evaluate(([fit, kf, safe, solo, zoom, follow, frames]) => { new Function(`return ${fit}`)()(safe, kf, solo, zoom, follow, frames); },
     [sceneFit.toString(), camKeyframes.toString(), sceneSafe(sp), soloKeys.toString(), zoomStops.toString(), colFollow.toString(), frameStops.toString()]);  // zoom: L17 canvas_zoom
   // images (end card logo, web capture) loaded before the first frame; one that cannot load stops the render with its name

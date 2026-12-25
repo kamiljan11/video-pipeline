@@ -1,7 +1,7 @@
 # When a check stops the film: words, captions, voice, music, private data
 
-What the message means and what to do. Sound effects and cut edges are in [sfx-library.md](sfx-library.md); the older checks are
-in the table "Bramki" of the [README](../README.md) and in the [RUNBOOK](RUNBOOK.md) (both Polish).
+What the message means and what to do. Drawn cards are in [drawings.md](drawings.md), sound effects and cut edges in
+[sfx-library.md](sfx-library.md); the older checks are in the table "Bramki" of the [README](../README.md) and in the [RUNBOOK](RUNBOOK.md) (both Polish).
 
 | message | what happened | what to do |
 |---|---|---|

@@ -9,8 +9,8 @@ Everything a short goes through runs from `run_short.sh <work dir> [dry]`; a ste
 ```mermaid
 flowchart LR
   R[readiness.py --check] --> G[gen.py: plan.json, gfx_specs.json, scene_map.json]
-  G --> RC[ingest_check.py, mic_repair.py --gate: the recording] --> SC[gfx/scene_check.mjs] --> SM[scene_map.py]
-  SM --> E[build_edl.py: edl.json, captions] --> CC[edges.py, captions_continuity.py]
+  G --> RC[ingest_check.py, mic_repair.py --gate: the recording] --> SC[gfx/scene_check.mjs, gfx/compose_check.mjs] --> SM[scene_map.py]
+  SM --> E[build_edl.py: edl.json, captions] --> CC[card_camera.py, edges.py, captions_continuity.py]
   CC --> PR[privacy.py: every picture and clip] --> A[accepted.py: Kamil's accepted look, NOTES_LOG rules]
   A --> F[film_check.py . short: style/checklist.json short.*]
   F --> B[music/make_beds.py] --> X[gfx/render.mjs: cards] --> AS[assemble.py: the render]
@@ -38,7 +38,10 @@ flowchart LR
 | `audio_mix.py` | the film's sound graph: voice, music and effects in one mix | `edl.json`, `style/limits.json` |
 | `music/brief.py`, `music/bed_quality.py` | whether the music fits the film, and whether it is produced well ([ADR-0054](adr/0054-music-bed-quality-against-reference-stems.md)) | `music/style_cards.json`, `music/bed_refs.json` |
 | `music_check.py`, `sfx_audible.py` | whether music and effects can be heard and stay under the voice | the mix, `style/limits.json` |
-| `limits.py` | the limits that belong to a speaker, a microphone and a taste; the only reader of them | `style/limits.json`, your own file in `VP_LIMITS` |
+| `gfx/compose_lib.mjs`, `gfx/compose_check.mjs` | how a short's card fills the area over the head, and the layout that does it | `gfx_specs.json`, `style/limits.json` |
+| `card_camera.py` | where the camera of a card may go: to the piece being said, once, and back at the end | the camera Chrome plays (`scene_check.mjs --cam`), `style/camera_words.json` |
+| `scene_map.py`, `scene_fit.py` | whether each piece comes on its words, and how long a finished screen stays | `scene_map.json`, the words file, `edl.json` |
+| `limits.py` | the limits that belong to a speaker, a microphone and a taste; the only reader of them (`gfx/limits.mjs` asks it) | `style/limits.json`, your own file in `VP_LIMITS` |
 | `flowmid.py` | how a dropped frame is redrawn (optical-flow midpoint of its neighbours) | two frames |
 | `chunks.py` | how many stage-2 windows run at once (the unit's MemoryMax up the cgroup tree) | `/proc/self/cgroup`, `memory.max` (ADR-0046) |
 | `publish_check.py` | when the publish step is proven done | `<out>/publish.json`, the LinkedIn queue |
@@ -48,7 +51,8 @@ flowchart LR
 | render checks | the render itself: bed under the voice, -14 LUFS, head in frame, no retake, pacing vs 90 ref shorts | the mp4, `assemble.audio.args.json`, `style/` bands |
 
 Where to change what:
-- How loud the music and the effects are, how many effects a minute, how many pops a recording may have -> `style/limits.json`, or
+- How loud the music and the effects are, how many effects a minute, how many pops a recording may have, how much of a card may stay
+  bare -> `style/limits.json`, or
   your own file in `VP_LIMITS` with only the keys you change (`python3 limits.py` prints what is in force).
 - Any other threshold -> `style/checklist.json` (or the JSON the check names), never the code; readiness `expect` pins thresholds
   that a Kamil remark or a ref lesson sets, so loosening one turns its item open.

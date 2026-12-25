@@ -241,3 +241,9 @@ Pełny słownik planu i EDL: repo panelu, `docs/GLOSSARY.md`. Tu terminy z monta
 | `person_name` | a person's name found on a capture without any list of clients: a capitalised first name (`style/first_names_pl.txt`) beside another capitalised word (`privacy.py`) |
 | pop | a burst of air in the microphone: 30-150 Hz, 20-60 ms, 12 dB over the voice's own low band (`mic_repair.py`) |
 | production of a bed | the balance of low and mid and the stereo width of generated music, measured against 40 references (`music/bed_quality.py`, [ADR-0054](adr/0054-music-bed-quality-against-reference-stems.md)); not its style |
+| thing at rest (`props.supported`) | a drawn thing that is not moving: it stands on the ground line, on another thing, or hangs from an anchor (`gfx/scene_check.mjs`) |
+| `orphan_label` | a label still on screen after the thing it names fell or left |
+| composition (of a short's card) | how a 9:16 card fills the free area over the head, measured on what is painted at the moments of its words (`gfx/compose_lib.mjs`) |
+| focus (of the camera) | the one time a card's camera closes onto the piece being said and goes back; written by `scene_fit.py` |
+| value lead | how long a value stands on screen before the word that says it: 0.6 s at most (`scene_map.py`) |
+| finished screen (`SCENE_HOLD`) | a drawn card after its last drawing move; it stays 2.5 s |

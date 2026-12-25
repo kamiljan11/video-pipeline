@@ -37,11 +37,18 @@ if grep -q 'card_clock' gen.py; then
 fi
 # no drawing ahead (Kamil 2026-12-14): a piece gen.py placed before its thought is moved onto its word, then everything is checked
 step on_word python3 "$P/scene_map.py" plan.json --on-word
-step scene_check timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json
+rm -f scene_cam.json  # card_camera reads the camera scene_check measures now, never a last run's
+step scene_check timeout 600 node "$P/gfx/scene_check.mjs" gfx_specs.json --cam scene_cam.json
+# the drawing area as ONE composition at the moments of its words (Kamil 2026-12-24 "duzo niewykorzystanej przestrzeni,
+# elementy jak by osierocone"): centre of mass, width of a row, largest empty rectangle, a piece alone off the middle
+step compose_check timeout 600 node "$P/gfx/compose_check.mjs" gfx_specs.json
 # scene_map: the drawing held to the words (sync, one thought per piece, the real source screen, NOTES_LOG 104); a short whose
 # plan has no map fails here (required since phase C 2026-12-05; film_check short.scene_map fails too)
 step scene_map python3 "$P/scene_map.py" plan.json  # required: a short draws from its thoughts (K28 K29 K39, phase C)
 step edl nice python3 "$P/build_edl.py" plan.json
+# the camera of every card moves only TO the piece said, once, back wide only as its last move (Kamil 2026-12-24:
+# "czasami sie zapętla"); on the cut, so the words are timed on the film
+step card_camera python3 "$P/card_camera.py" plan.json
 step cut_edges python3 "$P/edges.py" plan.json edl.json  # no cut inside a word (Kamil 2026-12-14 14:03 "rynek prac-", 16:42 a letter left)
 step captions_continuity python3 "$P/captions_continuity.py" edl.json  # no caption blinks out and back (Kamil 2026-12-24)
 # no client data readable on a picture or a clip the short shows (privacy.py, gate privacy.ocr, NOTES_LOG 216). The pages of its

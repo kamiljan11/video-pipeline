@@ -339,18 +339,30 @@ def still_gaps(ts: list[float], dur: float) -> list[tuple[float, float]]:
     return [(b - a, a) for a, b in itertools.pairwise(ts) if not (b >= dur - 0.01 and b - a <= SCENE_HOLD + 1.5)]
 
 
+ACT_DUR = {"enter": 0.6, "move": 0.6, "hop": 0.45, "strike": 0.5, "roll": 0.9, "shake": 0.4, "spin": 0.6, "exit": 0.5}  # gfx/prop_acts.mjs DUR
+ACT_DEFAULT = 0.6  # an act prop_acts has no length for
+# piece lists whose rows start with the card second they change on ([[s, ...]]): what gfx/scene_lib.mjs times (scene_fit.shift)
+TIMED_LISTS = ("set", "state", "set_cell", "mark", "lit", "fail", "packet", "show", "fill", "pick", "head", "read_along", "steps")
+ROW_DRAW = 0.6  # s a written or lit row takes to land
+
+
 def scene_last_in(sp: dict) -> float:
-    """s from a scene's start to the end of its last drawing move: a piece coming in ("at"), an act ("at" + "d"), a written
-    value ("set" at)"""
+    """s from a scene's start to the end of its last drawing move: a piece coming in ("at"), an act ("at" + its length:
+    "d", else gfx/prop_acts.mjs DUR for its kind), a row of any timed list (set, lit, fail, steps ...) + ROW_DRAW. Until
+    2026-12-14 every act counted 0.4 s and only "set" rows counted, so a 0.9 s roll or a step lit late let a screen go
+    sooner than SCENE_HOLD after it was finished"""
     t = 0.0
     for e in sp.get("els") or []:
         t = max(t, float(e.get("at") or 0))
         for a in e.get("acts") or []:
             if isinstance(a, dict) and a.get("do") not in ("exit", "leave", "out"):
-                t = max(t, float(a.get("at") or 0) + float(a.get("d") or 0.4))
-        for x in e.get("set") or [] if isinstance(e.get("set"), list) else []:
-            if isinstance(x, dict) and "at" in x: t = max(t, float(x["at"]) + 0.6)
-            elif isinstance(x, list) and x and isinstance(x[0], (int, float)): t = max(t, float(x[0]) + 0.6)  # [at, value]
+                t = max(t, float(a.get("at") or 0) + float(a.get("d") or ACT_DUR.get(str(a.get("do")), ACT_DEFAULT)))
+        for key in TIMED_LISTS:
+            rows = e.get(key)
+            for x in rows if isinstance(rows, list) else []:
+                if isinstance(x, dict) and isinstance(x.get("at"), (int, float)): t = max(t, float(x["at"]) + ROW_DRAW)
+                elif isinstance(x, list) and x and isinstance(x[0], (int, float)) and not isinstance(x[0], bool):
+                    t = max(t, float(x[0]) + ROW_DRAW)  # [at, value]
     return t
 
 
@@ -369,6 +381,21 @@ def typed_need(sp: dict) -> float:
     return round(max(times) + MAXIM_CHAR_MAX * len(words[-1]) + TYPED_READ, 2)
 
 SRCWIN_PREFIX = "srcwin:"  # a source window seen as a web card (Film._add_source_windows)
+
+
+def demo_marks(demo) -> list[str]:
+    """what a recorded walk through his own tool marks (own_screen.py: a demo window has no "marks", "its steps mark what is
+    said"): the "highlight" steps that land on a word (EDL "t"), named by what they mark. A click, a hover or typed text
+    shows the tool working, it marks nothing to read; a walk without a highlight on a word marks nothing (web_marked then
+    asks for one, as it asks a cited page for a mark)."""
+    if not isinstance(demo, dict): return []
+    out = []
+    for s in demo.get("steps") or []:
+        h = s.get("highlight") if isinstance(s, dict) else None
+        if not isinstance(h, dict) or not isinstance(s.get("t"), (int, float)): continue
+        what = h.get("text") or h.get("selector")
+        if isinstance(what, str) and what.strip(): out.append(what.strip())
+    return out
 UNTIMED = ("lower", "end", "chap")  # cards held to their own length, not to a reading time (screen_grammar uses the same)
 
 
@@ -487,7 +514,7 @@ class Film:
         self.ovs = list(self.ovs)
         for e in wins:
             oid = SRCWIN_PREFIX + str(e["id"])
-            marks = [m.get("text") for m in e.get("marks") or [] if m.get("text")]
+            marks = [m.get("text") for m in e.get("marks") or [] if m.get("text")] or demo_marks(e.get("demo"))
             self.specs[oid] = {"id": oid, "type": "web", "url": e.get("url"), "find": marks[0] if marks else None, "srcwin": True}
             self.ovs.append({"id": oid, "at": e["at"], "dur": e["dur"], "pip": True, "srcwin": e["id"]})
         self.ovs.sort(key=lambda o: o["at"])
@@ -1315,7 +1342,8 @@ class Film:
         for e in sp.get("els") or []:
             if not isinstance(e, dict):
                 continue
-            for k in ("at", "gone", "dim", "hl_at", "strike_at", "click_at", "on_at", "back_at", "x_at", "out_at", "out_start", "cmd_at", "packet_at", "type_at", "sweep_at", "crop_at", "follow_at"):
+            for k in ("at", "gone", "dim", "hl_at", "strike_at", "click_at", "on_at", "back_at", "x_at", "out_at", "out_start", "cmd_at", "packet_at", "type_at", "sweep_at", "crop_at", "follow_at",
+                      "scroll_at", "send_at"):  # a "yt" page scrolls down to its comments, the typed comment is sent (scene_lib pieceTimes)
                 if (v := num(e.get(k))) is not None: ts.append(v)
             pulse = e.get("pulse_at") if gestures else None
             ts += [v for v in map(num, pulse if isinstance(pulse, list) else [pulse]) if v is not None]
@@ -1389,6 +1417,9 @@ class Film:
         mine = {self.piece_kind(e): o["id"] for o, sp in self.scene_specs() for e in sp.get("els") or []
                 if isinstance(e, dict) and e.get("k") == "prop"}
         mine.pop("prop:none", None)
+        # a real brand logo from the logo store (style/logos -> logos/, K137 / NOTES_LOG 183) is meant to be the same file in
+        # every film that names the tool: it is a fact shown, not a drawing reused
+        mine = {k: v for k, v in mine.items() if not k.startswith("prop:file:logos/")}
         if not mine: return True, "no drawn props (nothing to compare)"
         bad, seen = [], 0
         for d in sorted({*self.work.parent.glob("work_short*"), *self.work.parent.glob("work_long*")}):
@@ -1533,6 +1564,24 @@ class Film:
         if under is None: stats += ", source clock (no cut yet)"  # said, not silent (pg-review session code-1)
         return not bad, ("; ".join(bad[:4]) + f" ({stats})") if bad else stats
 
+    def said_marks(self):
+        """a long's drawing held to the words he says (K137, Kamil 2026-12-07: "upewnij sie ze podkreslasz realnie
+        to o czym mowie", "miales w shorcie realnie logo uzywales"): every marker on words said within
+        1 s of it (scene_map.marker_problems) and the thoughts checked with their words (a named tool's logo, a fact's
+        source, researched numbers: scene_map.problems with the transcript, which long.scene_map runs without)"""
+        if not self.scene_specs() or not self.plan.get("scene_map"): return True, "no drawn scenes (not judged)"
+        smap = load(self.work / self.plan["scene_map"], "scene map")
+        cw = load(self.work / self.plan["words"], "words")
+        times, words = scene_map_check.word_times(cw), scene_map_check.word_texts(cw)
+        specs = list(self.specs.values())
+        try: under, _ = scene_map_check.film_clock(self.work, self.plan, specs, times)
+        except ValueError as e: return False, str(e)
+        bad, _ = scene_map_check.problems(smap, specs, self.plan, times, words, under, scene_map_check.data_research.load(self.work))
+        marks = scene_map_check.marker_problems(specs, self.plan, times, words, under, scene_map_check.name_cues())
+        n = sum(len(scene_map_check.marks(e)) for s in specs if s.get("type") == "scene" for e in s.get("els", []) if isinstance(e, dict))
+        bad += marks
+        return not bad, ("; ".join(bad[:4]) + f" ({len(bad)} problems, {len(marks)} of {n} markers off his words)") if bad else f"{n} markers on his words"
+
     def list_items(self, min_on: float = 3):
         """round 2 S11: list item cards in a short stay >= 3 s each (build_edl already holds each to <= 0.3 s after its
         numeral, gfx_events.cue_problems)"""
@@ -1548,7 +1597,12 @@ class Film:
             d = self.ov_dur(o)
             if self.typ(o) not in ("web", "scene") or d < panel: continue
             ts = [o["at"], *sorted([*o.get("moves", []), *o.get("acts", [])]), o["at"] + d]  # "acts": the drawing itself moves (NOTES_LOG 129)
-            if (g := max(b - a for a, b in itertools.pairwise(ts))) > every: bad.append(f"{o['id']} still {g:.1f} s")
+            # a finished drawn screen stands still on purpose (scene_hold, NOTES_LOG 197): its last stretch is exempt up to
+            # SCENE_HOLD + 1.5 s, as in scene_beat. Before, hold (>= 2.5 s after a 0.6 s move = 3.1 s) and this (<= 3 s)
+            # could not both pass, so shorts were bent to shorter moves (2026-12-14)
+            rel = [t - o["at"] for t in ts]
+            gaps = still_gaps(rel, d) if self.typ(o) == "scene" else [(b - a, a) for a, b in itertools.pairwise(rel)]
+            if gaps and (g := max(x for x, _ in gaps)) > every: bad.append(f"{o['id']} still {g:.1f} s")
         return not bad, "; ".join(bad[:6]) or "every panel moves"
 
     def words_per_min(self):
