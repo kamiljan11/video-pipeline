@@ -21,6 +21,7 @@ import framing
 import gfx_events
 import kind
 import meme_ledger
+import news_frame
 import terms
 import themes
 import timeline
@@ -482,7 +483,7 @@ framing.apply_seg_zoom(out, P.get("seg_zoom", {}))  # a punch on the shot keeps 
 SNAP_S = 0.15  # s: a card start / end this close to a cut moves onto it (a shorter face shot only flashes)
 # not in a podcast short: its card spans follow the word punches (tests/test_podcast.py), both people stay on screen anyway
 if P.get("vertical") and P.get("podcast", False) is False:
-    _snapped = framing.snap_to_cuts(out, ovs, SNAP_S)
+    _snapped = framing.snap_to_cuts(out, ovs, SNAP_S, EXACT)
     if _snapped: print(f"card start / end moved onto its cut (< {SNAP_S} s from it; a moved start brings its pieces that much earlier):", " ".join(_snapped))
 # face zoom only while the face is full screen (Kamil 2026-12-05 "zoomy na podzielonym ekranie ... nikt tak nie robi"; refs C5 G6:
 # the push-in is a face-only camera): a segment that a split / split_full / corner card covers keeps zoom 1.0
@@ -494,6 +495,9 @@ if _flat: print("face zoom 1.0 under a split card (zoom only on the full-screen 
 if not P.get("vertical"):
     _tidy = framing.tidy_moves(out, ovs, EXACT)
     if _tidy: print(f"zoom grammar ({len(_tidy)} shots):", " ".join(_tidy))
+    if BREATH is not None:  # last: a face shot that would stand still eases in (film_check long.zoom_breath)
+        _on = framing.breathe_on(out, ovs, EXACT)
+        if _on: print(f"breath on still face shots ({len(_on)}):", " ".join(_on))
 BROLL = None
 if "broll" in P:  # stock b-roll (broll.py): full-frame cutaways from their anchor words, never under a graphic
     from broll import place
@@ -525,6 +529,19 @@ if isinstance(_tail, bool) or not isinstance(_tail, (int, float)) or not 0 <= _t
 edl = {"name": P.get("name", "montaz"), "sources": {"A": P["src"]}, "segments": out, "overlays": ovs, "face": P.get("face", [0.5, 0.45]),
        "tail": P.get("tail", 0), "w": 2560, "h": 1440, "out_name": P.get("out_name", "final.mp4"), "gfx_specs": P.get("gfx_specs"), "progress": P.get("progress", False), "music_seed": P.get("music_seed", 7),
        **{k: P[k] for k in ("music_db", "music_duck", "music_dips", "sfx_db", "sfx_duck", "sfx_source", "audio", "grade", "steady_x", "seg_exact", "sfx_style", "sfx_density", "music_moods", "music_palette", "music_engine", "head_track", "gfx_lead", "master", "voice_clean", "mic_raw", "corner_halo", "podcast") if k in P}}  # audio / grade: voice / picture filter chains for assemble.py (edl_guard lists); music_duck, music_dips, sfx_duck: assemble.py; steady_x: face_track; seg_exact: assemble.py; sfx_style, sfx_density, music_moods, music_palette, music_engine: music/make_beds.py; gfx_lead: film_check long/short.gfx_lead; master: assemble.py -> master_audio.py; mic_raw: edl_guard (a cleaning voice chain)
+if P.get("news_frame") is not None:  # the news series' film-wide layer (news_frame.py): the bar at the top with its ticker
+    _nf, _ends = P["news_frame"], {o["id"] for o in ovs if specs.get(o["id"], {}).get("type") == "end"}
+    _bad = news_frame.problems(_nf, [o["id"] for o in ovs if o["id"] not in _ends]) if isinstance(_nf, dict) else ['"news_frame" = an object']
+    if not P.get("vertical"): _bad.append('"news_frame" is for a 9:16 short ("vertical": true)')
+    if not _bad:  # top_y is a number here (problems)
+        _top = _nf.get("top_y", news_frame.TOP_Y) + news_frame.BAR_H
+        if isinstance(P.get("caption_level"), int) and P["caption_level"] - CAP_HALF < _top:
+            _bad.append(f'"news_frame": the captions (caption_level {P["caption_level"]}) sit on the news bar at the top: >= {_top + CAP_HALF}')
+        _plain = [o["id"] for o in ovs if o["id"] not in _ends and specs.get(o["id"], {}).get("news") is not True]
+        if _plain:  # a card without the news page starts at y 130, under the bar
+            _bad.append(f'"news_frame": cards {_plain} are not news pages ("news": true): their drawing would start under the bar')
+    if _bad: sys.exit("; ".join(_bad))
+    edl["frames"] = news_frame.frames(ovs, _nf, timeline.total(out, EXACT) + P.get("tail", 0), Path(sys.argv[1]).resolve().parent, _ends)
 if "music_dips" in edl:  # a plan's windows may overlap or touch (one per quiet word); assemble needs them apart
     edl["music_dips"] = edl_guard.merge_dips(edl["music_dips"])
 if PODCAST_PUNCH:
@@ -707,10 +724,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 if not (isinstance(cb, list) and len(cb) == 2 and all(type(v) in (int, float) for v in cb) and cb[0] <= lo and cb[1] >= hi):
                     sys.exit(f"{o['id']}: caption_band {cb!r} must cover the caption line with its gap: [<= {lo}, >= {hi}]")
                 continue
-            sh = sp["safe_h"] if "safe_h" in sp else SAFE_H.get(sp.get("layout"), SAFE_H[None])
-            if 130 + sh > P["caption_level"] - CAP_HALF - SCENE_GAP:
-                sys.exit(f"{o['id']}: the drawing reaches y {130 + sh:.0f}, the captions sit at {P['caption_level']}: safe_h <= "
-                         f"{P['caption_level'] - CAP_HALF - SCENE_GAP - 130} keeps a {SCENE_GAP} px gap over the caption band")
+            news = sp.get("news") is True and sp.get("layout") == "split_full" and "safe_h" not in sp  # = scene_lib.mjs NEWS_SAFE
+            sh = news_frame.NEWS_SAFE_H if news else sp["safe_h"] if "safe_h" in sp else SAFE_H.get(sp.get("layout"), SAFE_H[None])
+            top = news_frame.NEWS_SAFE_Y if news else 130
+            if top + sh > P["caption_level"] - CAP_HALF - SCENE_GAP:
+                sys.exit(f"{o['id']}: the drawing reaches y {top + sh:.0f}, the captions sit at {P['caption_level']}: "
+                         + (f"a news page needs caption_level >= {top + sh + CAP_HALF + SCENE_GAP}" if news else
+                            f"safe_h <= {P['caption_level'] - CAP_HALF - SCENE_GAP - top} keeps a {SCENE_GAP} px gap over the caption band"))
     for o in ovs:  # the pill css exists only for a 9:16 maxim: anything else would silence captions under nothing
         sp = specs.get(o["id"], {})
         if "pill" in sp and (type(sp["pill"]) is not bool or sp["pill"] and (sp.get("type"), sp.get("canvas")) != ("maxim", "v")):
@@ -824,6 +844,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if EMPH_CAP == "key":
         edl["caption_emph"] = {"mode": "key", "scale": EMPH_SCALE or 1.0, "lines": keyed[0], "keyed": keyed[1]}
 if OPTIONS: edl["options_used"] = OPTIONS
+# the split face tile framed on its WORST frame (tile_head.py): the recording's face over the card's whole window, a lean-in
+# included, sets the card's face_anchor so the chin keeps head_check's air. The estimate above passed a card whose chin was 9 px
+# too low in the film (2026-12-19)
+if P.get("vertical") and P.get("podcast", False) is False:
+    import tile_head
+    _before = {o["id"]: o.get("face_anchor") for o in ovs}
+    for _n in tile_head.frame_cards(edl, Path(P["edl_out"]).resolve().parent): print(_n)
+    for o in ovs:  # a face moved up must not move into the caption line (the check above, on the new face point)
+        if o.get("face_anchor") == _before[o["id"]]: continue
+        fb_ = o.get("face_box") or SPLIT["face_box"]
+        cy_ = P.get("caption_level", o.get("caption_y", SPLIT["caption_y"]))
+        top_ = fb_[1] - (o.get("breakout") or 0)
+        fp_ = top_ + float(o["face_anchor"]) * (fb_[1] + fb_[3] - top_)
+        if not (not o.get("breakout") and cy_ <= fb_[1]) and fp_ - HEAD_UP < cy_ + CAP_HALF and cy_ - CAP_HALF < fp_ + CHIN:
+            sys.exit(f"{o['id']}: face_anchor {o['face_anchor']} (set for the chin, tile_head.py) puts the head under the captions at y {cy_}: "
+                     f"plan caption_level or the card's caption_y away from {fp_ - HEAD_UP:.0f}..{fp_ + CHIN:.0f}")
 
 Path(P["edl_out"]).write_text(json.dumps(edl, indent=1, ensure_ascii=False))
 # the meme templates this film shows: the next films pick others (meme_ledger.py, film_check meme_fresh)

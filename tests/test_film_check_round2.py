@@ -83,6 +83,17 @@ class LongResearchTest(unittest.TestCase):
         self.assertTrue(f.layout_rhythm()[0], f.layout_rhythm()[1])  # face beats between the cards, the end card waived
         self.assertFalse(self.film(beats, specs, length=50.0, style_ok={"end_state": "x"}).layout_rhythm()[0])  # no reason
 
+    def test_layout_share_of_time_is_held_to_the_refs_before_the_render(self):  # 0.838 of the film was the face tile
+        specs = [{"id": f"s{i}", "type": "scene", "layout": "split_full"} for i in range(4)] + [{"id": "e", "type": "end"}]
+        ok_end = {"end_state": "Kamil 2026-12-04: the end card full screen"}
+        tight = [{"id": f"s{i}", "at": i * 9.0, "dur": 8.6} for i in range(4)] + [{"id": "e", "at": 36.0, "dur": 2.0}]
+        ok, detail = self.film(tight, specs, length=36.0, style_ok=ok_end).layout_rhythm()
+        self.assertFalse(ok)
+        self.assertIn("split share of time", detail)
+        loose = [{"id": f"s{i}", "at": i * 9.0, "dur": 6.5} for i in range(4)] + [{"id": "e", "at": 36.0, "dur": 2.0}]
+        ok, detail = self.film(loose, specs, length=36.0, style_ok=ok_end).layout_rhythm()
+        self.assertNotIn("share of time", detail)
+
     def test_effects_spent_in_the_first_minutes_are_named(self):  # Kamil 2026-11-10: "potem juz o nich zapominasz"
         specs = [{"id": "s", "type": "scene"}, {"id": "k", "type": "kw"}, {"id": "b", "type": "lower", "behind": {}}, {"id": "w", "type": "web"}]
         card = lambda i, at: {"id": i, "at": float(at), "dur": 3.0}
@@ -470,6 +481,11 @@ class ShortResearchTest(unittest.TestCase):
                 "payoff": "a gate that checks before merge", "why": "clear without the long film",
                 "reader": "fresh-context subagent, sheet only"}
         (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: full}))
+        self.assertIn("not in the log", self.short(WORDS).standalone_reviewed()[1])  # written by hand, not recorded
+        k = film_check.read_key({film_check.STANDALONE_KEY: h})  # this short has no cards
+        full = {**full, "read_key": k}
+        (self.d / "content_review_s1.standalone.jsonl").write_text(json.dumps({"key": k, "verdict": "ok"}) + "\n")
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: full}))
         self.assertTrue(self.short(WORDS).standalone_reviewed()[0])
         (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: {**full, "payoff": "ok"}}))
         self.assertIn("without payoff", self.short(WORDS).standalone_reviewed()[1])
@@ -477,6 +493,28 @@ class ShortResearchTest(unittest.TestCase):
         self.assertIn("changed", self.short([*WORDS[:-1], "inaczej."]).standalone_reviewed()[1])
         ok, detail = self.short(["Jak", "mówiłem,", *WORDS]).standalone_reviewed()
         self.assertFalse(ok); self.assertIn("leans back", detail)
+
+    def test_the_first_read_of_a_cut_counts(self):  # asked again until "ok" (2026-12-19)
+        import content_review
+        self.short(WORDS)
+        cut = {"verdict": "cut", "hook": "who checks the changes", "thought": "most changes go unreviewed",
+               "payoff": "none, it stops", "why": "ends before its idea lands", "reader": "somebody who had not seen it"}
+        (self.d / "a.json").write_text(json.dumps(cut))
+        (self.d / "b.json").write_text(json.dumps({**cut, "verdict": "ok", "payoff": "a gate that checks before merge"}))
+        self.assertEqual(content_review.main(["standalone", str(self.d), "s1", str(self.d / "a.json")]), 0)
+        self.assertEqual(content_review.main(["standalone", str(self.d), "s1", str(self.d / "b.json")]), 1)  # refused
+        rev = json.loads((self.d / "content_review_s1.json").read_text())[film_check.STANDALONE_KEY]
+        self.assertEqual(rev["verdict"], "cut")
+        log = (self.d / "content_review_s1.standalone.jsonl").read_text().splitlines()
+        self.assertEqual(len(log), 1)
+        self.assertIn("'cut'", self.short(WORDS).standalone_reviewed()[1])
+        # an "ok" put in the json by hand does not beat the first read
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: {**rev, "verdict": "ok"}}))
+        self.assertIn("first read counts", self.short(WORDS).standalone_reviewed()[1])
+        # a card edited after the read: the read no longer covers what the viewer sees
+        (self.d / "content_review_s1.json").write_text(json.dumps({film_check.STANDALONE_KEY: rev}))
+        f = self.short(WORDS, [{"id": "k", "at": 0.0, "dur": 2.0}], [{"id": "k", "type": "kw", "text": "nowa karta"}])
+        self.assertIn("a card changed", f.standalone_reviewed()[1])
 
     def test_content_review_sheet_asks_the_stranger(self):
         """content_review.py writes the short's whole text and a todo "__standalone__" entry the gate reads"""
@@ -849,6 +887,16 @@ class SceneNotesTest(FilmFixture):  # Kamil 2026-11-15 notes 45, 46, 53
         self.assertEqual(self.film(one, sub, market).subscribe_said(), [])  # not an invitation
         ok, detail = self.film(one, [{"id": "c", "type": "cta", "text": "Subskrybuj"}]).subscribe_mid()
         self.assertFalse(ok); self.assertIn("a bare button", detail)
+
+    def test_the_avatar_is_the_channels_own_not_a_film_frame(self):  # Kamil 2026-12-16: "nie wkleiłeś moją mordę z filmu klatki"
+        from unittest import mock
+        state = self.d / "state.jpg"; state.write_bytes(b"channel icon")
+        (self.d / "avatar_kamil.png").write_bytes(b"frame crop"); (self.d / "avatar_channel.jpg").write_bytes(b"channel icon")
+        card = lambda av: [{"id": "c", "type": "cta", "text": "Subskrybuj", "channel": {"name": "Kamil Jan", "avatar": av}}]
+        with mock.patch.object(film_check.channel_avatar, "STATE", state):
+            ok, detail = self.film([{"id": "c", "at": 120, "dur": 5}], card("avatar_kamil.png")).subscribe_mid()
+            self.assertFalse(ok); self.assertIn("is not the picture of the channel", detail)
+            self.assertTrue(self.film([{"id": "c", "at": 120, "dur": 5}], card("avatar_channel.jpg")).subscribe_mid()[0])
 
     def test_the_line_under_subscribe_is_not_read_two_ways(self):  # Kamil 2026-12-14: "wiecej rachunków ? to mozna wziac dwuznacznie"
         card = {"id": "c", "type": "cta", "text": "Subskrybuj", "channel": {"name": "Kamil Jan"}}

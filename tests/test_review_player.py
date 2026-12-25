@@ -1,5 +1,6 @@
 """review_player.py: Kamil watches the dry film and leaves notes at the pause (2026-11-15)."""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import review_gate
 import review_player as rp
 
 WORDS = [{"offsets": {"from": 10000, "to": 10400}, "text": " szlaban"}, {"offsets": {"from": 10500, "to": 10900}, "text": " blokuje"},
@@ -88,13 +90,16 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(r.read(), bytes([0, 1, 2, 3]))
         with urllib.request.urlopen(self.url + "/") as r:
             page = r.read().decode()
-        self.assertIn("Spacja = pauza", page)
+        self.assertIn("Spacja: odtwarzaj / pauza", page)
         # Kamil 2026-11-22: after a click on the player Space went to the <video> controls, only one note could be left;
-        # the page takes the key first (capture on window) and never leaves the focus on the video
+        # the page takes the key first (capture on window) and the video has no controls of its own
         self.assertIn("window.addEventListener('keydown'", page)
-        self.assertIn("}},true);".replace("}}", "}"), page)
-        self.assertIn("v.addEventListener('focus',()=>v.blur())", page)
+        self.assertIn("e.preventDefault()},true);", page)
+        self.assertNotIn(" controls", page)
         self.assertIn("NIE ZAPISANE", page)  # a failed save is said, not lost
+        self.assertIn("Git, renderuj w pełnej jakości", page)
+        self.assertIn("To nie jest zgoda na publikację", page)
+        self.assertNotRegex(page, r"%[A-Z]+%")
 
     def test_every_note_left_in_the_browser_is_saved_and_listed(self):
         """Kamil 2026-11-23 "powinno byc widac wszystkie notatki jakie zostawilem a nie tylko ostatnia": a click on the
@@ -136,6 +141,124 @@ class HubTest(unittest.TestCase):
     def post(self, path, body):
         r = urllib.request.urlopen(urllib.request.Request(self.url + path, data=json.dumps(body).encode(), method="POST"))
         return json.loads(r.read())
+
+    def get(self, path):
+        return urllib.request.urlopen(self.url + path).read().decode()
+
+    def version(self, sid, name):
+        v = str((self.d / name / "preview_final.mp4").stat().st_mtime_ns)
+        self.assertIn(f'data-v="{v}"', self.get(f"/s/{sid}/"))
+        return v
+
+    def gate(self, name):
+        return review_gate.check(self.d / name, "short")
+
+    def refused(self, path, body):
+        with self.assertRaises(urllib.error.HTTPError) as e: self.post(path, body)
+        self.assertEqual(e.exception.code, 409)
+        return e.exception.read().decode()
+
+    def test_the_list_has_waiting_shorts_first_and_loads_no_film(self):
+        c = self.short("d3")
+        self.post(f"/s/{c}/git", {"v": self.version(c, "d3")})  # the newest is done, so it goes below
+        page = self.get("/")
+        self.assertLess(page.index("D2 · temat"), page.index("D1 · temat"))
+        self.assertLess(page.index("D1 · temat"), page.index("Obejrzane"))
+        self.assertLess(page.index("Obejrzane"), page.index("D3 · temat"))
+        self.assertNotIn("<video", page)
+        self.assertIn('<span class="tag git">Git</span>', page); self.assertIn('<span class="tag">czeka</span>', page)
+
+    def test_no_other_page_may_hold_this_one_in_a_frame(self):
+        """a page in the same browser could lay this one over its own and lead a click onto "Git" (review of 2026-12-25)"""
+        for path in ("/", f"/s/{self.a}/", f"/s/{self.a}/notes", "/hub"):
+            h = urllib.request.urlopen(self.url + path).headers
+            self.assertEqual((h["X-Frame-Options"], h["Content-Security-Policy"]), ("DENY", "frame-ancestors 'none'"), path)
+
+    def test_a_short_whose_folder_is_not_whole_says_so(self):
+        """a missing file ended in a broken connection and an empty page"""
+        (self.d / "d2" / "edl_short.json").unlink(); (self.d / "d2" / "preview_final.mp4").write_bytes(b"x" * 700)
+        for path, body in ((f"/s/{self.b}/", None), (f"/s/{self.b}/notes", None), (f"/s/{self.b}/git", b"{}")):
+            with self.subTest(path), self.assertRaises(urllib.error.HTTPError) as e: urllib.request.urlopen(urllib.request.Request(self.url + path, data=body))
+            page = path.endswith("/")  # the page's own calls show the answer as a message: words, no html
+            text = e.exception.read().decode()
+            self.assertEqual((e.exception.code, e.exception.headers["Content-Type"]), (500, "text/html; charset=utf-8" if page else "text/plain; charset=utf-8"))
+            self.assertIn("edl_short.json", text); self.assertEqual("<" in text, page, text)
+        self.assertIn("nie da się otworzyć", self.get("/")); self.assertIn("D1", self.get(f"/s/{self.a}/"))
+
+    def test_the_old_links_of_run_short_still_land_on_the_short(self):
+        page = self.get("/")  # /#s-<id>: the hash stays in the browser, the list page sends it on
+        self.assertIn(r"location.hash.match(/^#s-([0-9a-f]{8})$/)", page)
+        self.assertIn("location.replace('/s/'+h[1]+'/')", page)
+        for path in (f"/s/{self.a}", f"/s/{self.a}/"):
+            one = self.get(path)
+            self.assertIn("D1 · temat", one); self.assertNotIn("D2 · temat", one)
+            self.assertIn(f'src="/s/{self.a}/video"', one); self.assertNotIn(f"/s/{self.b}", one)
+        with self.assertRaises(urllib.error.HTTPError) as e: self.get("/s/0000beef/")
+        self.assertEqual(e.exception.code, 404)
+
+    def test_git_opens_the_full_render_and_a_second_press_takes_it_back(self):
+        v = self.version(self.a, "d1")
+        st = self.post(f"/s/{self.a}/git", {"v": v})
+        self.assertTrue(st["done"]); self.assertEqual(st["notes"], [])
+        self.assertTrue(self.gate("d1")[0])
+        self.assertFalse(self.inbox.exists())  # Git teaches nothing
+        self.assertFalse(self.post(f"/s/{self.a}/ungit", {})["done"])
+        self.assertFalse(self.gate("d1")[0])
+
+    def test_a_note_takes_git_back_and_git_is_refused_while_a_note_is_open(self):
+        v = self.version(self.a, "d1")
+        self.post(f"/s/{self.a}/git", {"v": v})
+        self.assertFalse(self.post(f"/s/{self.a}/note", {"t": 1.0, "text": "napis na twarzy"})["done"])
+        self.assertFalse(self.gate("d1")[0])
+        self.assertIn("uwagi", self.refused(f"/s/{self.a}/git", {"v": v}))
+        self.post(f"/s/{self.a}/done", {})
+        self.refused(f"/s/{self.a}/git", {"v": v})  # sent, not fixed yet
+        self.assertIn("do poprawy: 1", self.get("/"))
+
+    def test_deleting_the_last_sent_note_is_not_a_git(self):
+        self.post(f"/s/{self.a}/note", {"t": 1.0, "text": "napis na twarzy"})
+        self.post(f"/s/{self.a}/done", {})
+        self.assertFalse(self.post(f"/s/{self.a}/delete", {"i": 0})["done"])
+        self.assertFalse(self.gate("d1")[0])
+
+    def test_git_on_a_page_of_an_older_preview_is_refused(self):
+        v = self.version(self.a, "d1")
+        video = self.d / "d1/preview_final.mp4"
+        os.utime(video, ns=(int(v) + 10**9, int(v) + 10**9))  # a new dry run while the tab stayed open
+        self.assertIn("nowszy podgląd", self.refused(f"/s/{self.a}/git", {"v": v}))
+        v = self.version(self.a, "d1")
+        (self.d / "d1/edl_short.json").write_text(json.dumps({**EDL, "recut": 1}))  # recut, the preview not made yet
+        self.assertIn("cięcie", self.refused(f"/s/{self.a}/git", {"v": v}))
+        self.assertFalse(self.gate("d1")[0])
+
+    def test_a_fixed_written_by_the_editor_while_the_hub_runs_survives_every_click(self):
+        nf = self.d / "d1/review_notes_short.json"
+        self.post(f"/s/{self.a}/note", {"t": 1.0, "text": "napis na twarzy"})
+        self.post(f"/s/{self.a}/done", {})
+        st = json.loads(nf.read_text()); st["notes"][0]["fixed"] = "napis niżej"; nf.write_text(json.dumps(st))  # the editor
+        self.assertIn("poprawione: 1", self.get("/"))
+        self.assertEqual(json.loads(self.get(f"/s/{self.a}/notes"))["notes"][0]["fixed"], "napis niżej")
+        v = self.version(self.a, "d1")
+        self.post(f"/s/{self.a}/note", {"t": 2.0, "text": "nowa"})
+        self.refused(f"/s/{self.a}/git", {"v": v})  # the new note is open
+        self.post(f"/s/{self.a}/delete", {"i": 1})
+        self.post(f"/s/{self.a}/git", {"v": v})
+        self.post(f"/s/{self.a}/ungit", {})
+        self.post(f"/s/{self.a}/done", {})
+        self.assertEqual([n.get("fixed") for n in json.loads(nf.read_text())["notes"]], ["napis niżej"])
+
+    def test_a_notes_file_half_written_is_not_saved_over(self):
+        nf = self.d / "d1/review_notes_short.json"
+        self.post(f"/s/{self.a}/note", {"t": 1.0, "text": "napis na twarzy"})
+        nf.write_text('{"notes": [')
+        with self.assertRaises(urllib.error.HTTPError) as e: self.post(f"/s/{self.a}/note", {"t": 2.0, "text": "druga"})
+        self.assertEqual(e.exception.code, 400)
+        self.assertEqual(nf.read_text(), '{"notes": [')
+
+    def test_a_short_that_cannot_be_read_does_not_take_the_list_down(self):
+        (self.d / "d1/edl_short.json").unlink()
+        page = self.get("/")
+        self.assertIn("nie da się otworzyć", page); self.assertIn("D2 · temat", page)
 
     def test_every_short_is_on_one_page_with_its_title_and_own_notes(self):
         page = urllib.request.urlopen(self.url + "/").read().decode()
@@ -230,17 +353,24 @@ class HubTest(unittest.TestCase):
         self.assertEqual([e["label"] for e in rp.hub_entries(self.hub)], ["D3 · temat"])
         self.assertTrue(list(self.d.glob("hub.json.broken-*")))
 
-    def test_the_page_in_a_browser_notes_the_active_short_and_does_not_stretch_it(self):
+    def test_the_pages_in_a_browser_old_link_note_git_and_no_stretched_film(self):
         if shutil.which("node") is None or not Path("/usr/bin/google-chrome").exists(): self.skipTest("no node or chrome")
-        r = subprocess.run(["node", str(ROOT / "tests" / "review_hub_ui.mjs"), self.url, self.a], capture_output=True, text=True, timeout=60, check=False)
+        r = subprocess.run(["node", str(ROOT / "tests" / "review_hub_ui.mjs"), self.url, self.a, self.b], capture_output=True, text=True, timeout=90, check=False)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout.strip().splitlines()[-1])
-        self.assertEqual(got["sections"], 2)
-        self.assertLessEqual(got["videoH"], got["winH"] * 0.75)  # Kamil: "zmniejsz rozciągnięcie, podgląd na pół ekranu"
+        self.assertEqual(got["listVideos"], 0)
+        self.assertLessEqual(got["videoH"], got["winH"] * 0.6)  # Kamil: "zmniejsz rozciągnięcie"
         self.assertEqual(got["second"], ["w drugim"]); self.assertEqual(got["first"], [])
         self.assertIn("wysłane", got["sent"])
+        self.assertIn("NIE ZAPISANE", got["lost"]); self.assertEqual(got["afterLost"], "Git, renderuj w pełnej jakości")
+        self.assertEqual(got["gitOn"], "Git zapisany, cofnij"); self.assertTrue(got["gitDone"])
+        self.assertFalse(got["undone"])
+        self.assertIn("uwagi do poprawy: 1", got["refused"])
+        self.assertEqual(got["errors"], [])
+        self.assertEqual(got["rates"], [1.25, 1.5, 1.25, True])
+        self.assertEqual(got["volumes"], [0.9, 0.9, 1, 0, 0])  # down, remembered, never over 100 %, silence remembered
+        self.assertEqual(got["jump"], 0)  # moved to 0.1 first, the click on the note (left at 0 s) takes it back
         self.assertEqual([json.loads(x)["text"] for x in self.inbox.read_text().splitlines()], ["w drugim"])
-
 
 if __name__ == "__main__":
     unittest.main()

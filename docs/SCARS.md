@@ -55,6 +55,8 @@ check; the file named in the second column has to exist (`tests/test_scars.py`).
 | Whisper went round in circles on a film of more than two hours and named 128 words as lost that were there | `tests/test_words_windows.py` (heard minute by minute, settled by the sound) | 2026-12-17 |
 | On a busy machine whisper took 37 minutes for 57 seconds of sound | `tests/test_whisper_bin.py` (fewer threads when the cores are taken) | 2026-12-23 |
 | The build and the word check each repaired a misheard name in an order of its own, so no repair could satisfy both. Found in review | `tests/test_word_tools.py`, `tests/test_terms.py` (one function for both) | 2026-12-24 |
+| Whole shots of a film had no captions | `tests/test_accepted.py` (every spoken word is in a caption or on a card at that moment) | 2026-12-23 |
+| The check for missing captions looked for the word as it was misheard, not as the captions repair it. Found in a trial on a real short | `tests/test_accepted.py` (one function for the build and every check) | 2026-12-24 |
 | A caption went out for 7 frames where a card left, and came back | `tests/test_captions_continuity.py` | 2026-12-24 |
 
 ## Recording
@@ -64,6 +66,30 @@ check; the file named in the second column has to exist (`tests/test_scars.py`).
 | Pops in the microphone went into the film | `tests/test_mic_repair.py`, `tests/test_voice_clean.py` | 2026-12-16 |
 | The microphone check ran for long films and never for shorts. Found in review | `tests/test_run_short_gates.py` | 2026-12-24 |
 | The repair of doubled frames repaired the frame beside each of them: 11,058 became 2,627 instead of 0 | `tests/test_ingest_check.py` (both decode the recording the same way) | 2026-12-16 |
+
+## Picture and face
+
+| what happened | caught by | date |
+|---|---|---|
+| A card came one frame before the face under it and left one frame before it: a card with nobody, or two heads | `tests/test_assemble_frame_grid.py`, `tests/test_short_shots.py` (one set of frames for all three; no shot of 10 frames or fewer) | 2026-12-24 |
+| The plan said the chin was fine, the film said it was not: two ways of measuring one head gave 53 and 85 px | `tests/test_tile_head.py` (one measurement for both sides, on the worst third of a second) | 2026-12-19 |
+| A correct face was set in the plan and the film went on with the old crop from its cache | `tests/test_crop_face.py` (the cached piece is named by the face it was cut on) | 2026-12-19 |
+| An insert was baked into the recording, and the outline of one person lay over the next for two frames | `tests/test_breakout.py` (the matte starts again at a cut inside the source) | 2026-12-24 |
+| An end card of 2 seconds was cut to 0.04 | `tests/test_snap_to_cuts.py` (lengths in whole frames, as the film has them) | 2026-12-16 |
+| The subscribe card showed a frame of the film instead of the channel | `tests/test_film_check_round2.py`, `tests/test_channel_avatar.py` | 2026-12-16 |
+
+## The run itself
+
+| what happened | caught by | date |
+|---|---|---|
+| A run script was edited an hour into a render, and bash read the new text in the middle of the old | `tests/test_precheck_short.py` (a run reads a copy of its own) | 2026-12-14 |
+| Eight shorts failed a check only after their music and cards had been made | `tests/test_precheck_short.py` (every check that needs no graphics card runs before it) | 2026-12-19 |
+| A copy of the precheck with one check taken out said OK | `tests/test_precheck_short.py` (only the checks as they stand in the commit say it) | 2026-12-19 |
+| Two person mattes at once on 32 cores: a load of 95, and everything stood still | `tests/test_heavy_slot.py` (one at a time) | 2026-12-19 |
+| A run that failed left its music behind, which held the graphics card while the other films waited | `tests/test_run_short_gates.py` (the music goes with the run) | 2026-12-18 |
+| The same cut was refused as changed after the preview, because the music had been written into it | `tests/test_review_gate.py` | 2026-12-18 |
+| A stranger was asked again until the answer was "ok" | `tests/test_film_check_round2.py` (the first read of a cut counts) | 2026-12-19 |
+| A long went out with automatic captions only and four links in a line | `tests/test_publish_check.py`, `tests/test_desc_check.py` (read back from YouTube) | 2026-12-18 |
 
 ## Private data
 

@@ -37,7 +37,9 @@ class PublishCheck(unittest.TestCase):
                                  {"id": "p2", "at": "2026-12-09T07:30Z", "linkedin": str(self.p2)}],
                     "linkedin": [str(self.p1), str(self.p2)],
                     "shorts": [{"video_id": "DRqKcY0JsOk", "publish_at": "2026-12-19T16:00:00Z"}],
-                    "blog": {"url": "https://kamiljan.com/blog/x", "http": 200, "checked_at": "2026-12-09T20:10Z"}}
+                    "blog": {"url": "https://kamiljan.com/blog/x", "http": 200, "checked_at": "2026-12-09T20:10Z"},
+                    "live": {"video_id": "Y9b6oxJnbE0", "checked_at": pc.datetime.datetime.now(pc.datetime.UTC).strftime("%Y-%m-%dT%H:%MZ"), "captions": [{"kind": "asr", "language": "pl"},
+                             {"kind": "standard", "language": "pl"}], "description": "Claude: https://claude.ai\nObsidian: https://obsidian.md"}}
 
     def check(self):
         (self.out / "publish.json").write_text(json.dumps(self.pub))
@@ -108,6 +110,70 @@ class Wiring(unittest.TestCase):
             ok, why = film_check.Out(ROOT, Path(t)).out_published()
         self.assertFalse(ok)
         self.assertIn("publish.json", why)
+
+
+
+class LiveCheck(unittest.TestCase):
+    """Kamil 2026-12-18: only YouTube's own captions and "a: url · b: url" lines went out unnoticed"""
+    NOW = "2026-12-18T10:30Z"
+
+    def live(self, **kw):
+        return {"video_id": "V", "checked_at": self.NOW, "captions": [{"kind": "standard"}], "description": "a: https://a.pl", **kw}
+
+    def test_other_video_or_old_read_fails(self):
+        now = pc.instant(self.NOW)
+        self.assertIn("not of the uploaded", pc.live_problems(self.live(video_id="X"), "V", now)[0])
+        self.assertIn("older than", pc.live_problems(self.live(checked_at="2026-12-10T10:30Z"), "V", now)[0])
+        self.assertEqual(pc.live_problems(self.live(), "V", now), [])
+
+    def test_a_track_without_kind_is_not_ours(self):
+        self.assertTrue(any("caption track" in b for b in pc.live_problems(self.live(captions=[{"language": "pl"}]), "V", pc.instant(self.NOW))))
+
+    def test_missing_live_read_fails(self):
+        self.assertIn("not read back", pc.live_problems(None)[0])
+
+    def test_only_automatic_captions_fail(self):
+        bad = pc.live_problems(self.live(captions=[{"kind": "asr", "language": "pl"}]), "V", pc.instant(self.NOW))
+        self.assertTrue(any("caption track of ours" in b for b in bad))
+
+    def test_two_links_in_one_line_fail(self):
+        d = "Claude: https://claude.ai · status: https://status.claude.com"
+        bad = pc.live_problems(self.live(description=d), "V", pc.instant(self.NOW))
+        self.assertTrue(any("several links" in b for b in bad))
+
+    def test_good_live_passes(self):
+        self.assertEqual(pc.live_problems(self.live(), "V", pc.instant(self.NOW)), [])
+
+
+class RefreshLive(unittest.TestCase):
+    def test_a_failed_read_is_named_and_the_file_kept(self):
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
+        out = Path(t.name); (out / "publish.json").write_text(json.dumps({"youtube": {"video_id": "vIdEo_tEsT0"}}))
+        def down(_vid): raise OSError("network down")
+        orig, pc.read_live = pc.read_live, down
+        self.addCleanup(setattr, pc, "read_live", orig)
+        self.assertIn("network down", pc.refresh_live(out) or "")
+        self.assertNotIn("live", json.loads((out / "publish.json").read_text()))
+
+
+class ReadLive(unittest.TestCase):
+    """read_live over a faked HTTP: the token goes only to the fixed Google endpoint and never into the result"""
+    def test_read_shape_and_token_kept_out(self):
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
+        tok = Path(t.name) / "token.json"
+        tok.write_text(json.dumps({"client_id": "cid", "client_secret": "SECRET", "refresh_token": "RT", "token_uri": "https://evil.example/t"}))
+        calls = []
+        def fake(url, access=None, data=None):
+            calls.append(url)
+            if url == pc.crosspost.TOKEN_URI: return {"access_token": "AT"}
+            if "/videos?" in url: return {"items": [{"snippet": {"description": "a: https://a.pl"}}]}
+            return {"items": [{"snippet": {"trackKind": "standard", "language": "pl"}}]}
+        for name, val in (("YT_TOKEN", tok), ("_get", fake)):
+            self.addCleanup(setattr, pc.crosspost, name, getattr(pc.crosspost, name)); setattr(pc.crosspost, name, val)
+        live = pc.read_live("vIdEo_tEsT0")
+        self.assertEqual(calls[0], pc.crosspost.TOKEN_URI)  # never the token file's own token_uri
+        self.assertEqual((live["video_id"], live["captions"]), ("vIdEo_tEsT0", [{"kind": "standard", "language": "pl"}]))
+        self.assertNotIn("SECRET", json.dumps(live)); self.assertNotIn("AT", json.dumps(live).replace("checked_at", ""))
 
 
 if __name__ == "__main__":

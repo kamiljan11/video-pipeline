@@ -104,3 +104,30 @@ test('a 9:16 web card is drawn on frame 0: no fade-in, no window pop, with or wi
   assert.ok(later > 200000, `the page window is drawn at 1.0 s (${later} white px)`);
   assert.ok(at0 > 0.9 * later, `frame 0 already shows the window: ${at0} white px vs ${later} at 1.0 s`);
 });
+
+// a 16:9 end card fades in like every other screen (switches.py SWITCH_S 0.35 s): the board of a long was there from one frame to
+// the next (2026-12-16), only its words came in
+test('a 16:9 end card fades in over ~0.35 s; a 9:16 one is still drawn on frame 0', { skip: noChrome }, () => {
+  const { r, gfx } = run([{ ...card, id: 'wide' }, { ...card, id: 'tall', canvas: 'v' }], false);
+  assert.equal(r.status, 0, r.stderr);
+  const alpha = (mov, t, x, y, w) => {
+    const raw = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(t), '-i', mov, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'],
+      { maxBuffer: 64 * 1024 * 1024 });
+    return raw[(y * w + x) * 4 + 3];
+  };
+  const wide = path.join(gfx, 'wide.mov');
+  assert.ok(alpha(wide, 0, 2400, 1300, 2560) < 60, `frame 0 of the 16:9 board is mostly see-through: ${alpha(wide, 0, 2400, 1300, 2560)}`);
+  assert.ok(alpha(wide, 0.6, 2400, 1300, 2560) > 240, 'after the fade the 16:9 board is opaque');
+  assert.ok(alpha(path.join(gfx, 'tall.mov'), 0, 540, 300, 1080) > 200, '9:16: the board is there on frame 0 (K105)');
+});
+
+// "foot": a small line under the pill ; without it the card as before
+test('"foot" draws a small line under the pill; a card without it is unchanged', { skip: noChrome }, () => {
+  const { r, gfx } = run([{ ...card, foot: 'co tydzień nowy film' }, { ...card, id: 'plain' }], false);
+  assert.equal(r.status, 0, r.stderr);
+  const frame = mov => execFileSync('ffmpeg', ['-v', 'error', '-ss', '1.6', '-i', mov, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { maxBuffer: 64 * 1024 * 1024 });
+  const a = frame(path.join(gfx, 'end.mov')), b = frame(path.join(gfx, 'plain.mov'));
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) diff++;
+  assert.ok(diff > 2000, `the foot line paints pixels, got ${diff}`);
+});

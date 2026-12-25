@@ -6,16 +6,20 @@
 Kamil 2026-11-15: "jak jest zedytowany do konca ze wszystkimi zoomami ... wyskakuje filmik przed renderem i moge go sobie
 obejrzec i skomentowac i dopiero sobie renderujesz". The dry render (run_v4.sh DRY=1, assemble.py --dry) is that film: the
 same cut, zooms, cards, PiP, captions, music and master, in a small picture. This serves it on 127.0.0.1 with a page:
-play, pause (Space) -> a box at that second -> Enter saves the note. Each note keeps the film second, the recording second
+play / pause (Space), "Popraw" (T) -> a box at that second -> Enter saves the note. Each note keeps the film second, the recording second
 and the words said there (EDL segments + transcript), so the fix lands on the right words even after the cut moves.
 
 Notes: <work>/review_notes_<film>.json {"film", "video", "notes": [{"t", "src", "words", "text"}], "done": bool}.
-"Gotowe" sets done: the editor fixes every note, then the full render. Nothing here renders or edits a plan.
+Two buttons (Kamil 2026-12-24): "Git, renderuj w pełnej jakości" (G) = watched,
+nothing to fix, the full render may start (done, no open note; pressed again it takes that back). It is no consent to publish.
+"Popraw" = a note; "Wyślij notatki: popraw" sets done: the editor fixes every note, then the full render. Nothing here
+renders or edits a plan.
 
 One page for every short (Kamil 2026-12-05, NOTES_LOG 123): "dopisujesz kolejne w tym samym local hoście, opisane który jest
 który, dla każdego osobne okienko komentarzy", the film not stretched over half the screen:
     python3 review_player.py add <work> <film> --video <mp4> --label "D1 · ..."   -> prints the short's id (hub.json entry)
     python3 review_player.py hub [--port 8790]                                     -> serves every registered short
+`/` is a short list (waiting first), each short has its own page /s/<id>/ (the old /#s-<id> links land there).
 Hub list: $VP_REVIEW_HUB (default ~/.local/state/vp-review/hub.json), re-read on every page load, so a new dry run shows up.
 "Wyślij notatki: popraw" (NOTES_LOG 124, "cały system się przy okazji uczy, żeby takiego błędu już nie powtórzyć"): = done,
 and every note goes to style/kamil_inbox.jsonl; readiness.py fails while an inbox note has no item (a rule with its
@@ -39,57 +43,154 @@ from pathlib import Path
 import review_gate
 from retime_cards import film_to_source
 
-PAGE = """<!doctype html><meta charset="utf-8"><title>Podgląd: {film}</title>
-<style>body{{background:#111;color:#eee;font:16px system-ui;margin:0;display:flex;gap:16px;padding:16px}}
-video{{height:72vh;width:auto;max-width:60vw;background:#000}}#side{{flex:1;min-width:300px}}
-#box{{display:none;margin:8px 0}}#box textarea{{width:100%;height:70px;font:16px system-ui}}
-li{{margin:6px 0;cursor:pointer}}li span{{color:#8cf}}button{{font:16px system-ui;padding:6px 12px}}</style>
-<div><video id="v" src="/video" controls preload="auto"></video>
-<p id="speed">Tempo: <button data-r="1">1x</button> <button data-r="1.25">1.25x</button> <button data-r="1.5">1.5x</button> <button data-r="1.75">1.75x</button> <button data-r="2">2x</button></p>
-<p>Spacja = pauza i notatka w tym miejscu. Enter zapisuje, Esc anuluje. Klik notatki = skok.</p></div>
-<div id="side"><div id="box"><b id="at"></b><textarea id="tx" placeholder="co poprawić w tym miejscu"></textarea></div>
-<ol id="list"></ol><button id="done">Gotowe: obejrzane, popraw i renderuj</button> <span id="st"></span></div>
+CSS = """<style>
+body{background:#111;color:#eee;font:16px system-ui;margin:0}main{max-width:860px;margin:0 auto;padding:12px 16px 40px}main.wide{max-width:1280px}
+h1{font-size:22px;line-height:1.3;margin:4px 0}h3{font-size:15px;margin:18px 0 0;color:#bbb;font-weight:600}small,.dim{color:#aaa}a{color:#8cf}
+button{font:16px system-ui;color:#eee;background:#262626;border:1px solid #444;border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer}
+button:hover{border-color:#8cf}:focus-visible{outline:3px solid #8cf;outline-offset:2px}button.on{background:#134;border-color:#8cf;color:#fff}
+button.go{background:#197a4a;border-color:#197a4a;color:#fff;font-size:18px;padding:14px 18px}
+kbd{font:13px ui-monospace,monospace;background:#000;border:1px solid #555;border-radius:4px;padding:1px 6px;margin-left:6px;color:#ccc}
+.desk{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-top:10px}
+.take{flex:0 1 330px;min-width:0;background:#1c1c1c;border-radius:12px;padding:12px;text-align:center}.side{flex:1 1 340px;min-width:0}
+.wide .take{flex:1 1 560px}
+video{display:block;max-width:100%;max-height:56vh;margin:0 auto 10px;background:#000;border-radius:8px;cursor:pointer}.wide video{width:100%}
+#play{width:56px;height:56px;border-radius:50%;padding:0;background:#8cf;border:0;display:inline-grid;place-items:center}
+#play svg{width:26px;height:26px;fill:#111}#play:hover{background:#aef}
+#bar{position:relative;height:28px;margin:8px 0 2px;cursor:pointer}#bar i{position:absolute;top:11px;left:0;right:0;height:6px;border-radius:3px;background:#444}
+#bar b{position:absolute;top:11px;left:0;height:6px;border-radius:3px;background:#8cf;width:0}#bar u{position:absolute;top:5px;width:3px;height:18px;background:#fc6}
+#vol{display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px;color:#aaa}#volume{width:160px;accent-color:#8cf}
+#speed{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}#speed button{padding:4px 8px;font-size:14px}
+.keys{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px}
+#box{display:none;margin:8px 0}textarea{box-sizing:border-box;width:100%;height:64px;font:16px system-ui;background:#1c1c1c;color:#eee;border:1px solid #555;border-radius:8px;padding:8px;margin-top:6px}
+ul{list-style:none;padding:0;margin:10px 0}li{padding:8px 0;border-top:1px solid #333;overflow-wrap:anywhere}#list li{cursor:pointer}li span{color:#8cf}
+#list li button{margin-left:8px}pre{white-space:pre-wrap;font-size:12px;color:#bbb}
+.tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;background:#333;color:#ddd;font-size:13px}.tag.git{background:#197a4a;color:#fff}
+.tag.fix{background:#6b4a12;color:#ffe2a8}#list li:hover{background:#1c1c1c}
+#msg{min-height:24px;margin:8px 0;color:#9e9}#msg.bad{color:#ff9c9c;font-weight:600}
+</style>"""
+HEAD = '<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n'
+
+# one short (or the one film of the single-film mode): film left, what to do about it right. %NAME% is filled by film_page().
+PAGE = HEAD + """<title>Podgląd: %LABEL%</title><link rel="icon" href="data:,">
+%CSS%
+<main id="m" data-base="%BASE%" data-v="%VERSION%">%NAV%
+<div class="desk"><section class="take"><video id="v" src="%BASE%/video" preload="auto" playsinline></video>
+<button id="play" aria-label="Odtwórz"></button><div id="bar"><i></i><b id="fill"></b></div><small id="clock"></small>
+<label id="vol">Głośność <input id="volume" type="range" min="0" max="100" step="5" value="100"><output id="volv">100%</output></label>
+<div id="speed"><button data-r="1">1x</button><button data-r="1.25">1.25x</button><button data-r="1.5">1.5x</button><button data-r="1.75">1.75x</button><button data-r="2">2x</button></div></section>
+<div class="side"><h1>%LABEL%</h1><small>%META%</small>
+<div class="keys"><button id="git" class="go"><span>Git, renderuj w pełnej jakości</span><kbd>G</kbd></button><button id="fix">Popraw<kbd>T</kbd></button></div>
+<small>Git = obejrzane, nic do poprawy, rusza pełny render. To nie jest zgoda na publikację.<br>
+Spacja: odtwarzaj / pauza · ← →: 5 s · ↑ ↓: głośność · , . : klatka (na pauzie) · [ ]: wolniej / szybciej · F: pełny ekran<br>
+Klik uwagi = skok. Enter zapisuje uwagę, Esc anuluje.</small>
+<div id="msg" role="status"></div><div id="box"><b id="at"></b><textarea id="tx" aria-label="Uwaga do filmu" placeholder="Co poprawić w tym miejscu? Enter zapisuje, Esc anuluje."></textarea></div>
+<button id="send" hidden>Wyślij notatki: popraw</button><ul id="list"></ul>
+<details><summary>porównanie z refami (style_diff)</summary><pre>%DIFF%</pre></details></div></div></main>
 <script>
-const v=document.getElementById('v'),box=document.getElementById('box'),tx=document.getElementById('tx'),
- at=document.getElementById('at'),list=document.getElementById('list'),st=document.getElementById('st');
-let notes=[];const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
-async function load(){{notes=(await (await fetch('/notes')).json()).notes;draw()}}
-function draw(){{list.innerHTML='';notes.forEach((n,i)=>{{const li=document.createElement('li');
- li.innerHTML='<span>'+mmss(n.t)+'</span> '+n.text.replace(/</g,'&lt;')+' <a href="#" data-i="'+i+'">usuń</a>';
- li.onclick=e=>{{if(e.target.dataset.i!==undefined){{e.preventDefault();del(+e.target.dataset.i)}}else{{v.currentTime=n.t}}}};
- list.appendChild(li)}})}}
-async function post(u,b){{try{{const r=await fetch(u,{{method:'POST',body:JSON.stringify(b)}});if(!r.ok)throw new Error(r.status+' '+await r.text());
- notes=(await r.json()).notes;draw();st.textContent='';return true}}catch(e){{st.textContent='NIE ZAPISANE: '+e.message;return false}}}}
-function del(i){{post('/delete',{{i}})}}
-let at_t=0;
-function open_(){{v.pause();at_t=v.currentTime;box.style.display='block';at.textContent='notatka w '+mmss(at_t);tx.value='';tx.focus()}}
+const $=id=>document.getElementById(id),m=$('m'),base=m.dataset.base,v=$('v'),box=$('box'),tx=$('tx'),at=$('at'),list=$('list'),msg=$('msg');
+let state={notes:[],done:false},chain=Promise.resolve(),at_t=0,busy=false;
+const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+const say=(text,bad)=>{msg.textContent=text;msg.className=bad?'bad':''};
+// a note with no "fixed" still waits for the editor (review_gate.py); Git = done with none of those
+const waiting=()=>state.notes.filter(n=>!(typeof n.fixed==='string'&&n.fixed.trim().length>=5));
+const isGit=()=>state.done===true&&!waiting().length&&(state.notes.length>0||state.edl_sha===state.cut_sha);
+function draw(){const git=$('git'),on=isGit();git.firstChild.textContent=on?'Git zapisany, cofnij':'Git, renderuj w pełnej jakości';
+ git.setAttribute('aria-pressed',on);$('send').hidden=!(state.notes.length&&(!state.done||state.notes.some(n=>!n.inbox)));
+ list.replaceChildren(...state.notes.map((n,i)=>{const li=document.createElement('li'),t=document.createElement('span'),del=document.createElement('button');
+  t.textContent=mmss(n.t);del.textContent='Usuń';li.append(t,' '+n.text+(n.inbox?' (wysłane)':''),del);
+  del.onclick=e=>{e.stopPropagation();post('/delete',{i})};li.onclick=()=>{v.currentTime=n.t;tick()};return li}));tick()}
+// one request at a time, in the order he pressed: Git never overtakes a note that is still being saved
+function post(u,body){return chain=chain.then(async()=>{try{const r=await fetch(base+u,{method:'POST',body:JSON.stringify(body),keepalive:true});
+  if(!r.ok)throw new Error(await r.text()||r.status);state=await r.json();draw();say('');return state}
+ catch(e){say('NIE ZAPISANE: '+e.message,true);return null}})}
+function open_(){v.pause();at_t=v.currentTime;box.style.display='block';at.textContent='uwaga w '+mmss(at_t);tx.value='';tx.focus()}
 // leaving the box any way but Esc saves what is typed: a click on the player left it open and the next Space cleared it,
 // so only the last note was ever seen and none saved (Kamil 2026-11-23: "powinno byc widac wszystkie notatki")
-function commit(){{if(box.style.display!=='block')return;const s=tx.value.trim();box.style.display='none';tx.value='';tx.blur();
+function commit(){if(box.style.display!=='block')return;const s=tx.value.trim();box.style.display='none';tx.value='';tx.blur();
  // a failed save puts the text back in the box (ops review 2026-11-23): the note is not lost, Enter tries again
  // (a note opened meanwhile is not overwritten: the failed text then stays in the status line)
- const t=at_t;if(s)post('/note',{{t,text:s}}).then(ok=>{{if(ok)return;
-  if(box.style.display==='block'){{st.textContent+=' | '+mmss(t)+' '+s;return}}
-  at_t=t;box.style.display='block';at.textContent='NIE ZAPISANE '+mmss(t)+' (Enter = jeszcze raz)';tx.value=s;tx.focus()}})}}
-function cancel(){{box.style.display='none';tx.value='';tx.blur()}}
-tx.addEventListener('blur',commit);v.addEventListener('play',commit);
-// capture on window: a click on the player leaves the focus on <video>, whose own controls take Space before the
-// page sees it (Kamil 2026-11-22: "nie da sie zostawiac wiecej niz jedna notatki jak klikam spacje")
-v.addEventListener('focus',()=>v.blur());
-window.addEventListener('keydown',e=>{{if(document.activeElement===tx){{
-  if(e.key==='Enter'&&!e.shiftKey){{e.preventDefault();commit()}}
-  if(e.key==='Escape')cancel();return}}
- if(e.code==='Space'){{e.preventDefault();if(v.paused)v.play();else open_()}}}},true);
-// speed buttons: the player's own menu needs the focus on <video>, which the page takes away for Space
-// (Kamil 2026-11-23: "nie moge kliknac zeby szybciej sluchac"); the choice survives a reload
+ const t=at_t;if(s)post('/note',{t,text:s}).then(ok=>{if(ok)return;
+  if(box.style.display==='block'){msg.textContent+=' | '+mmss(t)+' '+s;return}
+  at_t=t;box.style.display='block';at.textContent='NIE ZAPISANE '+mmss(t)+' (Enter = jeszcze raz)';tx.value=s;tx.focus()})}
+function cancel(){box.style.display='none';tx.value='';tx.blur()}
+async function git(){if(busy)return;busy=true;try{commit();await chain;
+  if(box.style.display==='block')return say('Najpierw zapisz albo anuluj uwagę (Enter / Esc).',true);
+  const on=isGit(),open=waiting().length;
+  if(!on&&open)return say('Nie ma Git: uwagi do poprawy: '+open+'. Wyślij je („Wyślij notatki: popraw”) albo usuń.',true);
+  if(!await post(on?'/ungit':'/git',{v:m.dataset.v}))return;
+  say(on?'Git cofnięty: pełny render czeka.':'Zapisane: Git, można renderować w pełnej jakości.');if(!on)next()}
+ finally{busy=false}}
+async function send(){commit();await chain;const s=await post('/done',{});
+ if(s){say('wysłane: notatki '+s.notes.length+' (nowe do nauki systemu: '+(s.sent||0)+'). Teraz poprawki, potem pełny render.');next()}}
+const ICON={play:'M8 5v14l11-7z',pause:'M7 5h4v14H7zM13 5h4v14h-4z'};
+function face(){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(s.namespaceURI,'path');
+ s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',ICON[v.paused?'play':'pause']);s.append(p);
+ $('play').replaceChildren(s);$('play').setAttribute('aria-label',v.paused?'Odtwórz':'Pauza')}
+function tick(){const len=isFinite(v.duration)&&v.duration>0?v.duration:0;$('fill').style.width=len?v.currentTime/len*100+'%':'0';
+ $('clock').textContent=mmss(v.currentTime)+' z '+mmss(len);$('bar').querySelectorAll('u').forEach(u=>u.remove());
+ if(len)state.notes.forEach(n=>{const u=document.createElement('u');u.title=n.text;u.style.left=Math.min(100,n.t/len*100)+'%';$('bar').append(u)})}
+const toggle=()=>{if(v.paused)v.play().catch(e=>{if(e.name!=='AbortError')say('Nie da się odtworzyć: '+e.message,true)});else v.pause()};
+const seek=s=>{v.currentTime=Math.max(0,v.currentTime+s);tick()};
+v.addEventListener('play',()=>{commit();face()});v.addEventListener('pause',face);
+['timeupdate','seeked'].forEach(e=>v.addEventListener(e,tick));
+const shape=()=>{m.classList.toggle('wide',v.videoWidth>v.videoHeight);tick()};v.addEventListener('loadedmetadata',shape);if(v.readyState)shape();
+v.addEventListener('error',()=>say('Nie da się odtworzyć filmu.',true));
+v.onclick=toggle;$('play').onclick=()=>{toggle();$('play').blur()};$('fix').onclick=open_;$('git').onclick=()=>{$('git').blur();git()};
+$('send').onclick=send;tx.addEventListener('blur',commit);
+$('bar').onclick=e=>{const r=$('bar').getBoundingClientRect();if(isFinite(v.duration)){v.currentTime=(e.clientX-r.left)/r.width*v.duration;tick()}};
+window.addEventListener('keydown',e=>{if(document.activeElement===tx){
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();commit()}
+  if(e.key==='Escape'){e.preventDefault();cancel()}return}
+ if(e.ctrlKey||e.altKey||e.metaKey)return;const k=e.key.toLowerCase();
+ if(k==='arrowleft')seek(-5);else if(k==='arrowright')seek(5);
+ else if(k==='arrowup')louder(5);else if(k==='arrowdown')louder(-5);
+ else if(k===',')frame(-1);else if(k==='.')frame(1);else if(k==='[')faster(-1);else if(k===']')faster(1);else if(k==='f'){if(!e.repeat)full()}
+ else if(e.code==='Space'){if(!e.repeat)toggle()}else if(k==='g'){if(!e.repeat)git()}else if(k==='t'){if(!e.repeat)open_()}else return;
+ e.preventDefault()},true);
+// speed buttons; the choice survives a reload (Kamil 2026-11-23 "nie moge kliknac zeby szybciej sluchac")
 const RATES=[1,1.25,1.5,1.75,2];
-function rate(r){{if(!RATES.includes(r))r=1;v.playbackRate=r;v.defaultPlaybackRate=r;try{{localStorage.setItem('rate',r)}}catch(e){{}}
- document.querySelectorAll('#speed button').forEach(b=>b.style.outline=(+b.dataset.r===r)?'2px solid #8cf':'')}}
-document.querySelectorAll('#speed button').forEach(b=>b.onclick=()=>{{rate(+b.dataset.r);b.blur()}});
-let saved=1;try{{saved=+localStorage.getItem('rate')||1}}catch(e){{}}rate(saved);  // a bad or blocked memory = 1x, never a dead page
-document.getElementById('done').onclick=async()=>{{await post('/done',{{}});st.textContent='zapisane: '+notes.length+' notatek'}};
-load();
-</script>"""
+function rate(r){if(!RATES.includes(r))r=1;v.preservesPitch=true;v.playbackRate=r;v.defaultPlaybackRate=r;try{localStorage.setItem('rate',r)}catch(e){}
+ document.querySelectorAll('#speed button').forEach(b=>b.classList.toggle('on',+b.dataset.r===r))}
+document.querySelectorAll('#speed button').forEach(b=>b.onclick=()=>{rate(+b.dataset.r);b.blur()});
+let saved=1;try{saved=+localStorage.getItem('rate')||1}catch(e){}rate(saved);  // a bad or blocked memory = 1x, never a dead page
+// volume 0-100 %, remembered; 0 is a choice, only a missing or bad memory means full
+function volume(x){const n=Number.isFinite(x)?Math.max(0,Math.min(100,Math.round(x))):100;v.volume=n/100;$('volume').value=n;$('volv').textContent=n+'%';
+ try{localStorage.setItem('volume',n)}catch(e){}}
+const louder=step=>volume(Math.round(v.volume*100)+step);
+$('volume').oninput=()=>volume(+$('volume').value);$('volume').onchange=()=>$('volume').blur();
+let loud=null;try{loud=localStorage.getItem('volume')}catch(e){}volume(loud===null||loud===''?100:+loud);
+const faster=n=>rate(RATES[Math.max(0,Math.min(RATES.length-1,RATES.indexOf(v.playbackRate)+n))]);
+const frame=n=>{if(v.paused)seek(n/30)};
+const full=()=>{(document.fullscreenElement?document.exitFullscreen():v.requestFullscreen()).catch(e=>say('Pełny ekran niedostępny: '+e.message,true))};
+// after a verdict: the way to the next short that waits, read from the list page (the hub only)
+async function next(){if(!base)return;try{const d=new DOMParser().parseFromString(await (await fetch('/')).text(),'text/html');
+  const a=[...d.querySelectorAll('#wait a')].find(a=>a.getAttribute('href')!==base+'/');if(!a)return;
+  const l=document.createElement('a');l.href=a.getAttribute('href');l.textContent='Następny: '+a.textContent+' →';msg.append(' ',l)}catch(e){}}
+face();fetch(base+'/notes').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(s=>{state=s;draw()})
+ .catch(e=>say('Nie udało się wczytać uwag: '+e.message,true));
+</script></html>"""
+
+# the list: short, waiting first; it keeps itself fresh, so one open tab is enough
+LIST_PAGE = HEAD + """<title>Podgląd shortów</title><link rel="icon" href="data:,">
+%CSS%
+<main id="m">%BODY%</main>
+<script>
+// run_short.sh prints http://127.0.0.1:<port>/#s-<id>: that link opens the short's own page
+function land(){const h=location.hash.match(/^#s-([0-9a-f]{8})$/);if(h)location.replace('/s/'+h[1]+'/')}
+window.addEventListener('hashchange',land);land();
+const m=document.getElementById('m');let shown=null;
+setInterval(async()=>{try{const r=await fetch('/');if(!r.ok)throw new Error(r.status);
+  const now=new DOMParser().parseFromString(await r.text(),'text/html').getElementById('m').innerHTML;
+  if(now!==shown){shown=now;m.innerHTML=now}}
+ catch(e){shown=null;m.innerHTML='<h1>Strona podglądu nie odpowiada</h1><p>Próbuję dalej, lista wróci sama.</p>'}},5000);
+</script></html>"""
+
+
+def film_page(rv: Review, base: str, label: str, meta: str, nav: str = "") -> str:
+    """the page of one film; base is the URL prefix of its notes and video ("" in the single-film mode)"""
+    fill = {"CSS": CSS, "BASE": base, "VERSION": str(rv.video.stat().st_mtime_ns), "NAV": nav, "LABEL": esc(label),
+            "META": esc(meta), "DIFF": esc(style_diff_text(rv.work))}
+    return re.sub(r"%([A-Z]+)%", lambda m: fill[m.group(1)], PAGE)  # one pass: a %X% inside a label stays text
 
 
 def words_at(words: list[dict], src: float, around: float = 2.0) -> str:
@@ -131,6 +232,10 @@ def send_notes(state: dict, work: Path, cut: str, inbox: Path, label: str) -> in
     return len(to_send)
 
 
+class Refused(Exception):
+    """a button the server will not take: the reason is shown to Kamil"""
+
+
 class Review:
     def __init__(self, work: Path, film: str, video: Path, inbox: Path | None = None):
         self.film, self.video, self.work = film, video, work
@@ -151,6 +256,16 @@ class Review:
             self.state = {}
         self.state = self.state or {"film": film, "video": str(video), "notes": [], "done": False, "cut_sha": sha}
 
+    def reload(self) -> dict:
+        """take the notes file as it is now (call under the lock): the editor writes "fixed" into it while the server runs,
+        and saving the copy read at the start would wipe that. A file of another cut or a half-written one is not overwritten."""
+        if self.notes_file.exists():
+            disk = json.loads(self.notes_file.read_text())  # not JSON: ValueError, nothing is saved over it
+            if not isinstance(disk, dict) or not isinstance(disk.get("notes"), list) or disk.get("cut_sha") != self.state.get("cut_sha"):
+                raise Refused("plik uwag zmienił się na inne cięcie: odśwież stronę po nowym podglądzie")
+            self.state = disk
+        return self.state
+
     def save(self) -> dict:
         self.state["notes"].sort(key=lambda n: n["t"])
         tmp = self.notes_file.with_suffix(".json.part")
@@ -159,16 +274,43 @@ class Review:
 
     def add(self, t: float, text: str) -> dict:
         with self.lock:
+            self.reload()
             self.state["notes"].append(note(self.edl, self.words, t, text)); self.state["done"] = False
             return self.save()
 
     def delete(self, i: int) -> dict:
         with self.lock:
-            if 0 <= i < len(self.state["notes"]): self.state["notes"].pop(i)
+            self.reload()
+            if 0 <= i < len(self.state["notes"]):
+                self.state["notes"].pop(i)
+                if not self.state["notes"]:  # the last sent note deleted is no Git: only the button gives that
+                    self.state["done"] = False; self.state.pop("edl_sha", None)
+            return self.save()
+
+    def git(self, version: str) -> dict:
+        """watched, nothing to fix: the state review_gate passes on (done, the cut he saw, no open note)"""
+        with self.lock:
+            self.reload()
+            if version != str(self.video.stat().st_mtime_ns):
+                raise Refused("jest nowszy podgląd: odśwież stronę i obejrzyj go")
+            if review_gate.edl_sha(self.work, self.film) != self.state.get("cut_sha"):
+                raise Refused("cięcie zmieniło się po zrobieniu tego podglądu: potrzebny nowy podgląd")
+            if review_gate.open_notes(self.state["notes"]):
+                raise Refused("są uwagi do poprawy: wyślij je albo usuń")
+            self.state["done"] = True
+            self.state["edl_sha"] = self.state["cut_sha"]
+            return self.save()
+
+    def ungit(self) -> dict:
+        with self.lock:
+            self.reload()
+            self.state["done"] = False
+            self.state.pop("edl_sha", None)
             return self.save()
 
     def done(self, inbox: Path | None = None, label: str = "") -> dict:
         with self.lock:
+            self.reload()
             self.state["done"] = True
             self.state["edl_sha"] = review_gate.edl_sha(self.work, self.film)  # the cut he saw (review_gate.py, NOTES_LOG 122)
             if inbox is not None:  # every note is also a lesson for the system (NOTES_LOG 124), sent once
@@ -183,16 +325,25 @@ def handler(rv: Review | None):
 
         def send(self, code: int, body: bytes, ctype: str):
             self.send_response(code); self.send_header("Content-Type", ctype)
+            self.send_header("X-Frame-Options", "DENY"); self.send_header("Content-Security-Policy", "frame-ancestors 'none'")  # no click led here by another page
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
 
         def do_GET(self):
             if not self.own_host(): return self.send(403, b"other host", "text/plain")
             if rv is None: return self.send(404, b"", "text/plain")  # the hub serves its shorts under /s/<id>/
-            if self.path == "/": return self.send(200, PAGE.format(film=rv.film).encode(), "text/html; charset=utf-8")
+            if self.path == "/":
+                page = film_page(rv, "", rv.film, Path(rv.work).resolve().name)
+                return self.send(200, page.encode(), "text/html; charset=utf-8")
             return self.serve_get(rv)
 
         def serve_get(self, rv: Review):
-            if self.path == "/notes": return self.send(200, json.dumps(rv.state).encode(), "application/json")
+            if self.path == "/notes":
+                try:
+                    with rv.lock: state = rv.reload()
+                except (OSError, ValueError, Refused) as e:
+                    print(f"review_player: notes not read: {e!r}", file=sys.stderr)
+                    return self.send(500, f"notes not read: {e!r}".encode(), "text/plain; charset=utf-8")
+                return self.send(200, json.dumps(state).encode(), "application/json")
             # the work dir this player serves: run_short.sh checks it, a player of another short on the same port is not ours
             if self.path == "/work": return self.send(200, str(Path(rv.work).resolve()).encode(), "text/plain; charset=utf-8")
             if self.path != "/video": return self.send(404, b"", "text/plain")
@@ -233,7 +384,11 @@ def handler(rv: Review | None):
                 if self.path == "/note": st = rv.add(float(body["t"]), str(body["text"])[:2000])
                 elif self.path == "/delete": st = rv.delete(int(body["i"]))
                 elif self.path == "/done": st = done(rv)
+                elif self.path == "/git": st = rv.git(str(body["v"]))
+                elif self.path == "/ungit": st = rv.ungit()
                 else: return self.send(404, b"", "text/plain")
+            except Refused as e:
+                return self.send(409, str(e).encode(), "text/plain; charset=utf-8")
             except (ValueError, KeyError, TypeError) as e:
                 print(f"review_player: bad {self.path} request: {e!r}", file=sys.stderr)
                 return self.send(400, f"bad request: {e!r}".encode(), "text/plain")
@@ -279,67 +434,17 @@ def register(work: Path, film: str, video: Path, label: str, hub: Path = HUB) ->
     return sid
 
 
-HUB_HEAD = """<!doctype html><meta charset="utf-8"><title>Podgląd shortów</title>
-<style>body{background:#111;color:#eee;font:16px system-ui;margin:0;padding:16px}section{border-top:1px solid #333;padding:12px 0}
-h2{margin:4px 0 8px;font-size:20px}h2 small{color:#999;font-weight:normal;font-size:14px}.row{display:flex;gap:16px;align-items:flex-start}
-video{height:72vh;width:auto;max-width:45vw;background:#000}.side{flex:1;min-width:300px}.box{display:none;margin:8px 0}
-.box textarea{width:100%;height:70px;font:16px system-ui}li{margin:6px 0;cursor:pointer}li span{color:#8cf}
-button{font:16px system-ui;padding:6px 12px}.send{background:#2a6;color:#fff;border:0;border-radius:4px}pre{white-space:pre-wrap;font-size:12px;color:#bbb}
-section.cur h2{color:#8cf}</style>
-<p id="speed">Tempo: <button data-r="1">1x</button> <button data-r="1.25">1.25x</button> <button data-r="1.5">1.5x</button>
-<button data-r="1.75">1.75x</button> <button data-r="2">2x</button> &nbsp; Spacja = pauza i notatka w aktywnym filmie (podświetlony tytuł).
-Enter zapisuje, Esc anuluje. Klik notatki = skok.</p>
-"""
-HUB_SHORT = """<section id="s-{id}" data-id="{id}"><h2>{label} <small>{added} · {work}</small></h2><div class="row">
-<video src="/s/{id}/video" controls preload="metadata"></video><div class="side"><div class="box"><b class="at"></b>
-<textarea placeholder="co poprawić w tym miejscu"></textarea></div><ol class="list"></ol>
-<button class="send">Wyślij notatki: popraw</button> <span class="st"></span>
-<details><summary>porównanie z refami (style_diff)</summary><pre>{diff}</pre></details></div></div></section>
-"""
-HUB_JS = """<script>
-const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');let cur=null;const all=[];
-function Short(sec){const id=sec.dataset.id,base='/s/'+id,v=sec.querySelector('video'),box=sec.querySelector('.box'),
- tx=sec.querySelector('textarea'),at=sec.querySelector('.at'),list=sec.querySelector('.list'),st=sec.querySelector('.st');
- const c={id,v,tx,notes:[],at_t:0};
- c.draw=()=>{list.innerHTML='';c.notes.forEach((n,i)=>{const li=document.createElement('li');
-  li.innerHTML='<span>'+mmss(n.t)+'</span> '+n.text.replace(/</g,'&lt;')+(n.inbox?' <i>(wysłane)</i>':'')+' <a href="#" data-i="'+i+'">usuń</a>';
-  li.onclick=e=>{if(e.target.dataset.i!==undefined){e.preventDefault();c.post('/delete',{i:+e.target.dataset.i})}else{v.currentTime=n.t;act()}};
-  list.appendChild(li)})};
- c.post=async(u,b)=>{try{const r=await fetch(base+u,{method:'POST',body:JSON.stringify(b)});if(!r.ok)throw new Error(r.status+' '+await r.text());
-  const s=await r.json();c.notes=s.notes;c.draw();st.textContent='';return s}catch(e){st.textContent='NIE ZAPISANE: '+e.message;return null}};
- c.open=()=>{act();v.pause();c.at_t=v.currentTime;box.style.display='block';at.textContent='notatka w '+mmss(c.at_t);tx.value='';tx.focus()};
- c.commit=()=>{if(box.style.display!=='block')return;const s=tx.value.trim();box.style.display='none';tx.value='';tx.blur();
-  const t=c.at_t;if(s)c.post('/note',{t,text:s}).then(ok=>{if(ok)return;
-   if(box.style.display==='block'){st.textContent+=' | '+mmss(t)+' '+s;return}
-   c.at_t=t;box.style.display='block';at.textContent='NIE ZAPISANE '+mmss(t)+' (Enter = jeszcze raz)';tx.value=s;tx.focus()})};
- c.cancel=()=>{box.style.display='none';tx.value='';tx.blur()};
- function act(){if(cur)cur.sec.classList.remove('cur');cur=c;sec.classList.add('cur')}c.sec=sec;
- tx.addEventListener('blur',c.commit);v.addEventListener('play',()=>{c.commit();act()});v.addEventListener('focus',()=>v.blur());
- sec.addEventListener('pointerdown',act);
- sec.querySelector('.send').onclick=async()=>{const s=await c.post('/done',{});
-  if(s)st.textContent='wysłane: '+s.notes.length+' notatek ('+(s.sent||0)+' nowych do nauki systemu) -> poprawki, potem render'};
- fetch(base+'/notes').then(r=>r.json()).then(s=>{c.notes=s.notes;c.draw()});return c}
-document.querySelectorAll('section[data-id]').forEach(s=>all.push(Short(s)));
-if(all.length){const h=location.hash.slice(3);(all.find(c=>c.id===h)||all[0]).sec.dispatchEvent(new Event('pointerdown'))}
-window.addEventListener('keydown',e=>{const a=all.find(c=>document.activeElement===c.tx);if(a){
-  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();a.commit()}if(e.key==='Escape')a.cancel();return}
- if(e.code==='Space'&&cur){e.preventDefault();if(cur.v.paused)cur.v.play();else cur.open()}},true);
-const RATES=[1,1.25,1.5,1.75,2];
-function rate(r){if(!RATES.includes(r))r=1;all.forEach(c=>{c.v.playbackRate=r;c.v.defaultPlaybackRate=r});try{localStorage.setItem('rate',r)}catch(e){}
- document.querySelectorAll('#speed button').forEach(b=>b.style.outline=(+b.dataset.r===r)?'2px solid #8cf':'')}
-document.querySelectorAll('#speed button').forEach(b=>b.onclick=()=>{rate(+b.dataset.r);b.blur()});
-let saved=1;try{saved=+localStorage.getItem('rate')||1}catch(e){}rate(saved);
-</script>"""
-
-
 def esc(x: object) -> str:
     return str(x).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
 def style_diff_text(work: Path) -> str:
-    """the dry run's comparison with the ref shorts (run_short.sh step style_diff), shown under the film"""
+    """the dry run's comparison with the ref shorts (run_short.sh step style_diff), shown closed on the film's page"""
     f = Path(work) / "style_diff.log"
     return f.read_text(errors="replace")[-4000:] if f.exists() else "jeszcze nie ma (style_diff.log po przebiegu)"
+
+
+BROKEN = (OSError, ValueError, KeyError, TypeError, AttributeError, Refused)  # what a short's folder with a missing or damaged file raises
 
 
 class Hub:
@@ -361,17 +466,65 @@ class Hub:
                 self.cache[sid] = (key, Review(Path(e["work"]), e["film"], Path(e["video"]), self.inbox))
             return self.cache[sid][1], e
 
+    def status(self, sid: str) -> tuple[bool, str]:
+        """(still waiting for Kamil, what the list says). Opening the Review also sends the typed, unsent notes of an
+        older cut to the inbox (NOTES_LOG 126), as loading the old one-page hub did."""
+        try:
+            got = self.review(sid)
+            if not got: return True, "nie ma już filmu na dysku"
+            rv = got[0]
+            with rv.lock: st = rv.reload()
+            notes = st.get("notes", [])
+            git = st.get("done") is True and (bool(notes) or st.get("edl_sha") == review_gate.edl_sha(rv.work, rv.film))
+        except BROKEN as e:  # one broken work dir does not take the list down
+            print(f"review hub: short {sid} cannot be opened: {e!r}", file=sys.stderr)
+            return True, "nie da się otworzyć (szczegóły w logu)"
+        if not git: return True, f"czeka, uwagi niewysłane: {len(notes)}" if notes else "czeka"
+        if not notes: return False, "Git"
+        left = len(review_gate.open_notes(notes))
+        return False, f"do poprawy: {left}" if left else f"poprawione: {len(notes)}"
+
     def page(self) -> str:
-        rows = [e for e in hub_entries(self.hub) if Path(e.get("video", "")).exists()]
-        body = "".join(HUB_SHORT.format(id=esc(e["id"]), label=esc(e.get("label") or e["film"]), added=esc(e.get("added", "")),
-                                        work=esc(Path(e["work"]).name), diff=esc(style_diff_text(Path(e["work"])))) for e in rows)
-        return HUB_HEAD + (body or "<p>Brak shortów: run_short.sh &lt;work&gt; dry dopisuje je tutaj.</p>") + HUB_JS
+        wait, done = [], []
+        for e in hub_entries(self.hub):
+            if not Path(e.get("video", "")).exists(): continue
+            waiting, note_ = self.status(e["id"])
+            kind = " git" if note_ == "Git" else " fix" if note_.startswith("do poprawy") else ""
+            row = (f'<li><a href="/s/{esc(e["id"])}/">{esc(e.get("label") or e["film"])}</a> <small>· {esc(e.get("added", ""))}</small>'
+                   f'<span class="tag{kind}">{esc(note_)}</span></li>')
+            (wait if waiting else done).append(row)
+        if not wait and not done:
+            body = "<h1>Podgląd shortów</h1><p>Brak shortów: run_short.sh &lt;work&gt; dry dopisuje je tutaj.</p>"
+        else:
+            body = f'<h1>{"Do obejrzenia" if wait else "Nic nie czeka na obejrzenie"}</h1><ul id="wait">{"".join(wait)}</ul>'
+            if done: body += f'<h3>Obejrzane</h3><ul>{"".join(done)}</ul>'
+        return LIST_PAGE.replace("%CSS%", CSS).replace("%BODY%", body)
+
+    def short_page(self, sid: str) -> tuple[int, str]:
+        back = '<a href="/">← wszystkie shorty</a>'
+        got = self.review(sid)
+        if not got:
+            return 404, HEAD + CSS + f"<main><h1>Nie ma takiego shorta</h1><p>{back}</p></main>"
+        rv, e = got
+        meta = f'{e.get("added", "")} · {Path(e["work"]).name}'
+        return 200, film_page(rv, f"/s/{sid}", e.get("label") or e["film"], meta, f"<nav>{back}</nav>")
 
 
 def hub_handler(hb: Hub):
     base = handler(None)
 
     class H(base):
+        def opened(self, answer) -> None:
+            """answer() for one short; a folder that is not whole gives a page that names the file"""
+            try: answer()
+            except BROKEN as e:
+                if isinstance(e, ConnectionError): raise
+                print(f"review hub: {self.path}: {e!r}", file=sys.stderr)
+                why = f"{type(e).__name__}: {e}"
+                if self.command != "GET" or not re.fullmatch(r"/s/[0-9a-f]{8}/?", self.path):  # the page's own call shows the answer as it is
+                    return self.send(500, f"Nie da się otworzyć tego shorta: {why}".encode(), "text/plain; charset=utf-8")
+                self.send(500, (HEAD + CSS + f'<main><h1>Nie da się otworzyć tego shorta</h1><p>{esc(why)}</p><p><a href="/">← wszystkie shorty</a></p></main>').encode(), "text/html; charset=utf-8")
+
         def route(self):
             m = re.fullmatch(r"/s/([0-9a-f]{8})(/[a-z]+)", self.path)
             if not m: return None, None
@@ -381,8 +534,16 @@ def hub_handler(hb: Hub):
         def do_GET(self):
             if not self.own_host(): return self.send(403, b"other host", "text/plain")
             if self.path in ("/", "/index.html"): return self.send(200, hb.page().encode(), "text/html; charset=utf-8")
+            one = re.fullmatch(r"/s/([0-9a-f]{8})/?", self.path)
+            if one:
+                def show():
+                    code, page = hb.short_page(one.group(1)); self.send(code, page.encode(), "text/html; charset=utf-8")
+                return self.opened(show)
             # "code": the review_player.py this hub runs; run_short.sh restarts a hub that runs older code (pg-review code-3)
             if self.path == "/hub": return self.send(200, json.dumps({"code": CODE, "shorts": hub_entries(hb.hub)}).encode(), "application/json")
+            return self.opened(self.get_part)
+
+        def get_part(self):
             got, sub = self.route()
             if not got: return self.send(404, b"", "text/plain")
             self.rv, self.entry = got
@@ -392,6 +553,9 @@ def hub_handler(hb: Hub):
         def do_POST(self):
             # refuse another host before any file is read: a Review opens (and may archive) its notes (pg-review r2 security-1)
             if not self.own_host(): return self.send(403, b"other host", "text/plain")
+            return self.opened(self.post_part)
+
+        def post_part(self):
             got, sub = self.route()
             if not got: return self.send(404, b"", "text/plain")
             self.rv, e = got; self.path = str(sub)
@@ -401,7 +565,7 @@ def hub_handler(hb: Hub):
 
 def hub_main(argv: list[str]) -> int:
     import argparse
-    ap = argparse.ArgumentParser(description="one page with every short's dry film and its notes")
+    ap = argparse.ArgumentParser(description="every short's dry film and its notes")
     ap.add_argument("--port", type=int, default=8790); o = ap.parse_args(argv)
     srv = ThreadingHTTPServer(("127.0.0.1", o.port), hub_handler(Hub()))
     print(f"review_player hub: http://127.0.0.1:{o.port}/ <- {HUB}; notes sent to {INBOX}", flush=True)

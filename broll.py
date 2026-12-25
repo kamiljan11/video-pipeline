@@ -59,6 +59,19 @@ def clash(a, b, spans):
     return any(a < y and b > x for x, y in spans)
 
 
+TOUCH_S, SLIVER_S = 1 / 60, 11 / 30  # half a frame; a gap of <= 10 frames of face between a clip and a card flickers
+
+
+def card_clash(a, b, overlays):
+    """a clip may end ON a card's first frame (one cut, clip -> card: Kamil 2026-12-24 "glowa moja pusta"),
+    but not run under it, start within 0.3 s after it, or leave a sliver of face (<= 10 frames) before it (short_shots.py)"""
+    for o in overlays:
+        x, y = o["at"], o["at"] + o["dur"]
+        if a < y + 0.3 and b > x + TOUCH_S: return "pod grafiką"
+        if TOUCH_S < x - b < SLIVER_S: return "szczelina przed kartą"
+    return ""
+
+
 def propose(plan, W, edl, grammar, find=stock.search, fetch=stock.fetch, cache=CACHE):
     fmt = "short" if plan.get("vertical") else "long"
     br = grammar.get("broll") or {}
@@ -155,8 +168,8 @@ def _slot(b, W, segments, total, spans, end, root, exact=False):
     d = min(at + dur, total) - at
     if d < 0.5:
         return "za blisko końca filmu"
-    if clash(at, at + d, spans):
-        return "pod grafiką"
+    if card_clash(at, at + d, spans):
+        return card_clash(at, at + d, spans)
     if at < end:
         return "nachodzi na poprzedni b-roll"
     return at, d, real
@@ -166,10 +179,10 @@ def place(items, W, segments, overlays, cache=CACHE, exact=False):
     """EDL entries for the plan's b-roll (build_edl.py, key "broll"): [{file, at, dur, ss, word, query, id}], skipped.
     A clip starts on its anchor word (+lead) in output time, is cut at the film's end, skips its first second when the
     clip is long enough (stock clips often fade in) and is dropped when the word was cut, it would overlap a graphic
-    (+-0.3 s) or the previous clip, or its file is not a cached clip (plans arrive through Syncthing: no other paths)."""
+    (+-0.3 s; it may end on a card's first frame: card_clash) or the previous clip, or its file is not a cached clip (plans arrive through Syncthing: no other paths)."""
     root = os.path.realpath(cache)
     total = timeline.total(segments, exact)  # exact = build_edl's EXACT (seg_exact): same film clock as the overlays
-    spans = [(o["at"] - 0.3, o["at"] + o["dur"] + 0.3) for o in overlays]
+    spans = [o for o in overlays if "dur" in o]  # card_clash: touching a card's start is allowed, overlapping it is not
     out, skipped, end = [], [], -1.0
     if not isinstance(items, list):  # "broll": null / a number from a hand edit: no b-roll, the film still builds
         skipped.append({"word": None, "reason": "zły klucz broll w planie (nie lista)"})

@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import limits  # style/limits.json
+import terms  # the words as the captions write them
 from card_camera import OVERLAY  # marks on other pieces, not content
 
 SPLIT_ZOOM = 1.0  # framing.flat_under_cards: the face under a split card is never zoomed
@@ -72,6 +73,25 @@ def r_three_formats(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
             out.append(f"{o['id']}: a split card without the cut-out speaker (layout split_full + breakout)")
         if o.get("corner"):
             out.append(f"{o['id']}: the face in a corner circle is not one of the three formats")
+    return out
+
+
+FACE_GAP_MAX = 100  # px between the card (top 960) and the top of the cut-out head (face_box y - breakout); every accepted
+                   # short has 40-100 (face_box [90, 1400, 900, 520], breakout 340-400): the captions sit there
+
+
+def r_face_under_card(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """split card: the face box goes down to the bottom edge and the cut-out head starts right under the card"""
+    out = []
+    for o in edl.get("overlays", []):
+        if not o.get("split") or o.get("layout") != "split_full" or not o.get("face_box"):
+            continue
+        _, y, _, h = o["face_box"]
+        if y + h < 1920:
+            out.append(f"{o['id']}: the face box ends at {y + h} px, {1920 - y - h} px above the bottom edge")
+        gap = y - int(o.get("breakout", 0)) - 960
+        if gap > FACE_GAP_MAX:
+            out.append(f"{o['id']}: {gap} px empty between the card and the head (max {FACE_GAP_MAX})")
     return out
 
 
@@ -212,7 +232,11 @@ def tail_onsets(rms: list[float], step: float, quiet: float) -> float | None:
 def _words_file(wf: Path) -> list[tuple[float, float, str]]:
     """the words file as (from s, to s, text) per word; raises OSError / ValueError / KeyError / TypeError when unreadable
     (each rule names what it then cannot check)"""
-    return [(w["offsets"]["from"] / 1000, w["offsets"]["to"] / 1000, w["text"].strip()) for w in json.loads(wf.read_text())["transcription"]]
+    return [(w["offsets"]["from"] / 1000, w["offsets"]["to"] / 1000, w["text"].strip()) for w in _heard(wf)]
+
+
+def _heard(wf: Path) -> list[dict]:
+    return json.loads(wf.read_text())["transcription"]
 
 
 def _rms(src: str, t0: float, d: float, step: float = 0.05) -> list[float]:
@@ -474,9 +498,10 @@ def r_end_card(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
 
 
 def r_moving_bg(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
-    """Kamil 2026-12-05: a subtle moving background (kamiljan.com waves + aurora) under every drawn scene, more dopamine"""
+    """Kamil 2026-12-05: a subtle moving background (kamiljan.com waves + aurora) under every drawn scene, more dopamine.
+    Not on a news page ("news": true): a series has a look of its own (Kamil 2026-12-24), and that of the news is flat paper"""
     return [f"{s['id']}: bg {s.get('bg')!r}, not \"flow\" (subtle waves + aurora behind the drawing)"
-            for s in specs if s.get("type") == "scene" and s.get("bg") != "flow"]
+            for s in specs if s.get("type") == "scene" and s.get("bg") != "flow" and s.get("news") is not True]
 
 
 MUSIC_DB_MAX = limits.get("music", "music_db_max", "short")  # dB (style/limits.json): short "bramka" i5 at -9 was "trochę rozpraszająca, lekko za głośna" (Kamil 2026-12-05) -> -12; at -12 the
@@ -582,6 +607,52 @@ def r_brand_logo(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
     return bad
 
 
+CAP_TOL_S = 0.25  # s: a caption group may show a word this much before or after the word is said
+
+
+def _out_time(segments: list, t: float) -> float | None:
+    """output time of a source time, None when the cut leaves it out (segments play one after another)"""
+    pos = 0.0
+    for s in segments:
+        if s["in"] <= t < s["out"]:
+            return pos + t - s["in"]
+        pos += s["out"] - s["in"]
+    return None
+
+
+def r_captions_complete(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
+    """whole shots of a film went out without captions (2026-12-23): every spoken word that the cut keeps is in a caption shown at
+    that moment, or on a card visible then (words of one letter do not count). A repaired word is looked for as the captions write it"""
+    if not plan.get("words"):  # same as r_last_word_voiced: a plan without a words file has no speech to cover
+        return []
+    try:
+        words = _words_file(WORK / plan["words"])
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return [f"words file {plan.get('words')!r} unreadable ({type(e).__name__}): caption coverage cannot be checked"]
+    try:
+        shown_as = terms.caption_texts(_heard(WORK / plan["words"]), plan.get("word_fix"))
+    except ValueError as e:
+        return [f"{e}: caption coverage cannot be checked"]
+    caps = _cap_times(ass)
+    cards = []
+    byid = {sp.get("id"): sp for sp in specs}
+    for o in edl.get("overlays", []):
+        sp = byid.get(o.get("id"))
+        if sp is not None:
+            cards.append((float(o.get("at", 0)), float(o.get("at", 0)) + float(o.get("dur", 0)), set(_norm_words(" ".join(spec_strings(sp))))))
+    missing = []
+    for (f, t, _), w in zip(words, shown_as, strict=True):
+        mid = _out_time(edl.get("segments", []), (f + t) / 2)
+        if mid is None:
+            continue
+        for n in _norm_words(w):
+            shown = any(n in ws for a, b, ws in caps if a - CAP_TOL_S <= mid <= b + CAP_TOL_S) or \
+                any(n in ws for a, b, ws in cards if a <= mid <= b)
+            if not shown:
+                missing.append(f"{n!r} at {mid:.2f} s")
+    return [f"{len(missing)} spoken words in no caption or visible card: {', '.join(missing[:12])}"] if missing else []
+
+
 # (NOTES_LOG row, Kamil's words in short, check)
 RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (86, "napisy jak w v13 (CAPS)", r_case),
@@ -590,6 +661,7 @@ RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (91, "napisy widoczne na każdym social media", r_level_visible),
     (89, "3 formaty: twarz full, wycięty na dole, full tłumaczenie", r_three_formats),
     (85, "zoom tylko na pełnej twarzy", r_no_zoom_under_split),
+    (237, "twarz zaraz pod krótką kartą, do dolnej krawędzi, bez pustki", r_face_under_card),
     (82, "bez 3D, nie jebitnie duże", r_flat_props),
     (13, "plansza końcowa; 9:16 nad twarzą jak refy (NOTES_LOG 149)", r_end_card),
     (92, "bez maskotki na siłę", r_no_mascot),
@@ -603,6 +675,7 @@ RULES: list[tuple[int, str, Callable[[dict, dict, list, str], list[str]]]] = [
     (135, "kawałek zaczyna się od początku zdania (bez chamskich przeskoków)", r_sentence_start),
     (148, "kawałek nie gubi pierwszego słowa zdania (zły czas w transkrypcie)", r_first_word_in_cut),
     (151, "tekst karty to idea, nie słowa, które mówi napis pod nią", r_card_echoes_caption),
+    (238, "każde wypowiedziane słowo jest w napisie albo na widocznej karcie", r_captions_complete),
     (111, "subtelne ruchome tło pod rysunkiem", r_moving_bg),
     (114, "muzyka nie rozprasza, nie za głośna", r_calm_music),
     (117, "bez długich myślników nigdzie", r_no_long_dash),

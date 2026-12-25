@@ -187,6 +187,30 @@
    "group": "explainer"
   },
   {
+   "id": "opt.foot",
+   "kind": "opt",
+   "name": "foot",
+   "owner": "motion-designer",
+   "check": "gate:gfx/render.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a small line under the pill of the end card, for example when the next film of the series comes"
+  },
+  {
+   "id": "opt.news",
+   "kind": "opt",
+   "name": "news",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "true = the page of a news short: flat paper, a marker behind the *key* word, room for the bar at the top (NOTES_LOG 245)"
+  },
+  {
    "id": "piece.bar",
    "kind": "piece",
    "name": "bar",
@@ -546,6 +570,18 @@
     "long": "required",
     "short": "report"
    }
+  },
+  {
+   "id": "plan.news_frame",
+   "kind": "plan",
+   "name": "news_frame",
+   "owner": "montazysta",
+   "check": "gate:build_edl.py",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "the bar of a news short along the top of the film: series, date, topic and the source of each card (news_frame.py, NOTES_LOG 245)"
   },
   {
    "id": "plan.source_windows",

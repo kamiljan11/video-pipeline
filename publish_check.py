@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """publish_check: after the long's upload, the publish step is proven, not remembered (Kamil 2026-12-08).
 
-    python3 publish_check.py <out>      exit 1 with every gap; film_check item out.published (phase "publish") runs the same
+    python3 publish_check.py <out>         exit 1 with every gap; film_check item out.published (phase "publish") runs the same
+    python3 publish_check.py --live <out>  first reads the long on YouTube (captions, description) into publish.json "live",
+                                           then checks; needs a YouTube token (VP_YT_TOKEN, as crosspost.py), reads only
 
 <out>/publish.json, written by the packaging role (team/roles/pakowanie.md) as each step is done:
   {"youtube":  {"video_id": "Y9b6oxJnbE0", "privacy": "unlisted"},
@@ -10,7 +12,8 @@
                  "linkedin": "/abs/path/posty/p1/linkedin.json"}, ...],  #   LinkedIn post it goes out with
    "linkedin": ["/abs/path/posty/p1/linkedin.json", ...],                # specs in the LinkedIn queue (or published)
    "shorts":   [{"video_id": "DRqKcY0JsOk", "publish_at": "2026-12-19T16:00:00Z"}, ...],  # the film's shorts on YouTube
-   "blog":     {"url": "https://kamiljan.com/blog/...", "http": 200, "checked_at": "2026-12-09T20:10Z"}}
+   "blog":     {"url": "https://kamiljan.com/blog/...", "http": 200, "checked_at": "2026-12-09T20:10Z"},
+   "live":     {"checked_at": "...Z", "captions": [{"kind": "standard", "language": "pl"}], "description": "..."}}  # --live
 Rules: >= 3 A/B pairs with a proof file; every YouTube post at the time of its queued LinkedIn post (same instant; one
 already published counts as gone out); every
 LinkedIn spec queued or published (linkedin.published.json next to it); the blog seen live (HTTP 200) with the time;
@@ -18,14 +21,19 @@ what goes where (style/crosspost.json, Kamil 2026-12-19): every listed short has
 and the blog post has a LinkedIn article card with a thumbnail (crosspost.py owns both rules).
 Why: on 2026-12-08 the A/B test was "zapisany" in one report and "not set" in a later one; the k1 carousel never reached
 the LinkedIn queue and nobody saw it. A file with proof is checked; a memory is not.
+Live (Kamil 2026-12-18: "opis filmu jest rozjechany, caption nie widzę"): the long on YouTube itself, read by --live, has our own
+caption track (not only YouTube's "asr") and a description with one link per line (desc_check.multi_url_lines). The upload is
+reported done only with this check at exit 0.
 """
 import datetime
 import json
 import os
 import sys
+import urllib.parse
 from pathlib import Path
 
 import crosspost
+from desc_check import multi_url_lines
 
 AB_PAIRS = 3
 QUEUE = Path(os.environ.get("VP_LINKEDIN_QUEUE", "~/.local/state/vp-linkedin/queue.jsonl")).expanduser()
@@ -94,6 +102,7 @@ def problems(out: Path, queue: Path = QUEUE) -> list[str]:
         if t is None: bad.append(f"yt_posts {name}: 'at' {y.get('at')!r} is not a time with a zone"); continue
         if li not in specs: bad.append(f"yt_posts {name}: its LinkedIn post {li or '(none)'} is not in the linkedin list"); continue
         if li in q and instant(q[li]) != t: bad.append(f"yt_posts {name}: {y['at']} != its LinkedIn time {q[li]}")
+    bad += live_problems(pub.get("live"), (pub.get("youtube") or {}).get("video_id"))
     blog = pub.get("blog") or {}
     if not blog.get("url"): bad.append("blog.url missing")
     elif blog.get("http") != 200 or not blog.get("checked_at"): bad.append(f"blog {blog['url']}: not seen live (want http 200 + checked_at)")
@@ -119,8 +128,63 @@ def crosspost_problems(pub: dict, queue: Path) -> list[str]:
     return bad
 
 
+LIVE_MAX_AGE_H = 48  # an older read proves nothing about today's page: read again with --live
+
+
+def live_problems(live, video_id: str | None = None, now: datetime.datetime | None = None) -> list[str]:
+    """the long as YouTube serves it (publish.json "live", written by --live): this video, read recently"""
+    if not isinstance(live, dict) or not live.get("checked_at"):
+        return ["live: the long was not read back from YouTube (python3 publish_check.py --live <out>)"]
+    if video_id and live.get("video_id") != video_id:
+        return [f"live: the read is of {live.get('video_id')!r}, not of the uploaded {video_id!r} (read again with --live)"]
+    t = instant(str(live["checked_at"]))
+    age = ((now or datetime.datetime.now(datetime.UTC)) - t).total_seconds() / 3600 if t else None
+    if age is None or age > LIVE_MAX_AGE_H:
+        return [f"live: read {live['checked_at']} is not a time or older than {LIVE_MAX_AGE_H} h (read again with --live)"]
+    bad = []
+    caps = [c for c in live.get("captions") or [] if isinstance(c, dict)]
+    if not any(c.get("kind") == "standard" for c in caps):
+        bad.append("live: no caption track of ours on the long, only YouTube's automatic one (upload the film's .srt: captions.insert)")
+    desc = live.get("description")
+    if not isinstance(desc, str) or not desc.strip(): bad.append("live: the description on YouTube is empty")
+    else:
+        for ln in multi_url_lines(desc): bad.append(f"live: description line with several links ({ln[:60]}...): one link per line")
+    return bad
+
+
+def read_live(video_id: str) -> dict:
+    """captions and description of the video as YouTube has them (crosspost.py's token: read, refreshed, never saved or printed)"""
+    access, q = crosspost._access(), urllib.parse.quote(video_id)
+    items = crosspost._get(f"{crosspost.YT_API}/videos?part=snippet&id={q}", access).get("items") or []
+    if not items: raise LookupError(f"YouTube has no video {video_id} for this token")
+    caps = crosspost._get(f"{crosspost.YT_API}/captions?part=snippet&videoId={q}", access).get("items") or []
+    return {"video_id": video_id, "checked_at": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%MZ"),
+            "captions": [{"kind": c["snippet"].get("trackKind"), "language": c["snippet"].get("language")} for c in caps],
+            "description": items[0]["snippet"].get("description", "")}
+
+
+def refresh_live(out: Path) -> str | None:
+    """publish.json "live" from YouTube; the reason it could not, or None"""
+    p = out / "publish.json"
+    try:
+        pub = json.loads(p.read_text(encoding="utf-8"))
+        vid = (pub.get("youtube") or {}).get("video_id")
+        if not vid: return "youtube.video_id missing"
+        pub["live"] = read_live(vid)
+    except (OSError, ValueError, LookupError, AttributeError, KeyError) as e:  # urllib's HTTPError/URLError are OSError
+        return f"{type(e).__name__}: {e}"
+    tmp = p.with_suffix(".json.tmp")  # publish.json is the whole proof: never a half-written one
+    tmp.write_text(json.dumps(pub, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, p)
+    return None
+
+
 def main(argv: list[str]) -> int:
+    live = argv[:1] == ["--live"]
+    if live: argv = argv[1:]
     if len(argv) != 1: print(__doc__); return 2
+    if live and (why := refresh_live(Path(argv[0]))):
+        print(f"FAIL publish: live read from YouTube failed ({why})"); return 1
     bad = problems(Path(argv[0]))
     for b in bad: print(f"FAIL publish: {b}")
     print(f"publish_check {argv[0]}: {'FAIL' if bad else 'OK'}")

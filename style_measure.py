@@ -39,6 +39,9 @@ import numpy as np
 SCENE_T = 0.30; W, H = 108, 192; STEP = 0.1; PIX_T = 12; CHG_ANY = 0.002; CHG_MAJOR = 0.03; JUMP_T = 0.25
 LIVE_T = 2; LIVE_RATE = 0.5; FULLFACE_YC = 0.58
 SAMPLE = 0.25  # layout sampling step, s
+# the cards' zone of a short: the top 70 % of the frame, over the face tile (the tile = the lower 30 %, gfx_types SPLIT):
+# counted on the whole frame, the room behind the face read as eight pieces where the cards had three or four (2026-12-19)
+CARD_ZONE = 0.70
 YUNET = os.environ.get('YUNET_ONNX', str(Path(__file__).resolve().parent / 'models' / 'face_detection_yunet_2023mar.onnx'))
 
 
@@ -232,17 +235,20 @@ def safe_zone(acc):
 
 def elements_proxy(samples, gray, fps_eff):
     """edge blobs >= 12 px outside the face, every 0.5 s; a proxy: one text line counts as 1-3 blobs"""
-    counts = []
+    counts, cards = [], []
     for smp in samples[::2]:
         g = gray[min(int(smp['t'] * fps_eff), len(gray) - 1)].astype(np.uint8)
         edges = (cv2.Sobel(g, cv2.CV_16S, 1, 0, ksize=3) ** 2 + cv2.Sobel(g, cv2.CV_16S, 0, 1, ksize=3) ** 2) > 60 ** 2
         edges = cv2.dilate(edges.astype(np.uint8), np.ones((5, 5), np.uint8))
         if smp['face']:
             x, y, bw, bh = smp['bbox']; edges[max(0, y - 6):y + bh + 6, max(0, x - 6):x + bw + 6] = 0
-        _, _, stats, _ = cv2.connectedComponentsWithStats(edges)
-        counts.append(int(np.sum(stats[1:, cv2.CC_STAT_AREA] >= 12)))
-    return {'blobs': q(counts), 'max': max(counts) if counts else 0,
-            'note': 'edge blobs >=12 px (35x35 src px) outside face blob; proxy, text lines count as 1-3 blobs'}
+        _, _, stats, cents = cv2.connectedComponentsWithStats(edges)
+        big = stats[1:, cv2.CC_STAT_AREA] >= 12
+        counts.append(int(np.sum(big)))
+        cards.append(int(np.sum(cents[1:, 1][big] < CARD_ZONE * H)))
+    return {'blobs': q(counts), 'blobs_cards': q(cards), 'max': max(counts) if counts else 0,
+            'note': 'edge blobs >=12 px (35x35 src px) outside face blob; proxy, text lines count as 1-3 blobs; '
+                    'blobs_cards: only blobs centred in the top CARD_ZONE of the frame (the cards over the face tile)'}
 
 
 def debug_sheet(path, debug, samples, frames, fps_eff):

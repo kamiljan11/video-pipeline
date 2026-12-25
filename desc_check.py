@@ -9,6 +9,8 @@ Long (out/youtube/long.md, `## Opis`):
         the description, 11/14 creators with chapters put them there as one block)
   FAIL  `## Tagi` longer than tags_max_chars (YouTube refuses the upload); tags themselves are optional (13/16 set them)
   FAIL  more hashtags than the long's "fail" limit
+  FAIL  a line with two or more links (Kamil 2026-12-18 "opis filmu jest rozjechany": "a: url · b: url" wraps into a
+        wall in Studio and on the watch page): one link per line, "label: url"
   WARN  line 1 longer than line1_max (the fold shows about 2 lines), the first URL below line first_url_line_max
         (15/16 creators put a link in line 1-2), a KamilJan.com link without utm_ (utm.py), a hashtag in line 1-2,
         more hashtags than the long's warn limit (3: Polish creators 3-7, global 0), the footer of brand.json "description_footer" missing,
@@ -107,6 +109,11 @@ def fill_long(out: Path, url: str) -> list[Path]:
     return done
 
 
+def multi_url_lines(text: str) -> list[str]:
+    """the description lines holding two or more links (one link per line, Kamil 2026-12-18)"""
+    return [ln for ln in text.splitlines() if len(utm.URL.findall(ln)) > 1]
+
+
 def long_check(md: str, film_s: float | None = None, lim: dict | None = None) -> tuple[list[str], list[str]]:
     lim = lim or limits()
     L, H = lim["long_desc"], lim["hashtags"]["long"]
@@ -116,6 +123,7 @@ def long_check(md: str, film_s: float | None = None, lim: dict | None = None) ->
     ch = chapters(desc)
     if len(ch) < 3 or ch[0] != 0: bad.append(f"long: the description has no 'Rozdziały:' block from 0:00 with >= 3 rows (found {len(ch)}): YouTube reads chapters only there")
     if any(b <= a for a, b in itertools.pairwise(ch)): bad.append("long: chapter times do not grow")
+    for ln in multi_url_lines(desc): bad.append(f"long: {len(utm.URL.findall(ln))} links in one line ({ln[:60]}...): one link per line, 'label: url'")
     tags = section(md, "Tagi")
     if tags and len(tags.strip()) > L["tags_max_chars"]: bad.append(f"long: tags are {len(tags.strip())} characters (YouTube takes <= {L['tags_max_chars']})")
     tg = hashtags(desc)

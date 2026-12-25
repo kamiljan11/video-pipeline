@@ -64,7 +64,7 @@ const cardHtml = sp => {
   if (sp.type === 'note') return noteHtml(sp);  // caveat / pointer in the corner away from the face (cards_lib, plan2:L21)
   // "over_face" (orch-reopen-black-end-card 2026-12-06, NOTES_LOG 149): the 9:16 end card lies over the last face frame (the
   // tail), a scrim from the bottom under the words, as the ref shorts end; without it the dark board covers the frame
-  if (sp.type === 'end') return `<div class="endc${sp.over_face ? ' over' : ''}"><div class="t">${prose(sp.text)}</div><div class="bar"></div><div class="s">${prose(sp.sub)}</div>${endBrand(sp)}</div>`;
+  if (sp.type === 'end') return `<div class="endc${sp.over_face ? ' over' : ''}${sp.news === true ? ' news' : ''}"><div class="t">${prose(sp.text)}</div><div class="bar"></div><div class="s">${prose(sp.sub)}</div>${sp.foot ? `<div class="f">${esc(String(sp.foot))}</div>` : ''}${endBrand(sp)}</div>`;
   // the icon says the action: a bell only on a subscribe card (Kamil 2026-11-15 note 52: a bell on "Higher Mind za darmo ·
   // link w opisie" made no sense), a link icon on a card that sends to a link; spec "icon" (a lucide name) overrides
   if (sp.type === 'cta' && sp.channel) {  // the subscribe card as the channel row: avatar, name, button pressed, bell (cards_lib)

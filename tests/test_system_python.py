@@ -37,7 +37,7 @@ def from_outside(start: Path) -> dict[str, str]:
 class SystemPython(unittest.TestCase):
     def needed(self) -> dict[str, str]:
         out: dict[str, str] = {}
-        for sh in ("run_short.sh", "run_v4.sh"):
+        for sh in ("run_short.sh", "run_v4.sh", "precheck_short.sh"):
             code = "\n".join(re.sub(r"(^|\s)#.*$", "", ln) for ln in (ROOT / sh).read_text().splitlines())
             started = re.findall(r'(?<![\w/$}])python3 "?\$(?:P|VP)/([\w/]+\.py)', code)
             self.assertGreater(len(started), 10, sh)

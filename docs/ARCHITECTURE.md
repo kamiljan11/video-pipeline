@@ -14,7 +14,8 @@ flowchart LR
   CC --> PR[privacy.py: every picture and clip] --> A[accepted.py: Kamil's accepted look, NOTES_LOG rules]
   A --> F[film_check.py . short: style/checklist.json short.*]
   F --> B[music/make_beds.py] --> X[gfx/render.mjs: cards] --> AS[assemble.py: the render]
-  AS --> M[music_check / loudness_check / head_check / retake_check / style_diff --plan]
+  AS --> M[music_check / loudness_check / head_check / short_shots / retake_check / style_diff --plan]
+  PC[precheck_short.sh: all of it up to the music, plus head, effects and pace] -.-> R
 ```
 
 | Part | Owns (the one decision it hides) | Data it reads |
@@ -41,6 +42,14 @@ flowchart LR
 | `gfx/compose_lib.mjs`, `gfx/compose_check.mjs` | how a short's card fills the area over the head, and the layout that does it | `gfx_specs.json`, `style/limits.json` |
 | `card_camera.py` | where the camera of a card may go: to the piece being said, once, and back at the end | the camera Chrome plays (`scene_check.mjs --cam`), `style/camera_words.json` |
 | `scene_map.py`, `scene_fit.py` | whether each piece comes on its words, and how long a finished screen stays | `scene_map.json`, the words file, `edl.json` |
+| `freeze.sh` | what a run reads while somebody edits the checkout: a copy in `render/`, named by commit and content | the run script |
+| `precheck_short.sh` | which checks need no graphics card, and which failures end the precheck at once | the short's folder |
+| `head_measure.py` | where the head is in a picture: one measurement for the recording and for the film | `style/limits.json` "speaker" |
+| `tile_head.py` | how a face tile is framed before the render | the recording, `edl.json` |
+| `framing.py` | the crops, and which frames belong to a card | `edl.json` |
+| `cpu_budget.py` | how many threads a heavy job gets, and that there is one at a time | the processor |
+| `review_player.py`, `review_gate.py` | what a person said about a preview, and which cut a yes belongs to ([ADR-0041](adr/0041-review-hub-and-learning-inbox.md)) | `review_notes_<film>.json` |
+| `news_frame.py`, `gfx/news_frame.mjs` | the bar of a news short: which source runs when, and how it looks | plan `news_frame` |
 | `limits.py` | the limits that belong to a speaker, a microphone and a taste; the only reader of them (`gfx/limits.mjs` asks it) | `style/limits.json`, your own file in `VP_LIMITS` |
 | `flowmid.py` | how a dropped frame is redrawn (optical-flow midpoint of its neighbours) | two frames |
 | `chunks.py` | how many stage-2 windows run at once (the unit's MemoryMax up the cgroup tree) | `/proc/self/cgroup`, `memory.max` (ADR-0046) |

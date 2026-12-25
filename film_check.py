@@ -32,6 +32,7 @@ from typing import NoReturn
 
 import article_check  # the kamiljan.com blog article made from the film
 import capabilities  # every feature: used, skipped with a reason, or named as unused
+import channel_avatar  # the subscribe card's avatar is the channel's own (Kamil 2026-12-16)
 import count_check  # the count he says is the count on the card
 import desc_check  # the YouTube descriptions (round 2 Y0-Y5, S2-S3)
 import gfx_events  # when a piece comes in inside a scene (prompt_shown_at)
@@ -148,6 +149,12 @@ TEXT_SKIP_KEYS = {"id", "type", "file", "icon", "bg", "tone", "anim", "k", "src"
 # "sfx" (a can's act -> sound map, a card's own sounds) and "look" ("paper") are heard / the style, never words on screen: in
 # the text a card's content review was hashed on, so a sound added after the review asked for a new one (S1 2026-12-13)
 
+# motion and style values a spec holds as strings: how a card moves and looks, never a word the viewer reads. Out of the
+# key of a review: a change of pace or of the camera must not throw away the content reviews and the stranger's read, only a change of
+# what is said or shown in words does (2026-12-19)
+STYLE_KEYS = {"canvas", "motion", "cam", "shape", "verb", "dir", "fill", "img", "lang", "idle", "airborne_why", "do", "ease",
+              "enter", "exit", "align"}
+
 
 def says_nothing(title: str, sub: str) -> bool:
     """one word (or none), no sub line, no digit, not a name: "Najwiecej" yes; "GitHub", "kamiljan.com", "92%" no"""
@@ -170,7 +177,7 @@ def card_texts(spec: dict) -> list[str]:
     def walk(v, key=""):
         if key == "sfx": return  # sounds, a whole map or list of them (TEXT_SKIP_KEYS)
         if isinstance(v, str) and key == "html": out.append(html_words(v))
-        elif isinstance(v, str) and key not in TEXT_SKIP_KEYS: out.append(v)
+        elif isinstance(v, str) and key not in TEXT_SKIP_KEYS and key not in STYLE_KEYS: out.append(v)
         elif isinstance(v, dict):
             for k, x in sorted(v.items()): walk(x, k)
         elif isinstance(v, list):
@@ -209,13 +216,48 @@ def spoken_hash(text: str) -> str:
     return hashlib.sha256(" ".join(text.split()).encode()).hexdigest()[:16]
 
 
-def standalone_problem(r, h: str) -> str:
+def standalone_log(work: Path, name: str) -> list[dict]:
+    """content_review_<short>.standalone.jsonl: every stranger's read, in order (content_review.py standalone appends).
+    It proves a recorded read of this cut, not an honest one: the brief forbids writing it by hand"""
+    p = work / f"content_review_{name}.standalone.jsonl"
+    if not p.exists(): return []
+    out = []
+    for n, x in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+        if not x.strip(): continue
+        try:
+            e = json.loads(x)
+        except json.JSONDecodeError as err:
+            sys.exit(f"film_check: {p.name} line {n} is not JSON ({err}); the log is written only by content_review.py standalone")
+        if isinstance(e, dict): out.append(e)
+    return out
+
+
+def read_key(hashes: dict) -> str:
+    """one key for the cut's words and every card's text (content_review.sheet's hashes): a new read after either changed"""
+    return hashlib.sha256(json.dumps(sorted(hashes.items())).encode()).hexdigest()[:16]
+
+
+def first_read(log: list[dict], key: str) -> dict | None:
+    """the read that counts for one cut + cards: the first one. Asking again with other words until the answer
+    was "ok" let a short pass that should have been cut; a new read comes only with a new cut or card, which changes the key"""
+    return next((e for e in log if e.get("key") == key), None)
+
+
+def standalone_problem(r, h: str, log: list[dict] | None = None, key: str | None = None) -> str:
     """the stranger's read of a whole short (content_review.py): "" when it holds, else what is missing. The reader sees only
     the words of the cut (no plan, no long film) and names the hook, the one complete thought and the payoff in their own
     words; "ok" with a field shorter than SKIP_MIN is not a read. "reader" names who read it (a fresh-context subagent given
     only content_review_<short>.md, RUNBOOK); the gate proves a named read of this exact cut, not the reader's independence"""
     if not isinstance(r, dict): return f"not read as a stranger ({STANDALONE_KEY} in content_review)"
     if r.get("hash") != h: return "the cut changed after the stranger's read"
+    if log is not None and not r.get("read_key"):
+        return "the read is not in the log (content_review_<short>.standalone.jsonl): record it with content_review.py standalone (one read per cut)"
+    if key is not None and r.get("read_key") != key: return "a card changed after the stranger's read: read it again"
+    if log is not None:
+        first = first_read(log, str(r.get("read_key") or ""))
+        if first is None: return "the read is not in the log (content_review_<short>.standalone.jsonl): record it with content_review.py standalone (one read per cut)"
+        if first.get("verdict") != r.get("verdict"):
+            return f"the first read of this cut said {first.get('verdict')!r}, the entry says {r.get('verdict')!r}: the first read counts"
     if r.get("verdict") != "ok": return f"the stranger judged it {r.get('verdict')!r}: {str(r.get('why', ''))[:60]}"
     thin = [k for k in STANDALONE_FIELDS if len(str(r.get(k, "")).strip()) < SKIP_MIN]
     return f"read without {', '.join(thin)}" if thin else ""
@@ -642,26 +684,38 @@ class Film:
         return not bad, ("; ".join(bad) + f" [film: {shown}]") if bad else shown
 
     def zoom_breath(self, min_share: float = 0.6, min_amp: float = 0.015, max_amp: float = 0.08, max_rate: float = 0.025):
-        """the long breathes (Kamil 2026-12-14 "lekkiego pulsowania ekranu 0%-5%-7% w te i spowrotem ... malo zauwazalnego
-        okiem"; a separate rule from zoom_pulse): of the pieces of 3 s or more, min_share of their time eases between two
-        zoom levels (min_amp..max_amp apart) no faster than max_rate a second, so it moves and is not seen as a zoom"""
+        """the long breathes (Kamil 2026-12-14 "na full screenie ... lekkiego pulsowania ekranu 0%-5%-7% w te i spowrotem ...
+        malo zauwazalnego okiem"; a separate rule from zoom_pulse): of the time his face is on the whole screen in pieces of
+        3 s or more (nothing of the EDL over it: under a card the camera stands still on purpose), min_share is spent
+        easing between two zoom levels (min_amp..max_amp apart, 2.5 s or longer) no faster than max_rate a second, so it
+        moves and is not seen as a zoom. A punch and the hold around it are not breathing; the slow ease after it is."""
+        segs = self.edl.get("segments") or []
+        spans = cover_spans(self.edl)
         tot = moving = 0.0
         fast = []
-        for i, sg in enumerate(self.edl.get("segments") or []):
-            d = float(sg["out"]) - float(sg["in"])
+        for i, (sg, st) in enumerate(zip(segs, timeline.starts(segs, exact(self.edl)), strict=True)):
+            d = timeline.piece_len(sg, exact(self.edl))
             if d < 3.0:
                 continue
-            tot += d
+            face = d - covered([(max(a, st) - st, min(b, st + d) - st) for a, b in spans if b > st and a < st + d], d)
+            if face < 3.0:
+                continue
+            tot += face
             z = sg.get("zoom")
-            if isinstance(z, dict) and "a" in z and "b" in z and z.get("t1", 0) - z.get("t0", 0) >= 2.5:
-                amp = abs(z["b"] - z["a"])
-                if min_amp <= amp <= max_amp:
-                    moving += d
-                    if amp / max(0.01, z["t1"] - z["t0"]) > max_rate:
-                        fast.append(f"segment {i} ({amp:.3f} in {z['t1'] - z['t0']:.1f} s)")
+            if not isinstance(z, dict):
+                continue
+            keys = z.get("keys") or [[0.0, z["a"]], [z["t0"], z["a"]], [z["t1"], z["b"]]]
+            slow = 0.0
+            for (t0, v0), (t1, v1) in itertools.pairwise(keys):
+                amp, dt = abs(v1 - v0), t1 - t0
+                if dt >= 2.5 and min_amp <= amp <= max_amp:
+                    slow += dt
+                    if amp / dt > max_rate:
+                        fast.append(f"segment {i} ({amp:.3f} in {dt:.1f} s)")
+            moving += min(slow, face)
         share = moving / tot if tot else 0.0
         ok = share >= min_share and not fast
-        msg = f"breathing {share:.0%} of {tot:.0f} s (want >= {min_share:.0%})" + (f"; too fast to stay unseen: {', '.join(fast[:4])}" if fast else "")
+        msg = f"breathing {share:.0%} of {tot:.0f} s of full-screen face (want >= {min_share:.0%})" + (f"; too fast to stay unseen: {', '.join(fast[:4])}" if fast else "")
         return ok, msg
 
     def zoom_pulse(self, within_s: float = 1.5, step: float = 0.03):
@@ -1276,6 +1330,11 @@ class Film:
                 for a, b in itertools.pairwise(subs) if b["at"] - a["at"] < SUB_GAP_S]
         plain = [o["id"] for o in subs if not isinstance(self.specs.get(o["id"], {}).get("channel"), dict)]
         if plain: bad.append(f"{', '.join(plain)}: a bare button; show the channel (spec \"channel\": {{\"name\", \"avatar\"}}: avatar, name, the button pressed, the bell)")
+        for o in subs:  # Kamil 2026-12-16: the channel's own avatar, not a frame of the film (channel_avatar.py)
+            ch = self.specs.get(o["id"], {}).get("channel")
+            av = ch.get("avatar") if isinstance(ch, dict) else None
+            why = channel_avatar.check(self.work / av) if isinstance(av, str) and av else None
+            if why: bad.append(f"{o['id']}: {why}")
         stems = load(BRAND, "style/brand.json").get("cta_ambiguous", [])
         for o in subs:  # NOTES_LOG 194: "więcej rachunków" under the button reads as "more bills"
             line = str(self.specs.get(o["id"], {}).get("sub", "")).lower()
@@ -1735,7 +1794,10 @@ class Film:
         f = self.work / f"content_review_{self.name}.json"
         if not f.exists(): return False, f"no {f.name}: python3 content_review.py {self.work} {self.name}, then the stranger's read"
         rev = load(f, f.name)
-        bad = standalone_problem(rev.get(STANDALONE_KEY) if isinstance(rev, dict) else None, spoken_hash(" ".join(w for _, w in fw)))
+        h = spoken_hash(" ".join(w for _, w in fw))
+        cards = {o["id"]: card_text_hash(self.specs[o["id"]]) for o in self.ovs if self.specs.get(o["id"])}
+        bad = standalone_problem(rev.get(STANDALONE_KEY) if isinstance(rev, dict) else None, h,
+                                 standalone_log(self.work, self.name), read_key({**cards, STANDALONE_KEY: h}))
         return not bad, bad or "a stranger named its hook, thought and payoff"
 
     def callback_end(self):
@@ -1834,12 +1896,19 @@ class Film:
         for fmt, key in (("split", "split"), ("face", "full_face"), ("graphic", "graphic")):
             ds = sorted(d for f, d in runs if f == fmt)
             if ds: got[f"layout.state_runs_s.{key}.p50"] = round(ds[len(ds) // 2] if len(ds) % 2 else (ds[len(ds) // 2 - 1] + ds[len(ds) // 2]) / 2, 2)
+        # the share of the film in each format (style_diff layout.share_of_time.*): a short passed everything here and failed
+        # style_diff after 20 minutes of rendering, on the share of the face tile alone (2026-12-18)
+        total = sum(d for _, d in runs)
+        for fmt, key in (("split", "split"), ("face", "full_face"), ("graphic", "graphic")):
+            got[f"layout.share_of_time.{key}"] = round(sum(d for f, d in runs if f == fmt) / max(total, 1e-9), 3)
         bad = []
         if got["layout.switch_per_min"] < b["layout.switch_per_min"]["p10"] and "layout.switch_per_min" not in waive:
             bad.append(f"{got['layout.switch_per_min']} format changes/min < refs p10 {b['layout.switch_per_min']['p10']}")
         for k, v in got.items():
             if k.endswith(".p50") and v > b[k]["p90"] and k not in waive:
                 bad.append(f"{k.split('.')[2]} shot median {v} s > refs p90 {b[k]['p90']} s")
+            if ".share_of_time." in k and k in b and v > b[k]["p90"] and k not in waive:
+                bad.append(f"{k.split('.')[2]} share of time {v} > refs p90 {b[k]['p90']}")
         last = runs[-1][0]
         if last != "face" and "end_state" not in waive:
             bad.append(f"ends on {last} (refs end on the face {b['end_state']['share']['full_face']:.0%}): end on the face or "
@@ -2124,6 +2193,37 @@ class Out:
             elif isinstance(day, bool) or not isinstance(day, int) or day < 0: bad.append(f"{pid}: publish_day {day!r} is not a whole number of days >= 0")
             else: days.setdefault(day, []).append(pid)
         return bad + [f"publish_day {d}: {', '.join(p)} (one post a day)" for d, p in days.items() if len(p) > 1]
+
+    YIELD_GAP = 200  # words of the long (~1.5 min) that no post, short or named skip may leave unused
+
+    def content_yield(self) -> tuple[bool, str]:
+        """Kamil 2026-12-13 'sprawdzaj moze wyciagniesz wiecej postow short wiecej postow i karuzel z kontentu': every stretch of
+        the long over YIELD_GAP words is used by a post (posts.json "words"), a short (shorts_map.md, column 2) or named in
+        posts.json "yield_skip": [{"words": "a-b", "why": "..."}] (an outro, a call to subscribe). Word numbers = the long's words file."""
+        wf = self.long_words()
+        if wf is None: return False, 'plan_long.json names no "words" file that exists: the use of the film cannot be measured'
+        raw = json.loads(wf.read_text(encoding="utf-8"))
+        n = len(raw.get("transcription") or raw.get("words") or []) if isinstance(raw, dict) else len(raw)
+        posts = load(self.work / "posts.json", "posts.json") if (self.work / "posts.json").exists() else {}
+        spans: list[str] = [str(i.get("words", "")) for i in posts.get("items", []) if isinstance(i, dict)]
+        bad = [f"yield_skip {k.get('words')!r} has no why" for k in posts.get("yield_skip", []) if isinstance(k, dict) and not str(k.get("why", "")).strip()]
+        spans += [str(k.get("words", "")) for k in posts.get("yield_skip", []) if isinstance(k, dict) and str(k.get("why", "")).strip()]
+        smap = self.work / "shorts_map.md"
+        if smap.exists():
+            spans += [m.group(1).split("(")[0] for m in re.finditer(r"^\| *S\d+ *\|([^|]*)\|", smap.read_text(encoding="utf-8"), re.MULTILINE)]
+        used = [False] * n
+        for sp in spans:
+            for a, b in re.findall(r"(\d+) *- *(\d+)", sp):
+                for k in range(int(a), min(int(b) + 1, n)): used[k] = True
+        gaps, start = [], None
+        for k in range(n + 1):
+            if k < n and not used[k]:
+                start = k if start is None else start
+            elif start is not None:
+                if k - start > self.YIELD_GAP: gaps.append(f"words {start}-{k - 1} ({k - start}) are in no post, no short, no yield_skip")
+                start = None
+        bad += gaps
+        return not bad, "; ".join(bad) or f"{100 * sum(used) // max(n, 1)} % of the long's words used"
 
     def out_article(self):
         """the blog article for kamiljan.com (team/roles/artykul.md): out/blog/<slug>/article.json passes article_check, numbers

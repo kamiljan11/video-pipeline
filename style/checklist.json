@@ -546,6 +546,14 @@
    "why": "Kamil 4.11: 'pod shorty zero nowych logik': split, corner, web or meme cards"
   },
   {
+   "id": "short.no_behind",
+   "fmt": "short",
+   "metric": "no_behind",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-14 'wywalmy calkowicie te logike z tymi napisami za glowa': no off switch, the shorts included",
+   "why": "Kamil 2026-12-14 'wywalmy calkowicie te logike z tymi napisami za glowa bo jest mega rozleciana, nie uzywajmy tych napisow nad glowa' (said on a long, the logic is removed for every format; a drawing may still pass behind him: short.behind_readable)"
+  },
+  {
    "id": "short.behind_readable",
    "fmt": "short",
    "phase": "behind",
@@ -932,6 +940,14 @@
    "metric": "out_posts",
    "op": "true",
    "why": "Kamil 4.11: posts ready to upload; 5.11: the graphic alone carries the message (post_check.py: OCR finds its words, WCAG contrast, 15-230 words) and the text completes it (60-130 words, <= 3 hashtags, last line a question for the comments: Kamil 2026-11-07)"
+  },
+  {
+   "id": "out.content_yield",
+   "fmt": "out",
+   "metric": "content_yield",
+   "op": "true",
+   "no_skip": "Kamil 2026-12-13 'sprawdzaj moze wyciagniesz wiecej postow short wiecej postow i karuzel z kontentu': a stretch is used or its skip is named in posts.json yield_skip",
+   "why": "Kamil 2026-12-13: no stretch of the long over 200 words (about 1.5 minutes) is left without a post, a short or a named reason (NOTES_LOG 236)"
   },
   {
    "id": "out.article",

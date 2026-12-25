@@ -51,7 +51,7 @@ class RunV4GateTest(unittest.TestCase):
         for rel in ("build_edl.py", "face_track.py", "critic.py", "assemble.py", "music/make_beds.py", "to_otio.py",
                     "beatfx.py", "behind.py", "edl_guard.py", "film_check.py", "av_check.py", "sync_check.py", "lip_check.py", "words_check.py",
                     "research_gate.py", "retake_check.py", "music_check.py", "manifest.py", "capabilities.py", "design_ledger.py", "waivers.py", "dry_run.py", "accept.py", "sound_seen.py",
-                    "review_player.py", "ingest_check.py", "content_kind.py", "color_ref.py", "smooth_check.py", "disk_room.py", "sfx_audible.py", "switches.py", "edges.py", "privacy.py", "mic_repair.py", "captions_continuity.py"):
+                    "review_player.py", "ingest_check.py", "content_kind.py", "color_ref.py", "smooth_check.py", "disk_room.py", "sfx_audible.py", "switches.py", "edges.py", "privacy.py", "mic_repair.py", "captions_continuity.py", "readiness.py"):
             (vp / rel).parent.mkdir(parents=True, exist_ok=True)
             (vp / rel).write_text(STUB)
         (vp / "gfx").mkdir()
@@ -68,7 +68,7 @@ class RunV4GateTest(unittest.TestCase):
         (vp / "render").mkdir()
         src = (ROOT / "run_v4.sh").read_text()
         self.assertNotIn("/home/kamil-jan", src)  # VP is the directory the script is in, so the copy runs on vp
-        (vp / "run_v4.sh").write_text(src)
+        (vp / "run_v4.sh").write_text(src); shutil.copy(ROOT / "freeze.sh", vp)
         self.vp, self.work, self.out = vp, self.tmp / "work", self.tmp / "out"
         self.work.mkdir()
         self.out.mkdir()
@@ -462,6 +462,13 @@ class RunV4GateTest(unittest.TestCase):
         render, calls = self.run_v4(film="long", FAIL_accept="1")
         self.assertIn("DONE long", render)
         self.assertNotIn("accept.py", calls)
+
+    def test_a_long_with_a_remark_deferred_to_it_stops_before_any_work(self):
+        (self.work / "edl_long.json").write_text(json.dumps({"out_name": "film.mp4"}))
+        render, calls = self.run_v4(film="long", rc=1, FAIL_readiness="1")
+        self.assertIn("FAILED readiness long", render)
+        self.assertEqual(calls, ["readiness.py"])  # nothing else ran
+        self.assertNotIn("build_edl.py", calls)
 
     def test_film_check_off_is_logged_and_skipped(self):
         render, calls = self.run_v4(FILM_CHECK="off", FAIL_film_check="1")

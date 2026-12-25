@@ -9,6 +9,7 @@ and its style are pasted inside quotes, so their text has no quote, backslash or
 import itertools
 import re
 
+import news_frame  # the news series frames (edl "frames")
 import source_window  # what a source window may carry (srcwin)
 from voice_clean import ENHANCE
 
@@ -164,6 +165,8 @@ def problems(edl) -> list[str]:
     out += [f"segment at {s['in']}: zoom / face / track must be numbers" for s in edl["segments"] if not segment_ok(s)]
     out += [f"{k} must be a number" for k in ("tail", "music_db", "sfx_db", "pip_size", "music_offset")
             if k in edl and not num(edl[k])]  # present means set (as framing_ok): null would reach ffmpeg as "None"
+    if "frames" in edl and not news_frame.frames_ok(edl["frames"]):
+        out.append("frames: [{png: an existing local .png, y: 0..1919, t0 < t1}] (news_frame.py)")
     if edl.get("progress", False) not in (True, False, "fill"):  # a typo ("Fill") would silently give the old full-width bar
         out.append("progress: true, false or \"fill\" (a bar that fills with the film time)")
     if not isinstance(edl.get("head_track", False), bool):  # 1 or "yes" would silently give the old window cut from the zoomed picture
