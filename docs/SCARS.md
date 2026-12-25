@@ -44,3 +44,12 @@ check; the file named in the second column has to exist (`tests/test_scars.py`).
 | One small drawing alone on a full screen, the rest empty | `gfx/test/scene_check_alone.test.mjs` | 2026-12-14 |
 | Two layers of one change of screen came in at different moments | `tests/test_switches.py` | 2026-12-14 |
 | The full-screen face stood still for whole minutes | `tests/test_zoom_breath.py` | 2026-12-14 |
+
+## Judging and agreeing
+
+| what happened | caught by | date |
+|---|---|---|
+| An agreement to publish stayed valid after the film or its cover was replaced. Found in review | `tests/test_desk.py` (checksums, compared again by `agreed`) | 2026-12-24 |
+| A question withdrawn while the agreement was being saved came back as agreed. Found in review | `tests/test_desk.py` (one writer per set) | 2026-12-24 |
+| In an old tab the button "take it back" gave the agreement. Found in review | `tests/test_desk.py` (the page says which of the two it means) | 2026-12-24 |
+| A key pressed while the last one was being saved was lost without a word. Found in review | `tests/desk_ui.mjs` (two keys, a slow server) | 2026-12-24 |

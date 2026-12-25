@@ -1,0 +1,98 @@
+{
+ "zone": "Europe/Warsaw",
+ "day": [
+  8,
+  20
+ ],
+ "days": 8,
+ "buffer": 1.4,
+ "answer_h": 4,
+ "night_lanes": [
+  "graphics card"
+ ],
+ "films": [
+  {
+   "id": "bread-1",
+   "title": "Why bread rises (pilot of the series)",
+   "series": "Kitchen science",
+   "steps": [
+    {
+     "lane": "editor",
+     "hours": 2,
+     "what": "text and voice"
+    },
+    {
+     "lane": "graphics card",
+     "hours": 3,
+     "what": "pictures"
+    },
+    {
+     "lane": "editor",
+     "hours": 4,
+     "what": "cards and render"
+    },
+    {
+     "lane": "you",
+     "hours": 0,
+     "what": "judge the pilot"
+    }
+   ]
+  },
+  {
+   "id": "bread-2",
+   "title": "What salt does to dough",
+   "series": "Kitchen science",
+   "after": "bread-1",
+   "steps": [
+    {
+     "lane": "editor",
+     "hours": 2,
+     "what": "text and voice"
+    },
+    {
+     "lane": "graphics card",
+     "hours": 2,
+     "what": "pictures"
+    },
+    {
+     "lane": "you",
+     "hours": 0,
+     "what": "judge the film"
+    }
+   ]
+  },
+  {
+   "id": "tour",
+   "title": "A tour of the workshop",
+   "series": "Longer films",
+   "steps": [
+    {
+     "lane": "editor",
+     "hours": 6,
+     "what": "cut the recording"
+    },
+    {
+     "lane": "you",
+     "hours": 0,
+     "what": "judge the cut"
+    }
+   ]
+  }
+ ],
+ "calendar": [
+  {
+   "when": "2027-01-14 17:00",
+   "place": "YouTube",
+   "kind": "short",
+   "title": "Why bread rises",
+   "series": "Kitchen science"
+  },
+  {
+   "when": "2027-01-14 18:00",
+   "place": "LinkedIn",
+   "kind": "post",
+   "title": "Why bread rises",
+   "series": "Kitchen science"
+  }
+ ]
+}
