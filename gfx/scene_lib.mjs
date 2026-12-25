@@ -29,12 +29,15 @@ export const sceneSafe = sp => (sp.canvas === 'v' ? { x: 60, y: 130, w: 960, h: 
   : sp.layout === 'side' ? { x: SIDE.x + 40, y: SIDE.y + 40, w: SIDE.w - 80, h: SIDE.h - 80 }
   : sp.pip === false ? { x: 120, y: 100, w: W - 240, h: H - 200 } : { x: 110, y: 100, w: PIP_ZONE.x - 140, h: H - 200 });
 export const TONES = { acc: 'var(--acc)', ok: '#3ecf8e', bad: '#ff5f57', warn: '#f5b84a', blue: '#6ea8fe', orange: '#ff8a3d', mute: '#8b9096',
-  lime: '#c6f135' };  // lime = the highlighter on a paper scene (arjay rozbiór 2026-11-16: one lime marker colour, style/REF-shorts-arjay.md)
+  lime: '#c6f135', teal: '#0891B2', coral: '#E2735D' };  // teal, coral: the channel's own palette (2026-12-24)  // lime = the highlighter on a paper scene (arjay rozbiór 2026-11-16: one lime marker colour, style/REF-shorts-arjay.md)
 // pieces tied to another piece's place (a line between two, a cursor path, a ring around a box): a scene with one stays laid
 // out as drawn, so it cannot be stacked into the column beside the speaker (screen_grammar keeps it full screen)
+// pieces meant to sit on others: a stamp lands on a card, a check or ring marks it, a cursor points at it, a line joins them. The one list:
+// card_camera.py OVERLAY is held equal to it by tests/test_card_camera.py
+export const OVERLAY_KINDS = new Set(['stamp', 'check', 'ring', 'cursor', 'line']);
 export const TIED = ['line', 'cursor', 'ring', 'stamp', 'check', 'tag'];  // pieces placed on another piece (screen_grammar.py TIED, tests/test_screen_grammar.py checks both match)
 // text [band] (clone test 2026-12-05): its CSS goes in only when a text piece uses one
-const BAND_CSS = `<style>.scene .text .tband{position:relative;display:inline-block;padding:0 .18em;color:#fff}.scene .text .tband em{position:relative;font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700}
+const BAND_CSS = `<style>.scene .text .tband{position:relative;display:inline-block;padding:0 .18em;color:#fff}.scene .text .tband em{position:relative;font-family:VpLining,Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700}
 .scene .text .tbg{position:absolute;inset:4% 0 0 0;transform-origin:left}</style>`;
 // fan (clone test 2026-12-05, morenicksaraev1 AHnu2aWEiX0 "5 design skills"): numbered cards in an overlapping fan, each with a
 // serif italic number, an icon tile and a label, dealt in one by one (drop, overshoot, settle on its own tilt); Kamil 2026-12-05
@@ -42,13 +45,13 @@ const BAND_CSS = `<style>.scene .text .tband{position:relative;display:inline-bl
 const FAN_MIN = 34;
 const FAN_CSS = `<style>.scene .fan{position:relative}.scene .fan .fc{position:absolute;top:0;box-sizing:border-box;border-radius:22px;background:#fff;
 border:4px solid;box-shadow:0 18px 40px rgba(20,24,30,.16);padding:22px 20px;transform-origin:50% 120%}
-.scene .fan .fn{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;line-height:1}
+.scene .fan .fn{font-family:VpLining,Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;line-height:1}
 .scene .fan .fi{display:flex;align-items:center;justify-content:center;border-radius:18px;margin:14px 0}.scene .fan .fi svg{width:55%;height:55%}
 .scene .fan .fl{font-weight:800;line-height:1.05;color:#16181d;hyphens:manual}
 .scene .fan .fc.fcf{border:0;background:none;box-shadow:none;padding:0}.scene .fan .fx{position:absolute;inset:0;box-sizing:border-box;border-radius:22px;
 background:#fff;border:4px solid;box-shadow:0 18px 40px rgba(20,24,30,.16);padding:22px 20px}
 .scene .fan .fb{position:absolute;inset:-4px;border-radius:22px;display:flex;align-items:center;justify-content:center;color:#fff;
-font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;box-shadow:inset 0 0 0 6px rgba(255,255,255,.22)}
+font-family:VpLining,Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;box-shadow:inset 0 0 0 6px rgba(255,255,255,.22)}
 @keyframes fanflip{0%{transform:scaleX(1)}50%{transform:scaleX(0)}100%{transform:scaleX(1)}}@keyframes fanbackoff{to{visibility:hidden}}
 @keyframes fandeal{0%{opacity:0;transform:translateY(-140px) rotate(calc(var(--r) - 14deg)) scale(.9)}60%{opacity:1;transform:translateY(10px) rotate(calc(var(--r) + 3deg)) scale(1.02)}100%{opacity:1;transform:translateY(0) rotate(var(--r)) scale(1)}}</style>`;
 // yt (Kamil 2026-12-14, 20:41 of the koszt AI long, NOTES_LOG 211: "mogles zasymulowac wyglad youtuba pod filmem czyli ze jest
@@ -63,7 +66,10 @@ export const plComments = c => { const k = Number(String(c).replace(/\D/g, ''));
 export const YT = { w: 1100, ratio: 0.8, strip: 0.12, scroll_s: 0.9, min_w: 700, max_msgs: 3 };  // 1100 x 880: a full-frame scene's safe area beside the corner face
 // a drawn phone that shows REAL screenshots of his own app (Kamil 2026-12-14: "narysuj telefon i na nim niech sie pojawiaja ekrany
 // z real aplikacji"): the body is a paper cut-out, the screen is never drawn; own_screen.py takes "shots" as the real thing
-export const PHONE = { w: 420, min_w: 300, ratio: 844 / 390, max_shots: 6, swipe_s: 0.45 };
+// "screen" = the shape of the phone's screen (a 390x844 viewport), so a capture of that shape is shown whole; "ratio" = the
+// body around it (PHONE_CSS insets: 4.2 % each side, 2 % top and bottom). scene_check shotFitProblems holds the captures to it
+const PHONE_SCREEN = 844 / 390;
+export const PHONE = { w: 420, min_w: 300, screen: PHONE_SCREEN, ratio: PHONE_SCREEN * (1 - 2 * 0.042) / (1 - 2 * 0.02), max_shots: 6, swipe_s: 0.45 };
 const PHONE_CSS = `<style>.scene .phn{position:relative;background:#16181d;border-radius:13% / 6%;box-shadow:0 0 0 10px #fff,0 26px 60px rgba(20,24,30,.28),0 3px 8px rgba(20,24,30,.16)}
 .scene .phn .phs{position:absolute;left:4.2%;right:4.2%;top:2%;bottom:2%;border-radius:10% / 4.6%;overflow:hidden;background:#fff}
 .scene .phn .phs img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 0;display:block}
@@ -376,6 +382,7 @@ const EXPLAIN_CHECKS = {
     if (!(ns >= 2 && ns <= 8 && e.steps.every(s => s && str(s.text) && (s.at === undefined || sec0(s.at)))))
       bad.push(`${n}: "steps" = 2..8 of {"text", "icon", "sub", "at"} (a process drawn as steps; one step is a chip)`);
     if (e.dir !== undefined && !['row', 'col'].includes(e.dir)) bad.push(`${n}: "dir" = "row" or "col"`);
+    if (e.step_w !== undefined && !(Number.isFinite(e.step_w) && e.step_w >= 180 && e.step_w <= 300)) bad.push(`${n}: "step_w" = 180..300 px (the width of one step, its arrows 0.3 of it; default 300 and 130 px arrows)`);
     evs('lit', ns, 'step'); evs('packet', Math.max(ns - 1, 0), 'step it leaves');
     evs('fail', ns, 'step its arrow goes into');
     if ((e.fail ?? []).some(x => Array.isArray(x) && x[1] === 0)) bad.push(`${n}: "fail" names the step the broken arrow goes into (1..${ns - 1}); step 0 has no arrow in`);
@@ -556,6 +563,14 @@ export function checkScene(sp) {
     if (sp.canvas_zoom !== undefined) bad.push('"cam": "grow" frames what is on screen; "canvas_zoom" would fight it');
   }
   if (sp.grow_alone !== undefined && !(sp.grow_alone === true && sp.cam === 'grow')) bad.push('"grow_alone" = true, with "cam": "grow" (one piece alone on the card fills the free area)');
+  if (sp.focus !== undefined) {  // scene_fit.pace: [[card second, index in "els", seconds held], ...], numbers only (not words: the review key)
+    if (sp.cam !== 'grow' || !Array.isArray(sp.focus)) bad.push('"focus" = [[t, piece index, d], ...], with "cam": "grow"');
+    else sp.focus.forEach((f, i) => {
+      const ok = Array.isArray(f) && f.length === 3 && f.every(v => typeof v === 'number' && Number.isFinite(v)) && Number.isInteger(f[1]);
+      if (!ok || !(f[0] > 0 && f[2] >= 0.5 && f[0] + f[2] <= dur) || !sp.els?.[f[1]]?.id || (i && f[0] < sp.focus[i - 1][0] + sp.focus[i - 1][2]))
+        bad.push(`focus[${i}]: [t > 0, index of a piece with an "id", d >= 0.5], inside the card, one after the other`);
+    });
+  }
   if (sp.grow_zmax !== undefined && !(sp.grow_zmax >= 0.5 && sp.grow_zmax <= 3)) bad.push('"grow_zmax" = the largest zoom of "cam": "grow", 0.5..3');
   if (sp.look !== undefined && !LOOKS.includes(sp.look)) bad.push(`"look" one of ${LOOKS.join(', ')} (or nothing: the dark canvas)`);
   if (sp.extends !== undefined && !(typeof sp.extends === 'string' && sp.extends && sp.extends !== sp.id))
@@ -947,15 +962,17 @@ const PIECES = {
   head: (e, { esc, at, tn, m, pp }) => {
     const w = num(e.w, 940), ink = pp ? '#16181d' : '#f1f2f4';
     // "hook": true = the title of a short as the refs draw it (Kamil 2026-12-05 "tytuł na czarno zamienić na ładnie sformatowany
-    // jak na refach"): bold sans lines, the *part* on its own line in white serif italic on a tilted block of the tone
+    // jak na refach"): bold sans lines, the *part* on its own line in white serif italic on a tilted block of the tone.
+    // "accent_at" (scene_fit.opening, 2026-12-19): the block pops in then even when the title opens the card (drawn from its
+    // first frame): the first movement over the picture lands in the refs' 0.1-0.3 s (style hook.first_overlay_change_s)
     if (e.hook) {
       const body = esc(kt(e.title)).split(/\*([^*]+)\*/).map((t, i) => (!t.trim() ? '' : i % 2
-        ? `<span class="hkb" style="background:${tn};animation:scpopin .35s ${m.draw} ${f2(at + 0.15)}s both">${t.trim()}</span>` : `<span class="hkp">${t.trim()}</span>`)).join('');
+        ? `<span class="hkb" style="background:${tn};animation:scpopin .35s ${m.draw} ${f2(num(e.accent_at, at + 0.15))}s both">${t.trim()}</span>` : `<span class="hkp">${t.trim()}</span>`)).join('');
       return { style: `width:${w}px;`, inner: `<div class="hkt" style="font-size:${num(e.size, 76)}px;color:${ink}">${body}</div>` };
     }
     return { style: `width:${w}px;`, inner: `<div class="hdr">${e.kicker ? `<div class="hdk" style="color:${tn}">${esc(e.kicker)}</div>` : ''}`
       + `${e.stat ? `<div class="hds" style="color:${tn}">${esc(e.stat)}${e.stat_sub ? `<small>${esc(e.stat_sub)}</small>` : ''}</div>` : ''}</div>`
-      + `<div class="hdt" style="font-size:${num(e.size, 66)}px;color:${ink}">${esc(kt(e.title)).replace(/\*([^*]+)\*/g, `<em class="hda" style="color:${tn};font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700">$1</em>`)}</div>`
+      + `<div class="hdt" style="font-size:${num(e.size, 66)}px;color:${ink}">${esc(kt(e.title)).replace(/\*([^*]+)\*/g, `<em class="hda" style="color:${tn};font-family:VpLining,Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700">$1</em>`)}</div>`
       + `<i class="hdr-rule" style="background:${tn};animation:scgrow .5s ${m.draw} ${f2(at + 0.25)}s both"></i>`
       + `${e.sub ? `<div class="hdsub">${esc(kt(e.sub))}</div>` : ''}` };
   },
@@ -1020,13 +1037,14 @@ const PIECES = {
     const lit = ev('lit'), fail = ev('fail'), pk = ev('packet');
     return { inner: `<div class="bd${col ? ' col' : ''}">${e.steps.map((s, i) => {
       const lits = (lit[i] ?? []).map(t => `<i class="fsl" style="animation:scfade .25s ${EASE_IN} ${f2(t)}s both"></i>`).join('');
-      const box = `<div class="fst" style="animation:${m.anims.pop} ${f2(sAt[i])}s both">${lits}<div class="fsi" style="color:${tone(s.tone ?? e.tone)}">${icon(s.icon ?? 'box')}`
+      // step_w: a narrower step, so four steps fit a 9:16 row without the camera zooming the words under 40 px
+      const box = `<div class="fst" style="animation:${m.anims.pop} ${f2(sAt[i])}s both${e.step_w ? `;width:${e.step_w}px` : ''}">${lits}<div class="fsi" style="color:${tone(s.tone ?? e.tone)}">${icon(s.icon ?? 'box')}`
         + `${e.num === false ? '' : `<span class="fsn">${i + 1}</span>`}</div><div class="fsx">${esc(kt(s.text))}</div>${s.sub ? `<div class="fss">${esc(kt(s.sub))}</div>` : ''}</div>`;
       if (!i) return box;
       const c0 = Math.max(sAt[i - 1], sAt[i] - 0.25);
       const runs = (pk[i - 1] ?? []).map(t => `<i class="fcp" style="animation:scrun${col ? 'v' : ''} ${f2(num(e.packet_d, 0.6))}s ${EASE_MOVE} ${f2(t)}s both"></i>`).join('');
       const brk = (fail[i] ?? []).map(t => `<i class="fcb" style="animation:scfade .2s ${f2(t)}s both"></i><span class="fcx" style="animation:scpop .3s ${EASE_POP} ${f2(t)}s both">${icon('x')}</span>`).join('');
-      return `<div class="fc"><i class="fcl" style="animation:scgrow${col ? 'v' : ''} .3s ${EASE_IN} ${f2(c0)}s both"></i>${runs}${brk}</div>${box}`;
+      return `<div class="fc"${e.step_w && !col ? ` style="width:${Math.round(e.step_w * 0.3)}px"` : ''}><i class="fcl" style="animation:scgrow${col ? 'v' : ''} .3s ${EASE_IN} ${f2(c0)}s both"></i>${runs}${brk}</div>${box}`;
     }).join('')}</div>${back}` };
   },
   // a quantity as things you can count: one tile = one answer / request / user (arjay: "144 answers, 1 tile each", waffle 55 %);
@@ -1230,7 +1248,8 @@ export function scene(sp, esc, icon) {
   const extra = (els.some(e => EXPLAIN.includes(e.k) || e.set !== undefined) ? EXPLAIN_CSS : '') + (pp ? PAPER_CSS : '') + (gl ? GLOW_CSS : '')
     + (els.some(e => e.k === 'big' && (sp.canvas === 'v' || e.depth || e.verb)) ? KINETIC_CSS : '') + (els.some(e => e.unveil !== undefined) ? REVEAL_CSS : '')
     + (els.some(e => e.k === 'text' && /\[[^\]]+\]/.test(String(e.t ?? ''))) ? BAND_CSS : '') + (els.some(e => e.k === 'fan') ? FAN_CSS : '') + (els.some(e => e.k === 'yt') ? YT_CSS : '') + (els.some(e => e.k === 'phone') ? PHONE_CSS : '') + (sp.bg === 'flow' ? FLOW_CSS : '');  // only with a [band] / a fan / bg flow: other scenes stay byte for byte
-  const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"${sp.grow_alone === true ? ` data-growa="${GROW_ALONE.z} ${GROW_ALONE.pad}"` : ''}` : '';
+  const grow = sp.cam === 'grow' ? ` data-growz="${num(sp.grow_zmax, GROW_ZMAX)}"${sp.grow_alone === true ? ` data-growa="${GROW_ALONE.z} ${GROW_ALONE.pad}"` : ''}`
+    + (Array.isArray(sp.focus) && sp.focus.length ? ` data-focus="${esc(JSON.stringify(sp.focus.map(([t, i, d]) => ({ t, id: sp.els[i].id, d })))).replace(/"/g, '&quot;')}"` : '') : '';
   const bg = side ? `<div class="board" style="left:${SIDE.x}px;top:${SIDE.y}px;width:${SIDE.w}px;height:${SIDE.h}px"></div>`
     : sp.bg === 'blobs' ? '<div class="blobs"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>' : sp.bg === 'flow' ? FLOW_BG : '';
   const zoom = sp.canvas_zoom ? ` data-zoom="${esc(JSON.stringify(sp.canvas_zoom.map(z => ({ t: z.t, on: z.on, k: num(z.k, CANVAS_ZOOM.k), d: num(z.d, CANVAS_ZOOM.d) }))))
@@ -1260,7 +1279,19 @@ export function frameStops(pieces, safe, view) {
   const READ_HOLD = 2.0, MOVE = 0.9;
   const reading = t => pieces.filter(p => !p.ln && p.at !== undefined && p.at <= t + 0.6 && p.at >= t - MOVE - READ_HOLD && !(p.gone <= t - MOVE));
   // a piece's box at t: its grown box from its verb on (sceneFit p.grow)
-  const boxAt = (p, t) => (p.grow && t !== undefined && t >= p.grow.at - 0.05 ? { ...p, x: p.grow.x, y: p.grow.y, w: p.grow.w, h: p.grow.h } : p);
+  // and where it stands then along its row (p.shift = [[t, dx]], piecewise linear: compose_lib composeLayout's slide)
+  const dxAt = (p, t) => {
+    const sh = p.shift;
+    if (!Array.isArray(sh) || !sh.length || t === undefined) return 0;
+    if (t <= sh[0][0]) return sh[0][1];
+    for (let k = 1; k < sh.length; k++) if (t <= sh[k][0]) { const [a0, v0] = sh[k - 1], [a1, v1] = sh[k]; return a1 > a0 ? v0 + (v1 - v0) * (t - a0) / (a1 - a0) : v1; }
+    return sh.at(-1)[1];
+  };
+  // (a grow stop is 0.05 s after its word, when compose_lib's slide ends: the camera frames the row where it then stands)
+  const boxAt = (p, t) => {
+    const b = p.grow && t !== undefined && t >= p.grow.at - 0.05 ? { ...p, x: p.grow.x, y: p.grow.y, w: p.grow.w, h: p.grow.h } : p, dx = dxAt(p, t);
+    return dx ? { ...b, x: b.x + dx } : b;
+  };
   const fit = (got0, s) => {
     const got = got0.map(p => boxAt(p, s.t));
     const x0 = Math.min(...got.map(p => p.x)), y0 = Math.min(...got.map(p => p.y));
@@ -1298,8 +1329,15 @@ export function frameStops(pieces, safe, view) {
   // screen then; the camera's move ends as the first piece of the group lands, so the room for it is made before it comes in.
   // alone ({z, pad}, "grow_alone"): a stop with one piece on screen (p.tied marks on it aside) frames it up to alone.z with
   // alone.pad px of air, so it fills the free area until the next piece comes
-  const grow = (dur, zmax, alone) => {
-    const GAP = 0.6, MV = 0.55, on = t => pieces.map((p, i) => [p, i])
+  // focus ([{t, id, d}], scene_fit.pace, 2026-12-19): on a spoken beat the camera closes onto the piece being said (FOCUS.z,
+  // FOCUS.pad; the others the frame cuts hide for that stop) and at t + d goes back to the pieces on screen; each move FOCUS.move s.
+  // A focus whose moves would run into a grow move, or onto a piece not on screen, is left out.
+  // Kamil 2026-12-24 (a drawing, back, the same drawing, back: "czasami sie zapętla"; card_camera.py): the camera moves
+  // only TO a piece and goes back wide once, as its last move. So one focus a card, after its last grow stop (its way back is
+  // that last move), and a grow stop whose pieces already fit the framing before it holds that framing (no
+  // zoom-out for a piece that fitted the frame)
+  const grow = (dur, zmax, alone, focus = []) => {
+    const GAP = 0.6, MV = 0.55, FOCUS = { z: 2.0, pad: 40, move: 0.35 }, on = t => pieces.map((p, i) => [p, i])
       .filter(([p]) => !p.ln && (p.at ?? 0) <= t + 1e-6 && !(p.gone !== undefined && p.gone <= t)).map(([, i]) => i);
     const ev = [...new Set(pieces.filter(p => !p.ln).flatMap(p => [p.at ?? 0, ...(p.gone !== undefined ? [p.gone] : []), ...(p.grow ? [p.grow.at] : [])]))]
       .filter(t => t >= 0 && t < dur).sort((a, b) => a - b);
@@ -1314,7 +1352,31 @@ export function frameStops(pieces, safe, view) {
       const solo = alone && idx.filter(i => !pieces[i].tied).length === 1;
       stops.push({ t, move: last ? Math.max(0.2, Math.min(MV, t - last.t)) : undefined, idx, zmax: solo ? Math.max(zmax, alone.z) : zmax, ...(solo ? { pad: alone.pad } : {}) });
     }
-    return stops.length ? stops.map(frame) : [frame({ t: 0, zmax })];
+    let focused = false;
+    for (const f of focus) {
+      const pi = pieces.findIndex(p => p.id === f.id && !p.ln), t0 = f.t - FOCUS.move, t1 = f.t + f.d;
+      if (focused || pi < 0 || !on(f.t).includes(pi) || !on(t1).includes(pi) || t0 < 0 || t1 > dur) continue;
+      if (stops.some(s => s.t > t0 - 0.05)) continue;  // a grow move in the way or after it: its way back would not be the last move
+      const back = stops.filter(s => s.t <= f.t).at(-1);
+      if (!back || (back.idx.length === 1 && back.idx[0] === pi)) continue;  // already framed alone: no move to make
+      const k = stops.indexOf(back) + 1;
+      stops.splice(k, 0, { t: f.t, move: FOCUS.move, idx: [pi], zmax: Math.max(zmax, FOCUS.z), pad: FOCUS.pad, focus: true },
+        { ...back, t: t1, move: FOCUS.move, idx: on(t1) });
+      focused = true;
+    }
+    if (!stops.length) return [frame({ t: 0, zmax })];
+    const out = stops.map(frame);
+    const k = stops.findIndex(q => q.focus);  // a close-up that hardly closes in (< 1.1x, scene_check FOCUS_ZOOM) only hides the rest
+    if (k > 0 && out[k].z < out[k - 1].z * 1.1) { stops.splice(k, 2); out.splice(k, 2); }
+    const inside = (p, s) => {  // the piece wholly in the free area under the framing s (soloKeys fits, no tolerance)
+      const x0 = (p.x - s.x) * s.z, y0 = (p.y - s.y) * s.z;
+      return x0 >= safe.x && y0 >= safe.y && x0 + p.w * s.z <= safe.x + safe.w && y0 + p.h * s.z <= safe.y + safe.h;
+    };
+    for (let i = 1; i < out.length; i++) {
+      if (stops[i].focus || stops[i - 1].focus) continue;  // a close-up and its way back are moves of their own
+      if (stops[i].idx.every(j => inside(boxAt(pieces[j], stops[i].t), out[i - 1]))) out[i] = { ...out[i], z: out[i - 1].z, x: out[i - 1].x, y: out[i - 1].y };
+    }
+    return out;
   };
   return { frame, centre, grow };
 }
@@ -1348,6 +1410,15 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
       let x = 0, y = 0, n = d;
       for (; n && n !== el; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
       if (n !== el) continue;
+      // a static centring shift (a prop's label: left 50% + translateX(-50%)) is where the box is drawn: offset geometry put
+      // the label half its width right of its prop, so a labelled prop framed off centre and the camera zoomed out for room
+      // it did not need (2026-12-24: a prop measured 574 px wide, drawn 424). Animated transforms stay out
+      for (let a = d; a && a !== el && typeof getComputedStyle === 'function'; a = a.parentElement) {
+        const tf = getComputedStyle(a).transform;
+        if (!tf || tf === 'none' || (a.getAnimations && a.getAnimations().length)) continue;
+        const m = new DOMMatrixReadOnly(tf);
+        if (m.a === 1 && m.b === 0 && m.c === 0 && m.d === 1) { x += m.e; y += m.f; }
+      }
       // a big word's "verb": "grow" scales it 1.3x about its centre (@keyframes kvgrow) and a long word runs past its box
       // (scrollWidth): the camera frames that size, or the grown word ran off the frame (D9 2026-12-05 "ODHACZONYCH")
       const big = d.classList && d.classList.contains('bgv');
@@ -1364,6 +1435,8 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
     }
     const at = el.dataset.at === undefined ? undefined : +el.dataset.at, gone = el.dataset.gone === undefined ? undefined : +el.dataset.gone;
     const p = { id: el.dataset.id, x: el.offsetLeft + x0, y: el.offsetTop + y0, w: x1 - x0, h: y1 - y0, at, gone };
+    // gfx/compose_lib.mjs composeLayout: a piece that slides along its row while the row fills ([[t, dx]], frameStops boxAt)
+    if (el.dataset.shift) p.shift = JSON.parse(el.dataset.shift);
     // a mark placed on another piece (scene_lib TIED): the piece it marks is still alone on the card ("grow_alone")
     if (el.classList && ['cursor', 'ring', 'stamp', 'check', 'tag'].some(k => el.classList.contains(k))) p.tied = true;
     // a big word's "verb": "grow" (scale 1.3 about its centre, @keyframes kvgrow) from its verb_at on: the camera frames that
@@ -1387,7 +1460,7 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
   const fr = new Function(`return ${fitSrc}`)()(pieces, safe, view);
   if (growing && !fr.grow) throw new Error('"cam": "grow": sceneFit needs the source of frameStops with grow');
   const [az, apad] = (world.dataset.growa || '').split(' ').map(Number);
-  let stops = growing ? fr.grow(dur, +world.dataset.growz || 1.5, az > 0 ? { z: az, pad: apad } : undefined)
+  let stops = growing ? fr.grow(dur, +world.dataset.growz || 1.5, az > 0 ? { z: az, pad: apad } : undefined, world.dataset.focus ? JSON.parse(world.dataset.focus) : [])
     : follow.map(s => (s.on !== undefined || (s.x === undefined && s.y === undefined) ? fr.frame(s) : s));
   if (world.dataset.zoom) {  // L17 canvas_zoom: one more stop per zoom, onto the centre of the pieces it names (zoomStops)
     if (!zoomSrc) throw new Error('canvas_zoom: sceneFit needs the source of zoomStops');
@@ -1414,7 +1487,14 @@ export function sceneFit(safe, kfSrc, soloSrc, zoomSrc, followSrc, fitSrc) {
 
 // the look: near-black canvas with a faint dot grid, flat dark cards with thin borders, skeleton lines for text that does
 // not need reading, colour only where the eye should go (accent, ok, bad); Montserrat for UI, a monospace for the terminal
+// VpLining: the digits 0-9 of every serif stack from Noto Serif (lining figures). Georgia draws old-style figures, so "0" read
+// as the letter "o" (2026-12-24); scene_check digitFontProblems fails a number set in such a font. The font: Ubuntu's
+// fonts-noto-core, or any installed Noto Serif
 const SCENE_CSS = `<style>
+@font-face{font-family:VpLining;src:url('file:///usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'),local('NotoSerif-Regular');font-weight:100 599;font-style:normal;unicode-range:U+0030-0039}
+@font-face{font-family:VpLining;src:url('file:///usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf'),local('NotoSerif-Bold');font-weight:600 900;font-style:normal;unicode-range:U+0030-0039}
+@font-face{font-family:VpLining;src:url('file:///usr/share/fonts/truetype/noto/NotoSerif-Italic.ttf'),local('NotoSerif-Italic');font-weight:100 599;font-style:italic;unicode-range:U+0030-0039}
+@font-face{font-family:VpLining;src:url('file:///usr/share/fonts/truetype/noto/NotoSerif-BoldItalic.ttf'),local('NotoSerif-BoldItalic');font-weight:600 900;font-style:italic;unicode-range:U+0030-0039}
 .scene{position:absolute;inset:0;overflow:hidden;background:#0c0d0f;background-image:radial-gradient(rgba(255,255,255,.055) 2px,transparent 2.5px);background-size:56px 56px;animation:scfade .35s both}
 .scene.side{background:none}
 .scene.col .world{display:flex;flex-direction:column;align-items:flex-start;gap:48px;padding:60px}
@@ -1444,7 +1524,7 @@ const SCENE_CSS = `<style>
 .scene .say .pi{font-weight:800;line-height:1.15;letter-spacing:-1px;color:#f1f2f4}
 .scene .say .w{position:relative;display:inline-block}
 .scene .say .w>span{position:relative}
-.scene .say .w.em>span{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;color:var(--acc)}
+.scene .say .w.em>span{font-family:VpLining,Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;color:var(--acc)}
 .scene .say .w.bad>span{color:#ff5f57}
 .scene .say .w.strk>span{opacity:.6}
 .scene .say .hlp{position:absolute;left:-10px;right:-10px;top:12%;bottom:4%;border-radius:12px;opacity:.38;transform-origin:left;transform:rotate(-1deg)}
@@ -1572,21 +1652,21 @@ const EXPLAIN_CSS = `<style>
 @keyframes pnzoom{from{width:100%;margin-left:0;margin-top:0}}
 .scene .hkt{display:flex;flex-direction:column;align-items:center;gap:.14em;font-family:Montserrat,'DejaVu Sans',sans-serif;font-weight:800;line-height:1.1;letter-spacing:-.01em;text-align:center;white-space:normal}
 .scene .hkp{text-wrap:balance}
-.scene .hkb{display:inline-block;padding:.06em .34em .14em;border-radius:.16em;color:#fff;font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;transform:rotate(-1.5deg);box-shadow:0 .06em 0 rgba(0,0,0,.14)}
+.scene .hkb{display:inline-block;padding:.06em .34em .14em;border-radius:.16em;color:#fff;font-family:VpLining,Georgia,'DejaVu Serif',serif;font-style:italic;font-weight:700;transform:rotate(-1.5deg);box-shadow:0 .06em 0 rgba(0,0,0,.14)}
 @keyframes scpopin{from{opacity:0;transform:rotate(-1.5deg) scale(.86)}to{opacity:1;transform:rotate(-1.5deg) scale(1)}}
 .scene .hdr{display:flex;justify-content:space-between;align-items:flex-end}
 .scene .hdk{font-weight:800;font-size:34px;letter-spacing:3px;text-transform:uppercase}
-.scene .hds{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;font-size:80px;line-height:.9}
+.scene .hds{font-family:VpLining,Georgia,'DejaVu Serif',serif;font-style:italic;font-size:80px;line-height:.9}
 .scene .hds small{font-family:inherit;font-style:normal;font-size:32px;margin-left:8px;opacity:.8}
-.scene .hdt{font-family:Georgia,'DejaVu Serif',serif;line-height:1.1;margin-top:10px;white-space:normal}
+.scene .hdt{font-family:VpLining,Georgia,'DejaVu Serif',serif;line-height:1.1;margin-top:10px;white-space:normal}
 .scene .hdr-rule{display:block;height:5px;margin-top:22px;border-radius:3px;transform-origin:left;width:100%}
 .scene .hdsub{margin-top:18px;font-size:38px;color:#8a9099;white-space:normal}
 /* the quote mark sits right over its text (long 2026-12-07 review 1132.5 "znaczek cytatu powinien być bliżej tekstu": 135 px
    box under a glyph ~70 px tall left a gap of a text line) */
-.scene .qcm{font-family:Georgia,'DejaVu Serif',serif;font-size:150px;line-height:.6;height:84px}
+.scene .qcm{font-family:VpLining,Georgia,'DejaVu Serif',serif;font-size:150px;line-height:.6;height:84px}
 /* the mark is drawn by CSS, not a text node: its glyph box (taller than its ink) is no word over the quote's first line */
 .scene .qcm::before{content:'\\201C'}
-.scene .qct{font-family:Georgia,'DejaVu Serif',serif;font-style:italic;line-height:1.18;white-space:normal}
+.scene .qct{font-family:VpLining,Georgia,'DejaVu Serif',serif;font-style:italic;line-height:1.18;white-space:normal}
 /* the marker under a word is a light see-through tint of its tone, never the text's own colour (Kamil 2026-12-14: "podkreslasz je ta sama barwa co
    tekst ... musisz duzo jasniej i przezroczysciej", red on red and green on green merged): 45 % of the tone in white, 45 % opaque; a rough underline the same at stroke-opacity .5, the maxim marker in template.html too */
 .scene .qch{--qm:color-mix(in srgb,color-mix(in srgb,var(--qc) 45%,#fff) 45%,transparent);background:linear-gradient(var(--qm),var(--qm)) no-repeat 0 88%/0% 38%;padding:0 4px}
@@ -1618,7 +1698,7 @@ const EXPLAIN_CSS = `<style>
 .scene .cdm{position:absolute;top:6%;bottom:2%;margin-left:-.25ch;padding-right:.5ch;box-sizing:content-box;border-radius:8px;background:#c6f135;opacity:.85;transform-origin:left}
 .scene .ck{color:#6ea8fe;font-weight:700}.scene .cs{color:#3ecf8e}.scene .cn{color:#ff8a3d}.scene .cc{color:#8b9096;font-style:italic}
 .scene .big .pi{display:flex;flex-direction:column;width:auto;height:auto}
-.scene .bgv{font-family:Georgia,'DejaVu Serif',serif;font-weight:400;line-height:.95;letter-spacing:-4px}
+.scene .bgv{font-family:VpLining,Georgia,'DejaVu Serif',serif;font-weight:400;line-height:.95;letter-spacing:-4px}
 .scene .bgs{margin-top:16px;font-weight:700;font-size:54px;color:#c9ccd1}
 .scene .tagl{position:absolute;width:${W}px;height:${H}px;pointer-events:none}.scene .tagl path{fill:none;stroke-linecap:round}
 .scene .tag .pi{display:inline-block;width:auto;height:auto;padding:14px 28px;border-radius:12px;color:#111;font-weight:800;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.18)}
@@ -1665,7 +1745,7 @@ const EXPLAIN_CSS = `<style>
 .scene .brf,.scene .brd{position:absolute;left:0;top:0;bottom:0;border-radius:20px;transform-origin:left}
 .scene .brd{top:16px;bottom:16px}
 .scene .bro{position:absolute;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:6px solid;background:#16181c;box-sizing:border-box}
-.scene .brv{position:relative;font-family:Georgia,'DejaVu Serif',serif;font-size:54px;color:#f1f2f4;text-align:right}
+.scene .brv{position:relative;font-family:VpLining,Georgia,'DejaVu Serif',serif;font-size:54px;color:#f1f2f4;text-align:right}
 .scene .tlx{--pl:330px;position:relative;box-sizing:border-box;padding-left:var(--pl)}.scene .tlx.top{--pl:0px}
 .scene .tlr{position:relative;height:80px;margin-bottom:10px}
 .scene .tlk{position:absolute;top:0;transform:translateX(-50%);font-family:'DejaVu Sans Mono',monospace;font-size:46px;color:#9aa0a8;white-space:nowrap}
@@ -1681,7 +1761,7 @@ const EXPLAIN_CSS = `<style>
 .scene .qk{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:12px;background:#2a2d33;color:#f1f2f4;font-weight:800;font-size:36px}
 .scene .qk b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:12px;background:#3ecf8e}.scene .qk b svg{width:44px;height:44px;stroke:#fff;stroke-width:3.5}
 .scene .qt{position:relative;flex:1;font-size:44px;line-height:1.25;color:#e7e9ec}
-.scene .qp{position:relative;font-family:Georgia,'DejaVu Serif',serif;font-size:52px;color:#f1f2f4}
+.scene .qp{position:relative;font-family:VpLining,Georgia,'DejaVu Serif',serif;font-size:52px;color:#f1f2f4}
 .scene .form .pi{min-width:760px;background:#16181c;border:2px solid #2a2d33;border-radius:22px;overflow:hidden}
 .scene .ffh{display:flex;align-items:center;gap:18px;padding:26px 36px;border-bottom:2px solid #24272c;font-weight:800;font-size:48px;color:#f1f2f4}
 .scene .ffh svg{width:52px;height:52px;stroke:currentColor;stroke-width:2}
@@ -1697,6 +1777,10 @@ const EXPLAIN_CSS = `<style>
 // marker; a terminal stays dark (it is a real terminal). Only in a scene with the key.
 const PAPER_CSS = `<style>
 .scene.paper{background:#f4f3ee;background-image:none}
+/* a prop's label on paper in navy ink: turquoise words on off-white were hard to read */
+.scene.paper .prl{color:#0E1E2A!important;font-size:50px}
+/* the small words of a paper card at 48-50 px: at a 9:16 camera of 0.8-0.87 they stay >= 40 px on the frame */
+.scene.paper .nl{font-size:50px}.scene.paper .gtt{font-size:48px}.scene.paper .bl{font-size:48px}
 /* paper beside the speaker (long 2026-12-06 stills): the dark see-through board under paper ink made the sub and the
    outlines dark on dark; the paper look gets a paper board, see-through (Kamil 2026-12-06 on the long DRY: "jak pokazujesz
    po mojej stronie cos to zaaplikuj przezroczystosc dla okienka"): .76 lets the room show and keeps the ink on light */

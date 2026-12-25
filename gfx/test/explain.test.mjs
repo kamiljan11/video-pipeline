@@ -305,3 +305,47 @@ test('a paper card title and the bar under it never share the pen colour (Kamil 
   assert.notEqual(bar.trim(), 'var(--pen)');
   assert.match(bar, /color-mix\(in srgb,color-mix\(in srgb,var\(--pen\) \d+%,#fff\) \d+%,transparent\)/);
 });
+
+test('cam grow "focus" (scene_fit.pace): the camera closes onto the piece said and goes back; checked, drawn, and left out in a grow move', () => {
+  const safe = { x: 0, y: 0, w: 1000, h: 1000 };
+  const a = { id: 'a', x: 0, y: 0, w: 900, h: 200, at: 0 }, b = { id: 'b', x: 0, y: 400, w: 600, h: 300, at: 0.1 };
+  const base = frameStops([a, b], safe, null).grow(6, 1.5);
+  const st = frameStops([a, b], safe, null).grow(6, 1.5, undefined, [{ t: 3, id: 'b', d: 1.5 }]);
+  assert.deepEqual(st.map(s => s.t), [0, 3, 4.5]);
+  assert.deepEqual(st.map(s => s.keep), [[0, 1], [1], [0, 1]]);
+  assert.ok(st[1].z > base[0].z, 'closer onto the one piece');
+  assert.equal(st[1].move, 0.35); assert.equal(st[2].z, base[0].z, 'back to the whole card');
+  const c = { id: 'c', x: 0, y: 800, w: 400, h: 100, at: 3.2 };  // a piece coming in under the focus: its grow move wins
+  assert.deepEqual(frameStops([a, b, c], safe, null).grow(6, 1.5, undefined, [{ t: 3, id: 'b', d: 1.5 }]).map(s => s.t), [0, 3.25]);
+  assert.deepEqual(frameStops([a, b], safe, null).grow(6, 1.5, undefined, [{ t: 3, id: 'zz', d: 1 }]).map(s => s.t), [0], 'no such piece');
+  const els = [{ k: 'chip', id: 'a', x: 0, y: 0, text: 'a', at: 0 }, { k: 'chip', id: 'b', x: 0, y: 300, text: 'b', at: 0.1 }];
+  assert.deepEqual(checkScene(sc(els, { cam: 'grow', focus: [[3, 1, 1.5]] })), []);
+  assert.ok(checkScene(sc(els, { focus: [[3, 1, 1.5]] })).some(x => x.includes('"focus"')), 'only with cam grow');
+  assert.ok(checkScene(sc(els, { cam: 'grow', focus: [[3, 'b', 1.5]] })).some(x => x.includes('focus[0]')), 'an index, never a word');
+  assert.ok(checkScene(sc(els, { cam: 'grow', focus: [[9.5, 1, 1.5]] })).some(x => x.includes('focus[0]')), 'inside the card');
+  assert.ok(scene(sc(els, { cam: 'grow', focus: [[3, 1, 1.5]] }), esc, icon).includes('data-focus="[{&quot;t&quot;:3,&quot;id&quot;:&quot;b&quot;,&quot;d&quot;:1.5}]"'));
+  assert.ok(!scene(sc(els, { cam: 'grow' }), esc, icon).includes('data-focus'), 'no focus: drawn as before');
+});
+
+test('cam grow never loops (Kamil 2026-12-24, card_camera.py): one focus, after the last grow stop; a weak close-up and a needless zoom-out are dropped', () => {
+  const safe = { x: 0, y: 0, w: 1000, h: 1000 };
+  const a = { id: 'a', x: 0, y: 0, w: 900, h: 200, at: 0 }, b = { id: 'b', x: 0, y: 400, w: 300, h: 300, at: 0.1 };
+  // the loop: two focus beats onto the same piece went in, back, in again, back
+  const two = frameStops([a, b], safe, null).grow(9, 1.5, undefined, [{ t: 3, id: 'b', d: 1.5 }, { t: 5.5, id: 'b', d: 1.5 }]);
+  assert.deepEqual(two.map(s => s.t), [0, 3, 4.5], 'one close-up and one way back, the last move');
+  const c = { id: 'c', x: 0, y: 800, w: 400, h: 100, at: 6 };  // a piece still to come: the way back would not be the last move
+  assert.deepEqual(frameStops([a, b, c], safe, null).grow(9, 1.5, undefined, [{ t: 3, id: 'b', d: 1.5 }]).map(s => s.t), [0, 6.05]);
+  const wideB = { ...b, w: 900 };  // as wide as the drawing: the close-up would hardly close in
+  assert.deepEqual(frameStops([a, wideB], safe, null).grow(9, 1.5, undefined, [{ t: 3, id: 'b', d: 1.5 }]).map(s => s.t), [0]);
+  // a piece coming in inside the framing already on screen holds that framing (no zoom-out for room it has)
+  const big = { id: 'big', x: 0, y: 0, w: 1000, h: 1000, at: 0 }, small = { id: 's', x: 100, y: 100, w: 200, h: 100, at: 2 };
+  const st = frameStops([big, small], { x: 0, y: 0, w: 1100, h: 1100 }, null).grow(6, 1.5);
+  assert.equal(st.length, 2); assert.deepEqual([st[1].z, st[1].x, st[1].y], [st[0].z, st[0].x, st[0].y]);
+});
+
+test('hook title "accent_at" (scene_fit.opening): the *part* pops in then even when the title opens the card', () => {
+  const h = { k: 'head', id: 't', x: 0, y: 0, w: 900, hook: true, title: 'Wiatr? *Od morza*', at: 0 };
+  const v = { canvas: 'v', layout: 'split' };
+  assert.match(scene(sc([h], v), esc, icon), /scpopin \.35s [^"]* -9\.85s both/, 'opening the card: already played');
+  assert.match(scene(sc([{ ...h, accent_at: 0.15 }], v), esc, icon), /scpopin \.35s [^"]* 0\.15s both/);
+});

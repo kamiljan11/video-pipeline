@@ -2699,6 +2699,30 @@
    "why": "a 9:16 big word always draws with depth (K50); the long may ask for it by name"
   },
   {
+   "id": "pfx.step_w",
+   "kind": "pfx",
+   "name": "step_w",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "a flow step narrower than 300 px, so four steps fit a 9:16 row with words of 40 px or more"
+  },
+  {
+   "id": "pfx.accent_at",
+   "kind": "pfx",
+   "name": "accent_at",
+   "owner": "motion-designer",
+   "check": "gate:scene_fit.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "set by scene_fit.opening: the *part* of a short's hook title pops in early when nothing else moves the picture"
+  },
+  {
    "id": "pfx.verb",
    "kind": "pfx",
    "name": "verb",
@@ -3678,6 +3702,42 @@
     "short": "report"
    },
    "why": "with cam 'grow': one piece alone on the card is framed up to GROW_ALONE.z until the next piece comes; set by scene_map.py --on-word on a card whose piece it moved onto its word"
+  },
+  {
+   "id": "opt.compose",
+   "kind": "opt",
+   "name": "compose",
+   "owner": "motion-designer",
+   "check": "gate:gfx/compose_lib.mjs",
+   "use": {
+    "long": "report",
+    "short": "report"
+   },
+   "why": "false keeps a 9:16 card exactly as typed (no composeLayout); compose_check.mjs still judges it (NOTES_LOG 231)"
+  },
+  {
+   "id": "opt.ground",
+   "kind": "opt",
+   "name": "ground",
+   "owner": "motion-designer",
+   "check": "gate:gfx/scene_check.mjs",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "the scene's ground line (world px) props.supported measures a thing at rest against; default: the line most of the drawing stands on"
+  },
+  {
+   "id": "opt.focus",
+   "kind": "opt",
+   "name": "focus",
+   "owner": "motion-designer",
+   "check": "gate:card_camera.py",
+   "use": {
+    "long": "infra",
+    "short": "infra"
+   },
+   "why": "set by scene_fit.pace, never typed: once on a long \"cam\": \"grow\" card the camera closes onto the piece being said (NOTES_LOG 232)"
   },
   {
    "id": "opt.grow_zmax",

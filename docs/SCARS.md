@@ -84,7 +84,18 @@ check; the file named in the second column has to exist (`tests/test_scars.py`).
 | The film spoke of the author's own calculator and showed a drawing of one | `tests/test_own_screen.py` (words about an own tool need a recording of it) | 2026-12-14 |
 | Clicks in a recorded screen came 0.2 to 0.75 s before their words: timed in one take, used in the next, and no two takes are equally fast | `tests/test_own_screen.py` (each take is corrected by the one before) | 2026-12-24 |
 | A sentence about salaries got a chart with no source | `tests/test_data_research.py` (numbers with at least two sources, shown on screen) | 2026-12-14 |
-| A drawing vanished the moment its last part arrived | `tests/test_scene_finished_hold.py` (a finished screen stays 2.5 s) | 2026-12-14 |
+| Words lay under the drawing's own bar, and the measures of boxes saw nothing | `gfx/test/scene_check_cover.test.mjs` (what the browser paints over each line of words) | 2026-12-07 |
+| A thing was on screen 5 seconds before anybody spoke of it | `tests/test_scene_map.py` (a card at its first mention, a piece and a value on their own words) | 2026-12-07 |
+| The marker swept over words nobody was saying | `tests/test_scene_map.py` (a marker within 1 s of its words) | 2026-12-07 |
+| A sign hung in the air over the pile it named, and stayed there after the pile fell | `gfx/test/scene_check_support.test.mjs` (a thing at rest stands on something, a label leaves with its thing) | 2026-12-14 |
+| A title that grew on its word came down over the line under it | `gfx/test/scene_check_verb.test.mjs` (measured at its grown size) | 2026-12-18 |
+| The drawings of a short stood in the left half and the rest was bare. The check measured boxes, not what is painted | `gfx/test/compose.test.mjs` (the area is one composition) | 2026-12-24 |
+| The camera went to a drawing, back, to the same drawing again, and hid the row being said | `tests/test_card_camera.py` (only to the piece said, onto each once, back once at the end) | 2026-12-24 |
+| A card between a late drawing and a page that cannot move was given -1.93 s on screen. Found in review | `tests/test_scene_fit.py` (random films: it waits only as long as every card up to the next fixed screen can still be read) | 2026-12-25 |
+| A screenshot nobody could read, because the reading program was missing, passed as one without numbers. Found in review | `gfx/test/scene_check.test.mjs` | 2026-12-25 |
+| A label was measured half its width to the right, so the camera backed away for a drawing that fitted | `gfx/test/scene_check_camera.test.mjs` | 2026-12-24 |
+| "0 zł" was read as the letters "o zł": the figures of that font are old-style | `gfx/test/digit_font.test.mjs` | 2026-12-24 |
+| A drawing vanished the moment its last part arrived | `tests/test_scene_finished_hold.py`, `tests/test_scene_fit.py` (a finished screen stays 2.5 s, the next card waits) | 2026-12-14 |
 | One small drawing alone on a full screen, the rest empty | `gfx/test/scene_check_alone.test.mjs` | 2026-12-14 |
 | Two layers of one change of screen came in at different moments | `tests/test_switches.py` | 2026-12-14 |
 | The full-screen face stood still for whole minutes | `tests/test_zoom_breath.py` | 2026-12-14 |

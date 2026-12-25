@@ -153,13 +153,13 @@
 "send_at": 7.542,
 "msgs": [
 {
-"name": "Marta",
+"name": "Widz 1",
 "t": "Ja też: *AI w biurze*",
 "at": 8.18,
 "likes": "14"
 },
 {
-"name": "Piotr",
+"name": "Widz 2",
 "t": "*AI w biurze*, proszę",
 "at": 10.94,
 "likes": "9"
@@ -192,7 +192,7 @@
 "x": 0,
 "y": 0,
 "w": 380,
-"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"40 10 380 620\" width=\"100%\"><circle cx=\"220\" cy=\"30\" r=\"12\" fill=\"#c9ced6\" stroke=\"#16181d\" stroke-width=\"5\"/><g class=\"pp-tag\"><path d=\"M220 30 L160 120 M220 30 L280 120\" stroke=\"#16181d\" stroke-width=\"5\" fill=\"none\"/><g class=\"pp-hook\"><path d=\"M220 300 V500\" stroke=\"#16181d\" stroke-width=\"4\"/><path d=\"M220 500 V560 Q220 610 180 610 Q140 610 140 570 L160 585\" fill=\"none\" stroke=\"#7d848e\" stroke-width=\"12\" stroke-linecap=\"round\"/></g><path d=\"M220 110 L340 160 V430 Q340 450 320 450 H120 Q100 450 100 430 V160 Z\" fill=\"#b8892a\" stroke=\"#16181d\" stroke-width=\"6\" stroke-linejoin=\"round\" stroke-linecap=\"round\" transform=\"translate(6 8)\"/><path d=\"M220 110 L340 160 V430 Q340 450 320 450 H120 Q100 450 100 430 V160 Z\" fill=\"#f2c14e\" stroke=\"#16181d\" stroke-width=\"6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><circle cx=\"220\" cy=\"155\" r=\"14\" fill=\"#f4efe4\" stroke=\"#16181d\" stroke-width=\"5\"/><g class=\"pp-price\"><text x=\"220\" y=\"290\" text-anchor=\"middle\" font-family=\"Montserrat, Arial, sans-serif\" font-weight=\"800\" font-size=\"96\" fill=\"#16181d\">20 $</text></g><g class=\"pp-stamp\"><g transform=\"rotate(-14 230 400)\"><rect x=\"60\" y=\"360\" width=\"340\" height=\"86\" rx=\"10\" fill=\"#fffdf7\" fill-opacity=\".85\" stroke=\"#e5484d\" stroke-width=\"8\"/><text x=\"230\" y=\"420\" text-anchor=\"middle\" font-family=\"Montserrat, Arial, sans-serif\" font-weight=\"800\" font-size=\"52\" fill=\"#e5484d\">NA PRÓBĘ</text></g></g></g></svg>",
+"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"40 10 380 620\" width=\"100%\"><circle class=\"anchor\" cx=\"220\" cy=\"30\" r=\"12\" fill=\"#c9ced6\" stroke=\"#16181d\" stroke-width=\"5\"/><g class=\"pp-tag\"><path d=\"M220 30 L160 120 M220 30 L280 120\" stroke=\"#16181d\" stroke-width=\"5\" fill=\"none\"/><g class=\"pp-hook\"><path d=\"M220 300 V500\" stroke=\"#16181d\" stroke-width=\"4\"/><path d=\"M220 500 V560 Q220 610 180 610 Q140 610 140 570 L160 585\" fill=\"none\" stroke=\"#7d848e\" stroke-width=\"12\" stroke-linecap=\"round\"/></g><path d=\"M220 110 L340 160 V430 Q340 450 320 450 H120 Q100 450 100 430 V160 Z\" fill=\"#b8892a\" stroke=\"#16181d\" stroke-width=\"6\" stroke-linejoin=\"round\" stroke-linecap=\"round\" transform=\"translate(6 8)\"/><path d=\"M220 110 L340 160 V430 Q340 450 320 450 H120 Q100 450 100 430 V160 Z\" fill=\"#f2c14e\" stroke=\"#16181d\" stroke-width=\"6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><circle cx=\"220\" cy=\"155\" r=\"14\" fill=\"#f4efe4\" stroke=\"#16181d\" stroke-width=\"5\"/><g class=\"pp-price\"><text x=\"220\" y=\"290\" text-anchor=\"middle\" font-family=\"Montserrat, Arial, sans-serif\" font-weight=\"800\" font-size=\"96\" fill=\"#16181d\">20 $</text></g><g class=\"pp-stamp\"><g transform=\"rotate(-14 230 400)\"><rect x=\"60\" y=\"360\" width=\"340\" height=\"86\" rx=\"10\" fill=\"#fffdf7\" fill-opacity=\".85\" stroke=\"#e5484d\" stroke-width=\"8\"/><text x=\"230\" y=\"420\" text-anchor=\"middle\" font-family=\"Montserrat, Arial, sans-serif\" font-weight=\"800\" font-size=\"52\" fill=\"#e5484d\">NA PRÓBĘ</text></g></g></g></svg>",
 "idle": "none",
 "at": 0.0,
 "acts": [

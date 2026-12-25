@@ -54,6 +54,11 @@ COMPLETE_LONG = {
 }
 
 
+# p2, p3 hang on the wall (props.supported: a prop at rest stands on the ground line or says why it does not);
+# the rule itself is tested on real cards in gfx/test/scene_check_support.test.mjs
+WALL = {"airborne": True, "airborne_why": "a sign hung on the wall behind the main drawing"}
+
+
 def drawn_scene(k: int) -> dict:
     """a long's drawn 16:9 card that passes scene_check: the headline, the main drawing and a second one in with the card
     (orch-long-empty-boards 2026-12-06: no blank start, the band and the pane under the headline filled), the rest on words;
@@ -66,11 +71,13 @@ def drawn_scene(k: int) -> dict:
     return {"id": f"s{k}", "type": "scene", "dur": 12, "els": [
         {"k": "prop", "id": "p1", "x": 1010 if m else 140, "y": 260, "w": 780 if m else 900, "src": f"ph:{ic[0]}", "at": 0.0,
          "acts": [{"do": "strike", "at": 1.0}, {"do": "strike", "at": 9.0, "sfx": "metal"}]},  # the act names its own sound (sfx_variety 2026-12-14: no family > 30 %)
-        {"k": "big", "id": "b", "x": 140, "y": 60, "t": f"Hasło {k}", "at": 0.0, "set": [[3.0, f"Hasło {k}: tak"]]},
-        {"k": "prop", "id": "p2", "x": 140 if m else 1100, "y": 260, "w": 360, "src": f"ph:{ic[1]}", "at": 0.0, "acts": [{"do": "roll", "at": 5.0}]},
+        # the marked words are said at the marker (long.said_marks, K137): the card is in at 14 + 50 k s, word i said at i s
+        {"k": "big", "id": "b", "x": 140, "y": 60, "t": f"Hasło w{14 + 50 * k}", "at": 0.0, "set": [[3.0, f"Hasło w{17 + 50 * k}: tak"]]},
+        {"k": "prop", "id": "p2", "x": 140 if m else 1100, "y": 260, "w": 360, "src": f"ph:{ic[1]}", "at": 0.0, "acts": [{"do": "roll", "at": 5.0}],
+         **WALL},
         third,
         {"k": "prop", "id": "p3", "x": (140 if m else 1100) + 60 * (k % 6), "y": 760 if m else 700, "w": 240, "src": f"ph:{ic[2]}", "at": 8.3,
-         "acts": [{"do": "strike", "at": 9.0, "sfx": "wood"}]}]}
+         "acts": [{"do": "strike", "at": 9.0, "sfx": "wood"}], **WALL}]}
 
 
 def scene_thoughts(sp: dict, word: int) -> list[dict]:

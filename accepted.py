@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import limits  # style/limits.json
+from card_camera import OVERLAY  # marks on other pieces, not content
 
 SPLIT_ZOOM = 1.0  # framing.flat_under_cards: the face under a split card is never zoomed
 TOUCH_S = 1 / 60  # half a frame at 30 fps: two times closer than this touch, they do not overlap
@@ -148,7 +149,6 @@ def r_no_spin(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
             for a in e.get("acts", []) if a.get("do") in SPIN_ACTS]
 
 
-OVERLAY_KINDS = {"stamp", "check", "ring", "cursor", "line"}  # = gfx/scene_check.mjs: marks on other pieces, not content
 
 
 def _num(v: object) -> bool:
@@ -174,7 +174,7 @@ def r_full_earned(plan: dict, edl: dict, specs: list, ass: str) -> list[str]:
         if c is None or not all(_num(c.get(k)) for k in ("x", "y", "z")):
             out.append(f"{sp['id']}: caption_band needs one fixed camera stop {{t, x, y, z}}, the pieces cannot be placed")
             continue
-        pieces = [e for e in sp.get("els", []) if e.get("k") not in OVERLAY_KINDS]
+        pieces = [e for e in sp.get("els", []) if e.get("k") not in OVERLAY]
         if bad := [str(e.get("id")) for e in pieces if not _num(e.get("y"))]:
             out.append(f"{sp['id']}: pieces {', '.join(bad)} have no number y, their side of the captions cannot be measured")
             continue

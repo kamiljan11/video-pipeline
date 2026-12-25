@@ -55,3 +55,6 @@ privacy_names.txt
 app_screens/
 # a downloaded Google client
 client_secret*.json
+# official logos belong to their owners: yours stay on your machine
+style/logos/*
+!style/logos/README.md

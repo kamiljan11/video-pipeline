@@ -2612,33 +2612,43 @@
   "quote": "Kamil: \"znaczek cytatu powinen byc blizej tekstu\" (1132.5), \"suwaki ... teksty sa zasloniete\" (264.9), \"tekst nie widoczny bo jest za rysunkiem mapy\" (1937.4), \"dwoch ekefotw ... nalozyly\" (1906.3), \"formularz ... zaslaniajac element\" (645.6)",
   "date": "2026-12-07",
   "notes_log": 178,
-  "requirement": "scene_check misses overflow overlaps (a bar label, a quote mark, a prop over text): the overlap measure on the drawn boxes, not only the text nodes",
-  "gate": null,
-  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
-  "defer_phase": "B",
-  "scope": "long"
+  "requirement": "words covered by something drawn over them are found where the browser paints them (a bar over its label, a quote mark, a prop over text), not only by the boxes of the pieces",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "drawnOverWords",
+   "kind": "scene_check"
+  },
+  "scope": "long",
+  "fixed": "2026-12-14: gfx/scene_check.mjs measureCover + drawnOverWords (browser hit test), gfx/test/scene_check_cover.test.mjs"
  },
  {
   "id": "K133",
   "quote": "Kamil: \"te tablice zostawiasz ją wczesniej a nawet nie byl na to czas zeby to wspomniec\" (542.3), \"tekst ktory wisi a dopeiro wspomniane jest duzo pozniej\" (956.9)",
   "date": "2026-12-07",
   "notes_log": 179,
-  "requirement": "a board starts at its first mention; the empty-board gate measured from the mention (un-pull 2026-12-07 failed 40 cards empty, reverted)",
-  "gate": null,
-  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
-  "defer_phase": "B",
-  "scope": "long"
+  "requirement": "a board starts at its first mention, and its pieces come in on their own words",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "board_problems",
+   "kind": "other"
+  },
+  "scope": "long",
+  "fixed": "2026-12-14: scene_map.board_problems with the AHEAD rule for pieces, both in film_check long.scene_map; tests/test_scene_map.py test_k133_*"
  },
  {
   "id": "K134",
   "quote": "Kamil: \"zamiast tych tekstów bialych za głowa ... cytat\" (716.4, 1359.4), \"ten bialy tekst nademna ... super dopasowany\" (996.5), \"tekstow cytatow przestalismy pisac podemna (zgubiona bramka ... nastepnym razem na longu)\" (1049.4)",
   "date": "2026-12-07",
   "notes_log": 180,
-  "requirement": "a quote under him where the words are a quotable thought, text over the head where it names the situation, never both; count quotes under the face per long",
-  "gate": null,
-  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
-  "defer_phase": "B",
-  "scope": "long"
+  "requirement": "a quote under him where the words are a quotable thought, never together with text over the head; quotes counted per long",
+  "gate": {
+   "file": "style/checklist.json",
+   "token": "long.maxim_quotes",
+   "kind": "film_check"
+  },
+  "scope": "long",
+  "fixed": "2026-12-14: film_check long.maxim_quotes and long.no_behind, tests/test_long_gates.py",
+  "skip": "a long's gate runs in run_v4.sh, not in run_short.sh; readiness measures the shorts loop"
  },
  {
   "id": "K135",
@@ -2673,11 +2683,14 @@
   "quote": "Kamil: \"upewnij sie ze podkreslasz realnie to o czym mowie\" (201.9), \"miales w shorcie realnie logo uzywales\" (489.8)",
   "date": "2026-12-07",
   "notes_log": 183,
-  "requirement": "a marker only on words said within 1 s; a real logo when a named tool or company is said",
-  "gate": null,
-  "defer": "Kamil 2026-12-07: ship this film today, the class goes to the next long (\"teraz tego nie poprawiaj w tym filmie ale nastepnym razem na longu\")",
-  "defer_phase": "B",
-  "scope": "long"
+  "requirement": "a marker only on words said within 1 s of it; the official logo when a named tool or company is said, long and shorts",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "def marker_problems",
+   "kind": "other"
+  },
+  "scope": "both",
+  "fixed": "2026-12-14: scene_map.marker_problems and logo_problem, film_check long.said_marks, tests/test_scene_map.py test_k137_*"
  },
  {
   "id": "K138",
@@ -3052,13 +3065,13 @@
   "date": "2026-12-14",
   "notes_log": 212,
   "scope": "both",
-  "requirement": "his app is shown as a drawn phone with real captures of it, never a drawn screen. Client data on a capture is blurred when it is taken and looked at by the editor",
+  "requirement": "his app is shown as a drawn phone with real captures of it at the phone's shape; a capture of another shape or one that does not load fails the card. Client data on a capture is blurred when it is taken and looked at by the editor; privacy.py (K171) reads every capture",
   "gate": {
-   "file": "gfx/scene_lib.mjs",
-   "token": "a phone never shows a drawn screen",
+   "file": "gfx/scene_check.mjs",
+   "token": "shotFitProblems",
    "kind": "other"
   },
-  "fixed": "2026-12-14: gfx/scene_lib.mjs phone (checkScene), gfx/test/scene.test.mjs"
+  "fixed": "2026-12-14: gfx/scene_lib.mjs phone, gfx/scene_check.mjs shotFitProblems, scene_map SHAPES take a phone as a thing or a proof"
  },
  {
   "id": "K169",
@@ -3252,5 +3265,130 @@
    "kind": "other"
   },
   "fixed": "2026-12-24: build_edl.py keeps the line up, captions_continuity.py in run_short.sh, tests/test_captions_continuity.py"
+ },
+ {
+  "id": "K168",
+  "quote": "Kamil: \"mielismy pilnowac tez tak zeby nie rysowac do przodu tylko wtedy maja elementy wchodzic jak jest na to moment bo o tym mowie\"",
+  "date": "2026-12-14",
+  "notes_log": 228,
+  "scope": "both",
+  "requirement": "each value a piece writes on screen comes in at most 0.6 s before the first word of its thought that says it; one word in two forms counts, a value never said is left to marker_problems",
+  "gate": {
+   "file": "scene_map.py",
+   "token": "def value_lead_problems",
+   "kind": "other"
+  },
+  "fixed": "2026-12-14: scene_map.value_lead_problems, tests/test_scene_map.py ValueLeadTest"
+ },
+ {
+  "id": "K172",
+  "quote": "Kamil: \"potem spada ten boks na gore i napis po nim zostaje zawieszony ... mysl jak prawa fizyki dzialaja dopisuj logike\"",
+  "date": "2026-12-14",
+  "notes_log": 204,
+  "scope": "both",
+  "requirement": "every drawn thing at rest stands on the ground line, on another thing or hangs from an anchor, checked every 0.1 s in the browser; exceptions are named (clouds and the like, class air, \"airborne\" with its reason); a label left behind when its thing falls or goes = orphan_label",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "supportProblems",
+   "kind": "scene_check"
+  },
+  "fixed": "2026-12-14: scene_check props.supported + orphan_label, gfx/test/scene_check_support.test.mjs"
+ },
+ {
+  "id": "K175",
+  "quote": "found in the work 2026-12-14: a counter stood on screen 2.3 s before its number",
+  "date": "2026-12-14",
+  "notes_log": 229,
+  "scope": "both",
+  "requirement": "a stat's own value at its entrance and a count's target number come in at most 0.6 s before the word that says them (numbers matched exactly, words in two forms)",
+  "gate": {
+   "file": "tests/test_scene_map.py",
+   "token": "test_a_stat_in_before_its_number_fails",
+   "kind": "test",
+   "covers": "scene_map.py"
+  },
+  "fixed": "2026-12-14: scene_map.shown_values"
+ },
+ {
+  "id": "K176",
+  "quote": "found in the work 2026-12-14: a long word filled its tag edge to edge",
+  "date": "2026-12-14",
+  "notes_log": 230,
+  "scope": "both",
+  "requirement": "a text drawn on its own plate (an opaque filled shape of its SVG group that holds the line top to bottom) keeps min(0.3 em, 16 px) free left and right",
+  "gate": {
+   "file": "gfx/test/scene_check.test.mjs",
+   "token": "textPadProblems: a word edge to edge on its plate fails",
+   "kind": "test",
+   "covers": "gfx/scene_check.mjs"
+  },
+  "fixed": "2026-12-14: scene_check measureTextPads + textPadProblems"
+ },
+ {
+  "id": "K193",
+  "quote": "Kamil 2026-12-24: \"musimy tez w systemie video pipeline zadbac o te bramke co organizuje przestrzen na ktorej rysujemy ... duzo niewykorzystanej przestrzeni, elementy jak by osierocone są\"",
+  "date": "2026-12-24",
+  "notes_log": 231,
+  "requirement": "the drawing area above the head is one composition: a single piece centred and large, two or more spread over the width with even gaps, text with its picture, the block in the middle; measured on ink at the moments of the card's words",
+  "gate": {
+   "file": "gfx/test/compose.test.mjs",
+   "token": "four cards kept in the left half fail the gate as they were rendered",
+   "kind": "test",
+   "covers": "compose_check.mjs"
+  },
+  "fixed": "2026-12-24: gfx/compose_lib.mjs composeProblems + composeLayout, run by run_short.sh before the render"
+ },
+ {
+  "id": "K196",
+  "quote": "Kamil 2026-12-24: \"czasami zoomujesz elementy narysowane bez sensu czasami sie zapętla\"",
+  "date": "2026-12-24",
+  "notes_log": 232,
+  "requirement": "the camera of a drawn card moves only to the piece being said, onto each piece once, and goes back wide once, as its last move",
+  "gate": {
+   "file": "card_camera.py",
+   "token": "def path_problems",
+   "kind": "other"
+  },
+  "fixed": "2026-12-24: card_camera.py on the camera as render.mjs builds it (scene_check --cam), scene_fit.focus_beats places one focus a card; tests/test_card_camera.py"
+ },
+ {
+  "id": "K197",
+  "quote": "found in the work 2026-12-24: \"0 zł\" was read as the letters \"o zł\"",
+  "date": "2026-12-24",
+  "notes_log": 233,
+  "requirement": "a number is never drawn in a font with old-style figures",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "digitFontProblems",
+   "kind": "scene_check"
+  },
+  "fixed": "2026-12-24: every serif text takes its digits from Noto Serif (scene_lib VpLining), scene_check digitFontProblems, gfx/test/digit_font.test.mjs"
+ },
+ {
+  "id": "K198",
+  "quote": "Kamil 2026-12-18: \"tekst zoom nachodzi na tekst niżej\"",
+  "date": "2026-12-18",
+  "notes_log": 234,
+  "requirement": "a title that grows on its word does not come down over its own small line",
+  "gate": {
+   "file": "gfx/test/scene_check_verb.test.mjs",
+   "token": "a grown big title over its own sub is named",
+   "kind": "test",
+   "covers": "gfx/scene_check.mjs"
+  },
+  "fixed": "2026-12-18: scene_check textOnText measures the title at its grown size"
+ },
+ {
+  "id": "K199",
+  "quote": "Kamil 2026-12-18: \"okienko wyżej jest praktycznie puste\", \"dwa razy piszesz ... bez sensu\"",
+  "date": "2026-12-18",
+  "notes_log": 235,
+  "requirement": "a capture fills its window, and one number stands once on a card",
+  "gate": {
+   "file": "gfx/scene_check.mjs",
+   "token": "panelEmptyProblems",
+   "kind": "scene_check"
+  },
+  "fixed": "2026-12-18: scene_check panelEmptyProblems and dupValueProblems, gfx/test/scene_check_dup_panel.test.mjs"
  }
 ]

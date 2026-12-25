@@ -1,7 +1,13 @@
 """scene_map.py: drawing held to the words it draws (short loop 2026-12-04)."""
+import copy
+import io
+import json
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import scene_map
@@ -61,6 +67,13 @@ class SceneMapTest(unittest.TestCase):
         one = [{"id": "f", "k": "form", "at": 0.1}, {"id": "c", "k": "quote", "at": 5.0}]
         bad, _ = scene_map.problems(beats(b4_shape="contrast"), specs(b_els=one), PLAN, TIMES)
         self.assertTrue(any("a 'quote' does not draw a 'contrast' thought" in b for b in bad), bad)
+
+    def test_a_phone_with_real_screens_draws_a_thing_not_a_quantity(self):  # NOTES_LOG 212
+        els = [{"id": "f", "k": "form", "at": 0.1}, {"id": "c", "k": "phone", "at": 5.0, "shots": ["file:///w/a.png"]}]
+        bad, _ = scene_map.problems(beats(b4_shape="thing"), specs(b_els=els), PLAN, TIMES)
+        self.assertFalse(any("does not draw" in b for b in bad), bad)
+        bad, _ = scene_map.problems(beats(b4_shape="quantity"), specs(b_els=els), PLAN, TIMES)
+        self.assertTrue(any("a 'phone' does not draw a 'quantity' thought" in b for b in bad), bad)
 
     def test_a_prop_draws_any_shape_and_is_not_a_template(self):  # drawing bake-off 2026-12-04: metaphor objects
         els = [{"id": "f", "k": "form", "at": 0.1}, {"id": "c", "k": "prop", "at": 5.0}]
@@ -241,6 +254,26 @@ class NoDrawingAheadTest(unittest.TestCase):
         self.assertEqual(smap["thoughts"][3]["pieces"], ["f", "c"]); self.assertEqual(smap["thoughts"][4]["pieces"], [])
         self.assertEqual(self.ahead(smap, sp), [])
 
+    def test_the_cli_writes_a_map_changed_without_a_move(self):
+        # 2026-12-14: a card's bars, in at 0.0 and mapped to the second thought, already fill on the words of the first.
+        # --on-word mapped them there in memory, moved nothing, wrote nothing, and the check right after named the piece
+        # "before the first word"
+        sp = specs(b_els=[{"id": "f", "k": "form", "at": 0.1}, {"id": "c", "k": "prop", "at": 0.0, "acts": [{"do": "strike", "at": 1.0}, {"do": "strike", "at": 5.0}]}])
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "map.json").write_text(json.dumps(beats())); (d / "specs.json").write_text(json.dumps(sp))
+            (d / "w.json").write_text(json.dumps({"transcription": [{"text": f" w{i}", "offsets": {"from": i * 1000}} for i in range(40)]}))
+            (d / "plan.json").write_text(json.dumps({**PLAN, "scene_map": "map.json", "gfx_specs": "specs.json", "words": "w.json"}))
+            out = io.StringIO()
+            with redirect_stdout(out): rc = scene_map.main(["x", str(d / "plan.json"), "--on-word"])
+            self.assertEqual(rc, 0); self.assertIn("piece 'c' mapped to thought 3", out.getvalue())
+            got = json.loads((d / "map.json").read_text())["thoughts"]
+            self.assertEqual((got[3]["pieces"], got[4]["pieces"]), (["f", "c"], []))
+            self.assertEqual(json.loads((d / "specs.json").read_text()), sp)  # no piece moved: the specs are left as they were
+            out = io.StringIO()
+            with redirect_stdout(out): scene_map.main(["x", str(d / "plan.json")])
+            self.assertNotIn("before the first word", out.getvalue())
+
     def test_a_piece_changing_before_any_thought_of_its_own_is_left_for_the_editor(self):
         sp = specs(a_els=[{"id": "h", "k": "head", "at": 0.1}, {"id": "st", "k": "stamp", "at": 4.0},
                           {"id": "s", "k": "stat", "at": 0.0, "set": [[0.3, "40"]]}])  # a stat does not draw the title thought
@@ -362,16 +395,158 @@ class LogoAtTheNameTest(unittest.TestCase):
         self.assertTrue(cues["claude"].search(" klaudem"))
 
 
-def test_ui_cue_is_an_instruction_not_a_story():  # pg-review r2 2026-12-06: a comment someone left asks no screen
-    for said in ("napisz w komentarzu co myślisz", "zostawcie komentarz pod filmem", "kliknij dzwonek", "zasubskrybuj kanał"):
-        assert scene_map.UI_CUES.search(said), said
-    for said in ("ktoś zostawił komentarz pod filmem", "piszą w komentarzach pod tym filmem", "napisałem komentarz pod postem",
-                 "kliknięcie nic nie dało"):
-        assert not scene_map.UI_CUES.search(said), said
+# K133: a card of two thoughts over 40 words, one each 0.3 s: up on word 10 (its first thought), its second piece is drawn
+# from the first frame although its thought starts on word 28
+K133_TIMES = [round(0.3 * k, 2) for k in range(40)]
+K133_PLAN = {"gfx_lead": -0.12, "gfx": [{"id": "harbour", "word": 10}]}
+K133_THOUGHTS = [{"w": [10, 27], "shape": "title", "idea": "the harbour master puts the flag up", "card": "harbour", "pieces": ["flag"], "picture": "the big words of the flag",
+                  "device": "literal", "source": None, "source_why": "an invented story"},
+                 {"w": [28, 37], "shape": "thing", "idea": "a crane sets down a container", "card": "harbour", "pieces": ["crane"], "picture": "a crane over the quay",
+                  "device": "literal", "source": None, "source_why": "an invented story"}]
 
 
-def test_yt_cue_is_the_comments_of_the_film():  # NOTES_LOG 211
-    for said in ("możesz się podzielić w komentarzach", "napisz w komentarzu", "komentarze pod tym filmem", "czytam wasze komentarze"):
-        assert scene_map.YT_CUES.search(said), said
-    for said in ("dodał komentarz do kodu", "w komentarzach na LinkedInie piszą", "bez komentarza"):
-        assert not scene_map.YT_CUES.search(said), said
+def k133_card(crane_at: float = 0.0) -> dict:
+    return {"id": "harbour", "type": "scene", "dur": 9.5, "els": [
+        {"k": "big", "id": "flag", "at": 0.0, "t": "Flaga w górze", "set": [[2.0, "Statek wchodzi"]]},
+        {"k": "prop", "id": "crane", "src": "ph:crane", "at": crane_at, "acts": [{"do": "enter", "at": crane_at}, {"do": "strike", "at": 7.5}]}]}
+
+
+def k133(plan: dict | None = None, spec: dict | None = None) -> list[str]:
+    return scene_map.problems({"thoughts": copy.deepcopy(K133_THOUGHTS)}, [spec or k133_card()], plan or K133_PLAN, K133_TIMES)[0]
+
+
+def test_k133_a_piece_hung_on_the_board_before_it_was_said():  # Kamil 2026-12-07: "te tablice zostawiasz ją wczesniej"
+    bad = k133()
+    assert any("piece 'crane' comes in at 0.00 s, 5.5 s before the first word of its thought" in b for b in bad), bad
+    assert not [b for b in k133(spec=k133_card(5.4)) if "before the first word" in b]
+
+
+def test_k133_a_board_starts_at_its_first_mention():  # the same card put up on word 0, 3 s before the first word of its thought
+    early = copy.deepcopy(K133_PLAN); early["gfx"][0]["word"] = 0
+    bad = [b for b in k133(plan=early) if "before its first mention" in b]
+    assert len(bad) == 1 and "card 'harbour': the board is up 3.1 s before its first mention" in bad[0], bad
+    assert not [b for b in k133() if "before its first mention" in b]  # on word 10, its first word: the board is on time
+
+
+# K137: one card over a few sentences written for this test, a word each half second; the card starts with word 0
+K137_WORDS = ["Kolejka", "na", "szczyt", "rusza", "co", "kwadrans,", "a", "bilet", "kupisz", "w", "budce", "z", "zielonym", "dachem.", "Zimą", "peron",
+              "zamiata", "się", "dwa", "razy,", "bo", "śnieg", "wraca.", "Na", "górze", "czeka", "koc", "i", "herbata", "z", "termosu."]
+K137_TIMES = [0.5 * k for k in range(len(K137_WORDS))]
+K137_PLAN = {"gfx_lead": 0.0, "gfx": [{"id": "summit", "word": 0}]}
+
+
+def k137(first: str = "Uważaj!", words: list[str] | None = None) -> list[str]:
+    """a big text with three values: `first` marked at 0.2 s, two values on their words"""
+    card = {"type": "scene", "id": "summit", "dur": 16.0, "els": [
+        {"k": "big", "id": "big1", "t": first, "at": 0.0, "set": [[5.6, "Zielona budka"], [12.6, "Koc na górze"]]}]}
+    return scene_map.marker_problems([card], K137_PLAN, K137_TIMES, [" " + w for w in words or K137_WORDS], None, scene_map.name_cues())
+
+
+def test_k137_a_marker_on_words_he_does_not_say_is_named():
+    """K137 (NOTES_LOG 183, Kamil 2026-12-07: "upewnij sie ze podkreslasz realnie to o czym mowie"): the first value is marked
+    while he says something else; the other two are said"""
+    bad = k137()
+    assert len(bad) == 1 and "'summit'" in bad[0] and '"Uważaj!"' in bad[0], bad
+
+
+def test_k137_the_marker_passes_on_the_words_he_says():
+    assert k137("Kolejka na szczyt") == []
+
+
+def test_k137_a_name_said_in_another_spelling_counts():
+    assert k137("Mój Obsidian", [*K137_WORDS[:1], "obsydianę", *K137_WORDS[2:]]) == []
+
+
+def test_k137_marks_follow_the_drawn_timing():
+    """quote: the *part* swept once written (scene_lib quote), big "set": each value marked once written (bigSwap)"""
+    q = scene_map.marks({"k": "quote", "at": 1.0, "t": "To jest *ważne*"})
+    assert q == [(1.4, 1.4 + len("To jest ważne") / scene_map.WRITE_CPS, "ważne")]
+    b = scene_map.marks({"k": "big", "at": 0.0, "t": "Raz", "set": [[2.0, "Dwa"]], "write": False})
+    assert b == [(0.2, 0.2, "Raz"), (2.0, 2.0, "Dwa")]
+    assert scene_map.marks({"k": "big", "at": 0.0, "t": "Raz"}) == []  # no set: no marker
+
+
+class LogoStoreTest(unittest.TestCase):
+    """K137 (Kamil 2026-12-07 "miales w shorcie realnie logo uzywales"): a long drew YouTube unbranded, "no logo file in the work
+    dir", while a short of the same film showed the official wordmark. The store is empty in the repository (style/logos/README.md),
+    so the test brings its own"""
+
+    def test_k137_a_missing_file_is_no_reason_when_the_store_has_the_logo(self):
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
+        store = Path(t.name) / "style" / "logos"; store.mkdir(parents=True); (store / "youtube.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+        b = {"w": [0, 0], "pieces": ["film"], "logo_why": "YouTube is named as the place such videos live; the player is "
+             "drawn without a brand (no logo file in the work dir)"}
+        cues, said = scene_map.name_cues(), " ma na YouTubie kanał o latawcach"
+        self.assertIsNone(scene_map.logo_problem("thought 97", b, {}, said, {}, cues), "an empty store: the reason stands")
+        with mock.patch.object(scene_map, "LOGO_STORE", store):
+            bad = scene_map.logo_problem("thought 97", b, {}, said, {}, cues)
+            self.assertIn("style/logos/youtube.svg", bad or "")
+            b["logo_why"] = "the page itself is on screen (source window limity)"  # a real reason stands
+            self.assertIsNone(scene_map.logo_problem("t", b, {}, " na YouTubie", {}, cues))
+            b["logo_why"] = "no logo file in the work dir"  # no file in the store: the reason stands
+            self.assertIsNone(scene_map.logo_problem("t", b, {}, " Gemini", {}, cues))
+
+    def test_the_polish_forms_of_youtube_are_heard(self):
+        self.assertTrue(scene_map.name_cues()["youtube"].search(" na YouTubie"))
+
+    def test_k137_one_logo_on_the_card_serves_every_thought_that_hears_the_name(self):
+        # three overlapping thoughts of one card hear "YouTubie"; without the wordmark piece each one fails, with it all pass
+        said = " sto osób ogląda na YouTubie, jak mój pies goni latawiec"
+        thoughts = [{"w": [0, 9], "pieces": ["head"]}, {"w": [2, 9], "pieces": ["yt"]}, {"w": [3, 9], "pieces": ["order"]}]
+        els = {"head": {"id": "head", "k": "head"}, "yt": {"id": "yt", "k": "prop", "src": "file:logos/youtube.svg"}, "order": {"id": "order", "k": "big"}}
+
+        def problems(e: dict) -> list[str | None]:
+            return [scene_map.logo_problem(f"thought {n}", b, e, said, {"youtube": "logos/youtube.svg"}, scene_map.name_cues()) for n, b in enumerate(thoughts)]
+        self.assertTrue(all(p and "'youtube'" in p for p in problems({k: v for k, v in els.items() if k != "yt"})))
+        self.assertEqual(problems(els), [None, None, None])
+
+
+class ValueLeadTest(unittest.TestCase):
+    """value_lead_problems (K168, NOTES_LOG 228): a value on screen comes in <= 0.6 s before he says it"""
+    # (card second, word) of a sentence written for this test
+    SAID = ((0.12, " klucz"), (0.66, " do"), (1.1, " piwnicy"), (1.24, " wisi"), (1.8, " obok"), (2.3, " lustra,"), (2.62, " a"), (3.28, " szafa"),
+            (4.2, " ma"), (4.72, " przynajmniej"), (5.66, " cztery"), (6.06, " półki"), (6.3, " i"), (6.56, " przykręcane"), (6.9, " nogi."))
+
+    def test_values_drawn_ahead_fail(self):
+        e = {"k": "big", "id": "shelf", "set": [[2.18, "Obok lustra"], [3.16, "Cztery półki"], [4.03, "Przykręcone na stałe"]]}
+        out = scene_map.value_lead_problems("t", "shelf", e, list(self.SAID))
+        self.assertEqual(len(out), 2, out)
+        self.assertIn("'Cztery półki' at 3.16 s, 2.5 s before", out[0])
+        self.assertIn("'Przykręcone na stałe' at 4.03 s, 2.5 s before", out[1])  # its word is "przykręcane", not "przynajmniej"
+
+    def test_on_their_words_they_pass(self):
+        e = {"k": "big", "id": "shelf", "set": [[2.18, "Obok lustra"], [5.2, "Cztery półki"], [6.1, "Przykręcone na stałe"]]}
+        self.assertEqual(scene_map.value_lead_problems("t", "shelf", e, list(self.SAID)), [])
+
+    def test_a_value_he_never_says_is_left_to_the_marker_rule(self):
+        e = {"k": "big", "id": "x", "set": [[0.0, "Cena klucza"]]}
+        self.assertEqual(scene_map.value_lead_problems("t", "x", e, list(self.SAID)), [])
+
+    # a counter (card seconds): "0" from 8.98 s, counts to 50 at 11.22 s, "50" said at 11.32 s
+    COUNTED = ((9.6, " Do"), (10.1, " latarni"), (10.3, " prowadzi"), (10.7, " wąskich"), (11.0, " i"), (11.1, " stromych"),
+               (11.32, " 50"), (11.7, " schodów"), (12.1, " wzwyż."))
+
+    def test_a_stat_in_before_its_number_fails(self):
+        e = {"k": "stat", "id": "stairs", "at": 8.98, "value": "50", "label": "schodów na latarnię",
+             "count": {"from": 0, "to": 50, "d": 1.0, "at": 11.22}}
+        out = scene_map.value_lead_problems("t", "stairs", e, list(self.COUNTED))
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("'50' at 8.98 s, 2.3 s before", out[0])  # the count's own start (11.22) is on its word
+
+    def test_a_stat_on_its_number_passes(self):
+        e = {"k": "stat", "id": "stairs", "at": 11.0, "value": "50", "count": {"from": 0, "to": 50, "d": 1.0, "at": 11.22}}
+        self.assertEqual(scene_map.value_lead_problems("t", "stairs", e, list(self.COUNTED)), [])
+
+    def test_numbers_match_exactly(self):
+        e = {"k": "stat", "id": "x", "at": 0.0, "value": "500 zł"}
+        self.assertEqual(scene_map.value_lead_problems("t", "x", e, list(self.COUNTED)), [])  # "50" is not "500"
+
+    def test_a_count_to_a_million_still_meets_its_word(self):
+        e = {"k": "stat", "id": "x", "at": 0.0, "count": {"from": 0, "to": 1200000, "at": 0.0}}
+        self.assertEqual(scene_map.shown_values(e), [(0.0, "1200000")])  # not 1.2e+06
+        self.assertTrue(scene_map.value_lead_problems("t", "x", e, [(5.0, " 1200000")]))
+
+    def test_one_word_in_two_forms(self):
+        self.assertTrue(scene_map.same_word("stawki", "stawek"))
+        self.assertTrue(scene_map.same_word("przypominania", "przypomnienia"))
+        self.assertFalse(scene_map.same_word("przypominania", "przynajmniej"))

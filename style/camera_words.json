@@ -1,0 +1,5 @@
+{
+ "_doc": "card_camera.py: the language of the film. names_nothing = words that name nothing drawn on a card, so the camera has no reason to move on them; phrases = fixed phrases whose last word names nothing either (written without endings: the last part is the word's first letters). Polish here; add your own language's",
+ "names_nothing": ["tylko", "jeszcze", "który", "która", "które", "którzy", "przez", "przed", "wszystko", "wszyscy", "wszystkie", "bardzo", "także", "potem", "teraz", "będzie", "jest", "są", "może", "można", "żeby", "jeśli", "kiedy", "tego", "temu", "tym", "tak", "nie", "się", "jak", "czy", "ale", "albo", "oraz", "na", "w", "we", "z", "ze", "do", "o", "i", "a", "od", "po", "za", "u", "to", "mi", "mój", "moja"],
+ "phrases": ["w tym czas", "w czas", "od czas", "na czas", "przez czas", "z czas", "do czas", "w tym momen", "na razie"]
+}

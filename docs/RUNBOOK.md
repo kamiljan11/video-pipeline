@@ -140,6 +140,7 @@ Kolejność pracy nad nagraniem (ADR-0038): najpierw shorty (każdy przez `run_s
   `short: none of N scenes moves onto one element` (N68): w jednej scenie stop kamery `{"t": .., "on": "<id>"}` albo zoom
   >= 1.1x, push-in zrzutu (`crop` + `crop_at`) albo `big` z `"verb": "grow"`. `under the caption band only loose pieces`
   (K24): pod pasem napisów forma (flow, bars, table, chat, prop), nie same chipy/tagi.
+- `FAIL compose_check`, `FAIL card_camera`, and what the newer `CLASH` lines of `scene_check` mean: [drawings.md](drawings.md).
 - `FAIL scene_map` (krok wymagany od fazy C; plan bez `scene_map` też failuje; stary katalog roboczy = najpierw `scene_map.json` z myśli nagrania, potem `"scene_map"` w planie): `the words name 'obsidian'` -> oficjalny plik
   logo w katalogu roboczym, `"logos": {"obsidian": "logos/obsidian.svg"}` w planie i element z tym plikiem (img/src/icon)
   w tej myśli, albo `logo_why`; nowa nazwa produktu = wpis w `style/names.json` (pisownie Whispera). `the words state a fact`

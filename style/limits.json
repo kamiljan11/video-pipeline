@@ -1,5 +1,5 @@
 {
- "_doc": "The limits that belong to a speaker, a microphone and a taste, not to the code. limits.py reads them and every check asks it. The values are this channel's: set by ear, measured on one voice and one microphone. Yours: a file with only the keys you change, its path in VP_LIMITS (vp.env.example). python3 limits.py prints what is in force",
+ "_doc": "The limits that belong to a speaker, a microphone and a taste, not to the code. limits.py reads them and every check asks it (the programs in gfx/ through gfx/limits.mjs). The values are this channel's: set by ear, measured on one voice and one microphone. Yours: a file with only the keys you change, its path in VP_LIMITS (vp.env.example). python3 limits.py prints what is in force",
  "music": {
   "_under_voice_db": "how far the voice stands over the music while somebody speaks (median): at least, at most (music_check.py)",
   "under_voice_db": {"long": [14, 28], "short": [24, 31]},
@@ -23,6 +23,17 @@
   "per_minute": {"long": [6, 12], "short": [6, 24]},
   "_heard_in_each_minute_of_a_long": "a film-wide average hides minutes where nothing is heard",
   "heard_in_each_minute_of_a_long": 2
+ },
+ "drawing": {
+  "_doc": "how a short's drawn card fills the free area over the head, as shares of it, on what is painted (gfx/compose_check.mjs). Between 20 cards a person called good and 8 not, 2026-12-24",
+  "_centre_off_max": "the centre of mass off the middle, of the width",
+  "centre_off_max": 0.12,
+  "_alone_off_max": "a piece alone in its row off the middle, of the width",
+  "alone_off_max": 0.15,
+  "_row_width_min": "the widest row of two or more pieces, of the width",
+  "row_width_min": 0.8,
+  "_bare_max": "the largest empty rectangle, of the area",
+  "bare_max": 0.39
  },
  "microphone": {
   "_pops_per_hour": "a recording with more pops needs \"voice_clean\": \"repair\" in its plan (mic_repair.py)",
