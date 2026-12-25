@@ -37,7 +37,7 @@ Reguła jest danymi: `style/crosspost.json` (co idzie na YouTube, co na LinkedIn
 | `is before YouTube` / `is not on <dzień>` | `queue remove <spec>`, potem `queue add` na ten sam dzień co YouTube, po godzinie publikacji |
 | `will not go out (stuck …/late/out of publish attempts)` | post jest w kolejce, ale sam nie wyjdzie: najpierw wiersz z tabeli LinkedIn wyżej dla tego stanu, potem `python3 crosspost.py channel` jeszcze raz |
 | `vp-linkedin-run-due.timer is not active` | posty z kolejki nie wyjdą: włączenie timera = decyzja Kamila, potem `bash deploy/install-units.sh --enable-timer` |
-| exit 2, `FAILED crosspost channel: HTTPError … invalid_grant` | token YouTube cofnięty lub wygasł: ponowna autoryzacja uploadu YouTube (ten sam token co upload), potem `python3 crosspost.py channel` |
+| exit 2, `FAILED crosspost channel: HTTPError … invalid_grant` | token YouTube cofnięty lub wygasł: ponowna autoryzacja tokenu z `~/.config/youtube-upload/token.json` (`yt_publish.py auth` go NIE odnawia: zapisuje własny w `~/.config/vp-youtube`) tym skryptem, który ten plik zapisał (na laptopie właściciela, poza repo), potem `python3 crosspost.py channel` |
 | `FAILED crosspost channel: URLError` / `TimeoutError` | brak sieci; następny przebieg (13:00 lub jutro 08:00) sprawdzi znowu, od ręki `python3 crosspost.py channel` |
 | Jeden short przed uploadem | `python3 crosspost.py short <id> <publishAt>` (exit 1 = brak posta); `publish_check.py` robi to dla `"shorts"` w `publish.json` |
 | Timer nie chodzi | `bash deploy/install-units.sh` (włącza go zawsze, bo tylko czyta); test: `bash deploy/install-units.sh --check` |

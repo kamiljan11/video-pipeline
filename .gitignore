@@ -32,6 +32,8 @@ gfx_specs.json
 # LinkedIn post drafts and their publish records (style/linkedin.json is tracked and stays)
 linkedin.json
 !style/linkedin.json
+# your YouTube channels (style/youtube_channels.json is the example)
+style/youtube_channels.local.json
 linkedin.pdf
 linkedin.published.json
 linkedin.comment.lock
@@ -51,3 +53,5 @@ decisions/*.json
 # a film's folder inside a checkout: the names of clients and the captures of an app before they are blurred (docs/PRIVACY.md)
 privacy_names.txt
 app_screens/
+# a downloaded Google client
+client_secret*.json
